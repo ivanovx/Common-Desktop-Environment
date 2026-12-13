@@ -7,10 +7,8 @@ libStyleSheet_la_CXXFLAGS = -DEXPAND_TEMPLATES -DCDE_NEXT -I..
 libStyleSheet_la_SOURCES = Attribute.C \
 			   AttributeList.C \
 			   BitVector.C \
-			   DocParser.C \
 			   Element.C \
 			   Expression.C \
-			   Feature.C \
 			   FeatureDefDictionary.C \
 			   FeatureSet.C \
 			   FeatureValue.C \
