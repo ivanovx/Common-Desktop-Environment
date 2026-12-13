@@ -1,3 +1,4 @@
+```
 sudo apt update
 sudo apt install -y \
   autoconf automake libtool git build-essential g++ \
@@ -9,4 +10,4 @@ sudo apt install -y \
   libjpeg62-turbo-dev libfreetype6-dev libssl-dev tcl-dev liblmdb-dev libcrypt-dev
 sudo systemctl enable --now rpcbind
 systemctl status rpcbind
-  
+```
