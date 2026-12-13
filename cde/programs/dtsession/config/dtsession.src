@@ -1,0 +1,17 @@
+#ifdef FREEBSD
+#undef unix
+XCOMM FreeBSD local password authentication for unprivileged screen lockers.
+XCOMM Provided by security/unix-selfauth-helper.
+auth include unix-selfauth
+#else
+#ifdef PAM_AUTHENTICATION_MODULE
+auth sufficient PAM_AUTHENTICATION_MODULE
+#endif
+auth required pam_unix.so
+#endif
+
+account required pam_deny.so
+
+session required pam_deny.so
+
+password required pam_deny.so
