@@ -103,6 +103,7 @@ extern VariableTable   *gVariableTable ;
 
 extern istream *g_stylein;
 
+int
 main(int argc, char **argv)
 {
   INIT_EXCEPTIONS();
@@ -114,14 +115,14 @@ main(int argc, char **argv)
   g_stylein->unsetf(ios::skipws);
   styleparse();
 
-  try
+  mtry
     {
       TestRenderer	renderer ;
       Resolver resolver(*gPathTab, renderer);
       DocParser docparser(resolver);
       docparser.parse(cin);
     }
-  catch_any()
+  mcatch_any()
     {
       cerr << "docparser.C: exception thrown" << endl;
       rethrow;
