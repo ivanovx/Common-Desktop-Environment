@@ -44,15 +44,7 @@ dtmail_SOURCES = AliasListUiItem.C               AlternatesListUiItem.C \
 		 dtb_utils.C                     options_stubs.C \
 		 options_ui.C                    options_util.C
 
+# Don't fail if we can't set the mail group which might not exist on
+# some systems
 install-exec-hook:
-if INSTALL_DTMAIL_SETGID
-if REQUIRE_DTMAIL_SETGID
-	chgrp mail "$(DESTDIR)$(bindir)/dtmail"
-	chmod 2755 "$(DESTDIR)$(bindir)/dtmail"
-else
-# The mail group may not exist on every system.
-	-chgrp mail "$(DESTDIR)$(bindir)/dtmail" && chmod 2755 "$(DESTDIR)$(bindir)/dtmail"
-endif
-else
-	chmod 0755 "$(DESTDIR)$(bindir)/dtmail"
-endif
+	-(chgrp mail $(DESTDIR)$(bindir)/dtmail && chmod 2755 $(DESTDIR)$(bindir)/dtmail)

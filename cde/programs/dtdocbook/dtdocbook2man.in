@@ -77,7 +77,7 @@ cat > /tmp/dtm.$$.psinc <<\!
 !
 
 grep '<\!-- $''XConsortium: ' $reffile | \
-sed -e 's/<\!-- $''XConsortium:/.\\"/g' -e 's/ -->//g' >> /tmp/dtm.$$.psinc
+sed -e 's/<\!-- $''XConsortium:/...\\"/g' -e 's/ -->//g' >> /tmp/dtm.$$.psinc
 
 cat >> /tmp/dtm.$$.psinc <<\!
 .de P!

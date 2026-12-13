@@ -44,9 +44,6 @@ dtsession_CFLAGS += -DUSE_X11SSEXT
 dtsession_LDADD +=  -lXss
 endif
 
-# Honor the same X11 client directory as dtlogin and dtimsstart.
-XRDB = $(if $(XBINDIR),$(XBINDIR)/xrdb,@XRDB@)
-
 DTSM_CMD1 = $(CDE_INSTALLATION_TOP)/bin/dtaction OpenHomeDir
 DTSM_CMD2 = $(CDE_INSTALLATION_TOP)/bin/dtfile -dir ~ -geometry +700+0
 DTSM_CMD4 = $(CDE_INSTALLATION_TOP)/bin/dthelpview -helpVolume Intromgr
@@ -55,6 +52,7 @@ DTSM_CMD5 = $(CDE_INSTALLATION_TOP)/bin/dtaction Dthelpgen_delay
 LOCAL_CPP_DEFINES = -DCDE_CONFIGURATION_TOP=$(CDE_CONFIGURATION_TOP) \
 		    -DCDE_INSTALLATION_TOP=$(CDE_INSTALLATION_TOP) \
 		    -DCDE_DATA_TOP=$(CDE_DATA_TOP) \
+		    -DXRDB=$(XRDB) \
 		    -DKORNSHELL=$(KSH) \
 		    -DDTSM_CMD1="\"$(DTSM_CMD1)\"" \
 		    -DDTSM_CMD2="\"$(DTSM_CMD2)\"" \
@@ -90,7 +88,7 @@ endif
 
 BUILT_SOURCES = Dtsession dtloadresources dtsession.msg sys.font	\
 	sys.resources sys.resources.ive sys.session sys.session.ive
-CLEANFILES = $(BUILT_SOURCES) dtloadresources.tmp dtloadresources.out
+CLEANFILES = $(BUILT_SOURCES)
 
 Dtsession: Dtsession.src
 	$(RM) $@
@@ -100,16 +98,10 @@ dtsession_res: dtloadresources
 	$(RM) $@
 	$(LN_S) $< $@
 
-# Substitute the executable after preprocessing: directory components
-# such as "linux" must not be expanded as preprocessor macros.
-xrdb_replacement = $(subst |,\|,$(subst &,\&,$(XRDB)))
-
 dtloadresources: dtloadresources.src
-	$(GENCPP) -P -DXCOMM=# $(LOCAL_CPP_DEFINES) $< > $@.tmp
-	$(SED) -e 's|CDE_XRDB_PROGRAM|$(xrdb_replacement)|g' $@.tmp > $@.out
-	chmod 755 $@.out
-	mv $@.out $@
-	$(RM) $@.tmp
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(LOCAL_CPP_DEFINES) $< > $@
+	chmod 755 $@
 
 dtsession.msg: dtsession.msg.src
 	$(RM) $@
@@ -136,13 +128,11 @@ sys.session.ive: sys.session.src
 	$(GENCPP) -P -DXCOMM=# $(LOCAL_CPP_DEFINES) -DIVE $< > $@
 
 
-if INSTALL_DTSESSION_SETUID
+# systems without a PAM library need dtsession to be SUID root
+
 install-exec-hook:
-if REQUIRE_DTSESSION_SETUID
-	chown root "$(DESTDIR)$(bindir)/dtsession" && \
-	    chmod 4755 "$(DESTDIR)$(bindir)/dtsession"
-else
-	-chown root "$(DESTDIR)$(bindir)/dtsession" && \
-	    chmod 4755 "$(DESTDIR)$(bindir)/dtsession"
+if !HAS_PAM_LIBRARY
+	-chown root $(DESTDIR)$(bindir)/dtsession
+	-chmod 4755 $(DESTDIR)$(bindir)/dtsession
 endif
-endif
+

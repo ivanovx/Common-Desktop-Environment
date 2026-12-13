@@ -74,7 +74,7 @@ void TTFile::TT_Exception
 	)
 {
 #ifdef IOSTREAMSWORKS
-    std::cerr << tt_status_message(tt_pointer_error(str)) << std::endl;
+    cerr << tt_status_message(tt_pointer_error(str)) << endl;
 #else
     fprintf(stderr, "%s\n", tt_status_message(tt_pointer_error(str)));
 #endif

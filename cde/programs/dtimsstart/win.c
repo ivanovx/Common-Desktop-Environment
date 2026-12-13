@@ -425,11 +425,8 @@ int	merge_RM(char *res1, char *res2)
 	}
     }
     if (!cmdbuf[0]) {
-	if ((!res1 || !*res1) && (!res2 || !*res2))
-	    return False;
-	sprintf(cmdbuf, "cat %s %s 2>/dev/null | %s -merge -quiet - 2>/dev/null",
-					res1 ? res1 : "",
-					res2 ? res2 : "", XRDB_PATH);
+	sprintf(cmdbuf, "%s %s %s 2>/dev/null | %s -merge -quiet - 2>/dev/null",
+					CAT_PATH, res1, res2, XRDB_PATH);
     }
 
     ret = system(cmdbuf);

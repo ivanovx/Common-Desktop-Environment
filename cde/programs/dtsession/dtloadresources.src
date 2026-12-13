@@ -79,8 +79,8 @@ rOWsystem=$OPENWINHOME/lib/Xdefaults
 rOWdefaults=$HOME/.OWdefaults
 #endif
 
-rFactory=CDE_DATA_TOP/config/$LANG/sys.resources
-rFactoryC=CDE_DATA_TOP/config/C/sys.resources
+rFactory=CDE_INSTALLATION_TOP/config/$LANG/sys.resources
+rFactoryC=CDE_INSTALLATION_TOP/config/C/sys.resources
 
 rCustom=CDE_CONFIGURATION_TOP/config/$LANG/sys.resources
 
@@ -166,4 +166,4 @@ display=$(echo ${display%.*} | /usr/bin/tr ".:" "__")
   if [ ! -z "$resourceFiles" ]; then
     cat $resourceFiles
   fi
-) | CDE_XRDB_PROGRAM -quiet $xrdbOption -DDISPLAY_$display
+) | XRDB -quiet $xrdbOption -DDISPLAY_$display

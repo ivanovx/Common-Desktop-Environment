@@ -119,13 +119,6 @@ static char rcsid[] = "$TOG: DtMrm.c /main/4 1999/10/14 13:35:44 mgreess $"
 #define _MrmProcessUnlock()
 #endif /* XTHREADS */
 
-/*******    Macros for C23 compatability ******/
-#if XmVersion < 2004
-#define MRMCREATE(x) ((Widget (*)())(x))
-#else
-#define MRMCREATE(x) x
-#endif
-
 /*
  *
  *  TABLE OF CONTENTS
@@ -188,43 +181,43 @@ void DtMrmInitialize (void)
      */
     MrmRegisterClass(
 		0, NULL,
-		"DtCreateEditor", MRMCREATE(DtCreateEditor),
+		"DtCreateEditor", (Widget (*)()) DtCreateEditor,
         	(WidgetClass) &dtEditorClassRec
 		);
 
     MrmRegisterClass(
 		0, NULL,
-		"DtCreateHelpDialog", MRMCREATE(DtCreateHelpDialog),
+		"DtCreateHelpDialog", (Widget (*)()) DtCreateHelpDialog,
         	(WidgetClass) &dtHelpDialogWidgetClassRec
 		);
 
     MrmRegisterClass(
 		0, NULL,
-		"DtCreateHelpQuickDialog", MRMCREATE(DtCreateHelpQuickDialog),
+		"DtCreateHelpQuickDialog", (Widget (*)()) DtCreateHelpQuickDialog,
         	(WidgetClass) &dtHelpQuickDialogWidgetClassRec
 		);
 
     MrmRegisterClass(
 		0, NULL,
-		"DtCreateMenuButton", MRMCREATE(DtCreateMenuButton),
+		"DtCreateMenuButton", (Widget (*)()) DtCreateMenuButton,
         	(WidgetClass) &dtMenuButtonClassRec
 		);
 
     MrmRegisterClass(
 		0, NULL,
-		"DtCreatePrintSetupBox", MRMCREATE(DtCreatePrintSetupBox),
+		"DtCreatePrintSetupBox", (Widget (*)()) DtCreatePrintSetupBox,
         	(WidgetClass) &dtPrintSetupBoxClassRec
 		);
 
     MrmRegisterClass(
 		0, NULL,
-		"DtCreatePrintSetupDialog", MRMCREATE(DtCreatePrintSetupDialog),
+		"DtCreatePrintSetupDialog", (Widget (*)()) DtCreatePrintSetupDialog,
         	(WidgetClass) &dtPrintSetupBoxClassRec
 		);
 
     MrmRegisterClass(
 		0, NULL,
-		"DtCreateTerm", MRMCREATE(DtCreateTerm),
+		"DtCreateTerm", (Widget (*)()) DtCreateTerm,
         	(WidgetClass) &dtTermClassRec
 		);
 

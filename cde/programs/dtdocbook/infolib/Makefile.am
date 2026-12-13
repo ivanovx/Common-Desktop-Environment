@@ -143,7 +143,7 @@ CLEANFILES = \
 	     lex.cc
 
 OL_DataExpr.C: OL_DataExpr.yy
-	$(YACC) $(AM_YFLAGS) -p ol_data -b OL_DataExpr -o OL_DataExpr.tab.c $<
+	$(YACC) $(AM_YFLAGS) -p ol_data -b OL_DataExpr $<
 	mv OL_DataExpr.tab.c $@
 
 ContentType.C: ContentType.ll OL_DataExpr.C

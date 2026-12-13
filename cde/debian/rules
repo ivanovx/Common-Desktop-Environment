@@ -1,7 +1,5 @@
 #!/usr/bin/make -f
 export DH_VERBOSE = 1
-export IFFEFLAGS = -d1
-export DEB_BUILD_MAINT_OPTIONS = optimize=-lto
 DEB_HOST_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
 
 %:
@@ -9,7 +7,7 @@ DEB_HOST_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
 
 override_dh_auto_configure:
 	./autogen.sh
-	dh_auto_configure -- --prefix=/usr --bindir=/usr/bin
+	dh_auto_configure -- --prefix=/usr
 
 override_dh_auto_build:
 	dh_auto_build
@@ -69,6 +67,7 @@ override_dh_auto_install:
 	for d in debian/tmp debian/cde-desktop; do \
 		if [ -d "$$d" ]; then \
 			chmod 0644 "$$d/usr/dt/config/sys.dtprofile" 2>/dev/null || true; \
+			chmod 0644 "$$d/usr/lib/$(DEB_HOST_MULTIARCH)/dtksh/DtFuncs.dtsh" 2>/dev/null || true; \
 		fi; \
 	done
 	for d in debian/tmp debian/cde-desktop; do \

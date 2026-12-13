@@ -11,9 +11,9 @@ XCOMM   (c) Copyright 1993, 1994 Hewlett-Packard Company
 XCOMM   (c) Copyright 1993, 1994 International Business Machines Corp.
 XCOMM   (c) Copyright 1993, 1994 Novell, Inc.
 XCOMM
-XCOMM   BEST TO NOT EDIT CDE_DATA_TOP/config/Xservers directly.
+XCOMM   BEST TO NOT EDIT CDE_INSTALLATION_TOP/config/Xservers directly.
 XCOMM
-XCOMM   CDE_DATA_TOP/config/Xservers is a factory-default file and will
+XCOMM   CDE_INSTALLATION_TOP/config/Xservers is a factory-default file and will
 XCOMM   be unconditionally overwritten upon subsequent installation.
 XCOMM   Before making changes to the file, should copy it to the configuration 
 XCOMM   directory, CDE_CONFIGURATION_TOP/config. 
@@ -94,19 +94,19 @@ XCOMM ##########################################################################
 #if defined (_AIX) && defined (AIXV4)
    :0   Local local@console /usr/lpp/X11/defaults/xserverrc -T -force :0
 #elif defined (_AIX)
-   :0	Local local@console X11_BIN_DIR(/usr/bin/X11)/X -T -force :0
+   :0	Local local@console /usr/bin/X11/X -T -force :0
 #elif defined (sun)
-   :0	Local local_uid@console root X11_BIN_DIR(/usr/bin)/Xorg :0 -nobanner
+   :0	Local local_uid@console root /usr/bin/Xorg :0 -nobanner
 #elif defined (_NO_CONSOLE)
 XCOMM   *	Local local@console /usr/bin/X :0
 #elif defined (__linux__)
-   :0	Local local_uid@tty1 root X11_BIN_DIR(/usr/bin)/X :0
+   :0	Local local_uid@tty1 root /usr/bin/X :0 
 #elif defined (__OpenBSD__)
-   :0   Local local_uid@console root X11_BIN_DIR(/usr/X11R6/bin)/X :0
+   :0   Local local_uid@console root /usr/X11R6/bin/X :0
 #elif defined (__NetBSD__)
-   :0   Local local@console X11_BIN_DIR(/usr/X11R7/bin)/X :0
+   :0   Local local@console /usr/X11R7/bin/X :0
 #elif defined (__FreeBSD__)
-   :0   Local local@console X11_BIN_DIR(/usr/local/bin)/X :0
+   :0   Local local@console /usr/local/bin/X :0
 #else
-   *	Local local@console X11_BIN_DIR(/usr/bin/X11)/X :0
+   *	Local local@console /usr/bin/X11/X :0
 #endif

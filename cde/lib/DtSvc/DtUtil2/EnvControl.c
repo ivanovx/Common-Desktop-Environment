@@ -70,27 +70,6 @@ static unsigned int envBitVector = 0;
 
 static void _EnvAdd (char *, char *, unsigned int);
 
-/* Return the beginning of a complete colon-delimited PATH component. */
-static const char *
-findPathComponent(const char *path, const char *component)
-{
-    size_t length = strlen(component);
-    const char *entry = path;
-
-    if (!length)
-        return NULL;
-    while (entry)
-    {
-        const char *end = strchr(entry, ':');
-        size_t entryLength = end ? (size_t)(end - entry) : strlen(entry);
-        if (entryLength == length && !strncmp(entry, component, length))
-            return entry;
-        entry = end ? end + 1 : NULL;
-    }
-    return NULL;
-}
-
-
 
 /****************************************************************
 * NOTES on an application's environ(5):
@@ -350,7 +329,7 @@ _DtEnvControl(
     static int environSetup = 0;
 
     char *tempString;  
-    const char *ptr; /* used for indexing into the $PATH */
+    char *ptr; /* used for indexing into the $PATH */
     int returnValue = DT_ENV_NO_OP;
     int bytes_needed;
 
@@ -408,7 +387,7 @@ _DtEnvControl(
 		/*
 		 *  First, ensure that BIN_PATH_STRING isn't already there.
 		 */
-		if (!tempString || !findPathComponent(tempString, BIN_PATH_STRING))
+		if (!tempString || !(strstr(tempString, BIN_PATH_STRING)))
 		{
 		    if (!tempString)
 		    {
@@ -445,23 +424,95 @@ _DtEnvControl(
 			        strlen(BIN_PATH_STRING) + 4;
 
 		        _postDtEnvironment.binPath = XtMalloc(bytes_needed);
-			/* Insert CDE before the configured X11 directory,
-			 * otherwise before /usr/bin, or at the front of PATH.
-			 * Match complete components and do not modify getenv's
-			 * storage while constructing the new value.
-			 */
-			ptr = findPathComponent(tempString, X_BIN_PATH_STRING);
-			if (!ptr)
-			    ptr = findPathComponent(tempString, "/usr/bin");
+#ifdef sun
+			if ((ptr = strstr(tempString, "/usr/openwin/bin")))
+#elif defined(CSRG_BASED)
+			if ((ptr = strstr(tempString, "/usr/X11R6/bin")))
+#elif defined(__linux__)
+			if ((ptr = strstr(tempString, "/usr/bin")))
+#else
+			if ((ptr = strstr(tempString, "/usr/bin/X11")))
+#endif
+			{
+			     /* 
+			      * Shorten the string in tempString
+			      * to the initial segment, up to the 
+			      * initial slash in "/usr/bin/X11"
+			      */
+			     if (ptr != tempString)
+			     {
+			        /* 
+				 * then put our dt string just ahead of 
+				 * "/usr/bin/X11" in the new PATH 
+				 */
+				 *(ptr - 1) = '\0'; 
+				 sprintf(_postDtEnvironment.binPath,
+				   "%s=%s:%s:%s",
+				    BIN_PATH_ENVIRON,
+				    tempString,
+				    BIN_PATH_STRING,
+				    ptr);
+			     }
+			     else
+			     {
+				/*
+				 *  Turns out that "/usr/bin/X11"
+				 *  is at the front of the PATH, so...
+				 */
+				sprintf(_postDtEnvironment.binPath,
+				    "%s=%s:%s",
+				    BIN_PATH_ENVIRON,
+				    BIN_PATH_STRING,
+				    tempString);
+			    }
 
-			if (ptr && ptr != tempString)
-			    sprintf(_postDtEnvironment.binPath, "%s=%.*s:%s:%s",
-			            BIN_PATH_ENVIRON, (int)(ptr - tempString - 1),
-			            tempString, BIN_PATH_STRING, ptr);
+			}
+			else if (ptr = strstr(tempString, "/usr/bin"))
+			{
+			     /* 
+			      * Shorten the string in tempString
+			      * to the initial segment, up to the 
+			      * initial slash in "/usr/bin"
+			      */
+			     if (ptr != tempString)
+			     {
+			        /* 
+				 * then put our dt string just ahead of 
+				 * "/usr/bin" in the new PATH 
+				 */
+
+				 *(ptr - 1) = '\0'; 
+				 sprintf(_postDtEnvironment.binPath,
+				   "%s=%s:%s:%s",
+				    BIN_PATH_ENVIRON,
+				    tempString,
+				    BIN_PATH_STRING,
+				    ptr);
+			     }
+			     else
+			     {
+				/*
+				 *  Turns out that "/usr/bin"
+				 *  is at the front of the PATH, so...
+				 */
+				sprintf(_postDtEnvironment.binPath,
+				    "%s=%s:%s",
+				    BIN_PATH_ENVIRON,
+				    BIN_PATH_STRING,
+				    tempString);
+			    }
+			}
 			else
-			    sprintf(_postDtEnvironment.binPath, "%s=%s:%s",
-			            BIN_PATH_ENVIRON, BIN_PATH_STRING, tempString);
-
+			{
+			    /* 
+			     * Put our dt string on the front of the PATH 
+			     */
+			    sprintf(_postDtEnvironment.binPath,
+				"%s=%s:%s",
+				BIN_PATH_ENVIRON,
+				BIN_PATH_STRING,
+				tempString);
+			}
 		    }
 
 		    _EnvAdd (BIN_PATH_ENVIRON, 

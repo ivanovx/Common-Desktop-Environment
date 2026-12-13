@@ -2,29 +2,8 @@ MAINTAINERCLEANFILES = Makefile.in
 
 SUBDIRS = il
 
-cfgdir = $(CDE_DATA_TOP)/config/svc
+cfgdir = $(CDE_INSTALLATION_TOP)/config/svc
 dist_cfg_DATA = CDE.lcx
-
-# LocaleXlate selects a database using uname's system name.
-# Automake includes all conditional data files in source distributions.
-if LINUX
-dist_cfg_DATA += Linux.lcx
-endif
-if FREEBSD
-dist_cfg_DATA += FreeBSD.lcx
-endif
-if NETBSD
-dist_cfg_DATA += NetBSD.lcx
-endif
-if OPENBSD
-dist_cfg_DATA += OpenBSD.lcx
-endif
-if SOLARIS
-dist_cfg_DATA += SunOS.lcx
-endif
-if AIX
-dist_cfg_DATA += AIX.lcx
-endif
 
 
 lib_LTLIBRARIES = libDtHelp.la

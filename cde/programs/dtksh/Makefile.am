@@ -4,11 +4,9 @@ CLEANFILES = init.c DtFuncs.dtsh libshell.a
 
 SUBDIRS = examples
 
-kshdir = $(CDE_DTKSH_DATA_DIR)
+kshdir = ${libdir}/dtksh
 
-# Dtksh shell functions are architecture-independent data.
-nodist_ksh_DATA = DtFuncs.dtsh
-EXTRA_DIST = DtFuncs.sh
+dist_ksh_SCRIPTS = DtFuncs.dtsh
 
 KSH93SRC = ./ksh93
 
@@ -16,7 +14,7 @@ KSH93LIBSHELL = $(KSH93SRC)/lib/libshell.a
 
 bin_PROGRAMS = dtksh
 
-BUILT_SOURCES = init.c DtFuncs.dtsh
+BUILT_SOURCES = init.c
 
 # Put all SHOPT definitions here.  It is vital that dtksh and ksh93
 # are built with the same options.  We pass this list to both the
@@ -60,10 +58,8 @@ dtksh_SOURCES = init.c \
                 extra.c \
                 msgs.c
 
-# ksh93 has its own feature detection and header search paths.  Use
-# the separately configured flags rather than CDE's augmented CFLAGS.
 ksh93/bin/ksh:
-	ksh93/bin/package flat make CCFLAGS='$(KSH93_CFLAGS) $(KSH93_SHOPTS)'
+	ksh93/bin/package flat make CCFLAGS='$(KSH93_SHOPTS)'
 
 init.c: ksh93/bin/ksh
 	$(CP) ksh93/src/cmd/ksh93/sh/init.c ./
@@ -79,5 +75,5 @@ check-local:
 clean-local:
 	ksh93/bin/package clean
 
-DtFuncs.dtsh: $(srcdir)/DtFuncs.sh
-	$(CP) $(srcdir)/DtFuncs.sh $@
+DtFuncs.dtsh:
+	$(CP) DtFuncs.sh DtFuncs.dtsh

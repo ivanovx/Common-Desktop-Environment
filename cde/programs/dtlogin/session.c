@@ -89,10 +89,6 @@
 #ifdef sun
 # include "solaris.h"
 #endif
-#ifdef PAM
-# include <utmpx.h>
-# include "pam_svc.h"
-#endif
 
 #ifdef __KERBEROS
 # include <krb.h>
@@ -302,7 +298,7 @@ SessionPingFailed( struct display *d )
 
 #   ifdef PAM 
 	    PamAccounting( verify.argv[0], d->name, d->utmpId, user, 
-			   ttyLine, clientPid, ACCOUNTING, 0);
+			   ttyLine, clientPid, ACCOUNTING, NULL);
 #   else
 	    solaris_accounting( verify.argv[0], d->name, d->utmpId, user, 
 				ttyLine, clientPid, ACCOUNTING, NULL);
@@ -628,7 +624,7 @@ ManageSession( struct display *d )
 
 #   ifdef PAM
 	PamAccounting( verify.argv[0], d->name, d->utmpId, user, 
-		       ttyLine, clientPid, ACCOUNTING, 0);
+		       ttyLine, clientPid, ACCOUNTING, NULL);
 #   else
 	solaris_accounting( verify.argv[0], d->name, d->utmpId, user, 
 			    ttyLine, clientPid, ACCOUNTING, NULL);
@@ -751,7 +747,7 @@ LoadAltDtsResources(struct display *d)
 		i = atoi(tempbuf);
     }
 
-    strcpy(dirname[0],CDE_DATA_TOP "/config/%L/Xresources.d/");
+    strcpy(dirname[0],CDE_INSTALLATION_TOP "/config/%L/Xresources.d/");
     strcpy(dirname[1],CDE_CONFIGURATION_TOP "/config/%L/Xresources.d/");
 
     for(j = 0; j < 2 ; ++j)
@@ -1263,7 +1259,7 @@ StartClient( struct verify_info *verify, struct display *d, int *pidp )
 
 #   ifdef PAM
 	    PamAccounting(verify->argv[0], d->name, d->utmpId, user, 
-			  ttyLine, getpid(), USER_PROCESS, 0);
+			  ttyLine, getpid(), USER_PROCESS, NULL);
 #   else
 	    solaris_accounting(verify->argv[0], d->name, d->utmpId, user, 
 			       ttyLine, getpid(), USER_PROCESS, NULL);
@@ -1545,11 +1541,7 @@ StartClient( struct verify_info *verify, struct display *d, int *pidp )
 
 	i = 0;
 	if ( password ) {
-#if defined(DTLOGIN_X11_BINDIR) && defined(_AIX)
-	    failsafeArgv[i++] = DTLOGIN_X11_BINDIR "/aixterm";
-#elif defined(DTLOGIN_X11_BINDIR)
-	    failsafeArgv[i++] = DTLOGIN_X11_BINDIR "/xterm";
-#elif defined(_AIX)
+#if defined(_AIX)
 	    failsafeArgv[i++] = "/usr/bin/X11/aixterm";
 #elif defined(sun)
 	    failsafeArgv[i++] = "/usr/openwin/bin/xterm";

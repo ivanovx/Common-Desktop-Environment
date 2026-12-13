@@ -98,6 +98,7 @@ class DtApp : public Application
 
    int connect_timeout; // connect timeout to contact server
    long Frequency;
+   char *old_dbsearchpath;
    boolean save_state;
 
  public:

@@ -31,7 +31,6 @@
 #ifndef _CMXDR_H
 #define _CMXDR_H
 
-#include <stdint.h>
 #include <EUSCompat.h>
 #include "ansi_c.h"
 #include "csa.h"
@@ -39,28 +38,6 @@
 /*
  * xdr routines for xapia csa data structures
  */
-
-/*
- * XDR longs are signed 32-bit values.  Some RPC implementations
- * zero-extend them into a 64-bit long, so use a signed int for the
- * wire value and check the range before narrowing on encode.
- */
-static inline bool_t
-xdr_time_long(XDR *xdrs, long *objp)
-{
-	int seconds = 0;
-
-	if (xdrs->x_op == XDR_ENCODE) {
-		if (*objp < INT32_MIN || *objp > INT32_MAX)
-			return (FALSE);
-		seconds = (int)*objp;
-	}
-	if (!xdr_int(xdrs, &seconds))
-		return (FALSE);
-	if (xdrs->x_op == XDR_DECODE)
-		*objp = seconds;
-	return (TRUE);
-}
 
 bool_t xdr_CSA_extension(XDR *xdrs, CSA_extension *objp);
 

@@ -28,20 +28,14 @@ CPP_TARGETS = dtterm.ti DtTermFallBackResources.c.src	\
 BUILT_SOURCES = $(CPP_TARGETS)
 CLEANFILES = $(CPP_TARGETS)
 
-TRADCPP = $(top_builddir)/util/tradcpp/tradcpp
-
-$(TRADCPP):
-	$(MAKE) -C $(top_builddir)/util/tradcpp tradcpp
-
-cfgdir = $(CDE_DATA_TOP)/config
+cfgdir = $(CDE_INSTALLATION_TOP)/config
 dist_cfg_DATA = dtterm.ti
-EXTRA_DIST = terminfoChecklist terminfoCreate install-terminfo.sh
 
-Dtterm.ad: Dtterm.ad.src $(TRADCPP)
+Dtterm.ad: Dtterm.ad.src
 	$(RM) $@
 	$(GENCPP) -P -DXCOMM=# $< > $@
 
-DtTermFallBackResources.c.src: Dtterm.ad.src $(TRADCPP)
+DtTermFallBackResources.c.src: Dtterm.ad.src
 	$(RM) $@
 	$(GENCPP) -P -DXCOMM=# -DFALLBACK_RESOURCES $< > $@
 
@@ -49,22 +43,13 @@ DtTermFallBackResources.c: DtTermFallBackResources.c.src
 	$(RM) $@
 	./mkfallbk < DtTermFallBackResources.c.src > $@
 
-dtterm.ti: terminfoChecklist terminfoCreate $(TRADCPP)
+dtterm.ti: terminfoChecklist
 	$(RM) $@
-	CPP="$(GENCPP)" $(SHELL) "$(srcdir)/terminfoCreate" < "$<" > "$@"
-
-.PHONY: install-terminfo
-install-terminfo: dtterm.ti
-	$(SHELL) "$(srcdir)/install-terminfo.sh" "$(TIC)" "$(DESTDIR)" "$(TERMINFO)" "$<"
+	CPP="$(GENCPP)" $(SHELL) terminfoCreate < terminfoChecklist > $@
 
 install-exec-hook:
-if INSTALL_DTTERM_SETUID
-if REQUIRE_DTTERM_SETUID
-	chown root "$(DESTDIR)$(bindir)/dtterm"
-	chmod 4755 "$(DESTDIR)$(bindir)/dtterm"
-else
-	-chown root "$(DESTDIR)$(bindir)/dtterm" && chmod 4755 "$(DESTDIR)$(bindir)/dtterm"
+if !HAS_UTEMPTER_LIBRARY
+	-chown root $(DESTDIR)$(bindir)/dtterm
+	-chmod 4755 $(DESTDIR)$(bindir)/dtterm
 endif
-else
-	chmod 0755 "$(DESTDIR)$(bindir)/dtterm"
-endif
+	@TIC@ dtterm.ti

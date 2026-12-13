@@ -236,10 +236,10 @@ fi
   HASH
   HASH Locate configuration file directories
   HASH
-  XDIR=X11_BIN_DIR(XPROJECTROOT/bin)
+  XDIR=XPROJECTROOT/bin
   DT_BINPATH=CDE_INSTALLATION_TOP/bin
   DT_INSTALL=CDE_INSTALLATION_TOP
-  DT_INSTALL_CONFIG=CDE_DATA_TOP/config
+  DT_INSTALL_CONFIG=CDE_INSTALLATION_TOP/config
   DT_CONFIG=CDE_CONFIGURATION_TOP/config
   DT_CONFIG_PATH="$DT_INSTALL_CONFIG $DT_CONFIG"
 
@@ -305,7 +305,7 @@ XCOMM ##########################################################################
 
   xdmstart_session[0]="$HOME/.xsession"
   xdmstart_session[1]=cpp_XDMSYS
-  xdmstart_session[2]="X11_BIN_DIR()/xterm -geometry 80x24+10+10 -ls"
+  xdmstart_session[2]="xterm -geometry 80x24+10+10 -ls"
   xdmstart_hello="$XDIR/xsetroot -default &"
 
 

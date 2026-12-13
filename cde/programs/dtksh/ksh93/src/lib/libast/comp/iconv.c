@@ -35,7 +35,7 @@
 
 #include <ccode.h>
 #include <ctype.h>
-#include "std/iconv.h"
+#include <iconv.h>
 
 #include "lclib.h"
 

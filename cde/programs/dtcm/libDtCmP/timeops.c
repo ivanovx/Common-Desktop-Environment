@@ -71,7 +71,6 @@ static char sccsid[] = "@(#)timeops.c 1.13 95/05/02 Copyr 1991 Sun Microsystems,
 
 #include <sys/param.h>
 #include <sys/time.h>
-#include <time.h>
 #include <csa.h>
 #include "util.h"
 #include "timeops.h"
@@ -958,12 +957,16 @@ set_timezone(char *tzname)
 {
 	static char tzenv[MAXPATHLEN];
 
-	if (tzname == NULL) {
-		if (unsetenv("TZ") == 0)
-			tzset();
-		else
-			perror("unsetenv");
-	} else {
+#ifdef SVR4
+        /* I don't like using 'system', but this does the right
+	 * thing according to tha man pages
+	 */
+	if (tzname==NULL) system("unset TZ\n");
+#else
+	if (tzname==NULL) tzsetwall();
+#endif /* SVR4 */
+
+	else {
 		sprintf(tzenv, "TZ=%s", tzname);
 		putenv(tzenv);
 		tzset();

@@ -1,6 +1,4 @@
 dnl From stackoverflow, with some changes
-dnl GCC may silently accept unknown -Wno- options. Check the positive
-dnl form too, but only retain the originally requested option.
 dnl @synopsis CXX_FLAGS_CHECK [compiler flags]
 dnl @summary check whether compiler supports given C++ flags or not
 AC_DEFUN([CXX_FLAG_CHECK],
@@ -8,7 +6,7 @@ AC_DEFUN([CXX_FLAG_CHECK],
   AC_MSG_CHECKING([if $CXX supports $1])
   AC_LANG_PUSH([C++])
   ac_saved_cxxflags="$CXXFLAGS"
-  CXXFLAGS="-Werror m4_bpatsubst([$1], [^-Wno-\(.*\)$], [-W\1 $1])"
+  CXXFLAGS="-Werror $1"
   AC_COMPILE_IFELSE([AC_LANG_PROGRAM([])],
     [cxx_flag_check=yes],
     [cxx_flag_check=no]
@@ -27,7 +25,7 @@ AC_DEFUN([C_FLAG_CHECK],
   AC_MSG_CHECKING([if $CC supports $1])
   AC_LANG_PUSH([C])
   ac_saved_ccflags="$CFLAGS"
-  CFLAGS="-Werror m4_bpatsubst([$1], [^-Wno-\(.*\)$], [-W\1 $1])"
+  CFLAGS="-Werror $1"
   AC_COMPILE_IFELSE([AC_LANG_PROGRAM([])],
     [cc_flag_check=yes],
     [cc_flag_check=no]

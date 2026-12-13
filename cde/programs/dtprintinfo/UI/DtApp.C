@@ -83,6 +83,7 @@ DtApp::DtApp(char *progname, int *argc, char **argv) :
 {
    save_state = false;
    connect_timeout = 15;
+   old_dbsearchpath = NULL;
    uid_t old_uid;
    single_printer = NULL;
    app_mode = SINGLE_PRINTER;
@@ -158,16 +159,21 @@ DtApp::DtApp(char *progname, int *argc, char **argv) :
        }
       char *lang = getenv("LANG");
       char *DBSearchPath = getenv("DTDATABASESEARCHPATH");
+      old_dbsearchpath = STRDUP(DBSearchPath);
       char *buf;
       if (!(lang && *lang))
 	 lang = "C";
-      const char prefix[] = "DTDATABASESEARCHPATH="
-                            CDE_CONFIGURATION_TOP "/appconfig/types/";
-      const char *searchPath = DBSearchPath ? DBSearchPath : "";
-      size_t size = sizeof(prefix) + strlen(lang) + strlen(searchPath) + 1;
-      buf = new char[size];
-      snprintf(buf, size, "%s%s%s%s", prefix, lang,
-               *searchPath ? "," : "", searchPath);
+      if (DBSearchPath && *DBSearchPath)
+       {
+         buf = new char[strlen(DBSearchPath) + strlen(lang) + 50];
+         sprintf(buf, "DTDATABASESEARCHPATH=/etc/dt/appconfig/types/%s,%s",
+		 lang, DBSearchPath);
+       }
+      else
+       {
+         buf = new char[strlen(DBSearchPath) + strlen(lang) + 50];
+         sprintf(buf, "DTDATABASESEARCHPATH=/etc/dt/appconfig/types/%s", lang);
+       }
       putenv(buf);
     }
 
@@ -547,11 +553,9 @@ void DtApp::OpenClose(BaseUI *obj)
     {
       printer_icon = (DtPrinterIcon *)obj;
       queue = printer_icon->QueueObj();
-      const char command[] = "env DTDATABASESEARCHPATH= "
-                             CDE_INSTALLATION_TOP "/bin/dtaction %s_Print &";
-      size_t size = sizeof(command) + strlen(queue->Name());
-      char *s = new char[size];
-      snprintf(s, size, command, queue->Name());
+      char *s = new char[strlen(queue->Name()) + STRLEN(old_dbsearchpath) + 90];
+      sprintf(s, "env DTDATABASESEARCHPATH=%s /usr/dt/bin/dtaction %s_Print &",
+	      (old_dbsearchpath ? "" : old_dbsearchpath), queue->Name());
       window->WorkingCursor(true);
       window->AddTimeOut(TurnOffHourGlass, NULL, 5000);
       Invoke *_thread = new Invoke(s, NULL, NULL, old_uid);

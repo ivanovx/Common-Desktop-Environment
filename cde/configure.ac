@@ -30,14 +30,7 @@ AC_CANONICAL_HOST
 AC_CANONICAL_BUILD
 
 dnl These must be up here for the compiler search list to actually work
-AC_ARG_VAR([KSH93_CFLAGS],
-    [C compiler flags for bundled ksh93 (default: initial CFLAGS)])
-
 AC_PROG_CC([cc gcc clang])
-dnl Preserve the caller's flags (or the compiler defaults) before CDE
-dnl adds dependency include paths and other project-specific options.
-dnl An explicitly empty KSH93_CFLAGS is a valid override.
-AS_IF([test "${KSH93_CFLAGS+set}" != set], [KSH93_CFLAGS="$CFLAGS"])
 AC_PROG_CXX([c++ g++ clang++])
 
 LT_INIT
@@ -76,16 +69,7 @@ dnl other things as we go along.
 EXTRA_LIBS=""
 EXTRA_INCS=""
 
-dnl Use Motif's advertised compiler interface when pkg-config metadata is
-dnl available. Some Motif implementations expose dependencies such as Xft
-dnl through their public headers. Keep the legacy library detection below
-dnl for Motif implementations without pkg-config metadata and for CDE's
-dnl existing linker ordering.
-PKG_CHECK_MODULES([MOTIF], [motif],
-    [CPP_COMPILER_FLAGS="${CPP_COMPILER_FLAGS} ${MOTIF_CFLAGS}"],
-    [:])
-
-# Platforms with native PAM support.
+# pam currently only works on netbsd (9.2 tested) and linux
 supports_pam=no
 
 case "${build_os}" in
@@ -98,7 +82,6 @@ case "${build_os}" in
 	freebsd*)
 		build_freebsd=yes
 		bsd=yes
-                supports_pam=yes
                 # fbsd needs the iconv plug to avoid conflict with libiconv
                 # and libc implementations.  We prefer the libc impl.
                 SOURCE_CPP_DEFINES="${SOURCE_CPP_DEFINES} -DLIBICONV_PLUG"
@@ -114,7 +97,6 @@ case "${build_os}" in
 		;;
 	solaris*|sun*)
 		build_solaris=yes
-		SOURCE_CPP_DEFINES="${SOURCE_CPP_DEFINES} -DSVR4 -D__EXTENSIONS__"
 		;;
 	aix*)
 		build_aix=yes
@@ -260,7 +242,7 @@ AM_CONDITIONAL([MISC_FIXED], [test -n "$enable_misc_fixed"])
 dnl Build the help and dtinfo docs?
 AC_ARG_ENABLE([docs],
         AS_HELP_STRING([--disable-docs], [Disable building help/dtinfo docs (default=no)]),
-        [test "x$enableval" = "xno" && disable_docs="yes"], [disable_docs=""]
+        [disable_docs="yes"], [disable_docs=""]
 )
 AM_CONDITIONAL([BUILD_DOCS], [test -z "$disable_docs"])
 
@@ -269,35 +251,6 @@ AC_ARG_ENABLE([xrender],
         AS_HELP_STRING([--disable-xrender], [Disable use of the Xrender extension (default=auto)]),
         [disable_xrender="yes"], [disable_xrender=""]
 )
-
-dnl dtterm installation permissions
-AC_ARG_ENABLE([dtterm-setuid],
-        [AS_HELP_STRING([--enable-dtterm-setuid], [Require setuid-root dtterm (default: auto)])
-AS_HELP_STRING([--disable-dtterm-setuid], [Install dtterm without setuid root])],
-        [], [enable_dtterm_setuid=auto])
-AS_CASE([$enable_dtterm_setuid], [yes|no|auto], [],
-        [AC_MSG_ERROR([invalid value for --enable-dtterm-setuid: $enable_dtterm_setuid (use yes, no, or auto)])])
-
-dnl dtappgather installation permissions
-AC_ARG_ENABLE([dtappgather-setuid],
-        [AS_HELP_STRING([--enable-dtappgather-setuid], [Require setuid-root dtappgather (default: auto)])
-AS_HELP_STRING([--disable-dtappgather-setuid], [Leave dtappgather privileges to the installer])],
-        [], [enable_dtappgather_setuid=auto])
-AS_CASE([$enable_dtappgather_setuid], [yes|no|auto], [],
-        [AC_MSG_ERROR([invalid value for --enable-dtappgather-setuid: $enable_dtappgather_setuid (use yes, no, or auto)])])
-AM_CONDITIONAL([INSTALL_DTAPPGATHER_SETUID], [test "$enable_dtappgather_setuid" != no])
-AM_CONDITIONAL([REQUIRE_DTAPPGATHER_SETUID], [test "$enable_dtappgather_setuid" = yes])
-
-dnl dtmail installation permissions
-AC_ARG_ENABLE([dtmail-setgid],
-        [AS_HELP_STRING([--enable-dtmail-setgid@<:@=auto|yes|no@:>@],
-            [Require setgid-mail dtmail with yes (default: auto, best effort)])
-AS_HELP_STRING([--disable-dtmail-setgid], [Install dtmail without setgid mail])],
-        [], [enable_dtmail_setgid=auto])
-AS_CASE([$enable_dtmail_setgid], [yes|no|auto], [],
-        [AC_MSG_ERROR([invalid value for --enable-dtmail-setgid: $enable_dtmail_setgid (use yes, no, or auto)])])
-AM_CONDITIONAL([INSTALL_DTMAIL_SETGID], [test "$enable_dtmail_setgid" != no])
-AM_CONDITIONAL([REQUIRE_DTMAIL_SETGID], [test "$enable_dtmail_setgid" = yes])
 
 dnl copied from xdm...
 
@@ -359,8 +312,8 @@ dnl ----------------------------------------------------------------------
 AC_ARG_WITH([cde-data-dir],
     AS_HELP_STRING([--with-cde-data-dir=DIR],
         [directory for CDE arch-independent data
-         (backdrops, palettes, types, app-defaults, appconfig,
-         factory config, infolib, lib/nls) @<:@default=PREFIX@:>@]),
+         (backdrops, palettes, types, app-defaults, appconfig, infolib,
+         lib/nls) @<:@default=PREFIX@:>@]),
     [CDE_DATA_TOP="$withval"],
     [CDE_DATA_TOP='${prefix}'])
 
@@ -388,11 +341,9 @@ dnl ${ac_default_prefix} which always resolves to AC_PREFIX_DEFAULT
 dnl (/usr/dt) regardless of --prefix, so packagers passing --prefix=/usr
 dnl unexpectedly got /usr/dt baked into their binaries.
 CDE_INSTALLATION_TOP='${prefix}'
-CDE_DTKSH_DATA_DIR='${CDE_DATA_TOP}/dtksh'
 CDE_USER_TOP=.dt
 
 AC_SUBST(CDE_INSTALLATION_TOP)
-AC_SUBST(CDE_DTKSH_DATA_DIR)
 AC_SUBST(CDE_DATA_TOP)
 AC_SUBST(CDE_CONFIGURATION_TOP)
 AC_SUBST(CDE_LOGFILES_TOP)
@@ -472,12 +423,6 @@ AX_PTHREAD
 
 AC_PATH_X
 AC_PATH_XTRA
-
-dnl dtcodegen needs the X11 directories, without host compiler or linker flags.
-AS_IF([test "x$no_x" != xyes], [
-    AC_SUBST([ABMF_X_INCLUDEDIR], ["$x_includes"])
-    AC_SUBST([ABMF_X_LIBDIR], ["$x_libraries"])
-])
 
 dnl check some compiler flags
 C_FLAG_CHECK([-Wno-format-truncation])
@@ -592,17 +537,7 @@ dnl libraries
 AC_CHECK_LIB(m, cosf)
 AC_SEARCH_LIBS(dlopen, [dl dld], [], [])
 
-dnl dtaction includes crypt.h directly on Linux and Solaris.
-dnl Other platforms may declare crypt() through different system headers.
-AS_CASE([$host_os],
-    [linux*|solaris*|sunos*], [
-        AC_CHECK_HEADERS([crypt.h], [],
-            [AC_MSG_ERROR([crypt.h is required on this platform; install the libcrypt development headers])])
-    ])
-
-dnl crypt() may be supplied by libc or by a separate libcrypt.
-AC_SEARCH_LIBS([crypt], [crypt], [],
-    [AC_MSG_ERROR([crypt() was not found in libc or libcrypt; install the libcrypt development library])])
+AC_CHECK_LIB(crypt, crypt)
 dnl this should be configurable, for now it is required
 AC_CHECK_LIB(Xinerama, XineramaQueryScreens,
                 [SOURCE_CPP_DEFINES="${SOURCE_CPP_DEFINES} -DUSE_XINERAMA"],
@@ -629,12 +564,6 @@ AC_CHECK_SIZEOF([int])
 AC_CHECK_SIZEOF([long])
 AC_CHECK_SIZEOF([long long])
 AC_CHECK_SIZEOF([time_t])
-
-dnl Some RPC implementations provide xdr_int64_t but not xdr_hyper.
-AC_CHECK_DECLS([xdr_hyper, xdr_int64_t], [], [], [
-AC_INCLUDES_DEFAULT
-#include <rpc/rpc.h>
-])
 
 AC_STRUCT_TIMEZONE
 AC_CHECK_DECLS([timezone],,,
@@ -693,24 +622,19 @@ dnl iconv
 AM_ICONV
 
 dnl figure out pam support
-dnl PAM is supported on Linux, FreeBSD and NetBSD.
+dnl Right now this only works on linux and netbsd (9.2 tested)
 
-dnl These are install destinations. libpam selects the runtime policy path.
+dnl PAM configuration directory - configurable for non-root installs
 AC_ARG_WITH([pam-dir],
   AS_HELP_STRING([--with-pam-dir=DIR],
-    [absolute installation directory for dtlogin and dtsession PAM policies
-     (default: /etc/pam.d; FreeBSD: /usr/local/etc/pam.d)]),
-  [AS_CASE([$withval],
-     [*/../*|*/..], [AC_MSG_ERROR([--with-pam-dir cannot contain '..' path components])],
-     [/*], [PAM_CONFDIR="$withval"
-            DTSESSION_PAM_CONFDIR="$withval"],
-     [AC_MSG_ERROR([--with-pam-dir requires an absolute directory])])],
-  [AS_IF([test "$build_freebsd" = yes],
-     [PAM_CONFDIR=/usr/local/etc/pam.d],
-     [PAM_CONFDIR=/etc/pam.d])
-   DTSESSION_PAM_CONFDIR="$PAM_CONFDIR"])
+    [directory for PAM configuration files (default: /etc/pam.d, or PREFIX/etc/pam.d if prefix is not /usr)]),
+  [PAM_CONFDIR="$withval"],
+  [if test "x$cde_prefix" = "x/usr" -o "x$cde_prefix" = "x/usr/local"; then
+     PAM_CONFDIR="/etc/pam.d"
+   else
+     PAM_CONFDIR="${cde_prefix}/etc/pam.d"
+   fi])
 AC_SUBST(PAM_CONFDIR)
-AC_SUBST(DTSESSION_PAM_CONFDIR)
 
 if test "$supports_pam" = "yes"
 then
@@ -725,33 +649,12 @@ fi
 
 AM_CONDITIONAL([HAS_PAM_LIBRARY], [test "x$ac_cv_lib_pam_pam_start" = "xyes"])
 
-AC_ARG_ENABLE([dtsession-setuid],
-        [AS_HELP_STRING([--enable-dtsession-setuid@<:@=auto|yes|no@:>@],
-            [Require setuid-root dtsession with yes (default: auto, try only without PAM)])
-AS_HELP_STRING([--disable-dtsession-setuid], [Leave dtsession privileges to the installer])],
-        [], [enable_dtsession_setuid=auto])
-AS_CASE([$enable_dtsession_setuid], [yes|no|auto], [],
-        [AC_MSG_ERROR([invalid value for --enable-dtsession-setuid: $enable_dtsession_setuid (use yes, no, or auto)])])
-AM_COND_IF([HAS_PAM_LIBRARY], [
-    AS_IF([test "$enable_dtsession_setuid" = yes],
-        [AC_MSG_ERROR([setuid-root dtsession cannot be requested with PAM enabled])])
-    enable_dtsession_setuid=no
-])
-AM_CONDITIONAL([INSTALL_DTSESSION_SETUID], [test "$enable_dtsession_setuid" != no])
-AM_CONDITIONAL([REQUIRE_DTSESSION_SETUID], [test "$enable_dtsession_setuid" = yes])
-
 dnl figure out utempter support
 
 AC_CHECK_LIB(utempter, utempter_add_record,
              [SOURCE_CPP_DEFINES="${SOURCE_CPP_DEFINES} -DHAS_UTEMPTER_LIBRARY"])
 
 AM_CONDITIONAL([HAS_UTEMPTER_LIBRARY], [test "x$ac_cv_lib_utempter_utempter_add_record" = "xyes"])
-
-AM_CONDITIONAL([INSTALL_DTTERM_SETUID],
-    [test "$enable_dtterm_setuid" = yes ||
-     { test "$enable_dtterm_setuid" = auto &&
-       test "$ac_cv_lib_utempter_utempter_add_record" != yes; }])
-AM_CONDITIONAL([REQUIRE_DTTERM_SETUID], [test "$enable_dtterm_setuid" = yes])
 
 dnl Figure out TCL
 

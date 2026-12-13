@@ -2,7 +2,7 @@ XCOMM!KORNSHELL
 XCOMM ####################################################################
 XCOMM ##  File:              0020.dtims
 XCOMM ##
-XCOMM ##  Default Location:  CDE_DATA_TOP/config/Xsession.d/
+XCOMM ##  Default Location:  CDE_INSTALLATION_TOP/config/Xsession.d/
 XCOMM ##
 XCOMM ##  Purpose:           Start desktop input method server if required
 XCOMM ##
@@ -17,7 +17,7 @@ XCOMM ##  Product:           @(#)Common Desktop Environment 1.0
 XCOMM ##
 XCOMM ##  Note:
 XCOMM ##
-XCOMM ##    The CDE_DATA_TOP/config/Xsession.d/0020.dtims file is a
+XCOMM ##    The CDE_INSTALLATION_TOP/config/Xsession.d/0020.dtims file is a
 XCOMM ##    factory-default file and will be unconditionally overwritten upon
 XCOMM ##    subsequent installation. To customize input method server startup
 XCOMM ##    behavior, copy this file to the configuration directory,
@@ -25,7 +25,7 @@ XCOMM ##    CDE_CONFIGURATION_TOP/config/Xsession.d and customize that version
 XCOMM ##    of the file.
 XCOMM ##
 XCOMM ##    The value of DTSTARTIMS determines whether this file,
-XCOMM ##    CDE_DATA_TOP/config/Xsession.d/0020.dtims, will start
+XCOMM ##    CDE_INSTALLATION_TOP/config/Xsession.d/0020.dtims, will start
 XCOMM ##    the specified input method server. Should an input method server
 XCOMM ##    be started from CDE_CONFIGURATION_TOP/config/Xsession.d/0020.dtims
 XCOMM ##    or should an input method server not be desired, unset DTSTARTIMS
@@ -66,24 +66,21 @@ XCOMM
       zh_CN*    | chinese-s*    )
 
         DTIMS_SCRIPT=0020.dtims
-        DTIMS_CMD="CDE_DTIMSSTART_PROGRAM"
+        DTIMS_CMD="CDE_INSTALLATION_TOP/bin/dtimsstart -env -shell ksh"
 
-        if [[ -x "$DTIMS_CMD" ]]; then
+        if [[ -x "${DTIMS_CMD%% *}" ]]; then
 
-          HASH Execute dtimsstart and apply its environment only on success.
-          Log "$DTIMS_SCRIPT: \"$DTIMS_CMD\" started."
-          if DTIMS_ENV=$("$DTIMS_CMD" -env -shell ksh); then
-            eval "$DTIMS_ENV"
-            HASH IMS started, but its pid is unknown.
-            CDE_IMS_PID=0
-          else
-            Log "$DTIMS_SCRIPT: \"$DTIMS_CMD\" failed."
-          fi
+          HASH execute DTIMS_CMD and 'eval' its output
+          Log "$DTIMS_SCRIPT: \"${DTIMS_CMD%% *}\" started."
+          eval ` $DTIMS_CMD `
+
+          HASH  set CDE_IMS_PID to 0 (IMS started, but its pid is unknown.)
+          CDE_IMS_PID=0
         else
-          Log "$DTIMS_SCRIPT: \"$DTIMS_CMD\" not found."
+          Log "$DTIMS_SCRIPT: \"${DTIMS_CMD%% *}\" not found."
         fi
 
-        unset DTIMS_CMD DTIMS_SCRIPT DTIMS_ENV
+        unset DTIMS_CMD DTIMS_SCRIPT
         ;;
     esac
     unset DTSTARTIMS

@@ -20,6 +20,10 @@ if HAS_PAM_LIBRARY
 CPP_TARGETS += dtlogin
 dist_pam_DATA = dtlogin
 pamdir = $(PAM_CONFDIR)
+if FREEBSD
+PAM_AUTHENTICATION_MODULE = /usr/local/lib/security/pam_pwauth_suid.so
+AM_CPPFLAGS += -DPAM_AUTHENTICATION_MODULE=$(PAM_AUTHENTICATION_MODULE)
+endif
 if NETBSD
 PAM_AUTHENTICATION_MODULE = /usr/pkg/lib/security/pam_pwauth_suid.so
 AM_CPPFLAGS += -DPAM_AUTHENTICATION_MODULE=$(PAM_AUTHENTICATION_MODULE)
@@ -50,10 +54,7 @@ if BSD
 AM_CPPFLAGS += -DCSRG_BASED
 endif
 
-# Pass XBINDIR on the make command line to select an installed X11 tree.
-XBINDIR =
-SESSREG = $(if $(XBINDIR),X11_BIN_DIR()/sessreg,@SESSREG@)
-AM_CPPFLAGS += '-DSESSREG=$(SESSREG)'
+AM_CPPFLAGS += -DSESSREG=$(SESSREG)
 
 if SET_UTMP_FILE
 AM_CPPFLAGS += -DUTMP_FLAG="-u\ $(UTMP_FILE)"
@@ -69,11 +70,11 @@ CLEANFILES = $(CPP_TARGETS)
 # Some of these are installed here, others are installed via
 # programs/localization/
 
-configsdir=$(CDE_DATA_TOP)/config
-dist_configs_DATA = Xaccess Xconfig Xservers
+configsdir=$(CDE_INSTALLATION_TOP)/config
+dist_configs_DATA = Xaccess Xconfig Xfailsafe Xservers
 dist_configs_SCRIPTS = sys.dtprofile Xfailsafe Xreset Xsetup Xstartup
 
-xsessdir=$(CDE_DATA_TOP)/config/Xsession.d
+xsessdir=$(CDE_INSTALLATION_TOP)/config/Xsession.d
 dist_xsess_SCRIPTS = 0060.dtsysenv
 
 dist_bin_SCRIPTS = Xsession
@@ -84,28 +85,6 @@ sys.dtprofile: dtprofile
 	$(LN_S) $< $@
 
 # regular targets
-# Expand X11_BIN_DIR after cpp so it cannot expand platform names inside
-# the selected path. An empty template argument leaves a bare command
-# (such as xterm) when no directory override was supplied.
-x11_replacement = $(subst |,\|,$(subst &,\&,$(XBINDIR)))
-
-Xservers.nc_flags = -DNO_CONSOLE
-Xsession.ive_flags = -DIVE
-
-Xservers Xservers.con Xservers.nc: Xservers.src
-Xsession Xsession.ive: Xsession.src _common.ksh.src
-Xsetup: Xsetup.src _common.ksh.src
-Xfailsafe: Xfailsafe.src
-Xreset: Xreset.src
-Xstartup: Xstartup.src
-
-Xservers Xservers.con Xservers.nc Xsession Xsession.ive Xsetup Xfailsafe Xreset Xstartup: Makefile
-	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $($@_flags) $(srcdir)/$(basename $@).src > $@.tmp
-	sed -e 's|X11_BIN_DIR()/|$(x11_replacement:%=%/)|g' \
-	    -e 's|X11_BIN_DIR(\([^)]*\))|$(or $(x11_replacement),\1)|g' $@.tmp > $@.out
-	mv -f $@.out $@
-	$(RM) $@.tmp
-
 0060.dtsysenv: 0060.dtsysenv.src
 	$(RM) $@
 	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS)  $< > $@
@@ -130,6 +109,14 @@ Xconfig.nc: Xconfig.src
 	$(RM) $@
 	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) -DNO_CONSOLE $< > $@
 
+Xfailsafe: Xfailsafe.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
+
+Xreset: Xreset.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
+
 Xresources: Xresources.src
 	$(RM) $@
 	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
@@ -137,6 +124,34 @@ Xresources: Xresources.src
 Xresources.ive: Xresources.src
 	$(RM) $@
 	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) -DIVE $< > $@
+
+Xservers: Xservers.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
+
+Xservers.con: Xservers.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
+
+Xservers.nc: Xservers.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) -DNO_CONSOLE $< > $@
+
+Xsession: Xsession.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
+
+Xsession.ive: Xsession.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) -DIVE $< > $@
+
+Xsetup: Xsetup.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
+
+Xstartup: Xstartup.src
+	$(RM) $@
+	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
 
 current.session: current.session.src
 	$(RM) $@

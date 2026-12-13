@@ -324,7 +324,7 @@ char *DtPrinterIcon::CreateActionFile()
          fprintf(fp, "        TYPE                    COMMAND\n");
          fprintf(fp, "        WINDOW_TYPE             NO_STDIO\n");
          fprintf(fp, "        EXEC_STRING             env LPDEST=%s \\\n", queue->Name());
-         fprintf(fp, "				" CDE_INSTALLATION_TOP "/bin/dtaction Print %%(File)Arg_1%%\n");
+         fprintf(fp, "				/usr/dt/bin/dtaction Print %%(File)Arg_1%%\n");
 	 sprintf(buf, MESSAGE(DefaultDescriptionL), queue->Name());
          fprintf(fp, "        DESCRIPTION             %s\n", buf);
          fprintf(fp, "}\n\n");
@@ -334,7 +334,7 @@ char *DtPrinterIcon::CreateActionFile()
          fprintf(fp, "        ARG_COUNT               0\n");
          fprintf(fp, "        TYPE                    COMMAND\n");
          fprintf(fp, "        WINDOW_TYPE             NO_STDIO\n");
-         fprintf(fp, "        EXEC_STRING             " CDE_INSTALLATION_TOP "/bin/dtaction Dtprintinfo %s\n", queue->Name());
+         fprintf(fp, "        EXEC_STRING             /usr/dt/bin/dtaction Dtprintinfo %s\n", queue->Name());
          fprintf(fp, "}\n");
          fflush(fp);
          fclose(fp);

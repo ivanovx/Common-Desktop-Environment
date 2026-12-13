@@ -5,13 +5,17 @@ BUILT_SOURCES = sys.resources sys.session sys.font sys.dtwmrc	\
 	display.home.session display.current.session 0100.session \
 	0120.session 0140.session 0160.session
 
+if SOLARIS
+BUILT_SOURCES += Xresources.ow
+endif
+
 CLEANFILES = $(BUILT_SOURCES)
 
-cfgmaindir = $(CDE_DATA_TOP)/config/$(LANG)
+cfgmaindir = $(CDE_INSTALLATION_TOP)/config/$(LANG)
 dist_cfgmain_DATA = dtfile.config sys.dtwmrc sys.resources Xresources	\
 	sys.font sys.session
 
-cfgrsrcdir = $(CDE_DATA_TOP)/config/$(LANG)/Xresources.d
+cfgrsrcdir = $(CDE_INSTALLATION_TOP)/config/$(LANG)/Xresources.d
 dist_cfgrsrc_DATA = 0100.session 0120.session 0140.session	\
 	0160.session
 
@@ -52,6 +56,11 @@ sys.dtwmrc: $(TOP)/dtwm/sys.dtwmrc sys.dtwmrc.tmsg
 
 Xresources: $(TOP)/dtlogin/config/Xresources Xresources.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
+
+if SOLARIS
+Xresources.ow: $(TOP)/dtlogin/config/Xresources.ow Xresources.ow.tmsg
+	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
+endif
 
 dtfile.config: $(TOP)/dtfile/dtfile.config dtfile.config.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@

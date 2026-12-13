@@ -16,21 +16,8 @@ CLEANFILES = sheet.C \
 	     token.C
 
 sheet.C: sheet.yy
-	$(YACC) $(AM_YFLAGS) -p schema -b sheet -o sheet.tab.c $<
+	$(YACC) $(AM_YFLAGS) -p schema -b sheet $<
 	mv sheet.tab.c $@
 
 token.C: token.ll
 	$(LEX) $(AM_LFLAGS) -P schema -o $@ $<
-
-EXTRA_DIST = \
-    sheet.yy \
-    token.ll
-
-noinst_HEADERS = \
-    agent_desc.h \
-    container_desc.h \
-    desc.h \
-    index_desc.h \
-    inv_desc.h \
-    object_dict.h \
-    stored_object_desc.h

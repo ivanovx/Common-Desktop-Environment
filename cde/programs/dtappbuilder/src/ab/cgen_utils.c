@@ -2737,7 +2737,6 @@ destroy_links_to_file(STRING fileName)
     }
 
     closedir(dir);
-    dir = NULL;
 
     /*
      * We've built a list of all filenames in the current directory that

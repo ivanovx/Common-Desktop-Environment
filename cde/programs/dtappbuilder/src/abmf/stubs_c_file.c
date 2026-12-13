@@ -279,7 +279,13 @@ printf_setval(GenCodeInfo genCodeInfo, ABObj obj, ...)
 {
     int			return_value = 0;
     File		codeFile = genCodeInfo->code_file;
-    va_list             paramList;
+#if defined(__linux__) || defined(CSRG_BASED)
+/* Define va_list in <va_list.h> as structure of char ** and int
+ * Sun define va_list as void * */
+    va_list             paramList = { 0, 0 };
+#else
+    va_list             paramList = NULL;
+#endif /* linux */
     STRING              resName = NULL;
     void		*resValue = NULL;
     STRING		objCName = NULL;

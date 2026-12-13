@@ -26,8 +26,6 @@
 
 int _DtSvcPamAuthenticate(const char *service_name, const char *user,
 			  const char *display_name, const char *user_passwd);
-int _DtSvcPamAuthenticateOnce(const char *service_name, const char *user,
-                              const char *user_passwd);
 int _DtSvcPamOpenSession(const char *service_name, const char *user,
 			 const char *display_name);
 int _DtSvcPamCloseSession(const char *service_name, const char *user,

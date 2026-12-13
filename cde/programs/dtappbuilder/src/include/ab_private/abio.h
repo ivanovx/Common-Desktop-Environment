@@ -54,7 +54,7 @@
 #endif
 
 #include <stdio.h>
-#include <ab_private/abconf.h>
+#include <ab_private/AB.h>
 #include <ab_private/istr.h>
 #include <ab/util_types.h>
 

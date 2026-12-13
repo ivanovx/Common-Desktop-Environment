@@ -1609,8 +1609,8 @@ localAuthenticate(
         char *passwd )
 #if defined(HAS_PAM_LIBRARY)
 {
+    char *service;
     struct passwd *pwent;
-    int status;
 
     if (!(name && name[0])) name = NULL;
     if (uid < 0) uid = 0;
@@ -1619,10 +1619,12 @@ localAuthenticate(
     if (!passwd) return False;
     if (!(pwent = name ? getpwnam(name) : getpwuid(uid))) return False;
 
-    status = _DtSvcPamAuthenticateOnce("dtsession", pwent->pw_name, passwd);
     endpwent();
 
-    return status == PAM_SUCCESS;
+    if (!(service = strrchr(smGD.programName, '/'))) return False;
+
+    return _DtSvcPamAuthenticate(service + 1, pwent->pw_name, NULL, passwd) ==
+	   PAM_SUCCESS;
 }
 #elif defined(SIA)
 

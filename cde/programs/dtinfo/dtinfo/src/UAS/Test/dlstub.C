@@ -21,7 +21,7 @@
  * Floor, Boston, MA 02110-1301 USA
  */
 /*
- * $XConsortium: dlstub.cc /main/3 1996/06/11 17:45:07 cde-hal $
+ * $XConsortium: dlstub.c /main/3 1996/06/11 16:45:01 cde-hal $
  *
  * Copyright (c) 1992 HAL Computer Systems International, Ltd.
  * All rights reserved.  Unpublished -- rights reserved under
@@ -47,14 +47,9 @@
  * 
  */
 
-#ifdef DTSEARCH
-
-#include "DtSR_SearchEngine.hh"
-
-DtSR_SearchEngine& DtSR_SearchEngine::search_engine(UAS_PtrList<const char>*)
-{
-    int* ret;
-    return *(DtSR_SearchEngine*)ret;
-}
-
-#endif
+dlopen()
+{}
+dlclose()
+{}
+dlsym()
+{}

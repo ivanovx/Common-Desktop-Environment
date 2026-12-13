@@ -41,9 +41,6 @@
  *+ENOTICE
  */
 
-#if HAVE_CONFIG_H
-#include <cde_config.h>
-#endif
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
@@ -1538,7 +1535,11 @@ char *from_cs, char *to_cs)
    DtMailEnv error;
    iconv_t cd;
    size_t ileft = (size_t) bp_len, oleft = (size_t) bp_len, ret = 0;
-   ICONV_CONST char *ip = *bp;
+#if defined(_AIX) || defined(sun) || defined(CSRG_BASED)
+   const char *ip = (const char *) *bp;
+#else
+   char *ip = *bp;
+#endif
    char *op = NULL;
    char *op_start = NULL;
    int mb_ret = 0;

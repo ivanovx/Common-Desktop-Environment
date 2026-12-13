@@ -61,7 +61,7 @@ ADDFONTPATH() {
 #ifdef cpp_Xsession
                 Log "setting auxiliary font path..."
 #endif
-                eval "X11_BIN_DIR()/xset $FP"
+                eval "xset $FP"
         fi
 }
 #endif /* sun */

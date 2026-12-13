@@ -52,7 +52,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <X11/Intrinsic.h>
-#include <ab_private/abconf.h>
+#include <ab_private/AB.h>
 #include <ab/util_types.h>
 #include <ab_private/util.h>
 #include <ab_private/abio.h>

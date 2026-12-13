@@ -5,10 +5,8 @@ bin_PROGRAMS = dtlogin dtgreet dtchooser
 XDMDIR = $(CDE_LOGFILES_TOP)
 
 DEF_SERVER = $(XBINDIR)/X
-# Include the separator only when the platform defines an X11 binary directory.
-xbin_path = $(XBINDIR:%=:%)
-DEF_USER_PATH = /usr/bin:/bin:/usr/local/bin:$(bindir)$(xbin_path)
-DEF_SYSTEM_PATH = /usr/bin:/bin:/usr/sbin:/sbin$(xbin_path)
+DEF_USER_PATH = $(PATH):$(XBINDIR)
+DEF_SYSTEM_PATH = $(PATH):$(XBINDIR)
 
 DEF_BM_PATH = $(CDE_CONFIGURATION_TOP)/appconfig/icons/%L/%B%M.bm:$(CDE_CONFIGURATION_TOP)/appconfig/icons/%L/%B%M.pm:$(CDE_CONFIGURATION_TOP)/appconfig/icons/%L/%B:$(CDE_CONFIGURATION_TOP)/appconfig/icons/C/%B%M.bm:$(CDE_CONFIGURATION_TOP)/appconfig/icons/C/%B%M.pm:$(CDE_CONFIGURATION_TOP)/appconfig/icons/C/%B:$(CDE_DATA_TOP)/appconfig/icons/%L/%B%M.bm:$(CDE_DATA_TOP)/appconfig/icons/%L/%B%M.pm:$(CDE_DATA_TOP)/appconfig/icons/%L/%B:$(CDE_DATA_TOP)/appconfig/icons/C/%B%M.bm:$(CDE_DATA_TOP)/appconfig/icons/C/%B%M.pm:$(CDE_DATA_TOP)/appconfig/icons/C/%B
 DEF_PM_PATH = $(CDE_CONFIGURATION_TOP)/appconfig/icons/%L/%B%M.pm:$(CDE_CONFIGURATION_TOP)/appconfig/icons/%L/%B%M.bm:$(CDE_CONFIGURATION_TOP)/appconfig/icons/%L/%B:$(CDE_CONFIGURATION_TOP)/appconfig/icons/C/%B%M.pm:$(CDE_CONFIGURATION_TOP)/appconfig/icons/C/%B%M.bm:$(CDE_CONFIGURATION_TOP)/appconfig/icons/C/%B:$(CDE_DATA_TOP)/appconfig/icons/%L/%B%M.pm:$(CDE_DATA_TOP)/appconfig/icons/%L/%B%M.bm:$(CDE_DATA_TOP)/appconfig/icons/%L/%B:$(CDE_DATA_TOP)/appconfig/icons/C/%B%M.pm:$(CDE_DATA_TOP)/appconfig/icons/C/%B%M.bm:$(CDE_DATA_TOP)/appconfig/icons/C/%B
@@ -20,12 +18,6 @@ AM_CFLAGS = -DCDE_CONFIGURATION_TOP=\"$(CDE_CONFIGURATION_TOP)\" \
 	    -DBINDIR=\"$(XBINDIR)\" \
 	    -DXDMDIR=\"$(XDMDIR)\" \
 	    -DKORNSHELL=$(KSH) -DUNIXCONN -DTCPCONN -DXDMCP
-
-# A command-line XBINDIR also selects clients whose historical defaults
-# differ from the compiled server directory (notably on Solaris).
-x11_override = $(if $(findstring command line,$(origin XBINDIR)),$(XBINDIR))
-XRDB = $(if $(x11_override),$(x11_override)/xrdb,@XRDB@)
-dtlogin_CFLAGS = $(AM_CFLAGS) $(x11_override:%=-DDTLOGIN_X11_BINDIR=\"%\")
 
 dtlogin_SOURCES = access.c auth.c genauth.c daemon.c dm.c \
                   dpylist.c error.c file.c mitauth.c protodpy.c policy.c \
@@ -89,10 +81,9 @@ endif
 
 if SOLARIS
 XBINDIR = /usr/bin/X11
-dtlogin_CFLAGS += -DPAM
-dtlogin_LDADD += -lgen -lresolv -lbsm -lcmd -lpam
+dtlogin_LDADD += -lgen -lresolv -lbsm -lcmd
 dtgreet_LDADD += -lgen -lresolv -lbsm -lcmd
 dtchooser_LDADD += -lgen -lresolv -lbsm -lcmd
-dtlogin_SOURCES += solaris.c solaris.h pam_svc.c pam_svc.h
+dtlogin_SOURCES += solaris.c
 endif
 

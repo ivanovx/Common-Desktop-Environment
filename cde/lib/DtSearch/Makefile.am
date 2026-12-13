@@ -8,8 +8,9 @@ BUILT_SOURCES = boolyac.h boolyac.c
 CLEANFILES = boolyac.h boolyac.c
 AM_YFLAGS = -d
 
-AM_CPPFLAGS = -I$(srcdir)/raima -I$(top_srcdir)/include/Dt -I$(top_srcdir)/include
-libDtSearch_la_CFLAGS = -DI18N_MSG -DMULTIBYTE
+libDtSearch_la_CFLAGS = -DI18N_MSG -DMULTIBYTE -I./raima \
+			$(DT_INCDIR)
+
 
 # in order to try to keep lib versions the same across platforms, (2.1.0)
 if BSD

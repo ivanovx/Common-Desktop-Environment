@@ -10,11 +10,8 @@ libDtSvc_la_LDFLAGS = -version-info 3:0:1
 endif
 
 
-# Use the detected X11 client directory unless overridden by the packager.
-XBINDIR = $(or $(patsubst %/,%,$(dir $(XRDB))),/)
-
 # USe CPPFLAGS so it will apply to both C and C++ components
-libDtSvc_la_CPPFLAGS = -DX_BIN_PATH_STRING=\"$(XBINDIR)\" -I./include -DMULTIBYTE -DNLS16 -I../include \
+libDtSvc_la_CPPFLAGS = -I./include -DMULTIBYTE -DNLS16 -I../include \
 	@DT_INCDIR@ -DCDE_INSTALLATION_TOP=\"$(CDE_INSTALLATION_TOP)\" \
 	-DCDE_DATA_TOP=\"$(CDE_DATA_TOP)\" \
        -DCDE_CONFIGURATION_TOP=\"$(CDE_CONFIGURATION_TOP)\" \

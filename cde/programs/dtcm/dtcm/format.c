@@ -53,7 +53,6 @@ static char sccsid[] = "@(#)format.c 1.27 95/01/19 Copyr 1991 Sun Microsystems, 
 
 #include <EUSCompat.h>
 #include <stdio.h>
-#include <string.h>
 #include <sys/time.h>
 #if defined(sun) && defined(_XOPEN_SOURCE)
 #include <time.h>

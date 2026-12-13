@@ -3,9 +3,8 @@ MAINTAINERCLEANFILES = Makefile.in
 bin_PROGRAMS = dtsrcreate dtsrdbrec dtsrhan dtsrload dtsrindex dtsrdelete \
 	       huffcode dtsrkdump dtsrclean
 
-AM_CPPFLAGS = -I$(top_srcdir)/lib/DtSearch -I$(top_srcdir)/lib/DtSearch/raima \
-	-I$(top_srcdir)/include/Dt -I$(top_srcdir)/include
-AM_CFLAGS = -DMAIN_PROGRAM -DNO_XLIB
+AM_CFLAGS = -I../../lib/DtSearch -I../../lib/DtSearch/raima	\
+	$(DT_INCDIR) -DMAIN_PROGRAM -DNO_XLIB
 
 BUILT_SOURCES = MsgCat.c
 CLEANFILES = MsgCat.c

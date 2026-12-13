@@ -45,6 +45,9 @@
 
 #include <stdio.h>
 #include <stdarg.h>
+#if defined(sun) || defined(CSRG_BASED)
+#include <iconv.h>
+#endif
 #include <sys/stat.h>
 /*#include <Dt/MsgCatP.h>*/
 #include <DtMail/DtMailError.hh>
@@ -910,5 +913,14 @@ friend class Session;
 			DtMailEnv & error,
 			DTMailError_t minor_code);
 };
+
+#if defined(sun) || defined(CSRG_BASED)
+template <typename T>
+size_t iconv (iconv_t i, const T inbuf, size_t* inleft,
+	       char** outbuf, size_t* outleft)
+{
+    return iconv(i, const_cast<T>(inbuf), inleft, outbuf, outleft);
+};
+#endif
 
 #endif

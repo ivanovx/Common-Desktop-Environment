@@ -26,7 +26,7 @@
 
 #include <ast.h>
 #include <cdt.h>
-#include "../include/magic.h"
+#include <magic.h>
 #include <tok.h>
 
 struct Mime_s;

@@ -57,6 +57,12 @@
 #define NLS_PATH_STRING  CDE_DATA_TOP "/lib/nls/msg/%L/%N.cat:" \
                          CDE_DATA_TOP "/lib/nls/msg/C/%N.cat"
 
+#if defined(sun)
+#define X_BIN_PATH_STRING "/usr/openwin/bin"
+#else
+#define X_BIN_PATH_STRING "/usr/bin/X11"
+#endif
+
 /*
  *  Some notes on the behavior and use of the XFILESEARCHPATH component, as
  *  defined through the SYSTEM_APPL_PATH_STRING definition below:

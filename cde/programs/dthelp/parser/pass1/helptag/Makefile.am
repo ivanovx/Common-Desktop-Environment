@@ -17,13 +17,8 @@ HELPIFFILE    = $(HELPTAGSRC)/help.if
 HELPTSSFILE   = $(HELPTAGSRC)/htag.tss
 
 XDONE:
-	$(MAKE) -C $(HELPUTILSRC) context
-	$(MAKE) -C $(HELPPARSERSRC) CDONE
+	cd ../parser; $(MAKE) CDONE
 	touch XDONE
-
-../parser/delim.h: XDONE
-
-tags-am ctags-am cscopelist-am: ../parser/delim.h
 
 BUILT_SOURCES = XDONE
 CLEANFILES = $(BUILT_SOURCES)

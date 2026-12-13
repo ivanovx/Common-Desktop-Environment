@@ -20,11 +20,6 @@ bin_PROGRAMS = dtcodegen
 
 noinst_DATA = dtcodegen.cat
 
-dtcodegen_CPPFLAGS = -DABMF_CDE_INCLUDEDIR='"$(includedir)"' \
-                     -DABMF_CDE_LIBDIR='"$(libdir)"' \
-                     -DABMF_X_INCLUDEDIR='"$(ABMF_X_INCLUDEDIR)"' \
-                     -DABMF_X_LIBDIR='"$(ABMF_X_LIBDIR)"'
-
 dtcodegen_CFLAGS = $(EXTRA_DEFINES) -I$(ABINCLUDES) -I../libABil
 
 dtcodegen_LDADD = ../libABil/libABil.a  \
@@ -48,9 +43,6 @@ dtcodegen_SOURCES = abmf.c                  args.c \
 		    utils.c                 utils_c_file.c \
 		    utils_header_file.c     write_c.c \
 		    write_code.c
-
-# Recompile the embedded paths after reconfiguring the build.
-dtcodegen-make_file.$(OBJEXT): Makefile
 
 #ab_func_strings_LDADD = ../libAButil/libAButil.a
 

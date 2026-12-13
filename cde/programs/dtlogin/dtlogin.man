@@ -490,12 +490,12 @@ resources	Resources	String	NULL
 session	Session	String	NULL
 startAttempts	StartAttempts	Int	4
 startup	Startup	String	NULL
-systemPath	SystemPath	String	See systemPath description
+systemPath	SystemPath	String	/usr/bin/X11:/bin:/usr/bin:/etc
 systemShell	SystemShell	String	/bin/sh
 terminateServer	TerminateServer	Boolean	False
 termSignal	Signal	Int	15 (SIGTERM)
 userAuthDir	UserAuthDir	String	/tmp
-userPath	UserPath	String	See userPath description
+userPath	UserPath	String	/usr/bin/X11:/bin:/usr/bin:/usr/contrib/bin:/usr/local/bin
 dtlite	Dtlite	Boolean	False
 xrdb	Xrdb	String	/usr/bin/X11/xrdb
 .TE
@@ -679,10 +679,9 @@ process succeeds.  By default, no program is run.  The conventional name for a
 file used here is \fIXstartup\fP.  See the \fBXstartup\fP section below.
 .IP "\fBsystemPath\fP"
 .I Dtlogin
-sets the PATH environment variable for the setup, startup and reset scripts to
-the value of this resource. The default build searches /usr/bin, /bin,
-/usr/sbin and /sbin, followed by the X11 binary directory if defined.
-Note the conspicuous absence of "." from this entry.  This is a good practice to
+sets the PATH environment variable for the startup and reset scripts to the
+value of this resource. Note the
+conspicuous absence of "." from this entry.  This is a good practice to
 follow for root; it avoids many system penetration
 schemes.
 .IP "\fBsystemShell\fP"
@@ -709,11 +708,8 @@ it creates a unique file name in this directory and points the environment
 variable XAUTHORITY at the created file.
 .IP "\fBuserPath\fP"
 .I Dtlogin
-sets the PATH environment variable for the session to this value. The default
-build searches /usr/bin, /bin, /usr/local/bin and the configured CDE binary
-directory, followed by the X11 binary directory if defined. Xconfig can
-supply a different path. The value should be a colon-separated list of
-directories; see \fIsh(1)\fP for a full
+sets the PATH environment variable for the session to this value.  It should
+be a colon-separated list of directories; see \fIsh(1)\fP for a full
 description.
 .IP "\fBdtlite\fP"
 Setting this resource to "True" restricts the display to only allowing
