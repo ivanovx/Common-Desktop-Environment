@@ -1,0 +1,74 @@
+import XCTest
+@testable import DtwmCore
+
+final class FrameGeometryTests: XCTestCase {
+    func testFrameAndClientGeometryIncludeMotifDecorationMetrics() {
+        let layout = FrameLayout(clientWidth: 640, clientHeight: 480)
+
+        XCTAssertEqual(layout.frameWidth, 648)
+        XCTAssertEqual(layout.frameHeight, 518)
+        XCTAssertEqual(layout.clientX, 4)
+        XCTAssertEqual(layout.clientY, 34)
+    }
+
+    func testWindowControlsOccupyDistinctRightAlignedPositions() {
+        let layout = FrameLayout(clientWidth: 400, clientHeight: 300)
+        let minimize = layout.controlRect(.minimize)
+        let maximize = layout.controlRect(.maximize)
+        let close = layout.controlRect(.close)
+
+        XCTAssertLessThan(minimize.x, maximize.x)
+        XCTAssertLessThan(maximize.x, close.x)
+        XCTAssertEqual(layout.control(at: close.x + 2, y: close.y + 2), .close)
+        XCTAssertNil(layout.control(at: 20, y: 10))
+    }
+
+    func testResizingFromLeftAndTopKeepsOppositeEdgesAnchored() {
+        let original = FrameRect(x: 20, y: 30, width: 300, height: 200)
+        let resized = FrameGeometry.resized(
+            from: original,
+            deltaX: 25,
+            deltaY: 15,
+            edges: ResizeEdges(left: true, right: false, top: true, bottom: false)
+        )
+
+        XCTAssertEqual(resized, FrameRect(x: 45, y: 45, width: 275, height: 185))
+        XCTAssertEqual(resized.maxX, original.maxX)
+        XCTAssertEqual(resized.maxY, original.maxY)
+    }
+
+    func testResizeNeverCrossesMinimumClientDimensions() {
+        let original = FrameRect(x: 20, y: 30, width: 160, height: 100)
+        let resized = FrameGeometry.resized(
+            from: original,
+            deltaX: 500,
+            deltaY: 500,
+            edges: ResizeEdges(left: true, right: false, top: true, bottom: false),
+            minimumWidth: 100,
+            minimumHeight: 70
+        )
+
+        XCTAssertEqual(resized.width, 100)
+        XCTAssertEqual(resized.height, 70)
+        XCTAssertEqual(resized.maxX, original.maxX)
+        XCTAssertEqual(resized.maxY, original.maxY)
+    }
+}
+
+final class WorkspaceStateTests: XCTestCase {
+    func testWorkspaceSelectionIsBoundedAndUsesZeroBasedIndices() {
+        var state = WorkspaceState(count: 3, current: 1)
+
+        XCTAssertEqual(state.current, 1)
+        XCTAssertTrue(state.select(2))
+        XCTAssertEqual(state.current, 2)
+        XCTAssertFalse(state.select(3))
+        XCTAssertEqual(state.current, 2)
+        XCTAssertEqual(state.name(for: 0), "Workspace 1")
+        XCTAssertNil(state.name(for: 3))
+    }
+
+    func testWorkspaceCountCannotBeEmpty() {
+        XCTAssertEqual(WorkspaceState(count: 0).count, 1)
+    }
+}

@@ -1,0 +1,126 @@
+import CCairo
+import CX11
+import DtwmCore
+
+final class PopupMenu {
+    let window: Window
+    private let display: OpaquePointer
+    private let visual: UnsafeMutablePointer<Visual>
+    private let menu: MwmMenu
+    private let itemHeight = 26
+    private let width = 230
+
+    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, menu: MwmMenu) {
+        self.display = display
+        self.visual = visual
+        self.menu = menu
+        var attributes = XSetWindowAttributes()
+        attributes.override_redirect = 1
+        window = XCreateWindow(
+            display,
+            root,
+            0,
+            0,
+            UInt32(width),
+            UInt32(menu.items.count * itemHeight + 4),
+            0,
+            0,
+            2,
+            visual,
+            1 << 9,
+            &attributes
+        )
+        XSelectInput(display, window, 1 << 2 | 1 << 6 | 1 << 15)
+    }
+
+    func show(at x: Int, y: Int) {
+        XMoveWindow(display, window, Int32(x), Int32(y))
+        XMapRaised(display, window)
+        render()
+    }
+
+    func render(highlighted: Int? = nil) {
+        let height = menu.items.count * itemHeight + 4
+        guard let surface = cairo_xlib_surface_create(display, window, visual, Int32(width), Int32(height)),
+              cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
+              let context = cairo_create(surface) else { return }
+        defer {
+            cairo_destroy(context)
+            cairo_surface_destroy(surface)
+        }
+
+        cairo_set_source_rgb(context, 0.67, 0.68, 0.75)
+        cairo_rectangle(context, 0, 0, Double(width), Double(height))
+        cairo_fill(context)
+        cairo_set_source_rgb(context, 0.96, 0.96, 1)
+        cairo_move_to(context, 1, Double(height - 1))
+        cairo_line_to(context, 1, 1)
+        cairo_line_to(context, Double(width - 1), 1)
+        cairo_set_line_width(context, 2)
+        cairo_stroke(context)
+        cairo_set_source_rgb(context, 0.23, 0.23, 0.34)
+        cairo_move_to(context, Double(width - 1), 1)
+        cairo_line_to(context, Double(width - 1), Double(height - 1))
+        cairo_line_to(context, 1, Double(height - 1))
+        cairo_stroke(context)
+
+        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL)
+        cairo_set_font_size(context, 12)
+        for (index, item) in menu.items.enumerated() {
+            let y = Double(2 + index * itemHeight)
+            if case .separator = item.action {
+                cairo_set_source_rgb(context, 0.32, 0.32, 0.43)
+                cairo_move_to(context, 8, y + Double(itemHeight) / 2)
+                cairo_line_to(context, Double(width - 8), y + Double(itemHeight) / 2)
+                cairo_set_line_width(context, 1)
+                cairo_stroke(context)
+                continue
+            }
+            if index == highlighted {
+                cairo_set_source_rgb(context, 0.24, 0.29, 0.58)
+                cairo_rectangle(context, 3, y + 1, Double(width - 6), Double(itemHeight - 2))
+                cairo_fill(context)
+            }
+            cairo_set_source_rgb(context, index == highlighted ? 1 : 0.08, index == highlighted ? 1 : 0.08, index == highlighted ? 1 : 0.10)
+            item.label.withCString {
+                cairo_move_to(context, 12, y + 18)
+                cairo_show_text(context, $0)
+            }
+            if let accelerator = item.accelerator {
+                let shortcut = displayShortcut(accelerator)
+                cairo_set_font_size(context, 10)
+                var extents = cairo_text_extents_t()
+                shortcut.withCString { cairo_text_extents(context, $0, &extents) }
+                shortcut.withCString {
+                    cairo_move_to(context, Double(width) - 12 - extents.width, y + 17)
+                    cairo_show_text(context, $0)
+                }
+                cairo_set_font_size(context, 12)
+            }
+        }
+        cairo_surface_flush(surface)
+    }
+
+    func item(at y: Int) -> MwmMenuItem? {
+        let index = (y - 2) / itemHeight
+        guard menu.items.indices.contains(index) else { return nil }
+        return menu.items[index]
+    }
+
+    func itemIndex(at y: Int) -> Int? {
+        let index = (y - 2) / itemHeight
+        return menu.items.indices.contains(index) ? index : nil
+    }
+
+    func close() {
+        XDestroyWindow(display, window)
+    }
+
+    private func displayShortcut(_ accelerator: String) -> String {
+        accelerator
+            .replacingOccurrences(of: "<Key>", with: "+")
+            .replacingOccurrences(of: "Shift", with: "Shift+")
+            .replacingOccurrences(of: "Alt", with: "Alt+")
+            .replacingOccurrences(of: "Ctrl", with: "Ctrl+")
+    }
+}

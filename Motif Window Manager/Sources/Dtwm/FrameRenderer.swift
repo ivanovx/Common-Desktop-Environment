@@ -1,0 +1,214 @@
+import CCairo
+import CX11
+import DtwmCore
+
+final class FrameRenderer {
+    private let display: OpaquePointer
+    private let visual: UnsafeMutablePointer<Visual>
+    private let palette: WindowPalette
+
+    init(display: OpaquePointer, visual: UnsafeMutablePointer<Visual>) {
+        self.display = display
+        self.visual = visual
+        palette = WindowPalette()
+    }
+
+    func render(
+        into pixmap: Pixmap,
+        title: String,
+        width: Int,
+        height: Int,
+        active: Bool,
+        policy: MotifWindowPolicy,
+        pressedControl: FrameControl? = nil
+    ) {
+        guard width > 0, height > 0 else { return }
+        guard let surface = cairo_xlib_surface_create(display, pixmap, visual, Int32(width), Int32(height)) else {
+            return
+        }
+        defer { cairo_surface_destroy(surface) }
+        guard cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
+              let context = cairo_create(surface) else { return }
+        defer { cairo_destroy(context) }
+
+        drawFrame(
+            context,
+            title: title,
+            width: width,
+            height: height,
+            active: active,
+            policy: policy,
+            pressedControl: pressedControl
+        )
+        cairo_surface_flush(surface)
+    }
+
+    private func drawFrame(
+        _ context: OpaquePointer,
+        title: String,
+        width: Int,
+        height: Int,
+        active: Bool,
+        policy: MotifWindowPolicy,
+        pressedControl: FrameControl?
+    ) {
+        let metrics = policy.metrics
+        let w = Double(width)
+        let h = Double(height)
+        let border = Double(metrics.border)
+        let titleHeight = Double(metrics.titleHeight)
+        let top = active ? palette.activeTop : palette.inactiveTop
+        let bottom = active ? palette.activeBottom : palette.inactiveBottom
+
+        cairo_set_operator(context, CAIRO_OPERATOR_SOURCE)
+        setSource(context, palette.border)
+        cairo_rectangle(context, 0, 0, w, h)
+        cairo_fill(context)
+        roundedRectangle(context, x: 0.5, y: 0.5, width: w - 1, height: h - 1, radius: 5)
+        cairo_fill(context)
+
+        cairo_set_operator(context, CAIRO_OPERATOR_OVER)
+        setSource(context, palette.highlight)
+        cairo_set_line_width(context, 1)
+        cairo_move_to(context, 2, h - 3)
+        cairo_line_to(context, 2, 5)
+        cairo_curve_to(context, 2, 3, 3, 2, 5, 2)
+        cairo_line_to(context, w - 5, 2)
+        cairo_stroke(context)
+
+        setSource(context, RGBColor(hex: 0xB9BAC9))
+        cairo_rectangle(context, border, border + titleHeight, w - border * 2, h - titleHeight - border * 2)
+        cairo_fill(context)
+
+        if policy.hasTitle {
+            let gradient = cairo_pattern_create_linear(0, border, 0, border + titleHeight)
+            cairo_pattern_add_color_stop_rgb(gradient, 0, top.red, top.green, top.blue)
+            cairo_pattern_add_color_stop_rgb(gradient, 1, bottom.red, bottom.green, bottom.blue)
+            roundedTopRectangle(context, x: border, y: border, width: w - border * 2, height: titleHeight, radius: 3)
+            cairo_set_source(context, gradient)
+            cairo_fill(context)
+            cairo_pattern_destroy(gradient)
+
+            setSource(context, palette.highlight)
+            cairo_set_line_width(context, 1)
+            cairo_move_to(context, border + 3, border + 1)
+            cairo_line_to(context, w - border - 3, border + 1)
+            cairo_stroke(context)
+
+            drawTitle(context, title, width: width, metrics: metrics)
+            for control in FrameControl.allCases where policy.shows(control) {
+                drawControl(context, control, width: width, metrics: metrics, pressed: control == pressedControl)
+            }
+        }
+
+        setSource(context, palette.shadow)
+        cairo_set_line_width(context, 1)
+        cairo_move_to(context, border, h - 2)
+        cairo_line_to(context, w - border, h - 2)
+        cairo_line_to(context, w - 2, h - border)
+        cairo_stroke(context)
+    }
+
+    private func drawTitle(_ context: OpaquePointer, _ title: String, width: Int, metrics: FrameMetrics) {
+        let titleHeight = metrics.titleHeight
+        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
+        cairo_set_font_size(context, 12)
+        var extents = cairo_text_extents_t()
+        title.withCString { cairo_text_extents(context, $0, &extents) }
+
+        let layout = FrameLayout(clientWidth: width - metrics.border * 2, clientHeight: 1, metrics: metrics)
+        let controlsLeft = layout.controlRect(.minimize).x - 6
+        let availableWidth = max(0, Double(controlsLeft - metrics.border - 8))
+        let x = Double(metrics.border + 10) + max(0, (availableWidth - extents.width) / 2)
+        let baseline = Double(metrics.border) + (Double(titleHeight) - extents.height) / 2 - extents.y_bearing
+        cairo_save(context)
+        cairo_rectangle(context, Double(metrics.border + 8), Double(metrics.border),
+                        availableWidth, Double(titleHeight))
+        cairo_clip(context)
+        setSource(context, palette.titleText)
+        title.withCString { cairo_move_to(context, x, baseline); cairo_show_text(context, $0) }
+        cairo_restore(context)
+    }
+
+    private func drawControl(
+        _ context: OpaquePointer,
+        _ control: FrameControl,
+        width: Int,
+        metrics: FrameMetrics,
+        pressed: Bool
+    ) {
+        let titleHeight = metrics.titleHeight
+        let layout = FrameLayout(clientWidth: width - metrics.border * 2, clientHeight: 1, metrics: metrics)
+        let rect = layout.controlRect(control)
+        let x = Double(rect.x) + Double(rect.width) / 2
+        let y = Double(metrics.border + (titleHeight - rect.height) / 2) + Double(rect.height) / 2
+        let radius = Double(rect.width) / 2
+        let light = pressed ? RGBColor(hex: 0x45436F) : RGBColor(hex: 0xF5F4FF)
+        let dark = pressed ? RGBColor(hex: 0xD6D4EA) : RGBColor(hex: 0x514E7B)
+        let gradient = cairo_pattern_create_linear(x - radius, y - radius, x + radius, y + radius)
+        cairo_pattern_add_color_stop_rgb(gradient, 0, light.red, light.green, light.blue)
+        cairo_pattern_add_color_stop_rgb(gradient, 1, dark.red, dark.green, dark.blue)
+        cairo_arc(context, x, y, radius, 0, 6.283185307179586)
+        cairo_set_source(context, gradient)
+        cairo_fill_preserve(context)
+        cairo_pattern_destroy(gradient)
+        setSource(context, palette.border)
+        cairo_set_line_width(context, 0.8)
+        cairo_stroke(context)
+
+        setSource(context, RGBColor(hex: 0x25243A))
+        cairo_set_line_width(context, 1.4)
+        switch control {
+        case .minimize:
+            cairo_move_to(context, x - 3, y + 2)
+            cairo_line_to(context, x + 3, y + 2)
+            cairo_stroke(context)
+        case .maximize:
+            cairo_rectangle(context, x - 3, y - 3, 6, 6)
+            cairo_stroke(context)
+        case .close:
+            cairo_move_to(context, x - 2.5, y - 2.5)
+            cairo_line_to(context, x + 2.5, y + 2.5)
+            cairo_move_to(context, x + 2.5, y - 2.5)
+            cairo_line_to(context, x - 2.5, y + 2.5)
+            cairo_stroke(context)
+        }
+    }
+
+    private func setSource(_ context: OpaquePointer, _ color: RGBColor) {
+        cairo_set_source_rgb(context, color.red, color.green, color.blue)
+    }
+
+    private func roundedRectangle(
+        _ context: OpaquePointer,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        radius: Double
+    ) {
+        cairo_new_sub_path(context)
+        cairo_arc(context, x + width - radius, y + radius, radius, -1.570796326794897, 0)
+        cairo_arc(context, x + width - radius, y + height - radius, radius, 0, 1.570796326794897)
+        cairo_arc(context, x + radius, y + height - radius, radius, 1.570796326794897, 3.141592653589793)
+        cairo_arc(context, x + radius, y + radius, radius, 3.141592653589793, 4.71238898038469)
+        cairo_close_path(context)
+    }
+
+    private func roundedTopRectangle(
+        _ context: OpaquePointer,
+        x: Double,
+        y: Double,
+        width: Double,
+        height: Double,
+        radius: Double
+    ) {
+        cairo_new_sub_path(context)
+        cairo_move_to(context, x, y + height)
+        cairo_line_to(context, x, y + radius)
+        cairo_arc(context, x + radius, y + radius, radius, 3.141592653589793, 4.71238898038469)
+        cairo_arc(context, x + width - radius, y + radius, radius, -1.570796326794897, 0)
+        cairo_line_to(context, x + width, y + height)
+        cairo_close_path(context)
+    }
+}

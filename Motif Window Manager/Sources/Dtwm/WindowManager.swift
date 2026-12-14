@@ -1,0 +1,2372 @@
+import CX11
+import DtwmCore
+import Foundation
+
+private enum XEventKind {
+    static let keyPress: Int32 = 2
+    static let buttonPress: Int32 = 4
+    static let buttonRelease: Int32 = 5
+    static let motionNotify: Int32 = 6
+    static let enterNotify: Int32 = 7
+    static let leaveNotify: Int32 = 8
+    static let expose: Int32 = 12
+    static let destroyNotify: Int32 = 17
+    static let unmapNotify: Int32 = 18
+    static let mapNotify: Int32 = 19
+    static let configureNotify: Int32 = 22
+    static let colormapNotify: Int32 = 32
+    static let mapRequest: Int32 = 20
+    static let configureRequest: Int32 = 23
+    static let propertyNotify: Int32 = 28
+    static let clientMessage: Int32 = 33
+}
+
+private enum XEventMask {
+    static let buttonPress = 1 << 2
+    static let buttonRelease = 1 << 3
+    static let pointerMotion = 1 << 6
+    static let colormapChange = 1 << 13
+    static let enterWindow = 1 << 4
+    static let leaveWindow = 1 << 5
+    static let exposure = 1 << 15
+    static let structureNotify = 1 << 17
+    static let substructureNotify = 1 << 19
+    static let substructureRedirect = 1 << 20
+    static let propertyChange = 1 << 22
+}
+
+private enum XConfigureMask {
+    static let x = 1 << 0
+    static let y = 1 << 1
+    static let width = 1 << 2
+    static let height = 1 << 3
+    static let borderWidth = 1 << 4
+    static let sibling = 1 << 5
+    static let stackMode = 1 << 6
+}
+
+private enum WMError: Error, CustomStringConvertible {
+    case displayUnavailable(String?)
+    case anotherWindowManager
+    case visualUnavailable
+    case rootSelectionFailed(UInt8)
+
+    var description: String {
+        switch self {
+        case .displayUnavailable(let name):
+            return "cannot open X display \(name ?? ProcessInfo.processInfo.environment["DISPLAY"] ?? "(unset)")"
+        case .anotherWindowManager:
+            return "another window manager already owns the X11 root window"
+        case .visualUnavailable:
+            return "cannot obtain the default X11 visual"
+        case .rootSelectionFailed(let code):
+            return "X11 rejected root-window event selection (error code \(code))"
+        }
+    }
+}
+
+private struct DragOperation {
+    enum Mode {
+        case move
+        case resize(ResizeEdges)
+    }
+
+    let client: Window
+    let mode: Mode
+    let startRootX: Int
+    let startRootY: Int
+    let initial: FrameRect
+}
+
+private final class ManagedWindow {
+    let client: Window
+    let frame: Window
+    let gc: GC
+    let originalBorderWidth: Int
+    var title: String
+    var clientWidth: Int
+    var clientHeight: Int
+    var policy: MotifWindowPolicy
+    var sizeConstraints = ClientSizeConstraints()
+    var pixmap: Pixmap = 0
+    var pixmapWidth = 0
+    var pixmapHeight = 0
+    var active = false
+    var minimized = false
+    var workspace: Int?
+    var transientFor: Window?
+    var restoreGeometry: FrameRect?
+    var icon: IconWindow?
+    var colormapWindows: [Window] = []
+    var colormapIndex = 0
+    var iconPixmap: Pixmap = 0
+    var iconMask: Pixmap = 0
+    var focusPriority: UInt64 = 0
+
+    init(
+        client: Window,
+        frame: Window,
+        gc: GC,
+        title: String,
+        width: Int,
+        height: Int,
+        policy: MotifWindowPolicy,
+        originalBorderWidth: Int
+    ) {
+        self.client = client
+        self.frame = frame
+        self.gc = gc
+        self.originalBorderWidth = originalBorderWidth
+        self.title = title
+        self.policy = policy
+        clientWidth = max(width, 1)
+        clientHeight = max(height, 1)
+    }
+
+    var layout: FrameLayout {
+        FrameLayout(clientWidth: clientWidth, clientHeight: clientHeight, metrics: policy.metrics)
+    }
+
+    var frameGeometry: FrameRect {
+        FrameRect(x: 0, y: 0, width: layout.frameWidth, height: layout.frameHeight)
+    }
+}
+
+private var startupXError: UInt8 = 0
+
+final class WindowManager {
+    private let display: OpaquePointer
+    private let screen: Int32
+    private let root: Window
+    private let visual: UnsafeMutablePointer<Visual>
+    private let depth: Int32
+    private let renderer: FrameRenderer
+    private let configuration: MwmConfiguration
+    private let feedback: FeedbackWindow
+    private var windows: [Window: ManagedWindow] = [:]
+    private var windowOrder: [Window] = []
+    private var desktopWindows: Set<Window> = []
+    private var clientForFrame: [Window: Window] = [:]
+    private var clientForIcon: [Window: Window] = [:]
+    private var activeClient: Window?
+    private var drag: DragOperation?
+    private var pressedControl: (client: Window, control: FrameControl)?
+    private var popupMenu: PopupMenu?
+    private var popupTarget: ManagedWindow?
+    private var focusConfiguration = FocusConfiguration()
+    private var focusPriority: UInt64 = 0
+    private var focusDelayWork: DispatchWorkItem?
+    private var iconBoxes: [Int: IconBox] = [:]
+    private var workspaceForIconBox: [Window: Int] = [:]
+    private let sessionStore = SessionStore()
+    private var restoredSessionWindows: [WindowSessionState] = []
+
+    private let wmProtocols: Atom
+    private let wmDeleteWindow: Atom
+    private let wmTakeFocus: Atom
+    private let wmChangeState: Atom
+    private let wmSaveYourself: Atom
+    private let wmState: Atom
+    private let netSupported: Atom
+    private let netClientList: Atom
+    private let netActiveWindow: Atom
+    private let netWmName: Atom
+    private let utf8String: Atom
+    private let netWmState: Atom
+    private let netWmStateMaximizedVert: Atom
+    private let netWmStateMaximizedHorz: Atom
+    private let netWmStateHidden: Atom
+    private let wmNormalHints: Atom
+    private let wmTransientFor: Atom
+    private let wmHints: Atom
+    private let wmColormapWindows: Atom
+    private let motifWmHints: Atom
+    private let motifWmMessages: Atom
+    private let motifWmOffset: Atom
+    private let wmClientId: Atom
+    private let wmCommand: Atom
+    private let smClientId: Atom
+    private let motifWmDefineCommand: Atom
+    private let motifWmIncludeCommand: Atom
+    private let motifWmRemoveCommand: Atom
+    private let motifWmEnableCommand: Atom
+    private let motifWmDisableCommand: Atom
+    private let motifWmRenameCommand: Atom
+    private let motifWmInvokeCommand: Atom
+    private let motifWmRequestCommand: Atom
+    private let clientCommandRegistry = ClientCommandRegistry()
+    private let netNumberOfDesktops: Atom
+    private let netDesktopNames: Atom
+    private let netCurrentDesktop: Atom
+    private let netWmDesktop: Atom
+    private let netWmWindowType: Atom
+    private let netWmWindowTypeDock: Atom
+    private let netWmWindowTypeDesktop: Atom
+    private let netWmStrut: Atom
+    private let netWmStrutPartial: Atom
+    private let netWorkarea: Atom
+    private var workspaces = WorkspaceState()
+    private var cdeBridge: CdeWorkspaceBridge?
+    private var lastUserTime: Time = 0
+
+    init(displayName: String?) throws {
+        let environment = ProcessInfo.processInfo.environment
+        let userFile = (environment["MWMRC"] ?? environment["HOME"].map { "\($0)/.mwmrc" })
+            .map { URL(fileURLWithPath: $0) }
+        let systemFile = ["/usr/dt/config/sys.mwmrc", "/etc/X11/mwm/system.mwmrc"]
+            .map(URL.init(fileURLWithPath:))
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+        configuration = try MwmConfiguration.load(userFile: userFile, systemFile: systemFile)
+        let opened: OpaquePointer?
+        if let displayName {
+            opened = displayName.withCString { XOpenDisplay($0) }
+        } else {
+            opened = XOpenDisplay(nil)
+        }
+        guard let display = opened else { throw WMError.displayUnavailable(displayName) }
+        self.display = display
+        screen = XDefaultScreen(display)
+        root = XRootWindow(display, screen)
+        guard let visual = XDefaultVisual(display, screen) else {
+            XCloseDisplay(display)
+            throw WMError.visualUnavailable
+        }
+        self.visual = visual
+        depth = XDefaultDepth(display, screen)
+        renderer = FrameRenderer(display: display, visual: visual)
+        feedback = FeedbackWindow(display: display, visual: visual)
+
+        wmProtocols = XInternAtom(display, "WM_PROTOCOLS", 0)
+        wmDeleteWindow = XInternAtom(display, "WM_DELETE_WINDOW", 0)
+        wmTakeFocus = XInternAtom(display, "WM_TAKE_FOCUS", 0)
+        wmChangeState = XInternAtom(display, "WM_CHANGE_STATE", 0)
+        wmSaveYourself = XInternAtom(display, "WM_SAVE_YOURSELF", 0)
+        wmState = XInternAtom(display, "WM_STATE", 0)
+        netSupported = XInternAtom(display, "_NET_SUPPORTED", 0)
+        netClientList = XInternAtom(display, "_NET_CLIENT_LIST", 0)
+        netActiveWindow = XInternAtom(display, "_NET_ACTIVE_WINDOW", 0)
+        netWmName = XInternAtom(display, "_NET_WM_NAME", 0)
+        utf8String = XInternAtom(display, "UTF8_STRING", 0)
+        netWmState = XInternAtom(display, "_NET_WM_STATE", 0)
+        netWmStateMaximizedVert = XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_VERT", 0)
+        netWmStateMaximizedHorz = XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_HORZ", 0)
+        netWmStateHidden = XInternAtom(display, "_NET_WM_STATE_HIDDEN", 0)
+        wmNormalHints = XInternAtom(display, "WM_NORMAL_HINTS", 0)
+        wmTransientFor = XInternAtom(display, "WM_TRANSIENT_FOR", 0)
+        wmHints = XInternAtom(display, "WM_HINTS", 0)
+        wmColormapWindows = XInternAtom(display, "WM_COLORMAP_WINDOWS", 0)
+        motifWmHints = XInternAtom(display, "_MOTIF_WM_HINTS", 0)
+        motifWmMessages = XInternAtom(display, "_MOTIF_WM_MESSAGES", 0)
+        motifWmOffset = XInternAtom(display, "_MOTIF_WM_OFFSET", 0)
+        wmClientId = XInternAtom(display, "WM_CLIENT_ID", 0)
+        wmCommand = XInternAtom(display, "WM_COMMAND", 0)
+        smClientId = XInternAtom(display, "SM_CLIENT_ID", 0)
+        motifWmDefineCommand = XInternAtom(display, "_MOTIF_WM_DEFINE_COMMAND", 0)
+        motifWmIncludeCommand = XInternAtom(display, "_MOTIF_WM_INCLUDE_COMMAND", 0)
+        motifWmRemoveCommand = XInternAtom(display, "_MOTIF_WM_REMOVE_COMMAND", 0)
+        motifWmEnableCommand = XInternAtom(display, "_MOTIF_WM_ENABLE_COMMAND", 0)
+        motifWmDisableCommand = XInternAtom(display, "_MOTIF_WM_DISABLE_COMMAND", 0)
+        motifWmRenameCommand = XInternAtom(display, "_MOTIF_WM_RENAME_COMMAND", 0)
+        motifWmInvokeCommand = XInternAtom(display, "_MOTIF_WM_INVOKE_COMMAND", 0)
+        motifWmRequestCommand = XInternAtom(display, "_MOTIF_WM_REQUEST_COMMAND", 0)
+        netNumberOfDesktops = XInternAtom(display, "_NET_NUMBER_OF_DESKTOPS", 0)
+        netDesktopNames = XInternAtom(display, "_NET_DESKTOP_NAMES", 0)
+        netCurrentDesktop = XInternAtom(display, "_NET_CURRENT_DESKTOP", 0)
+        netWmDesktop = XInternAtom(display, "_NET_WM_DESKTOP", 0)
+        netWmWindowType = XInternAtom(display, "_NET_WM_WINDOW_TYPE", 0)
+        netWmWindowTypeDock = XInternAtom(display, "_NET_WM_WINDOW_TYPE_DOCK", 0)
+        netWmWindowTypeDesktop = XInternAtom(display, "_NET_WM_WINDOW_TYPE_DESKTOP", 0)
+        netWmStrut = XInternAtom(display, "_NET_WM_STRUT", 0)
+        netWmStrutPartial = XInternAtom(display, "_NET_WM_STRUT_PARTIAL", 0)
+        netWorkarea = XInternAtom(display, "_NET_WORKAREA", 0)
+    }
+
+    deinit {
+        cdeBridge = nil
+        XCloseDisplay(display)
+    }
+
+    func run() throws {
+        try claimRootWindow()
+        installXErrorHandler()
+        cdeBridge = try CdeWorkspaceBridge(display: display, root: root, workspaces: workspaces)
+        publishSupportedAtoms()
+        publishWorkspaceProperties()
+        loadSession()
+        adoptExistingWindows()
+        updateWorkarea()
+        installConfiguredKeyBindings()
+        installConfiguredButtonBindings()
+
+        while true {
+            var event = XEvent()
+            XNextEvent(display, &event)
+            process(event)
+        }
+    }
+
+    private func installXErrorHandler() {
+        _ = XSetErrorHandler { display, error in
+            guard let display, let error else { return 0 }
+            let code = error.pointee.error_code
+            if code == 3 || code == 9 { return 0 }
+            var message = [CChar](repeating: 0, count: 256)
+            XGetErrorText(display, Int32(code), &message, Int32(message.count))
+            let text = String(cString: message)
+            FileHandle.standardError.write(Data("dtwm: X11 error \(code): \(text)\n".utf8))
+            return 0
+        }
+    }
+
+    private func claimRootWindow() throws {
+        startupXError = 0
+        let oldHandler = XSetErrorHandler { _, error in
+            if let error, startupXError == 0 {
+                startupXError = error.pointee.error_code
+            }
+            return 0
+        }
+        XSelectInput(
+            display,
+            root,
+            XEventMask.substructureRedirect | XEventMask.substructureNotify | XEventMask.propertyChange
+        )
+        XSync(display, 0)
+        _ = XSetErrorHandler(oldHandler)
+        if startupXError == 10 { throw WMError.anotherWindowManager }
+        if startupXError != 0 { throw WMError.rootSelectionFailed(startupXError) }
+    }
+
+    private func publishSupportedAtoms() {
+        let names = [
+            "_NET_SUPPORTED",
+            "_NET_CLIENT_LIST",
+            "_NET_ACTIVE_WINDOW",
+            "_NET_WM_STATE",
+            "_NET_WM_STATE_MAXIMIZED_VERT",
+            "_NET_WM_STATE_MAXIMIZED_HORZ",
+            "_NET_WM_STATE_HIDDEN",
+            "_NET_NUMBER_OF_DESKTOPS",
+            "_NET_DESKTOP_NAMES",
+            "_NET_CURRENT_DESKTOP",
+            "_NET_WM_DESKTOP",
+            "_NET_WM_WINDOW_TYPE",
+            "_NET_WM_WINDOW_TYPE_DOCK",
+            "_NET_WM_WINDOW_TYPE_DESKTOP",
+            "_NET_WM_STRUT",
+            "_NET_WM_STRUT_PARTIAL",
+            "_NET_WORKAREA",
+        ]
+        let atoms = names.map { XInternAtom(display, $0, 0) }
+        atoms.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            _ = XChangeProperty(
+                display,
+                root,
+                netSupported,
+                Atom(4),
+                32,
+                0,
+                UnsafeRawPointer(base).assumingMemoryBound(to: UInt8.self),
+                Int32(buffer.count)
+            )
+        }
+        XFlush(display)
+    }
+
+    private func adoptExistingWindows() {
+        var rootReturn: Window = 0
+        var parentReturn: Window = 0
+        var children: UnsafeMutablePointer<Window>?
+        var count: UInt32 = 0
+        guard XQueryTree(display, root, &rootReturn, &parentReturn, &children, &count) != 0 else { return }
+        defer { if let children { XFree(children) } }
+        guard let children else { return }
+        for index in 0..<Int(count) {
+            let client = children[index]
+            var attributes = XWindowAttributes()
+            guard XGetWindowAttributes(display, client, &attributes) != 0,
+                  attributes.map_state == 2 else { continue }
+            if isDesktopWindow(client) {
+                registerDesktopWindow(client)
+                continue
+            }
+            guard attributes.override_redirect == 0 else { continue }
+            manage(client, attributes: attributes, activateAfterManagement: false)
+        }
+    }
+
+    private func process(_ event: XEvent) {
+        switch event.type {
+        case XEventKind.keyPress:
+            handleKeyPress(event.xkey)
+        case XEventKind.mapRequest:
+            handleMapRequest(event.xmaprequest)
+        case XEventKind.configureRequest:
+            handleConfigureRequest(event.xconfigurerequest)
+        case XEventKind.expose:
+            if let box = iconBoxes.values.first(where: { $0.window == event.xexpose.window }) {
+                box.render()
+            } else if let client = clientForIcon[event.xexpose.window], let managed = windows[client] {
+                managed.icon?.render(active: managed.active)
+            } else if let popupMenu, event.xexpose.window == popupMenu.window {
+                popupMenu.render()
+            } else {
+                handleExpose(event.xexpose)
+            }
+        case XEventKind.buttonPress:
+            if !handlePopupButtonPress(event.xbutton) {
+                if let box = iconBoxes.values.first(where: { $0.window == event.xbutton.window }),
+                   let client = box.client(at: Int(event.xbutton.y), x: Int(event.xbutton.x)),
+                   let managed = windows[client] {
+                    activate(managed, timestamp: event.xbutton.time)
+                } else if let client = clientForIcon[event.xbutton.window], let managed = windows[client] {
+                    activate(managed, timestamp: event.xbutton.time)
+                } else {
+                    handleButtonPress(event.xbutton)
+                }
+            }
+        case XEventKind.buttonRelease:
+            handleButtonRelease(event.xbutton)
+        case XEventKind.motionNotify:
+            if let popupMenu, event.xmotion.window == popupMenu.window {
+                popupMenu.render(highlighted: popupMenu.itemIndex(at: Int(event.xmotion.y)))
+            } else {
+                handleMotion(event.xmotion)
+            }
+        case XEventKind.enterNotify:
+            handlePointerEnter(event.xcrossing)
+        case XEventKind.leaveNotify:
+            handlePointerLeave(event.xcrossing)
+        case XEventKind.propertyNotify:
+            handleProperty(event.xproperty)
+        case XEventKind.destroyNotify:
+            if let managed = windows[event.xdestroywindow.window] {
+                unmanage(managed, destroyed: true)
+            } else if desktopWindows.remove(event.xdestroywindow.window) != nil {
+                publishClientList()
+                updateWorkarea()
+            }
+        case XEventKind.unmapNotify:
+            handleUnmap(event.xunmap)
+        case XEventKind.mapNotify:
+            if event.xmap.event == root, isDesktopWindow(event.xmap.window) {
+                registerDesktopWindow(event.xmap.window)
+            }
+        case XEventKind.clientMessage:
+            handleClientMessage(event.xclient)
+        case XEventKind.colormapNotify:
+            handleColormapNotify(event.xcolormap)
+        default:
+            break
+        }
+    }
+
+    private func handleMapRequest(_ request: XMapRequestEvent) {
+        if let managed = windows[request.window] {
+            activate(managed)
+            return
+        }
+        var attributes = XWindowAttributes()
+        guard XGetWindowAttributes(display, request.window, &attributes) != 0 else { return }
+        if isDesktopWindow(request.window) {
+            registerDesktopWindow(request.window)
+            XMapWindow(display, request.window)
+            return
+        }
+        if attributes.override_redirect != 0 {
+            XMapWindow(display, request.window)
+        } else {
+            manage(request.window, attributes: attributes, activateAfterManagement: true)
+        }
+    }
+
+    private func manage(_ client: Window, attributes: XWindowAttributes, activateAfterManagement: Bool) {
+        guard windows[client] == nil else { return }
+        let clientWidth = max(Int(attributes.width), 1)
+        let clientHeight = max(Int(attributes.height), 1)
+        let transient = readTransientFor(client)
+        let policy = readMotifPolicy(client, isTransient: transient.isTransient)
+        let metrics = policy.metrics
+        let layout = FrameLayout(clientWidth: clientWidth, clientHeight: clientHeight, metrics: metrics)
+        let framePosition = initialFramePosition(
+            client: client,
+            attributes: attributes,
+            layout: layout
+        )
+        let frame = XCreateSimpleWindow(
+            display,
+            root,
+            framePosition.x,
+            framePosition.y,
+            UInt32(layout.frameWidth),
+            UInt32(layout.frameHeight),
+            0,
+            0,
+            0
+        )
+        guard frame != 0 else { return }
+
+        XSelectInput(
+            display,
+            frame,
+            XEventMask.exposure | XEventMask.buttonPress | XEventMask.buttonRelease
+                | XEventMask.pointerMotion | XEventMask.substructureNotify | XEventMask.substructureRedirect
+        )
+        guard let gc = XCreateGC(display, frame, 0, nil) else {
+            XDestroyWindow(display, frame)
+            return
+        }
+        XSelectInput(
+            display,
+            client,
+            XEventMask.structureNotify | XEventMask.propertyChange | XEventMask.colormapChange
+                | XEventMask.enterWindow | XEventMask.leaveWindow
+        )
+        XGrabButton(display, 1, 1 << 15, client, 0, UInt32(XEventMask.buttonPress), 0, 1, 0, 0)
+        XAddToSaveSet(display, client)
+        XSetWindowBorderWidth(display, client, 0)
+        XReparentWindow(display, client, frame, Int32(layout.clientX), Int32(layout.clientY))
+        let managed = ManagedWindow(
+            client: client,
+            frame: frame,
+            gc: gc,
+            title: readTitle(client),
+            width: clientWidth,
+            height: clientHeight,
+            policy: policy,
+            originalBorderWidth: Int(attributes.border_width)
+        )
+        let requestedWorkspace = readWorkspace(client)
+        managed.workspace = requestedWorkspace.found ? requestedWorkspace.index : workspaces.current
+        managed.transientFor = policy.inputMode == .systemModal
+            ? nil
+            : validTransientParent(transient.parent, for: client)
+        if !requestedWorkspace.found, let parent = managed.transientFor, let leader = windows[parent] {
+            managed.workspace = leader.workspace
+        }
+        loadSizeHints(for: managed)
+        loadColormapWindows(for: managed)
+        loadWMHints(for: managed)
+        restoreSessionState(for: managed)
+        let constrained = managed.sizeConstraints.constrain(width: clientWidth, height: clientHeight)
+        managed.clientWidth = constrained.width
+        managed.clientHeight = constrained.height
+        windows[client] = managed
+        windowOrder.append(client)
+        clientForFrame[frame] = client
+        applyGeometry(managed, frame: FrameRect(x: Int(framePosition.x), y: Int(framePosition.y),
+                                                width: layout.frameWidth, height: layout.frameHeight))
+        publishWindowWorkspace(managed)
+        draw(managed)
+        if managed.minimized {
+            showIcon(for: managed)
+            setWMState(client, state: 3)
+            publishWindowState(managed)
+        } else {
+            XMapWindow(display, client)
+            if isVisible(managed) { XMapWindow(display, frame) }
+            setWMState(client, state: 1)
+        }
+        sendClientOffsetMessage(managed)
+        publishClientList()
+        if activateAfterManagement && !managed.minimized { activate(managed) }
+    }
+
+    private func handleConfigureRequest(_ request: XConfigureRequestEvent) {
+        guard let managed = windows[request.window] else {
+            var changes = XWindowChanges()
+            changes.x = request.x
+            changes.y = request.y
+            changes.width = request.width
+            changes.height = request.height
+            changes.border_width = request.border_width
+            changes.sibling = request.above
+            changes.stack_mode = request.detail
+            XConfigureWindow(display, request.window, UInt32(request.value_mask), &changes)
+            return
+        }
+
+        let old = currentFrameRect(managed)
+        var x = old.x
+        var y = old.y
+        var width = managed.clientWidth
+        var height = managed.clientHeight
+        let mask = Int(request.value_mask)
+        if mask & XConfigureMask.x != 0 { x = Int(request.x) }
+        if mask & XConfigureMask.y != 0 { y = Int(request.y) }
+        if mask & XConfigureMask.width != 0 { width = Int(request.width) }
+        if mask & XConfigureMask.height != 0 { height = Int(request.height) }
+        let constrained = managed.sizeConstraints.constrain(width: width, height: height)
+        managed.clientWidth = constrained.width
+        managed.clientHeight = constrained.height
+        let layout = managed.layout
+        applyGeometry(
+            managed,
+            frame: FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)
+        )
+        draw(managed)
+        if mask & XConfigureMask.stackMode != 0 {
+            switch Int32(request.detail) {
+            case 0, 2:
+                raiseTransientFamily(managed)
+            case 1, 3:
+                XLowerWindow(display, managed.frame)
+            case 4:
+                raiseTransientFamily(managed)
+            default:
+                break
+            }
+        }
+    }
+
+    private func handleExpose(_ event: XExposeEvent) {
+        guard event.count == 0, let managed = clientForFrame[event.window].flatMap({ windows[$0] }) else { return }
+        present(managed)
+    }
+
+    private func handleButtonPress(_ event: XButtonEvent) {
+        lastUserTime = event.time
+        if event.window == root,
+           let binding = configuredButtonBinding(for: event, context: .root) {
+            execute(binding.action, for: nil, timestamp: event.time)
+            return
+        }
+        if let managed = windows[event.window] {
+            activate(managed, timestamp: event.time)
+            if let binding = configuredButtonBinding(for: event, context: .client) {
+                execute(binding.action, for: managed, timestamp: event.time)
+                return
+            }
+            XAllowEvents(display, 2, event.time)
+            return
+        }
+        guard let client = clientForFrame[event.window], let managed = windows[client] else { return }
+        activate(managed, timestamp: event.time)
+        if let binding = configuredButtonBinding(for: event, context: .frame) {
+            execute(binding.action, for: managed, timestamp: event.time)
+            return
+        }
+        guard event.button == 1 else { return }
+
+        let x = Int(event.x)
+        let y = Int(event.y)
+        if let control = managed.layout.control(at: x, y: y), managed.policy.shows(control) {
+            pressedControl = (client, control)
+            draw(managed, pressed: control)
+            return
+        }
+
+        let geometry = currentFrameRect(managed)
+        let metrics = managed.policy.metrics
+        let edges = managed.policy.hasResizeHandles && managed.policy.canResize
+            ? resizeEdges(x: x, y: y, width: geometry.width, height: geometry.height, border: metrics.border)
+            : ResizeEdges(left: false, right: false, top: false, bottom: false)
+        let mode: DragOperation.Mode
+        if edges.left || edges.right || edges.top || edges.bottom {
+            mode = .resize(edges)
+        } else if managed.policy.canMove && managed.policy.hasTitle && y < metrics.border + metrics.titleHeight {
+            mode = .move
+        } else {
+            return
+        }
+
+        if XGrabPointer(
+            display,
+            event.window,
+            0,
+            UInt32(XEventMask.pointerMotion | XEventMask.buttonRelease),
+            1,
+            1,
+            0,
+            0,
+            0
+        ) == 0 {
+            drag = DragOperation(
+                client: client,
+                mode: mode,
+                startRootX: Int(event.x_root),
+                startRootY: Int(event.y_root),
+                initial: geometry
+            )
+            showFeedback(for: managed, geometry: geometry)
+        }
+    }
+
+    private func handleButtonRelease(_ event: XButtonEvent) {
+        if drag != nil {
+            drag = nil
+            feedback.hide()
+            XUngrabPointer(display, 0)
+            return
+        }
+        guard let pressedControl else { return }
+        self.pressedControl = nil
+        guard let managed = windows[pressedControl.client] else { return }
+        draw(managed)
+        guard let released = managed.layout.control(at: Int(event.x), y: Int(event.y)),
+              released == pressedControl.control else { return }
+        switch released {
+        case .close:
+            requestClose(managed)
+        case .maximize:
+            toggleMaximize(managed)
+        case .minimize:
+            minimize(managed)
+        }
+    }
+
+    private func handleMotion(_ event: XMotionEvent) {
+        guard let drag, let managed = windows[drag.client] else { return }
+        let dx = Int(event.x_root) - drag.startRootX
+        let dy = Int(event.y_root) - drag.startRootY
+        switch drag.mode {
+        case .move:
+            let position = FrameRect(
+                x: drag.initial.x + dx,
+                y: drag.initial.y + dy,
+                width: drag.initial.width,
+                height: drag.initial.height
+            )
+            applyGeometry(
+                managed,
+                frame: position
+            )
+            showFeedback(for: managed, geometry: position)
+        case .resize(let edges):
+            let metrics = managed.policy.metrics
+            let newFrame = FrameGeometry.resized(
+                from: drag.initial,
+                deltaX: dx,
+                deltaY: dy,
+                edges: edges,
+                minimumWidth: managed.sizeConstraints.minimumWidth + metrics.border * 2,
+                minimumHeight: managed.sizeConstraints.minimumHeight + metrics.titleHeight + metrics.border * 2
+            )
+            let constrained = managed.sizeConstraints.constrain(
+                width: newFrame.width - metrics.border * 2,
+                height: newFrame.height - metrics.titleHeight - metrics.border * 2
+            )
+            managed.clientWidth = constrained.width
+            managed.clientHeight = constrained.height
+            let width = managed.layout.frameWidth
+            let height = managed.layout.frameHeight
+            let x = edges.left ? drag.initial.maxX - width : newFrame.x
+            let y = edges.top ? drag.initial.maxY - height : newFrame.y
+            applyGeometry(managed, frame: FrameRect(x: x, y: y, width: width, height: height))
+            draw(managed)
+            showFeedback(for: managed, geometry: FrameRect(x: x, y: y, width: width, height: height))
+        }
+    }
+
+    private func handleProperty(_ event: XPropertyEvent) {
+        if let bridge = cdeBridge, event.window == bridge.window {
+            for command in bridge.requests(for: event) {
+                switch command {
+                case .goTo(let name):
+                    if let index = bridge.workspaceIndex(named: name) {
+                        selectWorkspace(index)
+                    } else {
+                        report("unknown CDE workspace: \(name)")
+                    }
+                }
+            }
+            return
+        }
+        if desktopWindows.contains(event.window) {
+            if event.atom == netWmStrut || event.atom == netWmStrutPartial {
+                updateWorkarea()
+            }
+            return
+        }
+        if event.window == root, commandAtom(event.atom) != nil {
+            processClientCommandProperty(event.atom)
+            return
+        }
+        guard let managed = windows[event.window] else { return }
+        if event.atom == Atom(39) || event.atom == netWmName {
+            managed.title = readTitle(managed.client)
+            draw(managed)
+            managed.icon?.update(title: managed.title)
+            if managed.minimized {
+                iconBoxes[managed.workspace ?? workspaces.current]?.add(
+                    client: managed.client,
+                    title: managed.title,
+                    pixmap: managed.iconPixmap
+                )
+            }
+        } else if event.atom == wmNormalHints {
+            loadSizeHints(for: managed)
+        } else if event.atom == wmHints {
+            loadWMHints(for: managed)
+        } else if event.atom == motifWmHints {
+            updateMotifPolicy(managed)
+        } else if event.atom == wmTransientFor {
+            let transient = readTransientFor(managed.client)
+            managed.transientFor = validTransientParent(transient.parent, for: managed.client)
+            if let parent = managed.transientFor, let leader = windows[parent] {
+                managed.workspace = leader.workspace
+                publishWindowWorkspace(managed)
+                updateVisibility(managed)
+                reconcileActiveWindow()
+            }
+            updateMotifPolicy(managed)
+            if isVisible(managed) && !managed.minimized {
+                raiseTransientFamily(managed)
+            }
+        } else if event.atom == wmColormapWindows {
+            loadColormapWindows(for: managed)
+        } else if event.atom == netWmDesktop {
+            let requestedWorkspace = readWorkspace(managed.client)
+            managed.workspace = requestedWorkspace.found ? requestedWorkspace.index : workspaces.current
+            updateVisibility(managed)
+            reconcileActiveWindow()
+        }
+    }
+
+    private func handleUnmap(_ event: XUnmapEvent) {
+        if event.event == root, desktopWindows.remove(event.window) != nil {
+            publishClientList()
+            updateWorkarea()
+            return
+        }
+        guard let client = clientForFrame[event.event], let managed = windows[client],
+              event.window == client, event.event == managed.frame else { return }
+        unmanage(managed, destroyed: false)
+    }
+
+    private func handleClientMessage(_ event: XClientMessageEvent) {
+        if commandAtom(event.message_type) != nil {
+            processClientCommandMessage(event)
+            return
+        }
+        if event.message_type == netCurrentDesktop, event.window == root {
+            selectWorkspace(Int(event.data.l.0))
+            return
+        }
+        guard let managed = windows[event.window] else { return }
+        if event.message_type == wmSaveYourself || (event.message_type == wmProtocols
+            && Atom(event.data.l.0) == wmSaveYourself) {
+            saveSession()
+            return
+        }
+        if event.message_type == wmChangeState {
+            if event.data.l.0 == 3 { minimize(managed) } else if event.data.l.0 == 1 { activate(managed) }
+            return
+        }
+        if event.message_type == motifWmMessages && Atom(event.data.l.0) == motifWmOffset {
+            sendClientOffsetMessage(managed)
+            return
+        }
+        if event.message_type == netActiveWindow {
+            activate(managed, timestamp: Time(truncatingIfNeeded: event.data.l.1))
+            return
+        }
+        if event.message_type == netWmDesktop {
+            let requested = Int(event.data.l.0)
+            managed.workspace = requested == Int(UInt32.max) || requested == -1
+                ? nil
+                : (workspaces.contains(requested) ? requested : managed.workspace)
+            publishWindowWorkspace(managed)
+            updateVisibility(managed)
+            reconcileActiveWindow()
+            return
+        }
+        guard event.message_type == netWmState else { return }
+        let action = event.data.l.0
+        let first = Atom(event.data.l.1)
+        let second = Atom(event.data.l.2)
+        guard first == netWmStateMaximizedVert || first == netWmStateMaximizedHorz
+                || second == netWmStateMaximizedVert || second == netWmStateMaximizedHorz else { return }
+        if action == 0 {
+            restore(managed)
+        } else if action == 1 {
+            maximize(managed)
+        } else if action == 2 {
+            toggleMaximize(managed)
+        }
+    }
+
+    private func resizeEdges(x: Int, y: Int, width: Int, height: Int, border: Int) -> ResizeEdges {
+        let edge = border + 3
+        return ResizeEdges(
+            left: x < edge,
+            right: x >= width - edge,
+            top: y < edge,
+            bottom: y >= height - edge
+        )
+    }
+
+    private func currentFrameRect(_ managed: ManagedWindow) -> FrameRect {
+        var attributes = XWindowAttributes()
+        guard XGetWindowAttributes(display, managed.frame, &attributes) != 0 else {
+            return FrameRect(x: 0, y: 0, width: managed.layout.frameWidth, height: managed.layout.frameHeight)
+        }
+        var rootX: Int32 = 0
+        var rootY: Int32 = 0
+        var child: Window = 0
+        _ = XTranslateCoordinates(display, managed.frame, root, 0, 0, &rootX, &rootY, &child)
+        return FrameRect(
+            x: Int(rootX),
+            y: Int(rootY),
+            width: Int(attributes.width),
+            height: Int(attributes.height)
+        )
+    }
+
+    private func applyGeometry(_ managed: ManagedWindow, frame: FrameRect) {
+        let layout = managed.layout
+        XMoveResizeWindow(
+            display,
+            managed.frame,
+            Int32(frame.x),
+            Int32(frame.y),
+            UInt32(layout.frameWidth),
+            UInt32(layout.frameHeight)
+        )
+        XMoveResizeWindow(
+            display,
+            managed.client,
+            Int32(layout.clientX),
+            Int32(layout.clientY),
+            UInt32(layout.clientWidth),
+            UInt32(layout.clientHeight)
+        )
+        sendConfigureNotify(managed, frame: frame)
+    }
+
+    private func sendConfigureNotify(_ managed: ManagedWindow, frame: FrameRect) {
+        let layout = managed.layout
+        var event = XEvent()
+        event.xconfigure.type = XEventKind.configureNotify
+        event.xconfigure.display = display
+        event.xconfigure.event = managed.client
+        event.xconfigure.window = managed.client
+        event.xconfigure.x = Int32(frame.x + layout.clientX)
+        event.xconfigure.y = Int32(frame.y + layout.clientY)
+        event.xconfigure.width = Int32(layout.clientWidth)
+        event.xconfigure.height = Int32(layout.clientHeight)
+        event.xconfigure.border_width = 0
+        event.xconfigure.above = 0
+        event.xconfigure.override_redirect = 0
+        XSendEvent(display, managed.client, 0, XEventMask.structureNotify, &event)
+    }
+
+    private func sendClientOffsetMessage(_ managed: ManagedWindow) {
+        let layout = managed.layout
+        var event = XEvent()
+        event.xclient.type = XEventKind.clientMessage
+        event.xclient.display = display
+        event.xclient.window = managed.client
+        event.xclient.message_type = motifWmMessages
+        event.xclient.format = 32
+        event.xclient.data.l.0 = Int(truncatingIfNeeded: motifWmOffset)
+        event.xclient.data.l.1 = Int(layout.clientX)
+        event.xclient.data.l.2 = Int(layout.clientY)
+        _ = withUnsafeMutablePointer(to: &event) {
+            XSendEvent(display, managed.client, 0, 0, $0)
+        }
+    }
+
+    private func draw(_ managed: ManagedWindow, pressed: FrameControl? = nil) {
+        let layout = managed.layout
+        if managed.pixmap == 0 || managed.pixmapWidth != layout.frameWidth || managed.pixmapHeight != layout.frameHeight {
+            if managed.pixmap != 0 { XFreePixmap(display, managed.pixmap) }
+            managed.pixmap = XCreatePixmap(display, managed.frame, UInt32(layout.frameWidth),
+                                           UInt32(layout.frameHeight), UInt32(depth))
+            managed.pixmapWidth = layout.frameWidth
+            managed.pixmapHeight = layout.frameHeight
+        }
+        renderer.render(
+            into: managed.pixmap,
+            title: managed.title,
+            width: layout.frameWidth,
+            height: layout.frameHeight,
+            active: managed.active,
+            policy: managed.policy,
+            pressedControl: pressed
+        )
+        present(managed)
+    }
+
+    private func present(_ managed: ManagedWindow) {
+        guard managed.pixmap != 0 else { return }
+        let layout = managed.layout
+        XCopyArea(display, managed.pixmap, managed.frame, managed.gc, 0, 0,
+                  UInt32(layout.frameWidth), UInt32(layout.frameHeight), 0, 0)
+        XFlush(display)
+    }
+
+    private func activate(_ managed: ManagedWindow, timestamp: Time = 0) {
+        let activationTarget = focusTarget(allowing: managed)
+        guard activationTarget === managed else {
+            activateModal(activationTarget, timestamp: timestamp)
+            return
+        }
+        let leader = transientLeader(of: managed)
+        if let workspace = leader.workspace, workspace != workspaces.current {
+            selectWorkspace(workspace, activateVisible: false)
+        }
+        if leader.minimized {
+            for member in transientTree(of: leader) {
+                member.minimized = false
+                removeFromIconBox(member)
+                if isVisible(member) {
+                    XMapWindow(display, member.client)
+                    XMapWindow(display, member.frame)
+                }
+                setWMState(member.client, state: 1)
+                publishWindowState(member)
+            }
+        }
+        if let activeClient, let previous = windows[activeClient], previous !== managed {
+            previous.active = false
+            draw(previous)
+        }
+        activeClient = managed.client
+        managed.active = true
+        focusPriority &+= 1
+        managed.focusPriority = focusPriority
+        managed.icon?.hide()
+        raiseTransientFamily(managed)
+        let focusTime = timestamp == 0 ? lastUserTime : timestamp
+        if clientAcceptsInput(managed.client) {
+            XSetInputFocus(display, managed.client, 1, focusTime)
+        } else {
+            XSetInputFocus(display, managed.frame, 1, focusTime)
+        }
+        if supportsProtocol(wmTakeFocus, client: managed.client), focusTime != 0 {
+            sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
+        }
+        installActiveColormap()
+        draw(managed)
+        var active = managed.client
+        withUnsafePointer(to: &active) { pointer in
+            _ = XChangeProperty(
+                display,
+                root,
+                netActiveWindow,
+                Atom(33),
+                32,
+                0,
+                UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self),
+                1
+            )
+        }
+    }
+
+    private func activateModal(_ managed: ManagedWindow, timestamp: Time) {
+        if managed.minimized {
+            for member in transientTree(of: transientLeader(of: managed)) {
+                member.minimized = false
+                removeFromIconBox(member)
+                if isVisible(member) {
+                    XMapWindow(display, member.client)
+                    XMapWindow(display, member.frame)
+                }
+                setWMState(member.client, state: 1)
+                publishWindowState(member)
+            }
+        }
+        if let activeClient, let previous = windows[activeClient], previous !== managed {
+            previous.active = false
+            draw(previous)
+        }
+        activeClient = managed.client
+        managed.active = true
+        raiseTransientFamily(managed)
+        let focusTime = timestamp == 0 ? lastUserTime : timestamp
+        let target = clientAcceptsInput(managed.client) ? managed.client : managed.frame
+        XSetInputFocus(display, target, 1, focusTime)
+        if supportsProtocol(wmTakeFocus, client: managed.client), focusTime != 0 {
+            sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
+        }
+        draw(managed)
+        var active = managed.client
+        withUnsafePointer(to: &active) { pointer in
+            _ = XChangeProperty(
+                display,
+                root,
+                netActiveWindow,
+                Atom(33),
+                32,
+                0,
+                UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self),
+                1
+            )
+        }
+    }
+
+    private func minimize(_ managed: ManagedWindow) {
+        let leader = transientLeader(of: managed)
+        guard leader.policy.canMinimize else { return }
+        let tree = transientTree(of: leader)
+        let containsActiveWindow = activeClient.map { active in
+            tree.contains(where: { $0.client == active })
+        } ?? false
+        for member in tree.reversed() {
+            member.minimized = true
+            setWMState(member.client, state: 3)
+            publishWindowState(member)
+            XUnmapWindow(display, member.frame)
+            if member.active { member.active = false }
+            member.icon?.hide()
+            iconBoxes[member.workspace ?? workspaces.current]?.add(
+                client: member.client,
+                title: member.title,
+                pixmap: member.iconPixmap
+            )
+        }
+        showIcon(for: leader)
+        guard containsActiveWindow else { return }
+
+        activeClient = nil
+        XDeleteProperty(display, root, netActiveWindow)
+        XSetInputFocus(display, root, 1, 0)
+        let treeWindows = Set(tree.map(\.client))
+        if let next = windows.values.first(where: {
+            !$0.minimized && !treeWindows.contains($0.client) && isVisible($0)
+        }) {
+            activate(next)
+        } else {
+            for member in tree { draw(member) }
+        }
+    }
+
+    private func toggleMaximize(_ managed: ManagedWindow) {
+        if managed.restoreGeometry == nil { maximize(managed) } else { restore(managed) }
+    }
+
+    private func maximize(_ managed: ManagedWindow) {
+        guard managed.policy.canMaximize else { return }
+        if managed.restoreGeometry == nil { managed.restoreGeometry = currentFrameRect(managed) }
+        resizeMaximized(managed)
+        publishWindowState(managed)
+        draw(managed)
+    }
+
+    private func resizeMaximized(_ managed: ManagedWindow) {
+        let area = workarea()
+        let metrics = managed.policy.metrics
+        let constrained = managed.sizeConstraints.constrain(
+            width: area.width - metrics.border * 2,
+            height: area.height - metrics.titleHeight - metrics.border * 2
+        )
+        managed.clientWidth = constrained.width
+        managed.clientHeight = constrained.height
+        applyGeometry(managed, frame: area)
+    }
+
+    private func restore(_ managed: ManagedWindow) {
+        guard let geometry = managed.restoreGeometry else { return }
+        managed.restoreGeometry = nil
+        let metrics = managed.policy.metrics
+        managed.clientWidth = max(1, geometry.width - metrics.border * 2)
+        managed.clientHeight = max(1, geometry.height - metrics.titleHeight - metrics.border * 2)
+        applyGeometry(managed, frame: geometry)
+        publishWindowState(managed)
+        draw(managed)
+    }
+
+    private func publishWindowState(_ managed: ManagedWindow) {
+        var atoms: [Atom] = []
+        if managed.restoreGeometry != nil {
+            atoms.append(contentsOf: [netWmStateMaximizedVert, netWmStateMaximizedHorz])
+        }
+        if managed.minimized { atoms.append(netWmStateHidden) }
+        atoms.withUnsafeBufferPointer { buffer in
+            _ = XChangeProperty(
+                display,
+                managed.client,
+                netWmState,
+                Atom(4),
+                32,
+                0,
+                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
+                Int32(buffer.count)
+            )
+        }
+    }
+
+    private func requestClose(_ managed: ManagedWindow) {
+        guard managed.policy.canClose else { return }
+        guard supportsProtocol(wmDeleteWindow, client: managed.client) else {
+            report("window \(managed.title) does not advertise WM_DELETE_WINDOW; close was not sent")
+            return
+        }
+        sendProtocol(wmDeleteWindow, to: managed.client, timestamp: lastUserTime)
+    }
+
+    private func supportsProtocol(_ protocolAtom: Atom, client: Window) -> Bool {
+        var protocols: UnsafeMutablePointer<Atom>?
+        var count: Int32 = 0
+        guard XGetWMProtocols(display, client, &protocols, &count) != 0 else { return false }
+        defer { if let protocols { XFree(protocols) } }
+        guard let protocols else { return false }
+        return (0..<Int(count)).contains { protocols[$0] == protocolAtom }
+    }
+
+    private func clientAcceptsInput(_ client: Window) -> Bool {
+        guard let hints = XGetWMHints(display, client) else { return true }
+        defer { XFree(hints) }
+        return Int(hints.pointee.flags) & 1 == 0 || hints.pointee.input != 0
+    }
+
+    private func sendProtocol(_ protocolAtom: Atom, to client: Window, timestamp: Time) {
+        var event = XEvent()
+        event.xclient.type = XEventKind.clientMessage
+        event.xclient.window = client
+        event.xclient.message_type = wmProtocols
+        event.xclient.format = 32
+        event.xclient.data.l = (Int(protocolAtom), Int(truncatingIfNeeded: timestamp), 0, 0, 0)
+        XSendEvent(display, client, 0, 0, &event)
+        XFlush(display)
+    }
+
+    private func setWMState(_ client: Window, state: Int) {
+        var values = [state, 0]
+        values.withUnsafeMutableBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            _ = XChangeProperty(
+                display,
+                client,
+                wmState,
+                wmState,
+                32,
+                0,
+                UnsafeMutableRawPointer(base).assumingMemoryBound(to: UInt8.self),
+                Int32(buffer.count)
+            )
+        }
+    }
+
+    private func publishClientList() {
+        let clients = (Array(windows.keys) + Array(desktopWindows)).sorted()
+        clients.withUnsafeBufferPointer { buffer in
+            _ = XChangeProperty(
+                display,
+                root,
+                netClientList,
+                Atom(33),
+                32,
+                0,
+                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
+                Int32(buffer.count)
+            )
+        }
+    }
+
+    private func isDesktopWindow(_ window: Window) -> Bool {
+        let types = readLongs(from: window, property: netWmWindowType, type: Atom(4), limit: 32)
+        return types.contains(Int(netWmWindowTypeDock)) || types.contains(Int(netWmWindowTypeDesktop))
+    }
+
+    private func registerDesktopWindow(_ window: Window) {
+        guard desktopWindows.insert(window).inserted else { return }
+        XSelectInput(display, window, XEventMask.structureNotify | XEventMask.propertyChange)
+        publishClientList()
+        updateWorkarea()
+    }
+
+    private func workarea() -> FrameRect {
+        let screenWidth = Int(XDisplayWidth(display, screen))
+        let screenHeight = Int(XDisplayHeight(display, screen))
+        var left = 0
+        var right = 0
+        var top = 0
+        var bottom = 0
+
+        for window in desktopWindows {
+            var strut = readLongs(from: window, property: netWmStrutPartial, type: Atom(6), limit: 12)
+            let partial = strut.count == 12
+            if !partial {
+                strut = readLongs(from: window, property: netWmStrut, type: Atom(6), limit: 4)
+            }
+            guard strut.count >= 4 else { continue }
+            if !partial || (strut[4] <= screenHeight - 1 && strut[5] >= 0 && strut[4] <= strut[5]) {
+                left = max(left, min(strut[0], screenWidth))
+            }
+            if !partial || (strut[6] <= screenHeight - 1 && strut[7] >= 0 && strut[6] <= strut[7]) {
+                right = max(right, min(strut[1], screenWidth))
+            }
+            if !partial || (strut[8] <= screenWidth - 1 && strut[9] >= 0 && strut[8] <= strut[9]) {
+                top = max(top, min(strut[2], screenHeight))
+            }
+            if !partial || (strut[10] <= screenWidth - 1 && strut[11] >= 0 && strut[10] <= strut[11]) {
+                bottom = max(bottom, min(strut[3], screenHeight))
+            }
+        }
+
+        left = min(left, max(screenWidth - 1, 0))
+        top = min(top, max(screenHeight - 1, 0))
+        right = min(right, max(screenWidth - left - 1, 0))
+        bottom = min(bottom, max(screenHeight - top - 1, 0))
+        return FrameRect(
+            x: left,
+            y: top,
+            width: screenWidth - left - right,
+            height: screenHeight - top - bottom
+        )
+    }
+
+    private func updateWorkarea() {
+        let area = workarea()
+        let values = Array(repeating: [area.x, area.y, area.width, area.height], count: workspaces.count)
+            .flatMap { $0 }
+        values.withUnsafeBufferPointer { buffer in
+            _ = XChangeProperty(
+                display,
+                root,
+                netWorkarea,
+                Atom(6),
+                32,
+                0,
+                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
+                Int32(buffer.count)
+            )
+        }
+        for managed in windows.values where managed.restoreGeometry != nil {
+            resizeMaximized(managed)
+            draw(managed)
+        }
+    }
+
+    private func readLongs(from window: Window, property: Atom, type: Atom, limit: Int) -> [Int] {
+        var actualType: Atom = 0
+        var format: Int32 = 0
+        var count: UInt = 0
+        var remaining: UInt = 0
+        var data: UnsafeMutablePointer<UInt8>?
+        let status = XGetWindowProperty(
+            display, window, property, 0, limit, 0, type,
+            &actualType, &format, &count, &remaining, &data
+        )
+        defer { if let data { XFree(data) } }
+        guard status == 0, actualType == type, format == 32, let data else { return [] }
+        return data.withMemoryRebound(to: UInt.self, capacity: Int(count)) { pointer in
+            (0..<Int(count)).map { Int(pointer[$0] & UInt(UInt32.max)) }
+        }
+    }
+
+    private func publishWorkspaceProperties() {
+        writeCardinal(workspaces.count, to: root, property: netNumberOfDesktops)
+        writeCardinal(workspaces.current, to: root, property: netCurrentDesktop)
+        let names = (0..<workspaces.count).compactMap { workspaces.name(for: $0) }
+        let encoded = Array((names.joined(separator: "\0") + "\0").utf8)
+        encoded.withUnsafeBufferPointer { buffer in
+            _ = XChangeProperty(
+                display,
+                root,
+                netDesktopNames,
+                utf8String,
+                8,
+                0,
+                buffer.baseAddress,
+                Int32(buffer.count)
+            )
+        }
+    }
+
+    private func selectWorkspace(_ index: Int, activateVisible: Bool = true) {
+        if windows.values.contains(where: {
+            $0.policy.inputMode == .systemModal && isVisible($0) && !$0.minimized
+        }) {
+            return
+        }
+        guard index != workspaces.current, workspaces.select(index) else { return }
+        writeCardinal(workspaces.current, to: root, property: netCurrentDesktop)
+        cdeBridge?.publishCurrent(index)
+        for managed in windows.values {
+            updateVisibility(managed)
+        }
+        for (workspace, box) in iconBoxes {
+            workspace == workspaces.current ? box.show() : box.hide()
+        }
+        if let activeClient, let active = windows[activeClient], !isVisible(active) {
+            active.active = false
+            self.activeClient = nil
+            XDeleteProperty(display, root, netActiveWindow)
+            XSetInputFocus(display, root, 1, 0)
+        }
+        if activateVisible, let next = windows.values.first(where: { isVisible($0) && !$0.minimized }) {
+            activate(next)
+        }
+    }
+
+    private func updateVisibility(_ managed: ManagedWindow) {
+        if isVisible(managed) && !managed.minimized {
+            XMapWindow(display, managed.client)
+            XMapWindow(display, managed.frame)
+            managed.icon?.hide()
+        } else if isVisible(managed), managed.minimized {
+            managed.icon?.show()
+        } else {
+            XUnmapWindow(display, managed.frame)
+            managed.icon?.hide()
+        }
+    }
+
+    private func removeFromIconBox(_ managed: ManagedWindow) {
+        for box in iconBoxes.values {
+            box.remove(client: managed.client)
+        }
+    }
+
+    private func isVisible(_ managed: ManagedWindow) -> Bool {
+        managed.workspace == nil || managed.workspace == workspaces.current
+    }
+
+    private func publishWindowWorkspace(_ managed: ManagedWindow) {
+        writeCardinal(managed.workspace ?? Int(UInt32.max), to: managed.client, property: netWmDesktop)
+    }
+
+    private func readWorkspace(_ client: Window) -> (found: Bool, index: Int?) {
+        guard let value = readCardinal(from: client, property: netWmDesktop) else { return (false, nil) }
+        if value == Int(UInt32.max) || value == -1 { return (true, nil) }
+        guard workspaces.contains(value) else { return (false, nil) }
+        return (true, value)
+    }
+
+    private func reconcileActiveWindow() {
+        guard let activeClient, let active = windows[activeClient], !isVisible(active) else { return }
+        active.active = false
+        self.activeClient = nil
+        XDeleteProperty(display, root, netActiveWindow)
+        XSetInputFocus(display, root, 1, 0)
+        if let next = windows.values.first(where: { isVisible($0) && !$0.minimized }) {
+            activate(next)
+        }
+    }
+
+    private func writeCardinal(_ value: Int, to window: Window, property: Atom) {
+        var stored = [value]
+        stored.withUnsafeMutableBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            _ = XChangeProperty(
+                display,
+                window,
+                property,
+                Atom(6),
+                32,
+                0,
+                UnsafeMutableRawPointer(base).assumingMemoryBound(to: UInt8.self),
+                1
+            )
+        }
+    }
+
+    private func readCardinal(from window: Window, property: Atom) -> Int? {
+        var actualType: Atom = 0
+        var format: Int32 = 0
+        var itemCount: UInt = 0
+        var remaining: UInt = 0
+        var data: UnsafeMutablePointer<UInt8>?
+        let status = XGetWindowProperty(
+            display, window, property, 0, 1, 0, Atom(6),
+            &actualType, &format, &itemCount, &remaining, &data
+        )
+        defer { if let data { XFree(data) } }
+        guard status == 0, actualType == Atom(6), format == 32, itemCount == 1, let data else { return nil }
+        return data.withMemoryRebound(to: Int.self, capacity: 1) { Int($0[0]) }
+    }
+
+    private func readTitle(_ client: Window) -> String {
+        var type: Atom = 0
+        var format: Int32 = 0
+        var count: UInt = 0
+        var remaining: UInt = 0
+        var data: UnsafeMutablePointer<UInt8>?
+        let status = XGetWindowProperty(
+            display, client, netWmName, 0, 1024, 0, utf8String,
+            &type, &format, &count, &remaining, &data
+        )
+        if status == 0, format == 8, count > 0, let data {
+            defer { XFree(data) }
+            return String(decoding: UnsafeBufferPointer(start: data, count: Int(count)), as: UTF8.self)
+        }
+        if let data { XFree(data) }
+
+        var legacyName: UnsafeMutablePointer<CChar>?
+        guard XFetchName(display, client, &legacyName) != 0, let legacyName else { return "" }
+        defer { XFree(legacyName) }
+        return String(cString: legacyName)
+    }
+
+    private func loadSizeHints(for managed: ManagedWindow) {
+        var hints = XSizeHints()
+        var supplied: Int = 0
+        guard XGetWMNormalHints(display, managed.client, &hints, &supplied) != 0 else {
+            managed.sizeConstraints = ClientSizeConstraints()
+            return
+        }
+
+        let flags = Int(hints.flags)
+        let minimumWidth = flags & (1 << 4) != 0 ? Int(hints.min_width) : 1
+        let minimumHeight = flags & (1 << 4) != 0 ? Int(hints.min_height) : 1
+        let hasBaseSize = flags & (1 << 8) != 0
+        managed.sizeConstraints = ClientSizeConstraints(
+            minimumWidth: minimumWidth,
+            minimumHeight: minimumHeight,
+            maximumWidth: flags & (1 << 5) != 0 ? Int(hints.max_width) : nil,
+            maximumHeight: flags & (1 << 5) != 0 ? Int(hints.max_height) : nil,
+            baseWidth: hasBaseSize ? Int(hints.base_width) : (flags & (1 << 4) != 0 ? minimumWidth : 0),
+            baseHeight: hasBaseSize ? Int(hints.base_height) : (flags & (1 << 4) != 0 ? minimumHeight : 0),
+            widthIncrement: flags & (1 << 6) != 0 ? Int(hints.width_inc) : 1,
+            heightIncrement: flags & (1 << 6) != 0 ? Int(hints.height_inc) : 1,
+            minimumAspect: flags & (1 << 7) != 0
+                ? AspectRatio(Int(hints.min_aspect.x), Int(hints.min_aspect.y))
+                : nil,
+            maximumAspect: flags & (1 << 7) != 0
+                ? AspectRatio(Int(hints.max_aspect.x), Int(hints.max_aspect.y))
+                : nil
+        )
+    }
+
+    private func initialFramePosition(
+        client: Window,
+        attributes: XWindowAttributes,
+        layout: FrameLayout
+    ) -> (x: Int32, y: Int32) {
+        var hints = XSizeHints()
+        var supplied: Int = 0
+        let hasHints = XGetWMNormalHints(display, client, &hints, &supplied) != 0
+        let userPositioned = hasHints && Int(hints.flags) & (1 << 1 | 1 << 2) != 0
+        guard !userPositioned else { return (attributes.x, attributes.y) }
+
+        let occupied = windows.values.compactMap { window -> FrameRect? in
+            guard isVisible(window), !window.minimized else { return nil }
+            return currentFrameRect(window)
+        }
+        let placement = WindowPlacement(
+            screenWidth: Int(XDisplayWidth(display, screen)),
+            screenHeight: Int(XDisplayHeight(display, screen))
+        ).cascade(
+            width: layout.frameWidth,
+            height: layout.frameHeight,
+            occupied: occupied
+        )
+        return (Int32(placement.x), Int32(placement.y))
+    }
+
+    private func showFeedback(for managed: ManagedWindow, geometry: FrameRect) {
+        let metrics = managed.policy.metrics
+        feedback.show(
+            x: geometry.x,
+            y: geometry.y,
+            width: geometry.width - metrics.border * 2,
+            height: geometry.height - metrics.titleHeight - metrics.border * 2,
+            screenWidth: Int(XDisplayWidth(display, screen)),
+            screenHeight: Int(XDisplayHeight(display, screen))
+        )
+    }
+
+    private func loadColormapWindows(for managed: ManagedWindow) {
+        let values = readLongs(
+            from: managed.client,
+            property: wmColormapWindows,
+            type: Atom(33),
+            limit: 256
+        ).map(Window.init(truncatingIfNeeded:))
+        managed.colormapWindows = values.isEmpty ? [managed.client] : values
+        managed.colormapIndex = min(managed.colormapIndex, managed.colormapWindows.count - 1)
+        if activeClient == managed.client {
+            installActiveColormap()
+        }
+    }
+
+    private func handleColormapNotify(_ event: XColormapEvent) {
+        guard let activeClient, let managed = windows[activeClient],
+              managed.colormapWindows.contains(event.window) || event.window == managed.client else {
+            return
+        }
+        installActiveColormap()
+    }
+
+    private func installActiveColormap() {
+        guard let activeClient, let managed = windows[activeClient],
+              managed.colormapWindows.indices.contains(managed.colormapIndex) else {
+            return
+        }
+        var attributes = XWindowAttributes()
+        let window = managed.colormapWindows[managed.colormapIndex]
+        guard XGetWindowAttributes(display, window, &attributes) != 0,
+              attributes.colormap != 0 else {
+            report("cannot determine colormap for window \(window)")
+            return
+        }
+        XInstallColormap(display, attributes.colormap)
+    }
+
+    private func cycleColormap(for managed: ManagedWindow, backward: Bool) {
+        guard !managed.colormapWindows.isEmpty else { return }
+        let count = managed.colormapWindows.count
+        managed.colormapIndex = (managed.colormapIndex + (backward ? count - 1 : 1)) % count
+        if activeClient != managed.client {
+            activate(managed)
+        } else {
+            installActiveColormap()
+        }
+    }
+
+    private func showIcon(for managed: ManagedWindow) {
+        if managed.workspace != nil {
+            let workspace = managed.workspace ?? workspaces.current
+            let box = iconBoxes[workspace] ?? {
+                let created = IconBox(
+                    display: display,
+                    root: root,
+                    visual: visual,
+                    workspace: workspace
+                )
+                iconBoxes[workspace] = created
+                workspaceForIconBox[created.window] = workspace
+                return created
+            }()
+            box.add(client: managed.client, title: managed.title, pixmap: managed.iconPixmap)
+            if workspace == workspaces.current { box.show() }
+            return
+        }
+        let icon: IconWindow
+        if let existing = managed.icon {
+            icon = existing
+        } else {
+            let position = windows.values.filter(\.minimized).count - 1
+            let columns = max(1, Int(XDisplayWidth(display, screen)) / 88)
+            let x = max(8, (position % columns) * 88 + 8)
+            let y = max(8, Int(XDisplayHeight(display, screen)) - 88 - (position / columns) * 82)
+            icon = IconWindow(
+                display: display,
+                root: root,
+                visual: visual,
+                title: managed.title,
+                x: x,
+                y: y,
+                iconPixmap: managed.iconPixmap,
+                iconMask: managed.iconMask
+            )
+            managed.icon = icon
+            clientForIcon[icon.window] = managed.client
+        }
+        if isVisible(managed) { icon.show() }
+    }
+
+    private func loadWMHints(for managed: ManagedWindow) {
+        guard let hints = XGetWMHints(display, managed.client) else { return }
+        defer { XFree(hints) }
+        let flags = Int(hints.pointee.flags)
+        if flags & (1 << 1) != 0 {
+            let initialState = Int(hints.pointee.initial_state)
+            if initialState == 3 {
+                managed.minimized = true
+            } else if initialState == 1 && managed.minimized && windows[managed.client] != nil {
+                activate(managed)
+            }
+        }
+        if flags & (1 << 2) != 0 {
+            managed.iconPixmap = hints.pointee.icon_pixmap
+        }
+        if flags & (1 << 5) != 0 {
+            managed.iconMask = hints.pointee.icon_mask
+        }
+        if let icon = managed.icon, flags & (1 << 2 | 1 << 5) != 0 {
+            icon.close()
+            clientForIcon.removeValue(forKey: icon.window)
+            managed.icon = nil
+            if managed.minimized { showIcon(for: managed) }
+        }
+    }
+
+    private func readMotifPolicy(_ client: Window, isTransient: Bool) -> MotifWindowPolicy {
+        let property = readLongs(from: client, property: motifWmHints, type: motifWmHints, limit: 5)
+        let systemModalAllowed = !windows.values.contains {
+            $0.client != client && $0.policy.inputMode == .systemModal
+        }
+        return MotifWindowPolicy(
+            property: property,
+            isTransient: isTransient,
+            systemModalAllowed: systemModalAllowed
+        )
+    }
+
+    private func updateMotifPolicy(_ managed: ManagedWindow) {
+        let frame = currentFrameRect(managed)
+        let oldLayout = managed.layout
+        let transient = readTransientFor(managed.client)
+        managed.policy = readMotifPolicy(managed.client, isTransient: transient.isTransient)
+        managed.transientFor = managed.policy.inputMode == .systemModal
+            ? nil
+            : validTransientParent(transient.parent, for: managed.client)
+        let newLayout = managed.layout
+        let newFrame = FrameRect(
+            x: frame.x + oldLayout.clientX - newLayout.clientX,
+            y: frame.y + oldLayout.clientY - newLayout.clientY,
+            width: newLayout.frameWidth,
+            height: newLayout.frameHeight
+        )
+        applyGeometry(managed, frame: newFrame)
+        draw(managed)
+    }
+
+    private func readTransientFor(_ client: Window) -> (isTransient: Bool, parent: Window?) {
+        var parent: Window = 0
+        guard XGetTransientForHint(display, client, &parent) != 0 else { return (false, nil) }
+        return (true, parent != 0 && parent != client && parent != root ? parent : nil)
+    }
+
+    private func validTransientParent(_ parent: Window?, for client: Window) -> Window? {
+        var current = parent
+        var visited: Set<Window> = [client]
+        while let window = current {
+            guard visited.insert(window).inserted else {
+                report("ignoring cyclic WM_TRANSIENT_FOR relationship for window \(client)")
+                return nil
+            }
+            current = windows[window]?.transientFor
+        }
+        return parent
+    }
+
+    private func transientLeader(of managed: ManagedWindow) -> ManagedWindow {
+        var leader = managed
+        var visited: Set<Window> = [managed.client]
+        while let parent = leader.transientFor,
+              visited.insert(parent).inserted,
+              let next = windows[parent] {
+            leader = next
+        }
+        return leader
+    }
+
+    private func transientTree(of managed: ManagedWindow) -> [ManagedWindow] {
+        var result: [ManagedWindow] = []
+        var pending = [managed.client]
+        var visited: Set<Window> = []
+        while let client = pending.popLast() {
+            guard visited.insert(client).inserted, let member = windows[client] else { continue }
+            result.append(member)
+            let children = windows.values
+                .filter { $0.transientFor == client }
+                .sorted { $0.client < $1.client }
+                .map(\.client)
+            pending.append(contentsOf: children.reversed())
+        }
+        return result
+    }
+
+    private func focusTarget(allowing requested: ManagedWindow) -> ManagedWindow {
+        if let systemModal = windowOrder.reversed().compactMap({ windows[$0] }).first(where: {
+            $0.policy.inputMode == .systemModal && !$0.minimized && isVisible($0)
+        }) {
+            return systemModal
+        }
+
+        let requestedLeader = transientLeader(of: requested)
+        let requestedTree = Set(transientTree(of: requestedLeader).map(\.client))
+        let modalWindows = windowOrder.reversed().compactMap { windows[$0] }.filter {
+            requestedTree.contains($0.client)
+                && !$0.minimized
+                && isVisible($0)
+                && ($0.policy.inputMode == .primaryApplicationModal
+                    || $0.policy.inputMode == .fullApplicationModal)
+        }
+        for modal in modalWindows {
+            if modal.policy.inputMode == .fullApplicationModal {
+                let allowed = Set(transientTree(of: modal).map(\.client))
+                if !allowed.contains(requested.client) { return modal }
+            } else {
+                var ancestor = modal.transientFor
+                var visited: Set<Window> = [modal.client]
+                while let client = ancestor, visited.insert(client).inserted {
+                    if client == requested.client { return modal }
+                    ancestor = windows[client]?.transientFor
+                }
+            }
+        }
+        return requested
+    }
+
+    private func raiseTransientFamily(_ managed: ManagedWindow) {
+        var ancestors: [ManagedWindow] = []
+        var current = managed.transientFor
+        var visited: Set<Window> = [managed.client]
+        while let parent = current, visited.insert(parent).inserted, let leader = windows[parent] {
+            ancestors.append(leader)
+            current = leader.transientFor
+        }
+        for leader in ancestors.reversed() where isVisible(leader) && !leader.minimized {
+            XRaiseWindow(display, leader.frame)
+        }
+        XRaiseWindow(display, managed.frame)
+        raiseTransientWindows(of: managed.client)
+    }
+
+    private func raiseTransientWindows(of client: Window) {
+        var pending = [client]
+        var visited: Set<Window> = [client]
+        while let parent = pending.popLast() {
+            for child in windows.values where child.transientFor == parent && isVisible(child) && !child.minimized {
+                guard visited.insert(child.client).inserted else { continue }
+                XRaiseWindow(display, child.frame)
+                pending.append(child.client)
+            }
+        }
+    }
+
+    private func handleKeyPress(_ event: XKeyEvent) {
+        let modifiers = event.state & ~UInt32((1 << 1) | (1 << 4))
+        lastUserTime = event.time
+        if drag != nil {
+            handleConfigurationKey(event)
+            return
+        }
+        guard let binding = configuration.keyBindings.first(where: {
+            $0.modifiers == modifiers
+                && UInt32(XKeysymToKeycode(display, XStringToKeysym($0.key))) == event.keycode
+                && matchingContext($0.contexts, managed: activeClient.flatMap { windows[$0] }, window: event.window)
+        }) else { return }
+        execute(binding.action, for: activeClient.flatMap { windows[$0] }, timestamp: event.time)
+    }
+
+    private func handleConfigurationKey(_ event: XKeyEvent) {
+        guard let drag, let managed = windows[drag.client] else { return }
+        let key = XKeycodeToKeysym(display, KeyCode(truncatingIfNeeded: event.keycode), 0)
+        if key == XStringToKeysym("Escape") {
+            applyGeometry(managed, frame: drag.initial)
+            self.drag = nil
+            feedback.hide()
+            XUngrabPointer(display, event.time)
+            return
+        }
+        if key == XStringToKeysym("Return") {
+            self.drag = nil
+            feedback.hide()
+            XUngrabPointer(display, event.time)
+            return
+        }
+        let amount = event.state & UInt32(1 << 2) != 0
+            ? 20
+            : 1
+        var x = 0
+        var y = 0
+        if key == XStringToKeysym("Left") { x = -amount }
+        if key == XStringToKeysym("Right") { x = amount }
+        if key == XStringToKeysym("Up") { y = -amount }
+        if key == XStringToKeysym("Down") { y = amount }
+        guard x != 0 || y != 0 else { return }
+        let current = currentFrameRect(managed)
+        switch drag.mode {
+        case .move:
+            let newRect = FrameRect(
+                x: current.x + x,
+                y: current.y + y,
+                width: current.width,
+                height: current.height
+            )
+            applyGeometry(managed, frame: newRect)
+            showFeedback(for: managed, geometry: newRect)
+        case .resize(let edges):
+            let metrics = managed.policy.metrics
+            let resized = FrameGeometry.resized(
+                from: current,
+                deltaX: x,
+                deltaY: y,
+                edges: edges,
+                minimumWidth: managed.sizeConstraints.minimumWidth + metrics.border * 2,
+                minimumHeight: managed.sizeConstraints.minimumHeight + metrics.titleHeight + metrics.border * 2
+            )
+            let constrained = managed.sizeConstraints.constrain(
+                width: resized.width - metrics.border * 2,
+                height: resized.height - metrics.titleHeight - metrics.border * 2
+            )
+            let final = FrameRect(
+                x: edges.left ? resized.maxX - constrained.width - metrics.border * 2 : resized.x,
+                y: edges.top
+                    ? resized.maxY - constrained.height - metrics.titleHeight - metrics.border * 2
+                    : resized.y,
+                width: constrained.width + metrics.border * 2,
+                height: constrained.height + metrics.titleHeight + metrics.border * 2
+            )
+            managed.clientWidth = constrained.width
+            managed.clientHeight = constrained.height
+            applyGeometry(managed, frame: final)
+            draw(managed)
+            showFeedback(for: managed, geometry: final)
+        }
+    }
+
+    private func matchingContext(
+        _ contexts: MwmContext,
+        managed: ManagedWindow?,
+        window: Window
+    ) -> Bool {
+        if window == root { return contexts.contains(.root) }
+        guard let managed else { return false }
+        return contexts.contains(window == managed.frame ? .frame : .window)
+            || contexts.contains(.client)
+    }
+
+    private func execute(_ action: MwmAction, for managed: ManagedWindow?, timestamp: Time) {
+        switch action {
+        case .nextKey(let transient):
+            cycleFocus(backward: false, timestamp: timestamp, transientOnly: transient)
+        case .previousKey(let transient):
+            cycleFocus(backward: true, timestamp: timestamp, transientOnly: transient)
+        case .nextWorkspace:
+            selectWorkspace((workspaces.current + 1) % workspaces.count)
+        case .previousWorkspace:
+            selectWorkspace((workspaces.current + workspaces.count - 1) % workspaces.count)
+        case .goToWorkspace(let name):
+            if let index = cdeBridge?.workspaceIndex(named: name) {
+                selectWorkspace(index)
+            } else {
+                report("unknown workspace in f.goto_workspace: \(name)")
+            }
+        case .lower:
+            if let managed { XLowerWindow(display, managed.frame) }
+        case .raise:
+            if let managed { raiseTransientFamily(managed) }
+        case .raiseLower:
+            if let managed {
+                var rootReturn: Window = 0
+                var parentReturn: Window = 0
+                var children: UnsafeMutablePointer<Window>?
+                var count: UInt32 = 0
+                if XQueryTree(display, root, &rootReturn, &parentReturn, &children, &count) != 0,
+                   let children {
+                    defer { XFree(children) }
+                    let top = (0..<Int(count)).reversed().first {
+                        clientForFrame[children[$0]] != nil
+                    }
+                    if top.map({ children[$0] }) == managed.frame {
+                        XLowerWindow(display, managed.frame)
+                    } else {
+                        raiseTransientFamily(managed)
+                    }
+                }
+            }
+        case .kill:
+            if let managed { requestClose(managed) }
+        case .restore:
+            if let managed { restore(managed) }
+        case .minimize:
+            if let managed { minimize(managed) }
+        case .maximize:
+            if let managed { maximize(managed) }
+        case .normalize:
+            if let managed { restore(managed) }
+        case .normalizeAndRaise, .restoreAndRaise:
+            if let managed {
+                restore(managed)
+                activate(managed, timestamp: timestamp)
+            }
+        case .circleDown:
+            cycleFocus(backward: false, timestamp: timestamp)
+        case .circleUp:
+            cycleFocus(backward: true, timestamp: timestamp)
+        case .beep:
+            XBell(display, 0)
+        case .refresh:
+            XClearArea(display, root, 0, 0, 0, 0, 1)
+        case .refreshWindow:
+            if let managed { draw(managed) }
+        case .exec(let command):
+            launch(command)
+        case .focusKey:
+            if let managed { activate(managed, timestamp: timestamp) }
+        case .postWindowMenu:
+            openMenu(named: "DefaultWindowMenu", for: managed, at: nil)
+        case .menu(let name):
+            openMenu(named: name, for: managed, at: nil)
+        case .quit, .restart:
+            closePopupMenu()
+            saveSession()
+            _exit(action == .quit ? 0 : 1)
+        case .nextColormap:
+            if let managed { cycleColormap(for: managed, backward: false) }
+        case .previousColormap:
+            if let managed { cycleColormap(for: managed, backward: true) }
+        case .focusColor:
+            installActiveColormap()
+        case .move:
+            if let managed { beginInteractiveConfiguration(managed, resize: false) }
+        case .resize:
+            if let managed { beginInteractiveConfiguration(managed, resize: true) }
+        case .separator, .title:
+            report("configuration action is not yet executed: \(action)")
+        case .unknown(let name, _):
+            report("unsupported .mwmrc function \(name)")
+        case .clientCommand(let id):
+            invokeClientCommand(id, target: managed?.client ?? 0, timestamp: timestamp)
+        }
+    }
+
+    private func cycleFocus(backward: Bool, timestamp: Time, transientOnly: Bool = false) {
+        let candidates = windowOrder.compactMap { windows[$0] }.filter {
+            isVisible($0) && !$0.minimized
+                && (!transientOnly || transientLeader(of: $0).client == activeClient)
+        }
+        guard !candidates.isEmpty else { return }
+        let current = candidates.firstIndex { $0.client == activeClient }
+        let next: Int
+        if let current {
+            next = (current + (backward ? candidates.count - 1 : 1)) % candidates.count
+        } else {
+            next = backward ? candidates.count - 1 : 0
+        }
+        activate(candidates[next], timestamp: timestamp)
+    }
+
+    private func handlePointerEnter(_ event: XCrossingEvent) {
+        guard focusConfiguration.keyboard == .pointer,
+              let client = windows[event.window] != nil ? event.window : clientForFrame[event.window],
+              let managed = windows[client],
+              event.mode == 0 else { return }
+        focusDelayWork?.cancel()
+        let work = DispatchWorkItem { [weak self, weak managed] in
+            guard let self, let managed else { return }
+            self.activate(managed)
+        }
+        focusDelayWork = work
+        if focusConfiguration.autoRaiseDelayMilliseconds == 0 {
+            work.perform()
+        } else {
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + .milliseconds(focusConfiguration.autoRaiseDelayMilliseconds),
+                execute: work
+            )
+        }
+    }
+
+    private func handlePointerLeave(_ event: XCrossingEvent) {
+        guard event.mode == 0 else { return }
+        focusDelayWork?.cancel()
+        focusDelayWork = nil
+    }
+
+    private func installConfiguredKeyBindings() {
+        let ignoredModifiers: [UInt32] = [0, 1 << 1, 1 << 4, (1 << 1) | (1 << 4)]
+        for binding in configuration.keyBindings {
+            let keycode = XKeysymToKeycode(display, XStringToKeysym(binding.key))
+            if keycode == 0 {
+                report("cannot bind \(binding.key): key is absent from the X11 keyboard map")
+                continue
+            }
+            for ignored in ignoredModifiers {
+                XGrabKey(
+                    display,
+                    Int32(keycode),
+                    binding.modifiers | ignored,
+                    root,
+                    0,
+                    1,
+                    1
+                )
+            }
+        }
+    }
+
+    private func installConfiguredButtonBindings() {
+        let ignoredModifiers: [UInt32] = [0, 1 << 1, 1 << 4, (1 << 1) | (1 << 4)]
+        for binding in configuration.buttonBindings where binding.contexts.contains(.root) {
+            for ignored in ignoredModifiers {
+                XGrabButton(
+                    display,
+                    UInt32(binding.button),
+                    binding.modifiers | ignored,
+                    root,
+                    0,
+                    UInt32(binding.onRelease ? XEventMask.buttonRelease : XEventMask.buttonPress),
+                    1,
+                    1,
+                    0,
+                    0
+                )
+            }
+        }
+    }
+
+    private func configuredButtonBinding(
+        for event: XButtonEvent,
+        context: MwmContext
+    ) -> MwmButtonBinding? {
+        let modifiers = event.state & ~UInt32((1 << 1) | (1 << 4))
+        return configuration.buttonBindings.first {
+            $0.button == Int(event.button)
+                && $0.modifiers == modifiers
+                && $0.onRelease == false
+                && $0.contexts.contains(context)
+        }
+    }
+
+    private func openMenu(named name: String, for managed: ManagedWindow?, at point: (x: Int, y: Int)?) {
+        guard let spec = configuration.menus[name] else {
+            report("unknown menu \(name)")
+            return
+        }
+        closePopupMenu()
+        let dynamicItems = (managed.map { clientCommandRegistry.menuItems(for: UInt32($0.client)) }
+            ?? clientCommandRegistry.rootMenuItems()).filter(\.enabled).map {
+            MwmMenuItem(
+                label: $0.label,
+                mnemonic: nil,
+                accelerator: nil,
+                action: .clientCommand($0.id)
+            )
+        }
+        let menuSpec = dynamicItems.isEmpty
+            ? spec
+            : MwmMenu(name: spec.name, items: spec.items + dynamicItems)
+        let menu = PopupMenu(display: display, root: root, visual: visual, menu: menuSpec)
+        popupMenu = menu
+        popupTarget = managed
+        let position = point ?? menuPosition(for: managed)
+        menu.show(at: position.x, y: position.y)
+    }
+
+    private func menuPosition(for managed: ManagedWindow?) -> (x: Int, y: Int) {
+        if let managed {
+            let rect = currentFrameRect(managed)
+            return (rect.x + managed.policy.metrics.border, rect.y + managed.policy.metrics.titleHeight)
+        }
+        var rootWindow: Window = 0
+        var child: Window = 0
+        var rootX: Int32 = 0
+        var rootY: Int32 = 0
+        var childX: Int32 = 0
+        var childY: Int32 = 0
+        var mask: UInt32 = 0
+        _ = XQueryPointer(display, root, &rootWindow, &child, &rootX, &rootY, &childX, &childY, &mask)
+        return (Int(rootX), Int(rootY))
+    }
+
+    private func handlePopupButtonPress(_ event: XButtonEvent) -> Bool {
+        guard let popupMenu, event.window == popupMenu.window else { return false }
+        let item = popupMenu.item(at: Int(event.y))
+        let target = popupTarget
+        closePopupMenu()
+        if let item, case .separator = item.action {
+            return true
+        }
+        if let item {
+            execute(item.action, for: target, timestamp: event.time)
+        }
+        return true
+    }
+
+    private func closePopupMenu() {
+        popupMenu?.close()
+        popupMenu = nil
+        popupTarget = nil
+    }
+
+    private func loadSession() {
+        do {
+            guard let state = try sessionStore.load() else { return }
+            restoredSessionWindows = state.windows
+            if workspaces.contains(state.currentWorkspace) {
+                _ = workspaces.select(state.currentWorkspace)
+            }
+        } catch {
+            report("cannot load session \(sessionStore.fileURL.path): \(error)")
+        }
+    }
+
+    private func saveSession() {
+        let states = windows.values.compactMap { managed -> WindowSessionState? in
+            let geometry = currentFrameRect(managed)
+            let identifier = readStringProperty(smClientId, from: managed.client)
+                ?? readStringProperty(wmClientId, from: managed.client)
+                ?? readCommand(from: managed.client).joined(separator: "\0")
+            guard !identifier.isEmpty else { return nil }
+            return WindowSessionState(
+                clientIdentifier: identifier,
+                title: managed.title,
+                command: readCommand(from: managed.client),
+                x: geometry.x,
+                y: geometry.y,
+                width: managed.clientWidth,
+                height: managed.clientHeight,
+                workspace: managed.workspace,
+                minimized: managed.minimized,
+                maximized: managed.restoreGeometry != nil
+            )
+        }
+        do {
+            try sessionStore.save(
+                WmSessionState(currentWorkspace: workspaces.current, windows: states)
+            )
+            for managed in windows.values where supportsProtocol(wmSaveYourself, client: managed.client) {
+                sendProtocol(wmSaveYourself, to: managed.client, timestamp: lastUserTime)
+            }
+        } catch {
+            report("cannot save session \(sessionStore.fileURL.path): \(error)")
+        }
+    }
+
+    private func restoreSessionState(for managed: ManagedWindow) {
+        let identifier = readStringProperty(smClientId, from: managed.client)
+            ?? readStringProperty(wmClientId, from: managed.client)
+            ?? readCommand(from: managed.client).joined(separator: "\0")
+        guard let index = restoredSessionWindows.firstIndex(where: {
+            (!$0.clientIdentifier.isEmpty && $0.clientIdentifier == identifier)
+                || (!$0.command.isEmpty && $0.command == readCommand(from: managed.client))
+                || (!$0.title.isEmpty && $0.title == managed.title)
+        }) else { return }
+        let state = restoredSessionWindows.remove(at: index)
+        managed.workspace = state.workspace
+        managed.minimized = state.minimized
+        managed.clientWidth = max(1, state.width)
+        managed.clientHeight = max(1, state.height)
+        let metrics = managed.policy.metrics
+        applyGeometry(
+            managed,
+            frame: FrameRect(
+                x: state.x,
+                y: state.y,
+                width: managed.clientWidth + metrics.border * 2,
+                height: managed.clientHeight + metrics.titleHeight + metrics.border * 2
+            )
+        )
+        if state.maximized && !state.minimized {
+            maximize(managed)
+        }
+    }
+
+    private func readStringProperty(_ property: Atom, from window: Window) -> String? {
+        var type: Atom = 0
+        var format: Int32 = 0
+        var count: UInt = 0
+        var remaining: UInt = 0
+        var data: UnsafeMutablePointer<UInt8>?
+        let status = XGetWindowProperty(
+            display,
+            window,
+            property,
+            0,
+            4096,
+            0,
+            0,
+            &type,
+            &format,
+            &count,
+            &remaining,
+            &data
+        )
+        defer { if let data { XFree(data) } }
+        guard status == 0, format == 8, count > 0, let data else { return nil }
+        let value = String(decoding: UnsafeBufferPointer(start: data, count: Int(count)), as: UTF8.self)
+        return value.split(separator: "\0", omittingEmptySubsequences: true).first.map(String.init)
+    }
+
+    private func readCommand(from window: Window) -> [String] {
+        guard let string = readStringProperty(wmCommand, from: window) else { return [] }
+        return [string]
+    }
+
+    private func launch(_ command: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", command]
+        do {
+            try process.run()
+        } catch {
+            report("cannot execute \(command): \(error)")
+        }
+    }
+
+    private func beginInteractiveConfiguration(_ managed: ManagedWindow, resize: Bool) {
+        guard resize ? managed.policy.canResize : managed.policy.canMove else { return }
+        var rootWindow: Window = 0
+        var child: Window = 0
+        var rootX: Int32 = 0
+        var rootY: Int32 = 0
+        var childX: Int32 = 0
+        var childY: Int32 = 0
+        var mask: UInt32 = 0
+        guard XQueryPointer(
+            display,
+            root,
+            &rootWindow,
+            &child,
+            &rootX,
+            &rootY,
+            &childX,
+            &childY,
+            &mask
+        ) != 0,
+              XGrabPointer(
+                display,
+                root,
+                0,
+                UInt32(XEventMask.pointerMotion | XEventMask.buttonRelease),
+                1,
+                1,
+                0,
+                0,
+                0
+              ) == 0 else {
+            report("cannot start interactive \(resize ? "resize" : "move")")
+            return
+        }
+        let geometry = currentFrameRect(managed)
+        drag = DragOperation(
+            client: managed.client,
+            mode: resize
+                ? .resize(ResizeEdges(left: false, right: true, top: false, bottom: true))
+                : .move,
+            startRootX: Int(rootX),
+            startRootY: Int(rootY),
+            initial: geometry
+        )
+        showFeedback(for: managed, geometry: geometry)
+    }
+
+    private func report(_ message: String) {
+        FileHandle.standardError.write(Data("dtwm: \(message)\n".utf8))
+    }
+
+    private func unmanage(_ managed: ManagedWindow, destroyed: Bool) {
+        let children = windows.values
+            .filter { $0.transientFor == managed.client }
+            .sorted { $0.client < $1.client }
+        for child in children {
+            unmanage(child, destroyed: false)
+        }
+        let wasActive = activeClient == managed.client
+        windows.removeValue(forKey: managed.client)
+        windowOrder.removeAll { $0 == managed.client }
+        if let icon = managed.icon {
+            clientForIcon.removeValue(forKey: icon.window)
+            icon.close()
+        }
+        removeFromIconBox(managed)
+        clientForFrame.removeValue(forKey: managed.frame)
+        if activeClient == managed.client { activeClient = nil }
+        if managed.pixmap != 0 { XFreePixmap(display, managed.pixmap) }
+        XFreeGC(display, managed.gc)
+        if !destroyed {
+            setWMState(managed.client, state: 0)
+            XRemoveFromSaveSet(display, managed.client)
+            let rect = currentFrameRect(managed)
+            let metrics = managed.policy.metrics
+            XSetWindowBorderWidth(display, managed.client, UInt32(managed.originalBorderWidth))
+            XReparentWindow(
+                display,
+                managed.client,
+                root,
+                Int32(rect.x + metrics.border),
+                Int32(rect.y + metrics.border + metrics.titleHeight)
+            )
+        }
+        XDestroyWindow(display, managed.frame)
+        if managed.active { managed.active = false }
+        if activeClient == nil { XDeleteProperty(display, root, netActiveWindow) }
+        publishClientList()
+        if wasActive, let next = windows.values.first(where: {
+            isVisible($0) && !$0.minimized
+        }) {
+            activate(next)
+        }
+        saveSession()
+    }
+}
