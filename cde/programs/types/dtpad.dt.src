@@ -95,8 +95,22 @@ ACTION Dtpad
 {
 	LABEL		%|nls-5007-#Text Editor#|
         ICON            Dtpenpd
-	TYPE		MAP
-	MAP_ACTION	DtTTMediaOpen
+	ARG_COUNT       0
+	TYPE		COMMAND
+	WINDOW_TYPE	NO_STDIO
+	EXEC_STRING	CDE_INSTALLATION_TOP/bin/dtpad
+	DESCRIPTION	%|nls-5008-#The#|
+}
+
+ACTION Dtpad
+{
+	LABEL		%|nls-5007-#Text Editor#|
+        ICON            Dtpenpd
+	ARG_CLASS       FILE
+	ARG_COUNT       >0
+	TYPE		COMMAND
+	WINDOW_TYPE	NO_STDIO
+	EXEC_STRING	CDE_INSTALLATION_TOP/bin/dtpad "%(File)Arg_1%"
 	DESCRIPTION	%|nls-5008-#The#|
 }
 

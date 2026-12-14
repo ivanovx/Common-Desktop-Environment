@@ -58,6 +58,25 @@ $ make
 $ sudo make install
 ```
 
+The build requires Swift 5.9 or newer and the three Swift packages in the
+repository's sibling `ude/` directory. The standard build installs their
+`dtfile`, `dtfile_copy`, `dtpad`, and `dtpanel` executables in place of the
+original applications. Run `make` before `make install`; staged installs with
+`DESTDIR` are supported. On Linux, Swift's static runtime libraries are required
+at build time so the installed executables do not depend on the builder's
+private Swift toolchain. `dtwm` remains the window manager: `dtsession` starts
+the external panel and disables the built-in panel when `dtpanel` is installed.
+Custom window-manager startup commands must start the panel themselves.
+
+Run `make check` to execute the unit tests for all three Swift replacements.
+The tests can also be run directly with `swift test` in each package directory
+under `ude/dtfile-swift`, `ude/dtpad-swift`, and `ude/dtpanel-swift`.
+
+These are simplified ports, not feature-complete replacements. In particular,
+ToolTalk, session restoration, drag and drop, and international text input have
+limitations; see the READMEs in `../ude/dtfile-swift`, `../ude/dtpad-swift`,
+and `../ude/dtpanel-swift` before deployment.
+
 NOTE: BSD users must currently install and use gmake to compile, as
 well as specify the location of the TCL libraries and headers.  So
 the instructions for them would looke like:

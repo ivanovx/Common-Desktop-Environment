@@ -396,10 +396,9 @@ ACTION DtfileHome
         LABEL           	%|nls-4016-#File Manager Home#|
         ARG_COUNT		0
         ICON			Fphome
-        TYPE            	TT_MSG
-        TT_CLASS		TT_REQUEST
-        TT_SCOPE		TT_SESSION
-        TT_OPERATION		DtHome_Show
+        TYPE                    COMMAND
+        WINDOW_TYPE             NO_STDIO
+        EXEC_STRING             CDE_INSTALLATION_TOP/bin/dtfile -dir "$HOME"
         DESCRIPTION     	%|nls-4017-#The File Manager Home....#|
 }
 
@@ -409,13 +408,9 @@ ACTION Dtfile
 {
         LABEL           	%|nls-4018-#File Manager#|
         ICON			Fphome
-        TYPE            	TT_MSG
-        TT_CLASS		TT_REQUEST
-        TT_SCOPE		TT_SESSION
-        TT_OPERATION		Edit
-        TT_FILE		   	%Arg_1"%|nls-4019-#Folder to open:#|"%
-        TT_ARG0_MODE		TT_INOUT
-        TT_ARG0_VTYPE   	FILE_NAME
+        TYPE                    COMMAND
+        WINDOW_TYPE             NO_STDIO
+        EXEC_STRING             CDE_INSTALLATION_TOP/bin/dtfile -dir "%Arg_1"%|nls-4019-#Folder to open:#|"%"
         DESCRIPTION     	%|nls-4020-#The File Manager...#|
 }
 
@@ -425,19 +420,9 @@ ACTION Dtappmgr
 {
         LABEL           	%|nls-4021-#Application Manager#|
         ICON			Fpapps
-        TYPE            	TT_MSG
-        TT_CLASS		TT_REQUEST
-        TT_SCOPE		TT_SESSION
-        TT_OPERATION		DtTools_Show
-        TT_FILE			CDE_LOGFILES_TOP/appconfig/appmanager/$DTUSERSESSION
-        TT_ARG0_MODE            TT_IN
-        TT_ARG0_VTYPE           -title
-        TT_ARG0_REP_TYPE        TT_REP_STRING
-        TT_ARG0_VALUE   	%|nls-4022-#Application_Manager#|
-        TT_ARG1_MODE            TT_IN
-        TT_ARG1_VTYPE           -help_volume
-        TT_ARG1_REP_TYPE        TT_REP_STRING
-        TT_ARG1_VALUE   	Appmanager
+        TYPE                    COMMAND
+        WINDOW_TYPE             NO_STDIO
+        EXEC_STRING             CDE_INSTALLATION_TOP/bin/dtfile -dir CDE_LOGFILES_TOP/appconfig/appmanager/"$DTUSERSESSION" -title Application_Manager -help_volume Appmanager
         DESCRIPTION     	%|nls-4023-#The Application Manager action....#|
 }
 
@@ -459,10 +444,9 @@ ACTION Dttrash
         LABEL           %|nls-4027-#Trash Can#|
         ARG_COUNT	0
         ICON		Dttrsh
-        TYPE           	TT_MSG
-        TT_CLASS	TT_REQUEST
-        TT_SCOPE	TT_SESSION
-        TT_OPERATION	DtTrash_Show
+        TYPE            COMMAND
+        WINDOW_TYPE     NO_STDIO
+        EXEC_STRING     sh -c 'mkdir -p "$HOME/.dt/Trash" && exec "$1" -dir "$HOME/.dt/Trash"' sh CDE_INSTALLATION_TOP/bin/dtfile
 	DESCRIPTION	%|nls-4028-#The Trash....#|
 }
 ACTION Dttrash
@@ -626,13 +610,9 @@ XCOMM #####
 ACTION OpenFolder
 {
         LABEL           	%|nls-1-#Open#|
-        TYPE            	TT_MSG
-        TT_CLASS		TT_REQUEST
-        TT_SCOPE		TT_SESSION
-        TT_OPERATION		Edit
-        TT_FILE		   	%Arg_1"%|nls-4019-#Folder to open:#|"%
-        TT_ARG0_MODE		TT_INOUT
-        TT_ARG0_VTYPE   	FILE_NAME
+        TYPE                    COMMAND
+        WINDOW_TYPE             NO_STDIO
+        EXEC_STRING             CDE_INSTALLATION_TOP/bin/dtfile -dir "%Arg_1"%|nls-4019-#Folder to open:#|"%"
         DESCRIPTION		%|nls-4029-#The Open New View action....#|
 }
 
