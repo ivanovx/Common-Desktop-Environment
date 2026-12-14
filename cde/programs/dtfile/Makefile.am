@@ -2,7 +2,7 @@ configdir = $(CDE_INSTALLATION_TOP)/config/C
 
 SUBDIRS = dtcopy
 
-bin_PROGRAMS = dtfile
+EXTRA_PROGRAMS = dtfile
 
 BUILT_SOURCES = dtfile.config dtfile_error
 CLEANFILES = dtfile.config dtfile_error

@@ -1,0 +1,21 @@
+Target dependency graph (8 targets)
+Target 'AllIncludingTests' in project 'Aggregate'
+➜ Explicit dependency on target 'DtFileCoreTests-product' in project 'dtfile-swift'
+➜ Explicit dependency on target 'DtFileCoreTests-test-runner' in project 'dtfile-swift'
+➜ Explicit dependency on target 'dtfile-product' in project 'dtfile-swift'
+➜ Explicit dependency on target 'dtfile_copy-product' in project 'dtfile-swift'
+➜ Explicit dependency on target 'DtFileCore-product' in project 'dtfile-swift'
+➜ Explicit dependency on target 'DtFileCore' in project 'dtfile-swift'
+Target 'DtFileCore-product' in project 'dtfile-swift'
+➜ Explicit dependency on target 'DtFileCore' in project 'dtfile-swift'
+Target 'dtfile_copy-product' in project 'dtfile-swift'
+➜ Explicit dependency on target 'DtFileCore' in project 'dtfile-swift'
+Target 'dtfile-product' in project 'dtfile-swift'
+➜ Explicit dependency on target 'DtFileCore' in project 'dtfile-swift'
+➜ Explicit dependency on target 'CX11' in project 'dtfile-swift'
+Target 'CX11' in project 'dtfile-swift' (no dependencies)
+Target 'DtFileCoreTests-test-runner' in project 'dtfile-swift'
+➜ Explicit dependency on target 'DtFileCoreTests-product' in project 'dtfile-swift'
+Target 'DtFileCoreTests-product' in project 'dtfile-swift'
+➜ Explicit dependency on target 'DtFileCore' in project 'dtfile-swift'
+Target 'DtFileCore' in project 'dtfile-swift' (no dependencies)

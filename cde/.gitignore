@@ -2327,3 +2327,4 @@ contrib/rc/openbsd/dtlogin
 contrib/rc/systemd/dtlogin.service
 contrib/xinetd/cmsd
 contrib/xinetd/ttdbserver
+/swift-build/

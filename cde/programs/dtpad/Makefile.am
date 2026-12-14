@@ -1,6 +1,6 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-bin_PROGRAMS = dtpad
+EXTRA_PROGRAMS = dtpad
 
 dtpad_CFLAGS = -DDT_LITE -DWORDWRAP
 

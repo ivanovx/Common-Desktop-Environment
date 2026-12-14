@@ -1,0 +1,29 @@
+{
+  "" : {
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileCoreTests-primary.dia",
+    "emit-module-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileCoreTests-primary-emit-module.d",
+    "emit-module-diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileCoreTests-primary-emit-module.dia",
+    "pch" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileCoreTests-primary-Bridging-header.pch",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileCoreTests-primary.swiftdeps"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/DerivedSources/test_anchor.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/test_anchor.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/test_anchor.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/test_anchor.dia",
+    "index-unit-output-path" : "/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/test_anchor.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/test_anchor.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/test_anchor.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/test_anchor.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/test_anchor~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/Tests/DtFileCoreTests/DtFileTests.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileTests.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileTests.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileTests.dia",
+    "index-unit-output-path" : "/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileTests.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileTests.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileTests.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileTests.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCoreTests-p.build/Objects-normal/x86_64/DtFileTests~partial.swiftmodule"
+  }
+}

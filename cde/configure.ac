@@ -33,6 +33,9 @@ dnl These must be up here for the compiler search list to actually work
 AC_PROG_CC([cc gcc clang])
 AC_PROG_CXX([c++ g++ clang++])
 
+AC_PATH_PROG([SWIFT], [swift])
+AS_IF([test -z "$SWIFT"], [AC_MSG_ERROR([Swift is required to build the CDE applications])])
+
 LT_INIT
 AC_PREFIX_DEFAULT(/usr/dt)
 

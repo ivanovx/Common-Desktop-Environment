@@ -1,0 +1,4 @@
+module DtFileCore {
+header "DtFileCore-Swift.h"
+export *
+}

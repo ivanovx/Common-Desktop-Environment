@@ -1,0 +1,29 @@
+{
+  "" : {
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadCoreTests-primary.dia",
+    "emit-module-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadCoreTests-primary-emit-module.d",
+    "emit-module-diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadCoreTests-primary-emit-module.dia",
+    "pch" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadCoreTests-primary-Bridging-header.pch",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadCoreTests-primary.swiftdeps"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/DerivedSources/test_anchor.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/test_anchor.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/test_anchor.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/test_anchor.dia",
+    "index-unit-output-path" : "/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/test_anchor.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/test_anchor.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/test_anchor.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/test_anchor.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/test_anchor~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/Tests/DtPadCoreTests/DtPadTests.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadTests.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadTests.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadTests.dia",
+    "index-unit-output-path" : "/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadTests.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadTests.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadTests.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadTests.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpad-swift/.build/out/Intermediates.noindex/dtpad-swift.build/Debug-linux-x86_64/DtPadCoreTests-p.build/Objects-normal/x86_64/DtPadTests~partial.swiftmodule"
+  }
+}

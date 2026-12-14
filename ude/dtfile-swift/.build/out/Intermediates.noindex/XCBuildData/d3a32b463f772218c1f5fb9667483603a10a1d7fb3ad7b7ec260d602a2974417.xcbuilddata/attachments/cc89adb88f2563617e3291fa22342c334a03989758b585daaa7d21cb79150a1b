@@ -1,0 +1,69 @@
+{
+  "" : {
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DtFileCore-primary.dia",
+    "emit-module-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DtFileCore-primary-emit-module.d",
+    "emit-module-diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DtFileCore-primary-emit-module.dia",
+    "pch" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DtFileCore-primary-Bridging-header.pch",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DtFileCore-primary.swiftdeps"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/Sources/DtFileCore/DirectoryListing.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DirectoryListing.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DirectoryListing.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DirectoryListing.dia",
+    "index-unit-output-path" : "/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DirectoryListing.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DirectoryListing.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DirectoryListing.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DirectoryListing.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/DirectoryListing~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/Sources/DtFileCore/FileEntry.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/FileEntry.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/FileEntry.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/FileEntry.dia",
+    "index-unit-output-path" : "/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/FileEntry.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/FileEntry.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/FileEntry.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/FileEntry.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/FileEntry~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/Sources/DtFileCore/Preferences.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Preferences.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Preferences.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Preferences.dia",
+    "index-unit-output-path" : "/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Preferences.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Preferences.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Preferences.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Preferences.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Preferences~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/Sources/DtFileCore/SyncEngine.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/SyncEngine.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/SyncEngine.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/SyncEngine.dia",
+    "index-unit-output-path" : "/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/SyncEngine.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/SyncEngine.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/SyncEngine.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/SyncEngine.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/SyncEngine~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/Sources/DtFileCore/Tools.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Tools.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Tools.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Tools.dia",
+    "index-unit-output-path" : "/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Tools.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Tools.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Tools.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Tools.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Tools~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/Sources/DtFileCore/Trash.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Trash.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Trash.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Trash.dia",
+    "index-unit-output-path" : "/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Trash.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Trash.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Trash.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Trash.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtfile-swift/.build/out/Intermediates.noindex/dtfile-swift.build/Debug-linux-x86_64/DtFileCore-t.build/Objects-normal/x86_64/Trash~partial.swiftmodule"
+  }
+}
