@@ -9,7 +9,7 @@ struct Options {
     var dump = false
     var demo = false
     var stats = false
-    var noWM = false          // override-redirect: без декорации от window manager
+    var noWM = false          // не публикува EWMH strut; панелът остава фиксиран
     var workspaces: Int?
     var screenshotAfter: Double?   // за автоматични тестове: след N секунди излиза
 }
@@ -24,12 +24,33 @@ private struct Popup {
     var hover: Int?
 }
 
+private struct DesktopClient {
+    var window: Window
+    var title: String
+}
+
+private struct StartMenuPopup {
+    var canvas: XCanvas
+    var origin: Rect
+    var categoryRows: [Rect]
+    var firstCategory = 0
+    var maxVisibleCategories = 0
+    var submenuCanvas: XCanvas?
+    var submenuOrigin: Rect?
+    var applicationRows: [Rect] = []
+    var selectedCategory: Int?
+    var hoveredApplication: Int?
+    var firstApplication = 0
+    var maxVisibleApplications = 0
+}
+
 final class PanelApp {
     private let options: Options
     private let config: FpConfiguration
     private let actions: ActionRegistry
     private let locator: IconLocator
     private let canvas: XCanvas
+    private let applicationGroups: [DesktopApplicationGroup]
     private let state = PanelState()
 
     private var metrics: PanelMetrics
@@ -37,29 +58,34 @@ final class PanelApp {
     private var windowWidth = 1
     private var windowHeight = 1
     private let statusHeight: Int
+    private let menuHeaderHeight = 26
+    private let menuRowHeight = 24
 
     private var workspaceCount: Int
     private var currentWorkspace = 0
     private var workspaceNames: [String] = []
     private var cdeWmWindow: Window?
     private var cdeWorkspaces: [Int] = []
+    private var clients: [DesktopClient] = []
 
     private var pressed: LayoutItem.Kind?
     private var lastClick: (kind: LayoutItem.Kind, time: Date)?
     private var popup: Popup?
+    private var startMenu: StartMenuPopup?
     private var animations: [String: (start: Date, animation: Animation)] = [:]
     private var busyUntil = Date.distantPast
     private var iconCache: [String: RGBAImage?] = [:]
     private var tasks: [Task<Void, Never>] = []
     private var running = true
     private var needsRedraw = true
-    private var wmDelete: Atom = 0
 
-    init?(options: Options, config: FpConfiguration, actions: ActionRegistry, iconDirs: [String]) {
+    init?(options: Options, config: FpConfiguration, actions: ActionRegistry, iconDirs: [String],
+          applicationGroups: [DesktopApplicationGroup]) {
         self.options = options
         self.config = config
         self.actions = actions
         self.locator = IconLocator(directories: iconDirs)
+        self.applicationGroups = applicationGroups
 
         guard let display = XOpenDisplay(options.displayName) else {
             FileHandle.standardError.write(Data("dtpanel: не мога да отворя X дисплея\n".utf8))
@@ -73,7 +99,8 @@ final class PanelApp {
         workspaceCount = wsCount
         metrics = PanelMetrics.make(resolution: config.panel.resolution, displayWidth: c.screenWidth,
                                     showLabels: config.panel.displayControlLabels)
-        layout = PanelLayout.compute(config, metrics: metrics, workspaceCount: wsCount)
+        layout = PanelLayout.dock(config, metrics: metrics, workspaceCount: wsCount,
+                                  displayWidth: c.screenWidth, activeWindowCount: 0)
     }
 
     deinit {
@@ -85,6 +112,7 @@ final class PanelApp {
     func run() {
         setupWindow()
         readWorkspaces()
+        readClients()
         relayoutIfNeeded(force: true)
         startCollectors()
 
@@ -106,18 +134,18 @@ final class PanelApp {
         }
         for t in tasks { t.cancel() }
         closePopup()
+        closeStartMenu()
     }
 
     private func setupWindow() {
         let mask = XConst.buttonPressMask | XConst.buttonReleaseMask | XConst.pointerMotionMask
             | XConst.exposureMask | XConst.structureNotifyMask
-        let pos = PanelLayout.placement(geometry: config.panel.geometry,
-                                        screenWidth: canvas.screenWidth, screenHeight: canvas.screenHeight,
-                                        width: layout.width, height: layout.height + statusHeight)
         windowWidth = layout.width
         windowHeight = layout.height + statusHeight
-        let win = canvas.makeWindow(x: pos.x, y: pos.y, width: windowWidth, height: windowHeight,
-                                    overrideRedirect: options.noWM, eventMask: mask)
+        let x = 0
+        let y = canvas.screenHeight - windowHeight
+        let win = canvas.makeWindow(x: x, y: y, width: windowWidth, height: windowHeight,
+                                    overrideRedirect: true, eventMask: mask)
         canvas.attach(window: win, width: windowWidth, height: windowHeight)
 
         XStoreName(canvas.display, win, config.panel.name)
@@ -131,12 +159,11 @@ final class PanelApp {
         canvas.setAtoms(win, "_NET_WM_STATE", ["_NET_WM_STATE_STICKY", "_NET_WM_STATE_ABOVE"])
         canvas.setCardinals(win, "_NET_WM_DESKTOP", [0xFFFF_FFFF])
         canvas.setCdeWorkspaceHints(win)
-        wmDelete = canvas.atom("WM_DELETE_WINDOW")
-        XSetWMProtocols(canvas.display, win, &wmDelete, 1)
 
-        XSelectInput(canvas.display, canvas.root, XConst.propertyChangeMask)
+        XSelectInput(canvas.display, canvas.root,
+                     XConst.propertyChangeMask | XConst.substructureNotifyMask)
         XMapRaised(canvas.display, win)
-        publishStrut(x: pos.x)
+        publishStrut(x: x)
         XFlush(canvas.display)
     }
 
@@ -219,7 +246,9 @@ final class PanelApp {
     }
 
     private func relayoutIfNeeded(force: Bool = false) {
-        let newLayout = PanelLayout.compute(config, metrics: metrics, workspaceCount: workspaceCount)
+        let newLayout = PanelLayout.dock(config, metrics: metrics, workspaceCount: workspaceCount,
+                                         displayWidth: canvas.screenWidth,
+                                         activeWindowCount: clients.count)
         guard force || newLayout != layout else { return }
         layout = newLayout
         let w = layout.width, h = layout.height + statusHeight
@@ -228,13 +257,37 @@ final class PanelApp {
             windowHeight = h
             XResizeWindow(canvas.display, canvas.window, UInt32(w), UInt32(h))
             canvas.resizeBuffer(width: w, height: h)
-            let pos = PanelLayout.placement(geometry: config.panel.geometry,
-                                            screenWidth: canvas.screenWidth, screenHeight: canvas.screenHeight,
-                                            width: w, height: h)
-            XMoveWindow(canvas.display, canvas.window, Int32(pos.x), Int32(pos.y))
-            publishStrut(x: pos.x)
         }
+        XMoveWindow(canvas.display, canvas.window, 0, Int32(canvas.screenHeight - h))
+        publishStrut(x: 0)
         needsRedraw = true
+    }
+
+    private func readClients() {
+        let ids = canvas.longs(of: canvas.root, "_NET_CLIENT_LIST_STACKING")
+            ?? canvas.longs(of: canvas.root, "_NET_CLIENT_LIST") ?? []
+        let desktop = canvas.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? currentWorkspace
+        let dockTypes = [Int(canvas.atom("_NET_WM_WINDOW_TYPE_DOCK")),
+                         Int(canvas.atom("_NET_WM_WINDOW_TYPE_DESKTOP"))]
+        let skipTaskbar = Int(canvas.atom("_NET_WM_STATE_SKIP_TASKBAR"))
+        var found: [DesktopClient] = []
+
+        for id in ids {
+            let window = Window(id)
+            let types = canvas.longs(of: window, "_NET_WM_WINDOW_TYPE") ?? []
+            let states = canvas.longs(of: window, "_NET_WM_STATE") ?? []
+            if types.contains(where: { dockTypes.contains($0) }) || states.contains(skipTaskbar) { continue }
+            if let windowDesktop = canvas.longs(of: window, "_NET_WM_DESKTOP")?.first,
+               windowDesktop != 0xFFFF_FFFF, windowDesktop != desktop { continue }
+
+            let title = canvas.stringList(of: window, "_NET_WM_NAME")?.first
+                ?? canvas.stringList(of: window, "WM_NAME")?.first
+                ?? ""
+            guard !title.isEmpty else { continue }
+            XSelectInput(canvas.display, window, XConst.propertyChangeMask)
+            found.append(DesktopClient(window: window, title: title))
+        }
+        clients = found
     }
 
     // MARK: - Събития
@@ -244,20 +297,32 @@ final class PanelApp {
         case XConst.expose:
             if ev.xexpose.window == canvas.window { if ev.xexpose.count == 0 { canvas.present() } }
             else if let p = popup, ev.xexpose.window == p.canvas.window { drawPopup(); }
+            else if let menu = startMenu, ev.xexpose.window == menu.canvas.window { drawStartMenu() }
+            else if let menu = startMenu, ev.xexpose.window == menu.submenuCanvas?.window { drawStartSubmenu() }
 
         case XConst.configureNotify:
-            break
+            if !isMenuWindow(ev.xconfigure.window) {
+                XRaiseWindow(canvas.display, canvas.window)
+            }
+
+        case XConst.mapNotify:
+            if !isMenuWindow(ev.xmap.window) {
+                XRaiseWindow(canvas.display, canvas.window)
+            }
 
         case XConst.propertyNotify:
             if ev.xproperty.window == canvas.root || ev.xproperty.window == cdeWmWindow {
-                let oldCount = workspaceCount, oldCur = currentWorkspace, oldNames = workspaceNames
+                let oldCur = currentWorkspace, oldNames = workspaceNames
                 readWorkspaces()
-                if oldCount != workspaceCount { relayoutIfNeeded() }
+                readClients()
                 if oldCur != currentWorkspace || oldNames != workspaceNames { needsRedraw = true }
+                relayoutIfNeeded()
+                needsRedraw = true
+            } else if clients.contains(where: { $0.window == ev.xproperty.window }) {
+                readClients()
+                relayoutIfNeeded()
+                needsRedraw = true
             }
-
-        case XConst.clientMessage:
-            if ev.xclient.data.l.0 == Int(wmDelete) { running = false }
 
         case XConst.buttonPress:
             onButtonPress(ev.xbutton)
@@ -266,7 +331,9 @@ final class PanelApp {
             onButtonRelease(ev.xbutton)
 
         case XConst.motionNotify:
-            if let p = popup, ev.xmotion.window == p.canvas.window {
+            if startMenu != nil {
+                updateStartMenuPointer(x: Int(ev.xmotion.x_root), y: Int(ev.xmotion.y_root))
+            } else if let p = popup, ev.xmotion.window == p.canvas.window {
                 let idx = p.cells.firstIndex(where: { $0.contains(Int(ev.xmotion.x), Int(ev.xmotion.y)) })
                 if idx != p.hover { popup?.hover = idx; drawPopup() }
             }
@@ -277,6 +344,11 @@ final class PanelApp {
     }
 
     private func onButtonPress(_ e: XButtonEvent) {
+        if startMenu != nil {
+            handleStartMenuButtonPress(e)
+            return
+        }
+
         // Подпанелът държи грабване на показалеца: затваря се при клик извън него.
         if let p = popup {
             if e.window == p.canvas.window,
@@ -295,13 +367,9 @@ final class PanelApp {
 
         guard e.window == canvas.window else { return }
         let item = layout.item(at: Int(e.x), Int(e.y))
-        if e.button == 3, let item = item, case .handle = item.kind {
-            running = false // десен бутон върху дръжката затваря панела
-            return
-        }
         guard e.button == 1, let it = item else { return }
         switch it.kind {
-        case .control, .switchControl, .subpanelArrow:
+        case .control, .switchControl, .subpanelArrow, .activeWindow, .startButton:
             pressed = it.kind
             needsRedraw = true
         default:
@@ -317,6 +385,10 @@ final class PanelApp {
         guard e.button == 1, let item = layout.item(at: Int(e.x), Int(e.y)) else { return }
 
         switch item.kind {
+        case .activeWindow(let i):
+            if was == item.kind, clients.indices.contains(i) {
+                canvas.activateWindow(clients[i].window)
+            }
         case .workspace(let i):
             if let wm = cdeWmWindow, i < cdeWorkspaces.count,
                let name = canvas.atomName(Atom(cdeWorkspaces[i])) {
@@ -330,7 +402,11 @@ final class PanelApp {
             if was == item.kind { activate(config.boxes[b].controls[i].control, kind: item.kind) }
         case .switchControl(let i):
             if was == item.kind, let sw = config.workspaceSwitch { activate(sw.controls[i], kind: item.kind) }
+        case .startButton:
+            if was == item.kind { toggleStartMenu(from: item) }
         case .handle:
+            break
+        case .sideFrame, .clock:
             break
         }
     }
@@ -398,6 +474,34 @@ final class PanelApp {
         }
     }
 
+    private func launch(_ application: DesktopApplication) {
+        guard let executable = application.command.first else { return }
+        var command = application.command
+        if application.runsInTerminal {
+            command = ["x-terminal-emulator", "-e"] + command
+        }
+
+        let process = Process()
+        if command[0].contains("/") {
+            process.executableURL = URL(fileURLWithPath: command[0])
+            process.arguments = Array(command.dropFirst())
+        } else {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = command
+        }
+        if let directory = application.workingDirectory {
+            process.currentDirectoryURL = URL(fileURLWithPath: directory, isDirectory: true)
+        }
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            FileHandle.standardError.write(
+                Data("dtpanel: неуспешно стартиране на '\(application.name)' (\(executable)): \(error)\n".utf8)
+            )
+        }
+    }
+
     // MARK: - Подпанел
 
     private func openPopup(box: Int, index: Int, from item: LayoutItem) {
@@ -435,6 +539,312 @@ final class PanelApp {
         XFlush(canvas.display)
         popup = nil
         needsRedraw = true
+    }
+
+    private func toggleStartMenu(from item: LayoutItem) {
+        if startMenu != nil {
+            closeStartMenu()
+            return
+        }
+        closePopup()
+        guard let menuCanvas = XCanvas(display: canvas.display) else { return }
+
+        var rootX: Int32 = 0, rootY: Int32 = 0
+        var child: Window = 0
+        XTranslateCoordinates(canvas.display, canvas.window, canvas.root, 0, 0, &rootX, &rootY, &child)
+        let width = 220
+        let panelTop = Int(rootY)
+        let categoryCount = max(applicationGroups.count, 1)
+        let desiredHeight = menuHeaderHeight + categoryCount * menuRowHeight + 8
+        let height = min(desiredHeight, max(panelTop - 8, menuHeaderHeight + menuRowHeight + 8))
+        let visible = max(1, (height - menuHeaderHeight - 8) / menuRowHeight)
+        let rowCount = min(applicationGroups.count, visible)
+        let rows = (0..<rowCount).map {
+            Rect(x: 4, y: menuHeaderHeight + 4 + $0 * menuRowHeight,
+                 width: width - 8, height: menuRowHeight)
+        }
+        let x = max(0, min(Int(rootX) + item.rect.x, canvas.screenWidth - width))
+        let y = max(0, panelTop - height)
+        let origin = Rect(x: x, y: y, width: width, height: height)
+        let mask = XConst.buttonPressMask | XConst.pointerMotionMask | XConst.exposureMask
+        let window = menuCanvas.makeWindow(x: x, y: y, width: width, height: height,
+                                           overrideRedirect: true, eventMask: mask)
+        menuCanvas.attach(window: window, width: width, height: height)
+        startMenu = StartMenuPopup(canvas: menuCanvas, origin: origin, categoryRows: rows,
+                                   maxVisibleCategories: visible)
+        XMapRaised(canvas.display, window)
+        let grabResult = XGrabPointer(
+            canvas.display, window, 0,
+            UInt32(XConst.buttonPressMask | XConst.pointerMotionMask),
+            XConst.grabModeAsync, XConst.grabModeAsync, 0, 0, 0
+        )
+        guard grabResult == 0 else {
+            closeStartMenu()
+            FileHandle.standardError.write(Data("dtpanel: не мога да прихвана показалеца за Start менюто\n".utf8))
+            return
+        }
+        drawStartMenu()
+    }
+
+    private func closeStartMenu() {
+        guard let menu = startMenu else { return }
+        XUngrabPointer(canvas.display, 0)
+        if let submenu = menu.submenuCanvas { XDestroyWindow(canvas.display, submenu.window) }
+        XDestroyWindow(canvas.display, menu.canvas.window)
+        XFlush(canvas.display)
+        startMenu = nil
+        needsRedraw = true
+    }
+
+    private func closeStartSubmenu() {
+        guard let submenu = startMenu?.submenuCanvas else { return }
+        XDestroyWindow(canvas.display, submenu.window)
+        startMenu?.submenuCanvas = nil
+        startMenu?.submenuOrigin = nil
+        startMenu?.applicationRows = []
+        startMenu?.selectedCategory = nil
+        startMenu?.hoveredApplication = nil
+        XFlush(canvas.display)
+    }
+
+    private func isMenuWindow(_ window: Window) -> Bool {
+        window == canvas.window || window == popup?.canvas.window
+            || window == startMenu?.canvas.window || window == startMenu?.submenuCanvas?.window
+    }
+
+    private func updateStartMenuPointer(x: Int, y: Int) {
+        guard let menu = startMenu else { return }
+        let localX = x - menu.origin.x
+        let localY = y - menu.origin.y
+        if menu.origin.contains(x, y) {
+            if let row = menu.categoryRows.firstIndex(where: { $0.contains(localX, localY) }) {
+                let category = menu.firstCategory + row
+                if applicationGroups.indices.contains(category), menu.selectedCategory != category {
+                    showStartSubmenu(category)
+                }
+            } else if menu.selectedCategory != nil {
+                closeStartSubmenu()
+                drawStartMenu()
+            }
+            return
+        }
+
+        if let origin = menu.submenuOrigin, origin.contains(x, y),
+           let row = menu.applicationRows.firstIndex(where: { $0.contains(x - origin.x, y - origin.y) }) {
+            let application = menu.firstApplication + row
+            if menu.hoveredApplication != application {
+                startMenu?.hoveredApplication = application
+                drawStartSubmenu()
+            }
+        }
+    }
+
+    private func handleStartMenuButtonPress(_ event: XButtonEvent) {
+        let x = Int(event.x_root), y = Int(event.y_root)
+        if event.button == 4 || event.button == 5 {
+            scrollStartMenu(x: x, y: y, delta: event.button == 4 ? -1 : 1)
+            return
+        }
+        guard event.button == 1, let menu = startMenu else {
+            closeStartMenu()
+            return
+        }
+
+        if let origin = menu.submenuOrigin, origin.contains(x, y),
+           let row = menu.applicationRows.firstIndex(where: { $0.contains(x - origin.x, y - origin.y) }) {
+            let index = menu.firstApplication + row
+            if let category = menu.selectedCategory,
+               applicationGroups.indices.contains(category),
+               applicationGroups[category].applications.indices.contains(index) {
+                let application = applicationGroups[category].applications[index]
+                closeStartMenu()
+                launch(application)
+            }
+            return
+        }
+
+        if menu.origin.contains(x, y),
+           let row = menu.categoryRows.firstIndex(where: { $0.contains(x - menu.origin.x, y - menu.origin.y) }) {
+            let category = menu.firstCategory + row
+            if applicationGroups.indices.contains(category) { showStartSubmenu(category) }
+            return
+        }
+        closeStartMenu()
+    }
+
+    private func scrollStartMenu(x: Int, y: Int, delta: Int) {
+        guard let menu = startMenu else { return }
+        if let origin = menu.submenuOrigin, origin.contains(x, y),
+           let category = menu.selectedCategory {
+            let count = applicationGroups[category].applications.count
+            let offset = max(0, min(menu.firstApplication + delta, count - menu.maxVisibleApplications))
+            guard offset != menu.firstApplication else { return }
+            startMenu?.firstApplication = offset
+            startMenu?.hoveredApplication = nil
+            rebuildApplicationRows()
+            drawStartSubmenu()
+            return
+        }
+        guard menu.origin.contains(x, y) else { return }
+        let offset = max(0, min(menu.firstCategory + delta,
+                                applicationGroups.count - menu.maxVisibleCategories))
+        guard offset != menu.firstCategory else { return }
+        closeStartSubmenu()
+        startMenu?.firstCategory = offset
+        rebuildCategoryRows()
+        drawStartMenu()
+    }
+
+    private func rebuildCategoryRows() {
+        guard let menu = startMenu else { return }
+        let count = min(menu.maxVisibleCategories, applicationGroups.count - menu.firstCategory)
+        startMenu?.categoryRows = (0..<max(count, 0)).map {
+            Rect(x: 4, y: menuHeaderHeight + 4 + $0 * menuRowHeight,
+                 width: menu.origin.width - 8, height: menuRowHeight)
+        }
+    }
+
+    private func rebuildApplicationRows() {
+        guard let menu = startMenu, let category = menu.selectedCategory,
+              applicationGroups.indices.contains(category) else { return }
+        let count = min(menu.maxVisibleApplications,
+                        applicationGroups[category].applications.count - menu.firstApplication)
+        startMenu?.applicationRows = (0..<max(count, 0)).map {
+            Rect(x: 4, y: menuHeaderHeight + 4 + $0 * menuRowHeight,
+                 width: max((menu.submenuOrigin?.width ?? 8) - 8, 0), height: menuRowHeight)
+        }
+    }
+
+    private func showStartSubmenu(_ category: Int) {
+        guard applicationGroups.indices.contains(category), let menu = startMenu else { return }
+        let rowIndex = category - menu.firstCategory
+        guard menu.categoryRows.indices.contains(rowIndex) else { return }
+        let row = menu.categoryRows[rowIndex]
+        if menu.selectedCategory == category { return }
+        closeStartSubmenu()
+        guard let submenuCanvas = XCanvas(display: canvas.display) else { return }
+
+        let group = applicationGroups[category]
+        let longestName = group.applications.map { menu.canvas.textWidth($0.name) }.max() ?? 120
+        let width = min(360, max(220, longestName + 52))
+        let panelTop = canvas.screenHeight - windowHeight
+        let desiredHeight = menuHeaderHeight + group.applications.count * menuRowHeight + 8
+        let height = min(desiredHeight, max(panelTop - 8, menuHeaderHeight + menuRowHeight + 8))
+        let visible = max(1, (height - menuHeaderHeight - 8) / menuRowHeight)
+        let rowCount = min(group.applications.count, visible)
+        let rightX = menu.origin.maxX - 3
+        let x = rightX + width <= canvas.screenWidth
+            ? rightX : max(menu.origin.x - width + 3, 0)
+        let desiredY = menu.origin.y + row.y
+        let y = max(0, min(desiredY, panelTop - height))
+        let origin = Rect(x: x, y: y, width: width, height: height)
+        let window = submenuCanvas.makeWindow(x: x, y: y, width: width, height: height,
+                                              overrideRedirect: true,
+                                              eventMask: XConst.exposureMask)
+        submenuCanvas.attach(window: window, width: width, height: height)
+
+        startMenu?.selectedCategory = category
+        startMenu?.hoveredApplication = nil
+        startMenu?.firstApplication = 0
+        startMenu?.maxVisibleApplications = visible
+        startMenu?.submenuCanvas = submenuCanvas
+        startMenu?.submenuOrigin = origin
+        startMenu?.applicationRows = (0..<rowCount).map {
+            Rect(x: 4, y: menuHeaderHeight + 4 + $0 * menuRowHeight,
+                 width: width - 8, height: menuRowHeight)
+        }
+        XMapRaised(canvas.display, window)
+        drawStartMenu()
+        drawStartSubmenu()
+    }
+
+    private func drawStartMenu() {
+        guard let menu = startMenu else { return }
+        let c = menu.canvas
+        let bg = Palette.background
+        let full = Rect(x: 0, y: 0, width: menu.origin.width, height: menu.origin.height)
+        c.fill(full, bg)
+        let header = Rect(x: 2, y: 2, width: full.width - 4, height: menuHeaderHeight)
+        c.fill(header, bg.darker)
+        c.centeredText("Applications", in: header, RGB(0xFFFFFF))
+
+        if applicationGroups.isEmpty {
+            c.centeredText("No applications found",
+                           in: Rect(x: 4, y: menuHeaderHeight + 4, width: full.width - 8,
+                                    height: menuRowHeight), Palette.text)
+        }
+        for (rowIndex, row) in menu.categoryRows.enumerated() {
+            let index = menu.firstCategory + rowIndex
+            guard applicationGroups.indices.contains(index) else { continue }
+            let selected = menu.selectedCategory == index
+            c.fill(row, selected ? Palette.activeWorkspace : bg)
+            c.bevel(row, base: selected ? Palette.activeWorkspace : bg, raised: !selected, thickness: 1)
+            let badge = Rect(x: row.x + 4, y: row.y + 4, width: 16, height: 16)
+            drawMenuBadge(String(applicationGroups[index].category.rawValue.prefix(1)), in: badge, on: c)
+            let labelRect = Rect(x: row.x + 26, y: row.y, width: row.width - 48, height: row.height)
+            c.centeredText(fittedMenuText(applicationGroups[index].category.rawValue,
+                                          width: labelRect.width, canvas: c), in: labelRect, Palette.text)
+            let cx = row.maxX - 10, cy = row.y + row.height / 2
+            c.triangle([(cx - 3, cy - 5), (cx - 3, cy + 5), (cx + 3, cy)], Palette.text)
+        }
+        c.bevel(full, base: bg, raised: true)
+        c.present()
+    }
+
+    private func drawStartSubmenu() {
+        guard let menu = startMenu, let c = menu.submenuCanvas,
+              let origin = menu.submenuOrigin, let category = menu.selectedCategory,
+              applicationGroups.indices.contains(category) else { return }
+        let bg = Palette.background
+        let full = Rect(x: 0, y: 0, width: origin.width, height: origin.height)
+        c.fill(full, bg)
+        let header = Rect(x: 2, y: 2, width: full.width - 4, height: menuHeaderHeight)
+        c.fill(header, bg.darker)
+        c.centeredText(applicationGroups[category].category.rawValue, in: header, RGB(0xFFFFFF))
+
+        for (rowIndex, row) in menu.applicationRows.enumerated() {
+            let index = menu.firstApplication + rowIndex
+            let applications = applicationGroups[category].applications
+            guard applications.indices.contains(index) else { continue }
+            let highlighted = menu.hoveredApplication == index
+            c.fill(row, highlighted ? Palette.activeWorkspace : bg)
+            c.bevel(row, base: highlighted ? Palette.activeWorkspace : bg,
+                    raised: !highlighted, thickness: 1)
+            let badge = Rect(x: row.x + 4, y: row.y + 4, width: 16, height: 16)
+            drawDesktopApplicationIcon(applications[index], in: badge, on: c)
+            let labelRect = Rect(x: row.x + 26, y: row.y, width: row.width - 32, height: row.height)
+            c.centeredText(fittedMenuText(applications[index].name, width: labelRect.width, canvas: c),
+                           in: labelRect, Palette.text)
+        }
+        c.bevel(full, base: bg, raised: true)
+        c.present()
+    }
+
+    private func drawMenuBadge(_ label: String, in rect: Rect, on c: XCanvas) {
+        c.fill(rect, Palette.activeWorkspace)
+        c.bevel(rect, base: Palette.activeWorkspace, raised: true, thickness: 1)
+        c.centeredText(label, in: rect, RGB(0xFFFFFF))
+    }
+
+    private func drawDesktopApplicationIcon(_ application: DesktopApplication, in rect: Rect, on c: XCanvas) {
+        if let name = application.icon,
+           let image = locator.load(name, resolution: .low)?.fitted(into: rect.width) {
+            c.draw(image, at: rect.x + (rect.width - image.width) / 2,
+                   rect.y + (rect.height - image.height) / 2, over: Palette.background)
+        } else {
+            drawMenuBadge(String(application.name.prefix(1)), in: rect, on: c)
+        }
+    }
+
+    private func fittedMenuText(_ value: String, width: Int, canvas c: XCanvas) -> String {
+        guard width > 0 else { return "" }
+        var text = value
+        while !text.isEmpty && c.textWidth(text) > width { text.removeLast() }
+        if text != value {
+            while !text.isEmpty && c.textWidth(text + "...") > width { text.removeLast() }
+            text += "..."
+        }
+        return text
     }
 
     private func drawPopup() {
@@ -519,6 +929,37 @@ final class PanelApp {
                 canvas.line(cx + dx, r.y + 6, cx + dx, r.maxY - 7, bg.darker)
                 canvas.line(cx + dx + 1, r.y + 6, cx + dx + 1, r.maxY - 7, bg.lighter)
             }
+
+        case .sideFrame:
+            canvas.fill(r, RGB(0x28313D))
+
+        case .startButton:
+            canvas.fill(r, bg)
+            canvas.bevel(r, base: bg, raised: startMenu == nil && pressed != item.kind, thickness: 3)
+            canvas.centeredText("Start", in: r, Palette.text)
+
+        case .activeWindow(let index):
+            guard clients.indices.contains(index) else { return }
+            canvas.fill(r, bg)
+            canvas.bevel(r, base: bg, raised: pressed != item.kind, thickness: 2)
+            let title = clients[index].title
+            let maxWidth = max(r.width - 12, 0)
+            var fitted = title
+            while !fitted.isEmpty && canvas.textWidth(fitted) > maxWidth {
+                fitted.removeLast()
+            }
+            if fitted != title, !fitted.isEmpty {
+                while !fitted.isEmpty && canvas.textWidth(fitted + "...") > maxWidth {
+                    fitted.removeLast()
+                }
+                fitted += "..."
+            }
+            canvas.centeredText(fitted, in: r, Palette.text)
+
+        case .clock:
+            canvas.fill(r, bg)
+            canvas.bevel(r, base: bg, raised: true, thickness: 2)
+            canvas.centeredText(DateFormatting.format(snap.now, "%H:%M"), in: r, Palette.text)
 
         case .subpanelArrow:
             let isOpen = popup?.owner == item.kind

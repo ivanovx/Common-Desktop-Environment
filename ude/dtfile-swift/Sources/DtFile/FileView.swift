@@ -18,6 +18,14 @@ private struct Button {
     var rect: Rect
 }
 
+private struct TreeRow {
+    var path: String
+    var label: String
+    var depth: Int
+    var current: Bool
+    var expanded: Bool
+}
+
 /// Един файлов изглед (еквивалент на „file view window“ в dtfile).
 final class FileView {
     private let canvas: XCanvas
@@ -33,19 +41,31 @@ final class FileView {
     private var selected: Set<String> = []
     private var anchor: Int?
     private var scroll = 0
+    private var treeScroll = 0
     private var status = ""
     private var clipboard: (paths: [String], move: Bool)?
+    private var backHistory: [String] = []
+    private var forwardHistory: [String] = []
     private var lastClick: (index: Int, time: Date)?
     private var running = true
     private var needsRedraw = true
     private var wmDelete: Atom = 0
     private var lastReload = Date()
+    private var activeMenu: String?
+    private var locationEditing = false
+    private var locationInput = ""
+    private var treeExpanded = true
 
     // геометрия
-    private let toolbarH = 28, pathH = 26, statusH = 20
+    private let menuH = 22, toolbarH = 50, pathH = 26, statusH = 22
+    private let treeRowH = 20
     private var width: Int, height: Int
     private var buttons: [Button] = []
-    private var pathButtons: [(rect: Rect, path: String)] = []
+    private var menuButtons: [Button] = []
+    private var menuItems: [Button] = []
+    private var treeButtons: [(rect: Rect, path: String, twisty: Rect?, current: Bool)] = []
+    private var locationRect = Rect(x: 0, y: 0, width: 0, height: 0)
+    private var showAllRect = Rect(x: 0, y: 0, width: 0, height: 0)
 
     init?(options: DtFileOptions, startPath: String) {
         self.options = options
@@ -55,6 +75,7 @@ final class FileView {
         }
         canvas = c
         currentPath = (startPath as NSString).standardizingPath
+        locationInput = currentPath
         restrictedRoot = options.restricted ? currentPath : nil
         filter.showHidden = options.showHidden
         sort = SortSpec(order: options.order, direction: options.direction)
@@ -113,9 +134,12 @@ final class FileView {
         clampScroll()
     }
 
-    func navigate(to path: String) {
+    func navigate(to path: String, recordHistory: Bool = true) {
+        let expandedPath = path.hasPrefix("~/")
+            ? (NSHomeDirectory() as NSString).appendingPathComponent(String(path.dropFirst(2)))
+            : path
         var isDir: ObjCBool = false
-        let p = (path as NSString).standardizingPath
+        let p = (expandedPath as NSString).standardizingPath
         guard FileManager.default.fileExists(atPath: p, isDirectory: &isDir), isDir.boolValue else {
             status = "\(p): not a directory"; needsRedraw = true; return
         }
@@ -123,13 +147,40 @@ final class FileView {
             status = "Access outside \(r) is restricted"; needsRedraw = true; return
         }
         guard access(p, R_OK) == 0 else { status = "\(p): permission denied"; needsRedraw = true; return }
+        if p != currentPath, recordHistory {
+            backHistory.append(currentPath)
+            forwardHistory = []
+        }
         currentPath = p
+        locationInput = p
+        locationEditing = false
+        treeScroll = 0
         selected = []; anchor = nil
         reload()
     }
 
     private func goUp() {
         if let p = IconicPath.parent(of: currentPath, restrictedRoot: restrictedRoot) { navigate(to: p) }
+    }
+
+    private func goBack() {
+        guard let path = backHistory.last else { return }
+        let previous = currentPath
+        navigate(to: path, recordHistory: false)
+        if currentPath != previous {
+            backHistory.removeLast()
+            forwardHistory.append(previous)
+        }
+    }
+
+    private func goForward() {
+        guard let path = forwardHistory.last else { return }
+        let previous = currentPath
+        navigate(to: path, recordHistory: false)
+        if currentPath != previous {
+            forwardHistory.removeLast()
+            backHistory.append(previous)
+        }
     }
 
     private func open(_ e: FileEntry) {
@@ -153,18 +204,36 @@ final class FileView {
 
     private func perform(_ id: String) {
         switch id {
+        case "back": goBack()
+        case "forward": goForward()
         case "up": goUp()
         case "home": navigate(to: NSHomeDirectory())
         case "hidden": filter.showHidden.toggle(); reload(keepScroll: true)
         case "view": view = view.next; clampScroll()
+        case "view-icon": view = .largeIcon; clampScroll()
+        case "view-brief": view = .smallIcon; clampScroll()
+        case "view-detailed": view = .attributes; clampScroll()
+        case "view-custom": view = .noIcon; clampScroll()
         case "order": sort.order = sort.order.next; reload(keepScroll: true)
         case "dir": sort.direction = sort.direction == .ascending ? .descending : .ascending; reload(keepScroll: true)
+        case "sort-name": sort.order = .alphabetical; reload(keepScroll: true)
+        case "sort-type": sort.order = .fileType; reload(keepScroll: true)
+        case "sort-date": sort.order = .date; reload(keepScroll: true)
+        case "sort-size": sort.order = .size; reload(keepScroll: true)
         case "trash": navigate(to: trash.directory)
         case "mkdir": newFolder()
         case "reread": reload(keepScroll: true)
         case "delete": moveToTrash()
         case "restore": restoreSelected()
         case "empty": emptyTrash()
+        case "open":
+            if let entry = selectedEntries.first { open(entry) }
+        case "copy": copyOrCut(move: false)
+        case "cut": copyOrCut(move: true)
+        case "paste": paste()
+        case "select-all": selected = Set(entries.filter { $0.name != ".." }.map(\.name))
+        case "quit": running = false
+        case "about": status = "dtfile - CDE file manager"
         default: break
         }
         needsRedraw = true
@@ -261,15 +330,57 @@ final class FileView {
 
     private func onClick(_ e: XButtonEvent) {
         let x = Int(e.x), y = Int(e.y)
-        if e.button == 4 { scroll -= 40; clampScroll(); needsRedraw = true; return }
-        if e.button == 5 { scroll += 40; clampScroll(); needsRedraw = true; return }
+        if e.button == 4 || e.button == 5 {
+            let delta = e.button == 4 ? -40 : 40
+            if contentRect.contains(x, y), x < treeWidth {
+                treeScroll = max(0, treeScroll + delta)
+            } else {
+                scroll += delta
+                clampScroll()
+            }
+            needsRedraw = true
+            return
+        }
         guard e.button == 1 else { return }
 
+        if let item = menuItems.first(where: { $0.rect.contains(x, y) }) {
+            activeMenu = nil
+            perform(item.id)
+            return
+        }
+        if let menu = menuButtons.first(where: { $0.rect.contains(x, y) }) {
+            activeMenu = activeMenu == menu.id ? nil : menu.id
+            needsRedraw = true
+            return
+        }
+        if activeMenu != nil {
+            activeMenu = nil
+            needsRedraw = true
+        }
         if let b = buttons.first(where: { $0.rect.contains(x, y) }) { perform(b.id); return }
-        if let p = pathButtons.first(where: { $0.rect.contains(x, y) }) { navigate(to: p.path); return }
+        if locationRect.contains(x, y) {
+            locationEditing = true
+            locationInput = currentPath
+            XSetInputFocus(canvas.display, canvas.window, 2, 0)
+            needsRedraw = true
+            return
+        }
+        if showAllRect.contains(x, y) {
+            perform("hidden")
+            return
+        }
+        if let row = treeButtons.first(where: { $0.rect.contains(x, y) }) {
+            if let twisty = row.twisty, twisty.contains(x, y), row.current {
+                treeExpanded.toggle()
+                needsRedraw = true
+            } else {
+                navigate(to: row.path)
+            }
+            return
+        }
 
         guard let idx = itemIndex(atX: x, y: y) else {
-            if contentRect.contains(x, y) { selected = []; anchor = nil; needsRedraw = true }
+            if filePaneRect.contains(x, y) { selected = []; anchor = nil; needsRedraw = true }
             return
         }
         let entry = entries[idx]
@@ -295,14 +406,40 @@ final class FileView {
 
     private func onKey(_ ev: inout XEvent) {
         var k = ev.xkey
-        let sym = XLookupKeysym(&k, 0)
+        let sym = XLookupKeysym(&k, (k.state & Keys.shiftMask) == 0 ? 0 : 1)
         let ctrl = k.state & Keys.controlMask != 0
+        if locationEditing {
+            switch sym {
+            case Keys.backSpace:
+                if !locationInput.isEmpty { locationInput.removeLast() }
+            case Keys.returnKey:
+                let path = locationInput
+                locationEditing = false
+                navigate(to: path)
+            case Keys.escape:
+                locationEditing = false
+                locationInput = currentPath
+            case 0x61 where ctrl:
+                locationInput = ""
+            default:
+                if !ctrl, sym >= 0x20, sym <= 0x7e,
+                   let scalar = UnicodeScalar(UInt32(sym)) {
+                    locationInput.unicodeScalars.append(scalar)
+                }
+            }
+            needsRedraw = true
+            return
+        }
         switch sym {
+        case Keys.escape where activeMenu != nil:
+            activeMenu = nil
         case Keys.backSpace: goUp()
         case Keys.returnKey: if let e = selectedEntries.first ?? entries.first(where: { selected.contains($0.name) }) { open(e) }
         case Keys.delete: moveToTrash()
         case Keys.f5: reload(keepScroll: true)
         case Keys.escape: selected = []
+        case 0x62 where ctrl: goBack()
+        case 0x66 where ctrl: goForward()
         case 0x61 where ctrl: selected = Set(entries.filter { $0.name != ".." }.map(\.name))   // Ctrl+A
         case 0x63 where ctrl: copyOrCut(move: false)                                          // Ctrl+C
         case 0x78 where ctrl: copyOrCut(move: true)                                           // Ctrl+X
@@ -314,18 +451,28 @@ final class FileView {
 
     // MARK: - Разположение на елементите
 
-    private var contentRect: Rect { Rect(x: 0, y: toolbarH + pathH, width: width, height: max(1, height - toolbarH - pathH - statusH)) }
+    private var contentRect: Rect {
+        Rect(x: 0, y: menuH + toolbarH + pathH, width: width,
+             height: max(1, height - menuH - toolbarH - pathH - statusH))
+    }
+
+    private var treeWidth: Int { max(0, min(width - 1, min(220, max(130, width / 4)))) }
+
+    private var filePaneRect: Rect {
+        let x = min(width, treeWidth + 4)
+        return Rect(x: x, y: contentRect.y, width: max(1, width - x), height: contentRect.height)
+    }
 
     private var cell: (w: Int, h: Int) {
         switch view {
         case .largeIcon: return (96, 74)
         case .smallIcon: return (176, 22)
         case .noIcon: return (150, 18)
-        case .attributes: return (max(width - 12, 300), 20)
+        case .attributes: return (max(filePaneRect.width - 16, 100), 20)
         }
     }
 
-    private var columns: Int { max(1, (width - 12) / cell.w) }
+    private var columns: Int { max(1, (filePaneRect.width - 16) / cell.w) }
     private var contentHeight: Int { ((entries.count + columns - 1) / columns) * cell.h + 8 }
 
     private func clampScroll() {
@@ -334,34 +481,39 @@ final class FileView {
 
     private func itemRect(_ i: Int) -> Rect {
         let c = cell, col = i % columns, row = i / columns
-        return Rect(x: 6 + col * c.w, y: contentRect.y + 4 + row * c.h - scroll, width: c.w, height: c.h)
+        return Rect(x: filePaneRect.x + 5 + col * c.w, y: contentRect.y + 4 + row * c.h - scroll, width: c.w, height: c.h)
     }
 
     private func itemIndex(atX x: Int, y: Int) -> Int? {
-        guard contentRect.contains(x, y) else { return nil }
+        guard filePaneRect.contains(x, y) else { return nil }
         for i in entries.indices { let r = itemRect(i); if r.contains(x, y) { return i } }
         return nil
     }
 
     // MARK: - Рисуване
 
-    private let chrome = RGB(0xAEB2C3)
-    private let area = RGB(0xC9CBD6)
+    private let chrome = RGB(0xBEBEBE)
+    private let area = RGB(0xFFFFFF)
+    private let selection = RGB(0x203A9B)
+    private let treeBackground = RGB(0xF5F5F5)
 
     private func redraw() {
         needsRedraw = false
         canvas.fill(Rect(x: 0, y: 0, width: width, height: height), area)
 
-        // елементи (рисуват се първи; лентите ги покриват при превъртане)
+        // The file pane is kept white while the surrounding controls use classic gray chrome.
         for i in entries.indices {
             let r = itemRect(i)
             if r.maxY < contentRect.y || r.y > contentRect.maxY { continue }
             drawItem(entries[i], r)
         }
+        drawTree()
         drawScrollbar()
+        drawMenuBar()
         drawToolbar()
         drawPathBar()
         drawStatus()
+        drawMenuPopup()
         canvas.present()
     }
 
@@ -377,12 +529,12 @@ final class FileView {
         let label = e.name
         switch view {
         case .largeIcon:
-            if isSel { canvas.fill(Rect(x: r.x + 2, y: r.y + 1, width: r.width - 4, height: r.height - 2), RGB(0x7A8BB5)) }
+            if isSel { canvas.fill(Rect(x: r.x + 2, y: r.y + 1, width: r.width - 4, height: r.height - 2), selection) }
             glyph(e, x: r.x + (r.width - 32) / 2, y: r.y + 4, size: 32)
             canvas.centeredText(fit(label, r.width - 6), in: Rect(x: r.x, y: r.y + 40, width: r.width, height: 28),
                                 isSel ? RGB(0xFFFFFF) : Palette.text)
         case .smallIcon, .noIcon, .attributes:
-            if isSel { canvas.fill(Rect(x: r.x, y: r.y, width: r.width - 2, height: r.height - 1), RGB(0x7A8BB5)) }
+            if isSel { canvas.fill(Rect(x: r.x, y: r.y, width: r.width - 2, height: r.height - 1), selection) }
             var tx = r.x + 4
             if view != .noIcon { glyph(e, x: r.x + 2, y: r.y + 2, size: 16); tx = r.x + 24 }
             let text = view == .attributes ? AttributeFormatter.line(e) : label
@@ -429,43 +581,180 @@ final class FileView {
         canvas.bevel(Rect(x: track.x, y: ty, width: 10, height: th), base: chrome, raised: true, thickness: 1)
     }
 
-    private func drawToolbar() {
-        canvas.fill(Rect(x: 0, y: 0, width: width, height: toolbarH), chrome)
-        var items: [(String, String)] = [("up", "Up"), ("home", "Home"), ("hidden", filter.showHidden ? "Hide.." : "Show.."),
-                                         ("view", "View:\(view.rawValue.prefix(5))"), ("order", "Ord:\(sort.order.rawValue.prefix(5))"),
-                                         ("dir", sort.direction == .ascending ? "Asc" : "Desc"), ("mkdir", "New"),
-                                         ("trash", "Trash"), ("reread", "Reread")]
-        if inTrash { items += [("restore", "Restore"), ("empty", "Empty")] }
-        buttons = []
+    private func drawMenuBar() {
+        canvas.fill(Rect(x: 0, y: 0, width: width, height: menuH), chrome)
+        menuButtons = []
         var x = 4
-        for (id, label) in items {
-            let w = canvas.textWidth(label) + 14
-            let r = Rect(x: x, y: 3, width: w, height: toolbarH - 6)
-            canvas.fill(r, chrome)
-            canvas.bevel(r, base: chrome, raised: true, thickness: 2)
-            canvas.centeredText(label, in: r, Palette.text)
-            buttons.append(Button(id: id, label: label, rect: r))
-            x += w + 3
+        for (id, label) in [("file", "File"), ("edit", "Edit"), ("layout", "Layout"),
+                            ("commands", "Commands"), ("help", "Help")] {
+            let rect = Rect(x: x, y: 1, width: canvas.textWidth(label) + 18, height: menuH - 2)
+            if activeMenu == id {
+                canvas.fill(rect, chrome)
+                canvas.bevel(rect, base: chrome, raised: false, thickness: 1)
+            }
+            canvas.centeredText(label, in: rect, Palette.text)
+            menuButtons.append(Button(id: id, label: label, rect: rect))
+            x = rect.maxX + 2
         }
-        canvas.line(0, toolbarH - 1, width, toolbarH - 1, chrome.darker)
+        canvas.line(0, menuH - 1, width, menuH - 1, chrome.darker)
+    }
+
+    private func drawToolbar() {
+        let barY = menuH
+        canvas.fill(Rect(x: 0, y: barY, width: width, height: toolbarH), chrome)
+        let items = [("back", "Back"), ("up", "Up"), ("forward", "Forward"),
+                     ("reread", "Rescan"), ("home", "Home"), ("view-icon", "Icon"),
+                     ("view-brief", "Brief"), ("view-detailed", "Detailed"), ("view-custom", "Custom")]
+        buttons = []
+        var x = 3
+        for (id, label) in items where x < width {
+            let r = Rect(x: x, y: barY + 2, width: min(58, width - x), height: toolbarH - 4)
+            let isSelectedView = (id == "view-icon" && view == .largeIcon)
+                || (id == "view-brief" && view == .smallIcon)
+                || (id == "view-detailed" && view == .attributes)
+                || (id == "view-custom" && view == .noIcon)
+            canvas.fill(r, chrome)
+            canvas.bevel(r, base: chrome, raised: !isSelectedView, thickness: 1)
+            drawToolbarIcon(id, centerX: r.x + r.width / 2, y: r.y + 3)
+            canvas.centeredText(label, in: Rect(x: r.x, y: r.maxY - 16, width: r.width, height: 13), Palette.text)
+            buttons.append(Button(id: id, label: label, rect: r))
+            x += r.width + 2
+        }
+        canvas.line(0, barY + toolbarH - 1, width, barY + toolbarH - 1, chrome.darker)
+    }
+
+    private func drawToolbarIcon(_ id: String, centerX cx: Int, y: Int) {
+        let ink = RGB(0x303030)
+        switch id {
+        case "back":
+            canvas.triangle([(cx - 7, y + 9), (cx + 1, y + 3), (cx + 1, y + 15)], ink)
+            canvas.line(cx, y + 9, cx + 7, y + 9, ink)
+        case "up":
+            canvas.triangle([(cx, y + 3), (cx - 7, y + 11), (cx + 7, y + 11)], ink)
+            canvas.line(cx, y + 10, cx, y + 16, ink)
+        case "forward":
+            canvas.triangle([(cx + 7, y + 9), (cx - 1, y + 3), (cx - 1, y + 15)], ink)
+            canvas.line(cx - 7, y + 9, cx, y + 9, ink)
+        case "reread":
+            canvas.line(cx - 6, y + 6, cx + 3, y + 4, ink)
+            canvas.line(cx + 3, y + 4, cx + 7, y + 9, ink)
+            canvas.line(cx + 7, y + 9, cx + 5, y + 14, ink)
+            canvas.line(cx + 5, y + 14, cx - 3, y + 15, ink)
+            canvas.triangle([(cx + 7, y + 9), (cx + 2, y + 7), (cx + 3, y + 12)], ink)
+        case "home":
+            canvas.line(cx - 8, y + 10, cx, y + 3, ink)
+            canvas.line(cx, y + 3, cx + 8, y + 10, ink)
+            canvas.line(cx - 6, y + 9, cx - 6, y + 16, ink)
+            canvas.line(cx + 6, y + 9, cx + 6, y + 16, ink)
+            canvas.line(cx - 6, y + 16, cx + 6, y + 16, ink)
+            canvas.fill(Rect(x: cx - 2, y: y + 11, width: 4, height: 5), ink)
+        case "view-icon":
+            for dx in [-5, 2] { for dy in [5, 12] { canvas.fill(Rect(x: cx + dx, y: y + dy, width: 5, height: 5), ink) } }
+        case "view-brief":
+            for dy in [5, 10, 15] {
+                canvas.fill(Rect(x: cx - 7, y: y + dy, width: 3, height: 3), ink)
+                canvas.line(cx - 2, y + dy + 1, cx + 7, y + dy + 1, ink)
+            }
+        case "view-detailed":
+            canvas.bevel(Rect(x: cx - 8, y: y + 4, width: 16, height: 13), base: RGB(0xF5F5F5), raised: true, thickness: 1)
+            canvas.line(cx - 7, y + 8, cx + 7, y + 8, ink)
+            canvas.line(cx - 7, y + 12, cx + 7, y + 12, ink)
+            canvas.line(cx - 2, y + 5, cx - 2, y + 16, ink)
+        default:
+            canvas.bevel(Rect(x: cx - 7, y: y + 4, width: 14, height: 13), base: RGB(0xF5F5F5), raised: true, thickness: 1)
+            canvas.line(cx - 4, y + 13, cx + 4, y + 6, ink)
+            canvas.line(cx - 4, y + 13, cx + 1, y + 16, ink)
+        }
+    }
+
+    private func menuEntries(_ id: String) -> [(String, String)] {
+        switch id {
+        case "file": return [("open", "Open"), ("mkdir", "New Folder"), ("delete", "Move to Trash"), ("quit", "Close")]
+        case "edit": return [("copy", "Copy"), ("cut", "Cut"), ("paste", "Paste"), ("select-all", "Select All")]
+        case "layout":
+            return [("view-icon", "Icon"), ("view-brief", "Brief"), ("view-detailed", "Detailed"),
+                    ("view-custom", "Custom"), ("sort-name", "Sort by Name"), ("sort-type", "Sort by Type"),
+                    ("sort-date", "Sort by Date"), ("sort-size", "Sort by Size")]
+        case "commands":
+            return [("back", "Back"), ("up", "Up"), ("forward", "Forward"), ("reread", "Rescan"),
+                    ("home", "Home"), ("trash", "Trash")]
+        case "help": return [("about", "About dtfile")]
+        default: return []
+        }
+    }
+
+    private func drawMenuPopup() {
+        guard let activeMenu, let parent = menuButtons.first(where: { $0.id == activeMenu }) else {
+            menuItems = []
+            return
+        }
+        let entries = menuEntries(activeMenu)
+        let menuWidth = min(width, max(150, (entries.map { canvas.textWidth($0.1) }.max() ?? 0) + 24))
+        let panel = Rect(x: min(parent.rect.x, max(0, width - menuWidth)), y: menuH,
+                         width: menuWidth, height: entries.count * 22 + 4)
+        canvas.fill(panel, RGB(0xE5E5E5))
+        canvas.bevel(panel, base: RGB(0xE5E5E5), raised: true, thickness: 2)
+        menuItems = []
+        for (index, entry) in entries.enumerated() {
+            let rect = Rect(x: panel.x + 3, y: panel.y + 2 + index * 22, width: panel.width - 6, height: 22)
+            canvas.text(entry.1, x: rect.x + 8, baseline: rect.y + 15, Palette.text)
+            menuItems.append(Button(id: entry.0, label: entry.1, rect: rect))
+        }
+    }
+
+    private func drawTree() {
+        let pane = Rect(x: 0, y: contentRect.y, width: treeWidth, height: contentRect.height)
+        canvas.fill(pane, treeBackground)
+        treeButtons = []
+        let components = IconicPath.components(of: currentPath, restrictedRoot: restrictedRoot)
+        var rows = components.enumerated().map { index, component in
+            TreeRow(path: component.path, label: component.label, depth: index,
+                    current: index == components.count - 1,
+                    expanded: index < components.count - 1 || treeExpanded)
+        }
+        if treeExpanded {
+            rows += entries.filter { $0.isDirectory && $0.name != ".." }.map {
+                TreeRow(path: $0.path, label: $0.name, depth: components.count, current: false, expanded: false)
+            }
+        }
+        treeScroll = max(0, min(treeScroll, max(0, rows.count * treeRowH - pane.height)))
+        for (index, row) in rows.enumerated() {
+            let rect = Rect(x: 0, y: pane.y + index * treeRowH - treeScroll, width: pane.width, height: treeRowH)
+            guard rect.maxY > pane.y, rect.y < pane.maxY else { continue }
+            if row.current { canvas.fill(rect, selection) }
+            let twisty = Rect(x: 3 + row.depth * 12, y: rect.y + 4, width: 12, height: 12)
+            if row.expanded {
+                canvas.triangle([(twisty.x + 2, twisty.y + 3), (twisty.x + 10, twisty.y + 3), (twisty.x + 6, twisty.y + 9)],
+                               row.current ? RGB(0xFFFFFF) : RGB(0x303030))
+            } else {
+                canvas.triangle([(twisty.x + 3, twisty.y + 2), (twisty.x + 3, twisty.y + 10), (twisty.x + 9, twisty.y + 6)],
+                               row.current ? RGB(0xFFFFFF) : RGB(0x303030))
+            }
+            let labelX = twisty.maxX + 2
+            canvas.text(fit(row.label, max(0, pane.width - labelX - 4)), x: labelX, baseline: rect.y + 14,
+                        row.current ? RGB(0xFFFFFF) : Palette.text)
+            treeButtons.append((rect, row.path, twisty, row.current))
+        }
+        canvas.line(pane.maxX, pane.y, pane.maxX, pane.maxY, chrome.darker)
+        canvas.line(pane.maxX + 1, pane.y, pane.maxX + 1, pane.maxY, chrome.lighter)
     }
 
     private func drawPathBar() {
-        let bar = Rect(x: 0, y: toolbarH, width: width, height: pathH)
+        let barY = menuH + toolbarH
+        let bar = Rect(x: 0, y: barY, width: width, height: pathH)
         canvas.fill(bar, chrome)
-        pathButtons = []
-        var x = 4
-        for c in IconicPath.components(of: currentPath, restrictedRoot: restrictedRoot) {
-            let w = canvas.textWidth(c.label) + 12
-            let r = Rect(x: x, y: toolbarH + 3, width: w, height: pathH - 6)
-            let last = c.path == currentPath
-            canvas.bevel(r, base: chrome, raised: !last, thickness: 1)
-            canvas.centeredText(c.label, in: r, Palette.text)
-            pathButtons.append((r, c.path))
-            x += w + 2
-            if x > width { break }
+        canvas.text("Location:", x: 7, baseline: barY + 18, Palette.text)
+        locationRect = Rect(x: 70, y: barY + 3, width: max(1, width - 76), height: pathH - 6)
+        canvas.fill(locationRect, RGB(0xFFFFFF))
+        canvas.bevel(locationRect, base: RGB(0xFFFFFF), raised: false, thickness: 1)
+        let shownPath = locationEditing ? locationInput : currentPath
+        let fittedPath = fit(shownPath, locationRect.width - 10)
+        canvas.text(fittedPath, x: locationRect.x + 5, baseline: locationRect.y + 15, Palette.text)
+        if locationEditing {
+            let cursorX = locationRect.x + 5 + canvas.textWidth(fittedPath)
+            canvas.line(cursorX, locationRect.y + 4, cursorX, locationRect.maxY - 4, Palette.text)
         }
-        canvas.line(0, toolbarH + pathH - 1, width, toolbarH + pathH - 1, chrome.darker)
+        canvas.line(0, bar.maxY - 1, width, bar.maxY - 1, chrome.darker)
     }
 
     private func drawStatus() {
@@ -474,6 +763,18 @@ final class FileView {
         canvas.line(0, bar.y, width, bar.y, chrome.lighter)
         let count = entries.filter { $0.name != ".." }.count
         let base = "\(count) items" + (selected.isEmpty ? "" : ", \(selected.count) selected")
-        canvas.text(fit(status.isEmpty ? base : status, width - 10), x: 6, baseline: bar.y + statusH - 6, Palette.text)
+        let label = "Show all files"
+        let checkboxWidth = canvas.textWidth(label) + 28
+        showAllRect = Rect(x: max(0, width - checkboxWidth - 8), y: bar.y + 2, width: checkboxWidth, height: statusH - 4)
+        let check = Rect(x: showAllRect.x + 4, y: showAllRect.y + 3, width: 13, height: 13)
+        canvas.fill(check, RGB(0xFFFFFF))
+        canvas.bevel(check, base: RGB(0xFFFFFF), raised: false, thickness: 1)
+        if filter.showHidden {
+            canvas.line(check.x + 2, check.y + 7, check.x + 5, check.y + 10, Palette.text)
+            canvas.line(check.x + 5, check.y + 10, check.x + 11, check.y + 3, Palette.text)
+        }
+        canvas.text(label, x: check.maxX + 5, baseline: bar.y + statusH - 6, Palette.text)
+        canvas.text(fit(status.isEmpty ? base : status, showAllRect.x - 12), x: 6,
+                    baseline: bar.y + statusH - 6, Palette.text)
     }
 }

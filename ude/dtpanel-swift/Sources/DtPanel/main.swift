@@ -12,7 +12,7 @@ func printUsage() {
       --display NAME    X дисплей (по подразбиране $DISPLAY)
       --workspaces N    принудителен брой работни пространства
       --stats           показва натоварване/батерия в долна лента
-      --no-wm           override-redirect прозорец (без window manager)
+      --no-wm           не резервира място за панела на екрана
       --dump            отпечатва разрешената конфигурация и излиза (не трябва X)
       -h, --help        тази помощ
     """)
@@ -105,7 +105,14 @@ if options.dump {
 
 for d in configuration.diagnostics { FileHandle.standardError.write(Data("dtpanel: \(d)\n".utf8)) }
 
+var applicationDiagnostics: [String] = []
+let applicationGroups = DesktopApplicationCatalog().load(diagnostics: &applicationDiagnostics)
+for diagnostic in applicationDiagnostics {
+    FileHandle.standardError.write(Data("dtpanel: applications: \(diagnostic)\n".utf8))
+}
+
 let iconDirs = options.iconDirs + loader.iconDirectories()
 guard let app = PanelApp(options: options, config: configuration,
-                         actions: ActionRegistry(records: actionRecords), iconDirs: iconDirs) else { exit(1) }
+                         actions: ActionRegistry(records: actionRecords), iconDirs: iconDirs,
+                         applicationGroups: applicationGroups) else { exit(1) }
 app.run()

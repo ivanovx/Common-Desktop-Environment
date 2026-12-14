@@ -10,6 +10,7 @@ enum XConst {
     static let motionNotify: Int32 = 6
     static let leaveNotify: Int32 = 8
     static let expose: Int32 = 12
+    static let mapNotify: Int32 = 19
     static let configureNotify: Int32 = 22
     static let propertyNotify: Int32 = 28
     static let clientMessage: Int32 = 33

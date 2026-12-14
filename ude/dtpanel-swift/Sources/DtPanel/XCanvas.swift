@@ -40,7 +40,7 @@ final class XCanvas {
 
     // MARK: Прозорци
 
-    /// Създава прозорец, който се показва след `map()`; `overrideRedirect` е за изскачащи менюта.
+    /// Създава прозорец, който се показва след `map()`; `overrideRedirect` го изважда от управлението на WM.
     func makeWindow(x: Int, y: Int, width w: Int, height h: Int, overrideRedirect: Bool,
                     eventMask: Int) -> Window {
         let win = XCreateSimpleWindow(display, root, Int32(x), Int32(y), UInt32(max(w, 1)), UInt32(max(h, 1)),
@@ -281,6 +281,17 @@ final class XCanvas {
         if data.count > 1 { l.1 = data[1] }
         if data.count > 2 { l.2 = data[2] }
         ev.xclient.data.l = l
+        XSendEvent(display, root, 0, XConst.substructureNotifyMask | XConst.substructureRedirectMask, &ev)
+        XFlush(display)
+    }
+
+    func activateWindow(_ win: Window) {
+        var ev = XEvent()
+        ev.xclient.type = XConst.clientMessage
+        ev.xclient.window = win
+        ev.xclient.message_type = atom("_NET_ACTIVE_WINDOW")
+        ev.xclient.format = 32
+        ev.xclient.data.l = (2, 0, 0, 0, 0)
         XSendEvent(display, root, 0, XConst.substructureNotifyMask | XConst.substructureRedirectMask, &ev)
         XFlush(display)
     }

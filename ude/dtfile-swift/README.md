@@ -4,7 +4,7 @@
 
 ## Обхват
 
-Пренесена е **логиката** на dtfile, а потребителският интерфейс е нов и опростен (Xlib вместо Motif).
+Пренесена е **логиката** на dtfile, а потребителският интерфейс е преработен с класическа GNOME 1.0/CDE стилистика (Xlib вместо Motif): менюта, toolbar, Location поле и разделен изглед с дърво от директории и файлове.
 Оригиналът е ~2,5 MB Motif код (диалози, drag&drop, ToolTalk, Desktop обекти, помощ) – това **не** е пренесено.
 
 | Legacy C                              | Swift (`DtFileCore`)                                   |
@@ -35,8 +35,8 @@ swift test                                   # 16 теста на ядрото
 
 ### Клавиши и бутони във `dtfile`
 Двоен клик – отваряне (папка в същия изглед, файл през `xdg-open`); Ctrl/Shift+клик – множествен избор;
-Backspace – нагоре; Delete – в кошчето; Ctrl+A/C/X/V; F5 – презареждане; колело – превъртане.
-Лента: Up, Home, Show/Hide (скрити), View, Ord, Asc/Desc, New (папка), Trash, Reread; в кошчето – Restore и Empty.
+Backspace – нагоре; Ctrl+B/F – назад/напред; Delete – в кошчето; Ctrl+A/C/X/V; F5 – презареждане; колело – превъртане. Полето Location приема път при фокус и Enter.
+Менютата File/Edit/Layout/Commands/Help предоставят файлови операции, изгледи и навигация. Toolbar-ът съдържа Back/Up/Forward/Rescan/Home и режими Icon/Brief/Detailed/Custom; отметката Show all files управлява скритите файлове.
 Директорията се презарежда на `rereadTime` (2 s) секунди, както в оригинала.
 
 ## Поведение и предположения

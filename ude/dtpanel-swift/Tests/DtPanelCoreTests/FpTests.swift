@@ -1,6 +1,73 @@
 import XCTest
 @testable import DtPanelCore
 
+final class DesktopApplicationTests: XCTestCase {
+    func testParsesDesktopExecFieldCodesWithoutShellExpansion() throws {
+        let application = try XCTUnwrap(DesktopApplicationParser.parse("""
+        [Desktop Entry]
+        Type=Application
+        Name=Text Editor
+        Exec=editor --title "%c" %F %i %k %%
+        Icon=editor-icon
+        Categories=Utility;Development;
+        """, id: "text-editor.desktop", filePath: "/apps/text-editor.desktop"))
+
+        XCTAssertEqual(application.command, [
+            "editor", "--title", "Text Editor", "--icon", "editor-icon", "/apps/text-editor.desktop", "%",
+        ])
+        XCTAssertEqual(application.categories, ["Utility", "Development"])
+    }
+
+    func testCatalogGroupsApplicationsAndHonorsHiddenOverrides() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dtpanel-app-catalog-\(UUID().uuidString)", isDirectory: true)
+        let user = root.appendingPathComponent("user", isDirectory: true)
+        let system = root.appendingPathComponent("system", isDirectory: true)
+        let userApps = user.appendingPathComponent("applications", isDirectory: true)
+        let systemApps = system.appendingPathComponent("applications", isDirectory: true)
+        try FileManager.default.createDirectory(at: userApps, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: systemApps, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try """
+        [Desktop Entry]
+        Type=Application
+        Name=Hidden App
+        Exec=hidden-app
+        Hidden=true
+        """.write(to: userApps.appendingPathComponent("hidden.desktop"), atomically: true, encoding: .utf8)
+        try """
+        [Desktop Entry]
+        Type=Application
+        Name=Shadowed App
+        Exec=shadowed-app
+        Categories=Graphics;
+        """.write(to: systemApps.appendingPathComponent("hidden.desktop"), atomically: true, encoding: .utf8)
+        try """
+        [Desktop Entry]
+        Type=Application
+        Name=Editor
+        Exec=editor
+        Categories=Utility;Development;
+        """.write(to: systemApps.appendingPathComponent("editor.desktop"), atomically: true, encoding: .utf8)
+        try """
+        [Desktop Entry]
+        Type=Application
+        Name=Player
+        Exec=player
+        Categories=AudioVideo;
+        """.write(to: systemApps.appendingPathComponent("player.desktop"), atomically: true, encoding: .utf8)
+
+        var diagnostics: [String] = []
+        let groups = DesktopApplicationCatalog(dataDirectories: [user, system])
+            .load(diagnostics: &diagnostics)
+
+        XCTAssertTrue(diagnostics.isEmpty)
+        XCTAssertEqual(groups.map(\.category), [.accessories, .multimedia])
+        XCTAssertEqual(groups.flatMap(\.applications).map(\.name), ["Editor", "Player"])
+    }
+}
+
 final class XGeometryTests: XCTestCase {
     func testParse() {
         XCTAssertEqual(XGeometry.parse("=800x600+10+20"),
@@ -165,6 +232,39 @@ final class FpResolverTests: XCTestCase {
         }
         XCTAssertEqual(order, ["Clock", "ws", "Term"])
         XCTAssertGreaterThan(layout.width, 0)
+    }
+
+    func testDockLayoutUsesFixedFramesAndTwoWindowRows() throws {
+        let cfg = try FpResolver().resolve(records: base())
+        let m = PanelMetrics.make(resolution: .high, displayWidth: 1000, showLabels: false)
+        let layout = PanelLayout.dock(cfg, metrics: m, workspaceCount: 4,
+                                      displayWidth: 1000, activeWindowCount: 5)
+
+        XCTAssertEqual(layout.width, 1000)
+        let frames = layout.items.compactMap { item -> Rect? in
+            if case .sideFrame = item.kind { return item.rect }
+            return nil
+        }
+        XCTAssertEqual(frames.map(\.width), [50, 50])
+
+        let windows = layout.items.compactMap { item -> (Int, Rect)? in
+            if case .activeWindow(let index) = item.kind { return (index, item.rect) }
+            return nil
+        }
+        XCTAssertEqual(windows.map(\.0), [0, 1, 2, 3, 4])
+        XCTAssertEqual(windows[0].1.y, windows[1].1.y)
+        XCTAssertEqual(windows[1].1.y, windows[2].1.y)
+        XCTAssertGreaterThan(windows[3].1.y, windows[0].1.y)
+
+        XCTAssertTrue(layout.items.contains { if case .startButton = $0.kind { return true }; return false })
+        XCTAssertTrue(layout.items.contains { if case .clock = $0.kind { return true }; return false })
+        let controls = layout.items.compactMap { item -> String? in
+            guard case .control(let box, let index) = item.kind else { return nil }
+            return cfg.boxes[box].controls[index].control.name
+        }
+        XCTAssertTrue(controls.contains("Term"))
+        XCTAssertFalse(controls.contains("Clock"))
+        XCTAssertFalse(layout.items.contains { if case .handle = $0.kind { return true }; return false })
     }
 }
 

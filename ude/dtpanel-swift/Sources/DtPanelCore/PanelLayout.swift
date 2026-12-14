@@ -50,6 +50,10 @@ public struct PanelMetrics: Equatable, Sendable {
 public struct LayoutItem: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case handle(left: Bool)
+        case sideFrame(left: Bool)
+        case startButton
+        case activeWindow(index: Int)
+        case clock
         case control(box: Int, index: Int)
         case subpanelArrow(box: Int, index: Int)
         case switchControl(index: Int)
@@ -134,6 +138,88 @@ public struct PanelLayout: Equatable, Sendable {
             x += m.handleWidth
         }
         return PanelLayout(width: x, height: barHeight, items: items)
+    }
+
+    /// Фиксирано оформление по цялата ширина с активни прозорци на два реда.
+    public static func dock(_ config: FpConfiguration, metrics m: PanelMetrics,
+                            workspaceCount: Int, displayWidth: Int,
+                            activeWindowCount: Int) -> PanelLayout {
+        let width = max(displayWidth, 1)
+        let sideWidth = max(width / 20, 1)
+        let contentWidth = max(width - 2 * sideWidth, 0)
+        let startWidth = min(110, contentWidth / 8)
+        let clockWidth = min(136, contentWidth / 8)
+        let flexibleWidth = max(contentWidth - startWidth - clockWidth, 0)
+
+        var iconConfig = config
+        iconConfig.panel.displayHandles = false
+        let iconLayout = compute(iconConfig, metrics: m, workspaceCount: workspaceCount)
+        var iconItems: [LayoutItem] = []
+        var removedWidth = 0
+        for item in iconLayout.items {
+            var remove = false
+            switch item.kind {
+            case .control(let box, let index):
+                remove = iconConfig.boxes[box].controls[index].control.type == .clock
+                if remove { removedWidth += item.rect.width }
+            case .subpanelArrow(let box, let index):
+                remove = iconConfig.boxes[box].controls[index].control.type == .clock
+            case .switchControl(let index):
+                remove = iconConfig.workspaceSwitch?.controls[index].type == .clock
+                if remove { removedWidth += item.rect.width }
+            default:
+                break
+            }
+            if !remove {
+                var adjusted = item
+                adjusted.rect.x -= removedWidth
+                iconItems.append(adjusted)
+            }
+        }
+        let naturalIconWidth = max(iconLayout.width - removedWidth, 0)
+        let minimumWindowWidth = min(260, flexibleWidth / 3)
+        let iconWidth = min(naturalIconWidth, max(flexibleWidth - minimumWindowWidth, 0))
+        let iconX = width - sideWidth - clockWidth - iconWidth
+        let windowX = sideWidth + startWidth
+        let windowWidth = max(iconX - windowX, 0)
+        let panelHeight = max(76, iconLayout.height + 4)
+        let iconY = (panelHeight - iconLayout.height) / 2
+
+        var items: [LayoutItem] = [
+            .init(kind: .sideFrame(left: true),
+                  rect: Rect(x: 0, y: 0, width: sideWidth, height: panelHeight)),
+            .init(kind: .startButton,
+                  rect: Rect(x: sideWidth, y: 0, width: startWidth, height: panelHeight)),
+            .init(kind: .sideFrame(left: false),
+                  rect: Rect(x: width - sideWidth, y: 0, width: sideWidth, height: panelHeight)),
+            .init(kind: .clock,
+                  rect: Rect(x: width - sideWidth - clockWidth, y: 0,
+                             width: clockWidth, height: panelHeight)),
+        ]
+
+        if activeWindowCount > 0, windowWidth > 0 {
+            let columns = (activeWindowCount + 1) / 2
+            for index in 0..<activeWindowCount {
+                let row = index < columns ? 0 : 1
+                let column = index < columns ? index : index - columns
+                let x = windowX + column * windowWidth / columns
+                let nextX = windowX + (column + 1) * windowWidth / columns
+                let rowHeight = panelHeight / 2
+                items.append(.init(
+                    kind: .activeWindow(index: index),
+                    rect: Rect(x: x, y: row * rowHeight, width: nextX - x,
+                               height: row == 1 ? panelHeight - rowHeight : rowHeight)))
+            }
+        }
+
+        for item in iconItems where item.rect.maxX <= iconWidth {
+            items.append(.init(
+                kind: item.kind,
+                rect: Rect(x: iconX + item.rect.x, y: iconY + item.rect.y,
+                           width: item.rect.width, height: item.rect.height)))
+        }
+
+        return PanelLayout(width: width, height: panelHeight, items: items)
     }
 
     /// Вертикален подпанел (изскача над контрола).

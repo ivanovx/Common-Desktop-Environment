@@ -1,6 +1,8 @@
 # dtpanel-swift
 
 Front Panel на CDE (от `dtwm`), пренаписан на Swift по архитектурата от `PLAN.md`.
+Панелът е фиксиран по цялата ширина в долния край на екрана; има странични рамки,
+бутон Start, активни прозорци в два реда, CDE контроли и часовник.
 
 ## Обхват
 
@@ -27,7 +29,7 @@ Front Panel на CDE (от `dtwm`), пренаписан на Swift по арх�
 ```
 sudo apt install libx11-dev      # Linux
 swift build -c release
-swift test                       # 19 теста на ядрото
+swift test                       # тестове на ядрото
 
 .build/release/dtpanel --demo --dump          # без X: показва разрешеното дърво
 .build/release/dtpanel --demo --no-wm         # примерен панел
@@ -36,7 +38,9 @@ swift test                       # 19 теста на ядрото
 ```
 
 Опции: `--fp`, `--demo`, `--icons`, `--workspaces N`, `--stats`, `--no-wm`, `--display`, `--dump`.
-Десен бутон върху дръжка затваря панела.
+Панелът не може да се мести или затваря с мишката; `--no-wm` изключва резервирането на екранно място.
+Менюто Start зарежда приложенията от XDG `.desktop` файловете в `XDG_DATA_HOME` и `XDG_DATA_DIRS`
+и ги групира по категории; записи с `Hidden=true` или `NoDisplay=true` се пропускат.
 
 ## Умишлени разлики от оригинала
 
@@ -47,7 +51,7 @@ swift test                       # 19 теста на ядрото
 - `MONITOR_TYPE mail|file`: индикатор, ако файлът съществува и е непразен (пощата – `$MAIL`, `/var/mail/$USER`).
 - `DATE_FORMAT` по подразбиране `%b%n%e` (предположение, не е потвърдено в получените файлове).
 - Текстът се рисува с core X шрифтове (без Xft/UTF-8), затова кирилица в етикети може да не се показва.
-- Не са реализирани: drag&drop (DROP_ACTION), `client` контроли (CLIENT_NAME), install zone, help, меню на панела, tooltips, `.msg` каталози.
+- Не са реализирани: drag&drop (DROP_ACTION), `client` контроли (CLIENT_NAME), install zone, help, tooltips, `.msg` каталози.
 
 ## Статус на проверката
 
