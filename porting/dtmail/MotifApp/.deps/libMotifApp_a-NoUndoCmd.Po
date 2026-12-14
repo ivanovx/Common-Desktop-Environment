@@ -1,0 +1,5 @@
+libMotifApp_a-NoUndoCmd.o: NoUndoCmd.C /usr/include/stdc-predef.h \
+ ../include/MotifApp/NoUndoCmd.h ../include/MotifApp/Cmd.h
+/usr/include/stdc-predef.h:
+../include/MotifApp/NoUndoCmd.h:
+../include/MotifApp/Cmd.h:

@@ -1,0 +1,10 @@
+libCommon_a-DynamicLib.o: DynamicLib.C /usr/include/stdc-predef.h \
+ DynamicLib.hh ../../include/DtMail/DtLanguages.hh \
+ /usr/lib/gcc/x86_64-linux-gnu/14/include/stddef.h DlDynamicLib.hh \
+ NotDynamic.hh
+/usr/include/stdc-predef.h:
+DynamicLib.hh:
+../../include/DtMail/DtLanguages.hh:
+/usr/lib/gcc/x86_64-linux-gnu/14/include/stddef.h:
+DlDynamicLib.hh:
+NotDynamic.hh:
