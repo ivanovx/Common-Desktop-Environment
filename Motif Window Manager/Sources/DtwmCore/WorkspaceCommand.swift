@@ -2,11 +2,17 @@ import Foundation
 
 public enum WorkspaceCommand: Equatable, Sendable {
     case goTo(String)
+    case action(MwmAction)
 
     public static func parse(_ request: String) -> WorkspaceCommand? {
         let parts = request.trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix = "f.goto_workspace"
-        guard parts.hasPrefix(prefix) else { return nil }
+        guard parts.hasPrefix(prefix) else {
+            let tokens = parts.split(whereSeparator: \.isWhitespace).map(String.init)
+            let action = MwmConfiguration.parseAction(tokens)
+            if case .unknown = action { return nil }
+            return .action(action)
+        }
         let tail = parts.dropFirst(prefix.count)
         guard let first = tail.first, first.isWhitespace else { return nil }
         let argument = tail.drop(while: { $0.isWhitespace })

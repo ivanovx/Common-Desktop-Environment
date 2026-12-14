@@ -72,11 +72,23 @@ public struct MwmMenuItem: Hashable, Sendable {
     public let mnemonic: String?
     public let accelerator: String?
     public let action: MwmAction
+
+    public init(label: String, mnemonic: String?, accelerator: String?, action: MwmAction) {
+        self.label = label
+        self.mnemonic = mnemonic
+        self.accelerator = accelerator
+        self.action = action
+    }
 }
 
 public struct MwmMenu: Hashable, Sendable {
     public let name: String
     public let items: [MwmMenuItem]
+
+    public init(name: String, items: [MwmMenuItem]) {
+        self.name = name
+        self.items = items
+    }
 }
 
 public struct MwmConfiguration: Sendable {
@@ -154,6 +166,7 @@ public struct MwmConfiguration: Sendable {
     }
 
     public static func parse(_ text: String) throws -> MwmConfiguration {
+        let text = preprocessIncludes(text)
         var menus: [String: MwmMenu] = [:]
         var keys: [MwmKeyBinding] = []
         var buttons: [MwmButtonBinding] = []
@@ -261,7 +274,7 @@ public struct MwmConfiguration: Sendable {
         }
     }
 
-    private static func parseAction(_ tokens: [String]) -> MwmAction {
+    public static func parseAction(_ tokens: [String]) -> MwmAction {
         guard let name = tokens.first?.lowercased() else { return .unknown("", nil) }
         let argument = tokens.count > 1 ? tokens.dropFirst().joined(separator: " ") : nil
         switch name {
@@ -392,5 +405,23 @@ public struct MwmConfiguration: Sendable {
         }
         flush()
         return tokens
+    }
+
+    private static func preprocessIncludes(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).map(String.init).map { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("include") else { return line }
+            let path = trimmed.dropFirst("include".count)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            guard !path.isEmpty,
+                  let included = try? String(
+                    contentsOf: URL(fileURLWithPath: path),
+                    encoding: .utf8
+                  ) else {
+                return line
+            }
+            return preprocessIncludes(included)
+        }.joined(separator: "\n")
     }
 }

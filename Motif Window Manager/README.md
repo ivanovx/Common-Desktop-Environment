@@ -43,11 +43,29 @@ DISPLAY=:2 swift run dtwm
   full-application, and system-modal focus restrictions.
 - Initial Alt+Tab window cycling and Alt+F3/F4/F5/F9/F10 window actions
   using the standard Mod1 and Mod2 modifier assignments.
+- Typed X Resources plus `.mwmrc` menus, key/button bindings, include files,
+  executable actions, and client-command registry integration.
+- Multi-screen startup through `--multiscreen` and `--screens`, with separate
+  root ownership, Motif/EWMH protocol properties, and selection ownership.
+- Explicit and pointer focus policies, keyboard/pointer colormap policy,
+  auto-raise, focus priority, transient modal focus, and focus traversal.
+- Workspace icon boxes with Cairo grid rendering, click-to-restore behavior,
+  client icon pixmaps, icon masks, and title updates.
+- WSM workspace occupancy/presence hints, multi-workspace clients, CDE
+  `_DT_WM_REQUEST` actions, `_DT_WORKSPACE_HINTS`, session snapshots, and
+  restart restoration from client IDs, commands, geometry, and state.
+- Motif client-command define/include/remove/enable/disable/rename/invoke and
+  request handling, with dynamic root/window menu items and X11 selection
+  transport for `TARGETS`, `MULTIPLE`, and Motif CCI targets.
+- Extended EWMH state/action support: close, restack, move/resize, frame
+  extents, ping, fullscreen, above/below, modal, urgency, and allowed actions.
 
 This is not yet a full replacement for CDE `dtwm`. The `.mwmrc`/X Resources
-configuration parser, complete CDE workspace/session/IPC behavior, window
-menus, complete transient/modal and Motif hint handling, complete ICCCM/EWMH
-behavior, and aspect constraints still need to be ported and validated.
+the complete historical `.mwmrc` grammar, Motif Xt menu
+compatibility, icon image caches, advanced focus edge cases, multi-screen
+edge cases, XSMP lifecycle integration, and complete ICCCM/EWMH/CDE parity
+still need to be ported and
+validated.
 
 ## Structure
 

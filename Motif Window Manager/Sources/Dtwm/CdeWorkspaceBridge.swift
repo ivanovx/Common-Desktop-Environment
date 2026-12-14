@@ -22,6 +22,7 @@ final class CdeWorkspaceBridge {
     private let workspaceCurrent: Atom
     private let requestProperty: Atom
     private let workspaceAtoms: [Atom]
+    private let allWorkspaces: Atom
 
     init(display: OpaquePointer, root: Window, workspaces: WorkspaceState) throws {
         self.display = display
@@ -33,6 +34,7 @@ final class CdeWorkspaceBridge {
         workspaceAtoms = (0..<workspaces.count).map {
             XInternAtom(display, "workspace\($0 + 1)", 0)
         }
+        allWorkspaces = XInternAtom(display, "all", 0)
         let protocolWindow = XCreateSimpleWindow(display, root, -100, -100, 1, 1, 0, 0, 0)
         guard protocolWindow != 0 else { throw CdeWorkspaceBridgeError.windowCreationFailed }
         window = protocolWindow
@@ -95,6 +97,22 @@ final class CdeWorkspaceBridge {
 
     func workspaceIndex(named name: String) -> Int? {
         (0..<workspaceAtoms.count).first { name == "workspace\($0 + 1)" }
+    }
+
+    func workspaceIndex(for atom: Atom) -> Int? {
+        workspaceAtoms.firstIndex(of: atom)
+    }
+
+    func atom(for workspace: Int) -> Atom? {
+        workspaceAtoms.indices.contains(workspace) ? workspaceAtoms[workspace] : nil
+    }
+
+    func isAllWorkspaces(_ atom: Atom) -> Bool { atom == allWorkspaces }
+
+    func publishPresence(for client: Window, workspaces: Set<Int>?) {
+        let presence = XInternAtom(display, "_DT_WORKSPACE_PRESENCE", 0)
+        let atoms = workspaces.map { $0.compactMap(atom(for:)) } ?? workspaceAtoms
+        writeLongs(atoms.map { Int($0) }, window: client, property: presence, type: presence)
     }
 
     private func writeLongs(_ values: [Int], window: Window, property: Atom, type: Atom) {
