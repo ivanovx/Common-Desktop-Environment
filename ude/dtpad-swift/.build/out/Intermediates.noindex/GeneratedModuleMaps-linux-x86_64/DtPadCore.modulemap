@@ -1,4 +1,0 @@
-module DtPadCore {
-header "DtPadCore-Swift.h"
-export *
-}

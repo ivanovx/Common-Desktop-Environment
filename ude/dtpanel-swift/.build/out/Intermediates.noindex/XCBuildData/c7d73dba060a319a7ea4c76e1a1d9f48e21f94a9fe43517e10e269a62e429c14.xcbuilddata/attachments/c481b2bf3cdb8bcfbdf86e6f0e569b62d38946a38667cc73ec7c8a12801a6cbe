@@ -1,4 +1,0 @@
-module DtPanelCore {
-header "DtPanelCore-Swift.h"
-export *
-}
