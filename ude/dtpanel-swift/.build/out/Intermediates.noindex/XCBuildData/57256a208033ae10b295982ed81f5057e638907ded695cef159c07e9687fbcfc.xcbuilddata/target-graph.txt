@@ -1,0 +1,12 @@
+Target dependency graph (5 targets)
+Target 'AllExcludingTests' in project 'Aggregate'
+➜ Explicit dependency on target 'dtpanel-product' in project 'dtpanel-swift'
+➜ Explicit dependency on target 'DtPanelCore-product' in project 'dtpanel-swift'
+➜ Explicit dependency on target 'DtPanelCore' in project 'dtpanel-swift'
+Target 'DtPanelCore-product' in project 'dtpanel-swift'
+➜ Explicit dependency on target 'DtPanelCore' in project 'dtpanel-swift'
+Target 'dtpanel-product' in project 'dtpanel-swift'
+➜ Explicit dependency on target 'DtPanelCore' in project 'dtpanel-swift'
+➜ Explicit dependency on target 'CX11' in project 'dtpanel-swift'
+Target 'CX11' in project 'dtpanel-swift' (no dependencies)
+Target 'DtPanelCore' in project 'dtpanel-swift' (no dependencies)

@@ -20,137 +20,71 @@
  * to the Free Software Foundation, Inc., 51 Franklin Street, Fifth
  * Floor, Boston, MA 02110-1301 USA
  */
-// $XConsortium: feature.cc /main/3 1996/06/11 17:10:23 cde-hal $
-#include "StyleSheetExceptions.h"
+// $XConsortium: Feature.cc /main/3 1996/06/11 17:06:39 cde-hal $
 #include "SymTab.h"
 #include "Feature.h"
 #include "FeatureValue.h"
-#include "StyleSheet.h"
+#include <assert.h>
+#include <stdarg.h>
 
+Feature::Feature(const Symbol &name, FeatureValue *value)
+: f_name(name),
+  f_value(value)
+{
+}
 
+Feature::Feature(const Feature &orig_feature)
+: f_name(orig_feature.name()),
+  f_value(orig_feature.value()->clone())
+{
+}
 
+unsigned int Feature::operator==(const Feature &f )
+{
+  return f.name() == f_name;
+}
 
-#include <stdlib.h>
+Feature::~Feature()
+{
+  delete f_value ;
+}
+
+FeatureValue *
+Feature::evaluate() const
+{
+  
+  return f_value->evaluate();
+
+}
+
+// /////////////////////////////////////////////////////////////////////////
+// Printing
+// /////////////////////////////////////////////////////////////////////////
+
+ostream &operator << (ostream &o, const Feature &f)
+{
+  return f.print(o);
+}
+
+ostream &
+Feature::print(ostream &o) const
+{
+  return o << f_name << ": " << *f_value ;
+}
+
 
 void
-styleerror(char *errorstr)
+Feature::merge(const Feature &feature_to_merge)
 {
-  cerr << "Parse Error: " << errorstr << endl;
+  assert(f_name == feature_to_merge.name());
+
+  if (*f_value == *feature_to_merge.value())
+    ;
+  else
+    {
+      FeatureValue *new_value = f_value->merge(*feature_to_merge.value());
+      delete f_value ;
+      f_value = new_value ;
+    }
 }
 
-main(int argc, char **argv)
-{
-  INIT_EXCEPTIONS();
-
-  Stack<FeatureSet*,dlist_array<FeatureSet> > *stack;
-  Stack<FeatureSet*,dlist_array<FeatureSet> > stack1 ;
-  Stack<FeatureSet*,dlist_array<FeatureSet> > stack2 ;
-
-  stack1.push(new FeatureSet());
-  stack2.push(new FeatureSet());
-
-  stack = &stack1 ;
-
-  StyleSheet ss ;
-
-  // make sure args are balanced 
-
-  /*
-  if (!(argc & 1))
-    cout << "feature  [<name> <value>]+" << endl;
-    */
-
-  for (int i = 1 ; i < argc ; )
-    {
-      switch (argv[i][0])
-	{
-	case '-':
-	  // start a new feature set
-	  stack = &stack2 ;
-	  i++ ;
-	  break;
-	case '{':
-	  {
-	    i++ ;
-	    FeatureSet *newset = new FeatureSet();
-	    stack->top()->add(new Feature(gSymTab->intern(argv[i++]),
-					  new FeatureValueFeatureSet(newset)));
-	    stack->push(newset);
-	  }
-	  break;
-	  
-	case '}':
-	  stack->pop();
-	  i++;
-	  break;
-
-	default:
-	  {
-	    char c = argv[i+1][0] ;
-	    FeatureValue *value = 0; 
-
-	    if (c >= '0' && c <= '9')
-	      value = new FeatureValueInt(atoi(argv[i+1]));
-	    else if ( c == '\'')
-	      value = new FeatureValueSymbol(gSymTab->intern(argv[i+1]));
-	    else
-	      value = new FeatureValueString(argv[i+1]);
-
-	    stack->top()->add(new Feature(gSymTab->intern(argv[i++]),
-					  value));
-	    i++;
-	  }
-	  break;
-	}
-    }
-
-  cout << "************** orig ****************" << endl;
-  cout << *stack1.top() << endl;
-  cout << "************** copy ****************" << endl;
-
-  FeatureSet *copy = new FeatureSet(*stack1.top());
-
-  cout << *copy << endl;
-  delete copy;
-
-  // now test merge 
-
-  FeatureSet *merged = new FeatureSet(*stack1.top(), *stack2.top());
-		      
-  // delete these and check for memory leaks
-  delete stack1.pop();
-  delete stack2.pop();
-
-  cout << "************** merged ****************" << endl;
-  cout << *merged << endl;
-
-
-  try {
-    const Feature *f = merged->deep_lookup("font", "size", 0);
-    cout << "deep_lookup(\"font\", \"size\"): " ;
-    if (f)
-      cout << *f << endl;
-    else
-      cout << "(nil)" << endl;
-    
-    // now try it with Symbols 
-    Symbol font (gSymTab->intern("font"));
-    Symbol size (gSymTab->intern("size"));
-    f = merged->deep_lookup(&font,
-			    &size, 0);
-    cout << "deep_lookup(\"font\", \"size\"): " ;
-    if (f)
-      cout << *f << endl;
-    else
-      cout << "(nil)" << endl;
-    
-  }
-  catch_any()
-    {
-      cout << "exception thrown" << endl;
-    }
-  end_try;
-
-  delete merged ;
-
-}

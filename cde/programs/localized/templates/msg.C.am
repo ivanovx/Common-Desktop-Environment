@@ -2,7 +2,7 @@
 
 # BROKEN (always has been): fmt_tbl.cat
 
-BUILT_SOURCES = Xm.cat Mrm.cat Uil.cat DtHelp.cat DtMail.cat		\
+BUILT_SOURCES = DtHelp.cat DtMail.cat		\
       DtPrint.cat DtWidget.cat MotifApp.cat SUNW_TOOLTALK.cat dt.cat	\
       dtact.cat dtbuilder.cat dtcalc.cat dtcm.cat dtcodegen.cat		\
       dtconfig.cat dtcopy.cat dtcreate.cat dtfile.cat dthello.cat	\
@@ -23,24 +23,6 @@ TOPLIB = $(top_builddir)/lib
 TOPMOTIF = $(top_builddir)/imports/
 
 MKCATDEFS = $(TOP)/localized/util/mkcatdefs
-
-Xm.cat: $(top_srcdir)/imports/motif/localized/$(LANG)/msg/Xm.msg
-	$(RM) $@
-	$(MKCATDEFS) Xm $^ -h > Xm.tmp.msg
-	LANG=C $(GENCAT) $@ Xm.tmp.msg || $(RM) $@
-	$(RM) Xm.tmp.msg
-
-Mrm.cat: $(top_srcdir)/imports/motif/localized/$(LANG)/msg/Mrm.msg
-	$(RM) $@
-	$(MKCATDEFS) Mrm $^ -h > Mrm.tmp.msg
-	LANG=C $(GENCAT) $@ Mrm.tmp.msg || $(RM) $@
-	$(RM) Mrm.tmp.msg
-
-Uil.cat: $(top_srcdir)/imports/motif/localized/$(LANG)/msg/Uil.msg
-	$(RM) $@
-	$(MKCATDEFS) Uil $^ -h > Uil.tmp.msg
-	LANG=C $(GENCAT) $@ Uil.tmp.msg || $(RM) $@
-	$(RM) Uil.tmp.msg
 
 DtHelp.cat: $(TOPLIB)/DtHelp/DtHelp.msg
 	$(RM) $@

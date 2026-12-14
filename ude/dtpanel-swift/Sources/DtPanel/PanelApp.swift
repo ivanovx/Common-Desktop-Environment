@@ -41,6 +41,8 @@ final class PanelApp {
     private var workspaceCount: Int
     private var currentWorkspace = 0
     private var workspaceNames: [String] = []
+    private var cdeWmWindow: Window?
+    private var cdeWorkspaces: [Int] = []
 
     private var pressed: LayoutItem.Kind?
     private var lastClick: (kind: LayoutItem.Kind, time: Date)?
@@ -128,6 +130,7 @@ final class PanelApp {
         canvas.setAtoms(win, "_NET_WM_WINDOW_TYPE", ["_NET_WM_WINDOW_TYPE_DOCK"])
         canvas.setAtoms(win, "_NET_WM_STATE", ["_NET_WM_STATE_STICKY", "_NET_WM_STATE_ABOVE"])
         canvas.setCardinals(win, "_NET_WM_DESKTOP", [0xFFFF_FFFF])
+        canvas.setCdeWorkspaceHints(win)
         wmDelete = canvas.atom("WM_DELETE_WINDOW")
         XSetWMProtocols(canvas.display, win, &wmDelete, 1)
 
@@ -189,6 +192,25 @@ final class PanelApp {
     // MARK: - Работни пространства (EWMH)
 
     private func readWorkspaces() {
+        if let info = canvas.longs(of: canvas.root, "_MOTIF_WM_INFO"), info.count >= 2, info[1] != 0,
+           let list = canvas.longs(of: Window(info[1]), "_DT_WORKSPACE_LIST"), !list.isEmpty {
+            let wm = Window(info[1])
+            if cdeWmWindow != wm {
+                cdeWmWindow = wm
+                XSelectInput(canvas.display, wm, XConst.propertyChangeMask)
+            }
+            cdeWorkspaces = list
+            workspaceCount = list.count
+            let current = canvas.longs(of: wm, "_DT_WORKSPACE_CURRENT")?.first
+            currentWorkspace = current.flatMap { list.firstIndex(of: $0) } ?? 0
+            workspaceNames = list.map { id in
+                guard let name = canvas.atomName(Atom(id)) else { return "" }
+                return canvas.stringList(of: wm, "_DT_WORKSPACE_INFO_\(name)")?.first ?? name
+            }
+            return
+        }
+        cdeWmWindow = nil
+        cdeWorkspaces = []
         if options.workspaces == nil, let n = canvas.longs(of: canvas.root, "_NET_NUMBER_OF_DESKTOPS")?.first, n > 0 {
             workspaceCount = n
         }
@@ -227,7 +249,7 @@ final class PanelApp {
             break
 
         case XConst.propertyNotify:
-            if ev.xproperty.window == canvas.root {
+            if ev.xproperty.window == canvas.root || ev.xproperty.window == cdeWmWindow {
                 let oldCount = workspaceCount, oldCur = currentWorkspace, oldNames = workspaceNames
                 readWorkspaces()
                 if oldCount != workspaceCount { relayoutIfNeeded() }
@@ -296,7 +318,12 @@ final class PanelApp {
 
         switch item.kind {
         case .workspace(let i):
-            canvas.sendRootMessage("_NET_CURRENT_DESKTOP", data: [i, 0])
+            if let wm = cdeWmWindow, i < cdeWorkspaces.count,
+               let name = canvas.atomName(Atom(cdeWorkspaces[i])) {
+                canvas.sendCdeWorkspaceRequest(to: wm, name: name)
+            } else {
+                canvas.sendRootMessage("_NET_CURRENT_DESKTOP", data: [i, 0])
+            }
         case .subpanelArrow(let b, let i):
             if was == item.kind { openPopup(box: b, index: i, from: item) }
         case .control(let b, let i):
@@ -347,6 +374,16 @@ final class PanelApp {
     private func runSubpanelItem(_ c: ControlSpec) { runPush(c, key: nil) }
 
     private func launch(_ a: PanelAction) {
+        if cdeWmWindow != nil {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            p.arguments = ["dtaction", a.name] + a.arguments
+            p.standardInput = FileHandle.nullDevice
+            do { try p.run() } catch {
+                FileHandle.standardError.write(Data("dtpanel: неуспешно CDE действие '\(a.name)': \(error)\n".utf8))
+            }
+            return
+        }
         var command = actions.shellCommand(for: a)
         // Без ACTION дефиниция „Open“ се предава на xdg-open (вместо DtDts).
         if a.name == "Open", actions.definitions["Open"] == nil {

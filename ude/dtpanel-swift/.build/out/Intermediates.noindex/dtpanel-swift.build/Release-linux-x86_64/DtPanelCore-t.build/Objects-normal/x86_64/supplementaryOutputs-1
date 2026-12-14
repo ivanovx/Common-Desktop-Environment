@@ -1,0 +1,11 @@
+{
+  "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/Sources\/DtPanelCore\/ActionRegistry.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Release-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/DtPanelCore-primary.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Release-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/DtPanelCore-primary.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Release-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/DtPanelCore-primary.dia",
+    "objc-header" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Release-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/DtPanelCore-Swift.h",
+    "swiftdoc" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Release-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/Modules\/DtPanelCore.swiftdoc",
+    "swiftmodule" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Release-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/Modules\/DtPanelCore.swiftmodule",
+    "swiftsourceinfo" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Release-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/Modules\/DtPanelCore.swiftsourceinfo"
+  }
+}

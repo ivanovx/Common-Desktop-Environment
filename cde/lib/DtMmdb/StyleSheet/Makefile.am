@@ -5,10 +5,12 @@ noinst_LTLIBRARIES = libStyleSheet.la
 libStyleSheet_la_CXXFLAGS = -DEXPAND_TEMPLATES -DCDE_NEXT -I..
 
 libStyleSheet_la_SOURCES = Attribute.C \
+			   DocParser.C \
 			   AttributeList.C \
 			   BitVector.C \
 			   Element.C \
 			   Expression.C \
+			   Feature.C \
 			   FeatureDefDictionary.C \
 			   FeatureSet.C \
 			   FeatureValue.C \

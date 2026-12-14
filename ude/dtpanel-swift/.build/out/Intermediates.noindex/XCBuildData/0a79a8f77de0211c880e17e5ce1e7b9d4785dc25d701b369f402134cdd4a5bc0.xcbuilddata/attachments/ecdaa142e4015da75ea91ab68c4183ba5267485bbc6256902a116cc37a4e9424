@@ -1,0 +1,69 @@
+{
+  "" : {
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/dtpanel-primary.dia",
+    "emit-module-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/dtpanel-primary-emit-module.d",
+    "emit-module-diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/dtpanel-primary-emit-module.dia",
+    "pch" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/dtpanel-primary-Bridging-header.pch",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/dtpanel-primary.swiftdeps"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/Sources/DtPanel/DefaultConfig.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/DefaultConfig.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/DefaultConfig.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/DefaultConfig.dia",
+    "index-unit-output-path" : "/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/DefaultConfig.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/DefaultConfig.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/DefaultConfig.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/DefaultConfig.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/DefaultConfig~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/Sources/DtPanel/PanelApp.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelApp.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelApp.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelApp.dia",
+    "index-unit-output-path" : "/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelApp.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelApp.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelApp.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelApp.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelApp~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/Sources/DtPanel/PanelState.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelState.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelState.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelState.dia",
+    "index-unit-output-path" : "/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelState.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelState.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelState.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelState.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/PanelState~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/Sources/DtPanel/X11Support.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/X11Support.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/X11Support.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/X11Support.dia",
+    "index-unit-output-path" : "/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/X11Support.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/X11Support.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/X11Support.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/X11Support.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/X11Support~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/Sources/DtPanel/XCanvas.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/XCanvas.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/XCanvas.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/XCanvas.dia",
+    "index-unit-output-path" : "/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/XCanvas.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/XCanvas.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/XCanvas.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/XCanvas.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/XCanvas~partial.swiftmodule"
+  },
+  "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/Sources/DtPanel/main.swift" : {
+    "const-values" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/main.swiftconstvalues",
+    "dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/main.d",
+    "diagnostics" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/main.dia",
+    "index-unit-output-path" : "/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/main.o",
+    "llvm-bc" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/main.bc",
+    "object" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/main.o",
+    "swift-dependencies" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/main.swiftdeps",
+    "swiftmodule" : "/home/ivanovx/Common-Desktop-Environment/ude/dtpanel-swift/.build/out/Intermediates.noindex/dtpanel-swift.build/Debug-linux-x86_64/dtpanel-p.build/Objects-normal/x86_64/main~partial.swiftmodule"
+  }
+}
