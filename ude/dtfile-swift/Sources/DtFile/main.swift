@@ -1,0 +1,65 @@
+import DtFileCore
+import Foundation
+
+let usage = """
+dtfile – файлов мениджър на CDE, реализиран на Swift
+
+Употреба: dtfile [-dir ПАПКИ] [-view no_icon|large_icon|small_icon|attributes]
+                 [-order alphabetical|file_type|date|size] [-direction ascending|descending]
+                 [-grid on|off] [-restricted] [-title ИМЕ] [-hidden] [-help_volume ТОМ]
+       dtfile -list ПАПКА [същите опции]     (текстов изход, без X)
+ПАПКИ: път,път,... или хост:път (само локалният хост се поддържа)\n
+"""
+
+var args = Array(CommandLine.arguments.dropFirst())
+var listPath: String?
+var exitAfter: Double?
+if let i = args.firstIndex(of: "-list"), i + 1 < args.count { listPath = args[i + 1]; args.removeSubrange(i...(i + 1)) }
+if let i = args.firstIndex(of: "-exit-after"), i + 1 < args.count { exitAfter = Double(args[i + 1]); args.removeSubrange(i...(i + 1)) }
+if args.contains("-h") || args.contains("--help") { print(usage); exit(0) }
+
+let options: DtFileOptions
+do { options = try DtFileOptions.parse(args) } catch {
+    FileHandle.standardError.write(Data("dtfile: \(error)\n\(usage)".utf8))
+    exit(2)
+}
+
+// Текстов режим – полезен за скриптове и проверка без X.
+if let path = listPath {
+    var f = FileFilter(); f.showHidden = options.showHidden
+    do {
+        let entries = try DirectoryListing.read(path, filter: f, sort: SortSpec(order: options.order, direction: options.direction))
+        for e in entries { print(options.view == .attributes ? AttributeFormatter.line(e) : "\(e.type.rawValue)\t\(e.name)") }
+    } catch { FileHandle.standardError.write(Data("dtfile: \(error)\n".utf8)); exit(1) }
+    exit(0)
+}
+
+if options.noView {
+    print("dtfile: режимът -noview (сървър за други клиенти през ToolTalk) не е реализиран.")
+    exit(0)
+}
+if options.session != nil { FileHandle.standardError.write(Data("dtfile: -session не се поддържа, пропуснато\n".utf8)) }
+
+let cwd = FileManager.default.currentDirectoryPath
+var dirs = options.directories.isEmpty ? [cwd] : []
+for l in options.directories {
+    if let h = l.host, h != "localhost", h != ProcessInfo.processInfo.hostName {
+        FileHandle.standardError.write(Data("dtfile: отдалечен хост \(h) не се поддържа, пропуснато\n".utf8))
+        continue
+    }
+    dirs.append(l.path)
+}
+guard let first = dirs.first else { exit(1) }
+
+// Допълнителните папки се отварят в отделни процеси (един прозор на процес).
+for extra in dirs.dropFirst() {
+    var a = args
+    if let i = a.firstIndex(where: { $0 == "-dir" || $0 == "-directory" }), i + 1 < a.count { a.removeSubrange(i...(i + 1)) }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+    p.arguments = ["-dir", extra] + a
+    try? p.run()
+}
+
+guard let view = FileView(options: options, startPath: first) else { exit(1) }
+view.run(exitAfter: exitAfter)
