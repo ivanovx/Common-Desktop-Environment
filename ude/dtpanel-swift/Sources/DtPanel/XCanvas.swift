@@ -194,6 +194,34 @@ final class XCanvas {
 
     func atom(_ name: String) -> Atom { XInternAtom(display, name, 0) }
 
+    func atomName(_ value: Atom) -> String? {
+        guard let name = XGetAtomName(display, value) else { return nil }
+        defer { XFree(name) }
+        return String(cString: name)
+    }
+
+    func setCdeWorkspaceHints(_ win: Window) {
+        var values = [1, 1, 1, 0]
+        let property = atom("_DT_WORKSPACE_HINTS")
+        let count = Int32(values.count)
+        values.withUnsafeMutableBytes { raw in
+            _ = XChangeProperty(display, win, property, property, 32, XConst.propModeReplace,
+                                raw.baseAddress?.assumingMemoryBound(to: UInt8.self), count)
+        }
+    }
+
+    func sendCdeWorkspaceRequest(to wm: Window, name: String) {
+        let escaped = name.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let request = "f.goto_workspace \"\(escaped)\""
+        request.withCString { text in
+            _ = XChangeProperty(display, wm, atom("_DT_WM_REQUEST"), XConst.xaString, 8, 2,
+                                UnsafeRawPointer(text).assumingMemoryBound(to: UInt8.self),
+                                Int32(request.utf8.count + 1))
+        }
+        XFlush(display)
+    }
+
     func setCardinals(_ win: Window, _ prop: String, _ values: [Int]) {
         var data = values
         data.withUnsafeMutableBytes { raw in

@@ -1,0 +1,6 @@
+Target dependency graph (3 targets)
+Target 'dtpanel-product' in project 'dtpanel-swift'
+➜ Explicit dependency on target 'DtPanelCore' in project 'dtpanel-swift'
+➜ Explicit dependency on target 'CX11' in project 'dtpanel-swift'
+Target 'CX11' in project 'dtpanel-swift' (no dependencies)
+Target 'DtPanelCore' in project 'dtpanel-swift' (no dependencies)

@@ -1,0 +1,23 @@
+{
+  "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/Sources\/DtPanelCore\/FpLoader.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpLoader.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpLoader.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpLoader.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpLoader.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpLoader.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/Sources\/DtPanelCore\/FpModel.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpModel.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpModel.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpModel.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpModel.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpModel.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/Sources\/DtPanelCore\/FpParsing.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpParsing.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpParsing.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpParsing.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpParsing.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/ude\/dtpanel-swift\/.build\/out\/Intermediates.noindex\/dtpanel-swift.build\/Debug-linux-x86_64\/DtPanelCore-t.build\/Objects-normal\/x86_64\/FpParsing.swiftdeps"
+  }
+}

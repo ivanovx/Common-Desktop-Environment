@@ -307,7 +307,7 @@ static int RestoreClients( void ) ;
 static unsigned char * GetNextLine( void ) ;
 static unsigned int PeekAhead( unsigned char *, unsigned int ) ;
 static unsigned char * GetSmartString( unsigned char **) ;
-static void ForkWM( void ) ;
+static void ForkWM(Boolean useExternalPanel) ;
 static int FillCmdBuf( unsigned char *, unsigned char **, 
 			unsigned int *, unsigned int *, 
 			unsigned int, unsigned int *) ;
@@ -648,11 +648,13 @@ StartWM( void )
     char wmStartupErrorString[(2 * MAXPATHSM) + 1];
     char localWmErrorString[(2 * MAXPATHSM) + 1];
     Boolean goodWmStartup = True;
+    Boolean useExternalPanel = False;
     int status;
   
     if((smGD.wmStartup == NULL) || (*smGD.wmStartup == 0))
     {
-	ForkWM();
+	useExternalPanel = access(CDE_INSTALLATION_TOP "/bin/dtpanel", X_OK) == 0;
+	ForkWM(useExternalPanel);
     }
     else
     {
@@ -742,7 +744,13 @@ StartWM( void )
      * panacomm dtwm.
      */
 
-    
+    if (useExternalPanel && smGD.dtwmRunning && !wmTimeout)
+    {
+	char *panelArgs[] = { CDE_INSTALLATION_TOP "/bin/dtpanel", NULL };
+	(void) StartClient(panelArgs[0], panelArgs, NULL, NULL, NULL,
+			  False, False, -1);
+    }
+
     return(0);
 }
 
@@ -3757,7 +3765,7 @@ StartRemoteClient (
  * 
  *************************************<->***********************************/
 static void 
-ForkWM( void )
+ForkWM(Boolean useExternalPanel)
 {
     pid_t  clientFork;
     int	   execStatus, i;
@@ -3811,7 +3819,11 @@ ForkWM( void )
          * execStatus = execlp(".../dt/bin/dtwm", "dtwm", (char *) 0);
          */
 
-        execStatus = execlp(tmpExecWmFile, "dtwm", (char *) 0);
+	if (useExternalPanel)
+	    execStatus = execlp(tmpExecWmFile, "dtwm", "-xrm",
+				"Dtwm*useFrontPanel: False", (char *) 0);
+	else
+	    execStatus = execlp(tmpExecWmFile, "dtwm", (char *) 0);
 
 	/* 
 	 *     ^^^^^  ^^^^^  ^^^^^  ^^^^^  ^^^^^  ^^^^^  
