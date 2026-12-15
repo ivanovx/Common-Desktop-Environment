@@ -131,7 +131,7 @@ final class FrontPanel {
         if let controlSpec = button.controlSpec {
             guard let command = controller.pushCommand(
                 for: controlSpec, identity: button.identity
-            ) else { return .none }
+            ) else { return FrontPanel.Control.none }
             return .launch(command)
         }
         return button.control
@@ -155,7 +155,7 @@ final class FrontPanel {
         if let controlSpec = button.controlSpec {
             guard let command = controller.pushCommand(
                 for: controlSpec, identity: button.identity
-            ) else { return .none }
+            ) else { return FrontPanel.Control.none }
             closeSubpanel()
             return .launch(command)
         }

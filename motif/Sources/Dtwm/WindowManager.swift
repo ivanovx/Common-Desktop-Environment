@@ -2233,7 +2233,7 @@ final class WindowManager {
             let menuHeight = (configuration.menus[resources.rootMenu]?.items.count ?? 6) * 24 + 4
             let menuY = max(
                 0,
-                Int(XDisplayHeight(display, screen)) - (frontPanel?.height ?? 46) - menuHeight - 4
+                Int(XDisplayHeight(display, screen)) - frontPanel.height - menuHeight - 4
             )
             openMenu(named: resources.rootMenu, for: nil, at: (x: Int(event.x_root), y: menuY))
         case .version:
