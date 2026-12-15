@@ -84,6 +84,26 @@ private struct DragOperation {
     var latest: FrameRect
 }
 
+private struct PendingButtonAction {
+    let button: Int
+    let modifiers: UInt32
+    let window: Window
+    let context: MwmContext
+    let client: Window?
+    let requiresUngrab: Bool
+    let rootX: Int
+    let rootY: Int
+}
+
+private struct ButtonClickRecord {
+    let button: Int
+    let modifiers: UInt32
+    let window: Window
+    let context: MwmContext
+    let client: Window?
+    let time: Time
+}
+
 private final class ManagedWindow {
     let client: Window
     let frame: Window
@@ -106,6 +126,7 @@ private final class ManagedWindow {
     var icon: IconWindow?
     var colormapWindows: [Window] = []
     var colormapIndex = 0
+    var observedColormapWindows: Set<Window> = []
     var iconPixmap: Pixmap = 0
     var iconMask: Pixmap = 0
     var focusPriority: UInt64 = 0
@@ -168,18 +189,22 @@ final class WindowManager {
     private var clientForIcon: [Window: Window] = [:]
     private var activeClient: Window?
     private var drag: DragOperation?
+    private var pendingButtonAction: PendingButtonAction?
+    private var lastButtonClick: ButtonClickRecord?
     private var pressedControl: (client: Window, control: FrameControl)?
     private var popupMenu: PopupMenu?
     private var popupTarget: ManagedWindow?
+    private var clientCommandMenus: [String: MwmMenu] = [:]
     private var focusConfiguration = FocusConfiguration()
     private var resources = MwmResources()
     private var resourceDatabase = ""
     private var modalGrabWindows: Set<Window> = []
+    private var colormapSubscriptions: [Window: (count: Int, addedMask: Bool)] = [:]
     private var focusPriority: UInt64 = 0
     private var focusDelayWork: DispatchWorkItem?
     private var iconBoxes: [Int: IconBox] = [:]
     private var workspaceForIconBox: [Window: Int] = [:]
-    private let sessionStore = SessionStore()
+    private let sessionStore: SessionStore
     private var restoredSessionWindows: [WindowSessionState] = []
     private var selectionOwners: Set<Atom> = []
 
@@ -259,7 +284,7 @@ final class WindowManager {
     private var cdeBridge: CdeWorkspaceBridge?
     private var lastUserTime: Time = 0
 
-    init(displayName: String?, screenNumber: Int32? = nil) throws {
+    init(displayName: String?, screenNumber: Int32? = nil, multiScreen: Bool = false) throws {
         let environment = ProcessInfo.processInfo.environment
         var preliminaryResources = MwmResources()
         let preliminaryDatabase = Self.openedResourceDatabase(displayName: displayName)
@@ -291,6 +316,12 @@ final class WindowManager {
             XCloseDisplay(display)
             throw WMError.displayUnavailable(displayName)
         }
+        let sessionURL: URL? = multiScreen
+            ? FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".dtwm-swift", isDirectory: true)
+                .appendingPathComponent("session-screen-\(screen).json")
+            : nil
+        sessionStore = SessionStore(fileURL: sessionURL)
         root = XRootWindow(display, screen)
         guard let visual = XDefaultVisual(display, screen) else {
             XCloseDisplay(display)
@@ -299,7 +330,7 @@ final class WindowManager {
         self.visual = visual
         depth = XDefaultDepth(display, screen)
         renderer = FrameRenderer(display: display, visual: visual, screen: screen)
-        feedback = FeedbackWindow(display: display, visual: visual)
+        feedback = FeedbackWindow(display: display, root: root, visual: visual)
         wmProtocols = XInternAtom(display, "WM_PROTOCOLS", 0)
         wmDeleteWindow = XInternAtom(display, "WM_DELETE_WINDOW", 0)
         wmTakeFocus = XInternAtom(display, "WM_TAKE_FOCUS", 0)
@@ -374,21 +405,30 @@ final class WindowManager {
         resourceDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""
         resources.merge(resourceDatabase)
         resources.merge(environment: ProcessInfo.processInfo.environment)
+        resources.merge(
+            ResourceDatabase(resourceDatabase),
+            screen: Int(screen),
+            screenName: resources.screenNames[Int(screen)]
+        )
         iconBitmapCache = IconBitmapCache(
             display: display,
             root: root,
             bitmapDirectory: resources.bitmapDirectory
         )
+        for diagnostic in configuration.diagnostics {
+            report(".mwmrc \(diagnostic)")
+        }
         loadFocusConfiguration()
     }
 
     deinit {
         cdeBridge = nil
         iconBitmapCache = nil
+        feedback.close()
         XCloseDisplay(display)
     }
 
-    func run() throws {
+    func prepare() throws {
         try claimRootWindow()
         installXErrorHandler()
         cdeBridge = try CdeWorkspaceBridge(display: display, root: root, workspaces: workspaces)
@@ -400,7 +440,9 @@ final class WindowManager {
         updateWorkarea()
         installConfiguredKeyBindings()
         installConfiguredButtonBindings()
+    }
 
+    func run() throws {
         while true {
             var event = XEvent()
             XNextEvent(display, &event)
@@ -558,13 +600,17 @@ final class WindowManager {
                    let managed = windows[client] {
                     if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
                         execute(binding.action, for: managed, timestamp: event.xbutton.time)
-                    } else {
+                    } else if !beginConfiguredButtonAction(
+                        event.xbutton, context: .icon, managed: managed
+                    ) {
                         activate(managed, timestamp: event.xbutton.time)
                     }
                 } else if let client = clientForIcon[event.xbutton.window], let managed = windows[client] {
                     if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
                         execute(binding.action, for: managed, timestamp: event.xbutton.time)
-                    } else {
+                    } else if !beginConfiguredButtonAction(
+                        event.xbutton, context: .icon, managed: managed
+                    ) {
                         activate(managed, timestamp: event.xbutton.time)
                     }
                 } else {
@@ -679,7 +725,18 @@ final class WindowManager {
             XEventMask.structureNotify | XEventMask.propertyChange | XEventMask.colormapChange
             | XEventMask.enterWindow | XEventMask.leaveWindow | XEventMask.focusChange
         )
-        XGrabButton(display, 1, 1 << 15, client, 0, UInt32(XEventMask.buttonPress), 0, 1, 0, 0)
+        XGrabButton(
+            display, 1, 1 << 15, client, 0,
+            UInt32(XEventMask.buttonPress | XEventMask.buttonRelease), 0, 1, 0, 0
+        )
+        for button in Set(configuration.buttonBindings.filter {
+            $0.button != 1 && !$0.contexts.intersection([.window, .client]).isEmpty
+        }.map(\.button)) {
+            XGrabButton(
+                display, UInt32(button), 1 << 15, client, 0,
+                UInt32(XEventMask.buttonPress | XEventMask.buttonRelease), 0, 1, 0, 0
+            )
+        }
         XAddToSaveSet(display, client)
         XSetWindowBorderWidth(display, client, 0)
         XReparentWindow(display, client, frame, Int32(layout.clientX), Int32(layout.clientY))
@@ -819,13 +876,31 @@ final class WindowManager {
             execute(binding.action, for: nil, timestamp: event.time)
             return
         }
+        if event.window == root, beginConfiguredButtonAction(event, context: .root, managed: nil) {
+            return
+        }
         if let managed = windows[event.window] {
             activate(managed, timestamp: event.time)
             if let binding = configuredButtonBinding(for: event, context: .client) {
                 execute(binding.action, for: managed, timestamp: event.time)
+                XAllowEvents(display, 0, event.time)
+                return
+            }
+            if beginConfiguredButtonAction(event, context: .client, managed: managed) {
+                XAllowEvents(display, 0, event.time)
                 return
             }
             XAllowEvents(display, 2, event.time)
+            return
+        }
+        if let client = clientForIcon[event.window], let managed = windows[client] {
+            activate(managed, timestamp: event.time)
+            if let binding = configuredButtonBinding(for: event, context: .icon) {
+                execute(binding.action, for: managed, timestamp: event.time)
+                return
+            }
+            if beginConfiguredButtonAction(event, context: .icon, managed: managed) { return }
+            if event.button == 1 { restore(managed) }
             return
         }
         guard let client = clientForFrame[event.window], let managed = windows[client] else { return }
@@ -833,6 +908,9 @@ final class WindowManager {
         let context = frameContext(for: event, managed: managed)
         if let binding = configuredButtonBinding(for: event, context: context) {
             execute(binding.action, for: managed, timestamp: event.time)
+            if binding.action != .raise || event.button != 1 { return }
+        }
+        if beginConfiguredButtonAction(event, context: context, managed: managed) {
             return
         }
         guard event.button == 1 else { return }
@@ -891,6 +969,43 @@ final class WindowManager {
             repairPointerFocus()
             return
         }
+        if let pending = pendingButtonAction, pending.button == Int(event.button) {
+            pendingButtonAction = nil
+            if pending.requiresUngrab { XUngrabPointer(display, event.time) }
+            guard pending.modifiers == normalizedButtonModifiers(event.state),
+                  pending.window == event.window,
+                  let context = buttonContext(for: event),
+                  context.context == pending.context,
+                  context.managed?.client == pending.client else { return }
+            let managed = pending.client.flatMap { windows[$0] }
+            if let binding = configuredButtonBinding(
+                for: event, context: pending.context, kind: .release
+            ) {
+                execute(binding.action, for: managed, timestamp: event.time)
+            }
+            guard abs(Int(event.x_root) - pending.rootX) <= resources.moveThreshold,
+                  abs(Int(event.y_root) - pending.rootY) <= resources.moveThreshold else {
+                lastButtonClick = nil
+                return
+            }
+            if let binding = configuredButtonBinding(
+                for: event, context: pending.context, kind: .click
+            ) {
+                execute(binding.action, for: managed, timestamp: event.time)
+            }
+            if configuredButtonBinding(
+                for: event, context: pending.context, kind: .doubleClick
+            ) != nil {
+                lastButtonClick = ButtonClickRecord(
+                    button: pending.button,
+                    modifiers: pending.modifiers,
+                    window: pending.window,
+                    context: pending.context,
+                    client: pending.client,
+                    time: event.time
+                )
+            }
+        }
         guard let pressedControl else { return }
         self.pressedControl = nil
         guard let managed = windows[pressedControl.client] else { return }
@@ -908,7 +1023,7 @@ final class WindowManager {
     }
 
     private func handleMotion(_ event: XMotionEvent) {
-        guard let drag, let managed = windows[drag.client] else { return }
+        guard var drag, let managed = windows[drag.client] else { return }
         let dx = Int(event.x_root) - drag.startRootX
         let dy = Int(event.y_root) - drag.startRootY
         var resizing = false
@@ -997,7 +1112,11 @@ final class WindowManager {
                     client: managed.client,
                     title: managed.title,
                     pixmap: managed.iconPixmap,
-                    mask: managed.iconMask
+                    mask: managed.iconMask,
+                    minimumSize: resources.iconImageMinimum ?? (16, 16),
+                    maximumSize: resources.iconImageMaximum ?? (50, 50),
+                    foreground: managed.clientResources.iconImageForeground,
+                    background: managed.clientResources.iconImageBackground
                 )
             }
         } else if event.atom == wmNormalHints {
@@ -1419,7 +1538,12 @@ final class WindowManager {
             iconBoxes[member.workspace ?? workspaces.current]?.add(
                 client: member.client,
                 title: member.title,
-                pixmap: member.iconPixmap
+                pixmap: member.iconPixmap,
+                mask: member.iconMask,
+                minimumSize: resources.iconImageMinimum ?? (16, 16),
+                maximumSize: resources.iconImageMaximum ?? (50, 50),
+                foreground: member.clientResources.iconImageForeground,
+                background: member.clientResources.iconImageBackground
             )
         }
         if resources.lowerOnIconify { XLowerWindow(display, leader.frame) }
@@ -1433,6 +1557,7 @@ final class WindowManager {
         if let next = bestPreviousFocus(excluding: treeWindows) {
             activate(next)
         } else {
+            installActiveColormap()
             for member in tree { draw(member) }
         }
     }
@@ -1740,6 +1865,8 @@ final class WindowManager {
         }
         if activateVisible, let next = windows.values.first(where: { isVisible($0) && !$0.minimized }) {
             activate(next)
+        } else if activeClient == nil {
+            installActiveColormap()
         }
     }
 
@@ -1788,6 +1915,8 @@ final class WindowManager {
         XSetInputFocus(display, root, 1, 0)
         if let next = windows.values.first(where: { isVisible($0) && !$0.minimized }) {
             activate(next)
+        } else {
+            installActiveColormap()
         }
     }
 
@@ -1973,11 +2102,54 @@ final class WindowManager {
             type: Atom(33),
             limit: 256
         ).map(Window.init(truncatingIfNeeded:))
-        managed.colormapWindows = values.isEmpty ? [managed.client] : values
+        let updated = values.isEmpty ? [managed.client] : values
+        updateColormapSubscriptions(for: managed, new: updated)
+        managed.colormapWindows = updated
         managed.colormapIndex = min(managed.colormapIndex, managed.colormapWindows.count - 1)
         if activeClient == managed.client {
             installActiveColormap()
         }
+    }
+
+    private func updateColormapSubscriptions(
+        for managed: ManagedWindow,
+        new: [Window]
+    ) {
+        let previous = managed.observedColormapWindows
+        let current = Set(new).subtracting([managed.client])
+        var observed = previous.intersection(current)
+        for window in previous.subtracting(current) {
+            guard let subscription = colormapSubscriptions[window] else { continue }
+            if subscription.count > 1 {
+                colormapSubscriptions[window] = (subscription.count - 1, subscription.addedMask)
+            } else {
+                colormapSubscriptions.removeValue(forKey: window)
+                guard subscription.addedMask, windows[window] == nil else { continue }
+                var attributes = XWindowAttributes()
+                if XGetWindowAttributes(display, window, &attributes) != 0 {
+                    XSelectInput(display, window, attributes.your_event_mask & ~XEventMask.colormapChange)
+                }
+            }
+        }
+        for window in current.subtracting(previous) {
+            if let subscription = colormapSubscriptions[window] {
+                colormapSubscriptions[window] = (subscription.count + 1, subscription.addedMask)
+                observed.insert(window)
+                continue
+            }
+            var attributes = XWindowAttributes()
+            guard XGetWindowAttributes(display, window, &attributes) != 0 else {
+                report("cannot subscribe to colormap changes for window \(window)")
+                continue
+            }
+            let addedMask = attributes.your_event_mask & XEventMask.colormapChange == 0
+            if addedMask {
+                XSelectInput(display, window, attributes.your_event_mask | XEventMask.colormapChange)
+            }
+            colormapSubscriptions[window] = (1, addedMask)
+            observed.insert(window)
+        }
+        managed.observedColormapWindows = observed
     }
 
     private func handleColormapNotify(_ event: XColormapEvent) {
@@ -1989,18 +2161,25 @@ final class WindowManager {
     }
 
     private func installActiveColormap() {
-        guard let activeClient, let managed = windows[activeClient],
-              managed.colormapWindows.indices.contains(managed.colormapIndex) else {
+        guard let activeClient, let managed = windows[activeClient], !managed.minimized else {
+            XInstallColormap(display, XDefaultColormap(display, screen))
             return
         }
-        var attributes = XWindowAttributes()
-        let window = managed.colormapWindows[managed.colormapIndex]
-        guard XGetWindowAttributes(display, window, &attributes) != 0,
-              attributes.colormap != 0 else {
+        var candidates: [Window] = []
+        if managed.colormapWindows.indices.contains(managed.colormapIndex) {
+            candidates.append(managed.colormapWindows[managed.colormapIndex])
+        }
+        if !candidates.contains(managed.client) { candidates.append(managed.client) }
+        for window in candidates {
+            var attributes = XWindowAttributes()
+            if XGetWindowAttributes(display, window, &attributes) != 0,
+               attributes.colormap != 0 {
+                XInstallColormap(display, attributes.colormap)
+                return
+            }
             report("cannot determine colormap for window \(window)")
-            return
         }
-        XInstallColormap(display, attributes.colormap)
+        XInstallColormap(display, XDefaultColormap(display, screen))
     }
 
     private func cycleColormap(for managed: ManagedWindow, backward: Bool) {
@@ -2033,7 +2212,11 @@ final class WindowManager {
                 client: managed.client,
                 title: managed.title,
                 pixmap: managed.iconPixmap,
-                mask: managed.iconMask
+                mask: managed.iconMask,
+                minimumSize: resources.iconImageMinimum ?? (16, 16),
+                maximumSize: resources.iconImageMaximum ?? (50, 50),
+                foreground: managed.clientResources.iconImageForeground,
+                background: managed.clientResources.iconImageBackground
             )
             if workspace == workspaces.current { box.show() }
             return
@@ -2066,7 +2249,13 @@ final class WindowManager {
                 x: position.x,
                 y: position.y,
                 iconPixmap: managed.iconPixmap,
-                iconMask: managed.iconMask
+                iconMask: managed.iconMask,
+                imageMinimum: resources.iconImageMinimum ?? (16, 16),
+                imageMaximum: resources.iconImageMaximum ?? (50, 50),
+                imageForeground: managed.clientResources.iconImageForeground,
+                imageBackground: managed.clientResources.iconImageBackground,
+                imageTopShadow: managed.clientResources.iconImageTopShadowColor,
+                imageBottomShadow: managed.clientResources.iconImageBottomShadowColor
             )
             managed.icon = icon
             clientForIcon[icon.window] = managed.client
@@ -2080,8 +2269,15 @@ final class WindowManager {
         let previousMask = managed.iconMask
         if !managed.clientResources.useClientIcon, let namedImage {
             if let bitmap = iconBitmapCache?.bitmap(named: namedImage) {
-                managed.iconPixmap = bitmap.pixmap
-                managed.iconMask = bitmap.mask
+                let minimum = resources.iconImageMinimum ?? (16, 16)
+                if Int(bitmap.width) >= minimum.width, Int(bitmap.height) >= minimum.height {
+                    managed.iconPixmap = bitmap.pixmap
+                    managed.iconMask = bitmap.mask
+                } else {
+                    managed.iconPixmap = 0
+                    managed.iconMask = 0
+                    report("icon image \(namedImage) is smaller than iconImageMinimum")
+                }
             } else {
                 managed.iconPixmap = 0
                 managed.iconMask = 0
@@ -2201,9 +2397,11 @@ final class WindowManager {
             if let resClass = hints.res_class { XFree(resClass) }
         }
         return resources.forClient(
-            database: resourceDatabase,
+            database: ResourceDatabase(resourceDatabase),
             instance: instance,
-            className: className
+            className: className,
+            screen: Int(screen),
+            screenName: resources.screenNames[Int(screen)]
         )
     }
 
@@ -2221,6 +2419,7 @@ final class WindowManager {
                 report("ignoring cyclic WM_TRANSIENT_FOR relationship for window \(client)")
                 return nil
             }
+
             current = windows[window]?.transientFor
         }
         return parent
@@ -2395,22 +2594,48 @@ final class WindowManager {
     }
 
     private func handleKeyPress(_ event: XKeyEvent) {
-        let modifiers = event.state & ~UInt32((1 << 1) | (1 << 4))
+        let modifiers = normalizedButtonModifiers(event.state)
         lastUserTime = event.time
+        if let popupMenu {
+            let keysym = XKeycodeToKeysym(display, KeyCode(truncatingIfNeeded: event.keycode), 0)
+            if keysym == XStringToKeysym("Escape") {
+                closePopupMenu()
+            } else if keysym == XStringToKeysym("Up") {
+                popupMenu.selectNext(backward: true)
+            } else if keysym == XStringToKeysym("Down") {
+                popupMenu.selectNext(backward: false)
+            } else if keysym == XStringToKeysym("Return") || keysym == XStringToKeysym("KP_Enter") {
+                if let item = popupMenu.selectedItem() {
+                    performPopupItem(item, timestamp: event.time)
+                }
+            } else if let keyName = XKeysymToString(keysym) {
+                let mnemonic = String(cString: keyName)
+                if mnemonic.count == 1, let item = popupMenu.item(mnemonic: mnemonic) {
+                    performPopupItem(item, timestamp: event.time)
+                }
+            }
+            return
+        }
         if drag != nil {
             handleConfigurationKey(event)
             return
         }
-        guard let binding =         configuration.keyBindings.first(where: {
+        let target = activeClient.flatMap { windows[$0] }
+        let activeConfiguration = configuration.selecting(
+            keyBindings: resources.keyBindings,
+            buttonBindings: resources.buttonBindings,
+            windowMenu: target?.clientResources.clientWindowMenu ?? resources.windowMenu
+        )
+        guard let binding = activeConfiguration.keyBindings.first(where: {
             $0.modifiers == modifiers
                 && UInt32(XKeysymToKeycode(display, XStringToKeysym($0.key))) == event.keycode
-                && matchingContext($0.contexts, managed: activeClient.flatMap { windows[$0] }, window: event.window)
+                && matchingContext($0.contexts, managed: target, window: event.window)
         }) else { return }
-        execute(binding.action, for: activeClient.flatMap { windows[$0] }, timestamp: event.time)
+        execute(binding.action, for: target, timestamp: event.time)
     }
 
     private func handleConfigurationKey(_ event: XKeyEvent) {
-        guard let drag, let managed = windows[drag.client] else { return }
+        guard var drag, let managed = windows[drag.client] else { return }
         let key = XKeycodeToKeysym(display, KeyCode(truncatingIfNeeded: event.keycode), 0)
         if key == XStringToKeysym("Escape") {
             restoreDragGeometry(drag, managed: managed)
@@ -2684,6 +2909,8 @@ final class WindowManager {
                 target: UInt64(truncatingIfNeeded: managed?.client ?? 0),
                 timestamp: timestamp
             )
+        case .cci:
+            break
         }
     }
 
@@ -2749,7 +2976,15 @@ final class WindowManager {
 
     private func installConfiguredKeyBindings() {
         let ignoredModifiers: [UInt32] = [0, 1 << 1, 1 << 4, (1 << 1) | (1 << 4)]
-        for binding in configuration.keyBindings {
+        var bindings = Set(configuration.keyBindings)
+        for menuName in configuration.menus.keys {
+            bindings.formUnion(configuration.selecting(
+                keyBindings: resources.keyBindings,
+                buttonBindings: resources.buttonBindings,
+                windowMenu: menuName
+            ).keyBindings)
+        }
+        for binding in bindings {
             let keycode = XKeysymToKeycode(display, XStringToKeysym(binding.key))
             if keycode == 0 {
                 report("cannot bind \(binding.key): key is absent from the X11 keyboard map")
@@ -2772,6 +3007,13 @@ final class WindowManager {
     private func installConfiguredButtonBindings() {
         let ignoredModifiers: [UInt32] = [0, 1 << 1, 1 << 4, (1 << 1) | (1 << 4)]
         for binding in configuration.buttonBindings where binding.contexts.contains(.root) {
+            let needsRelease = configuration.buttonBindings.contains {
+                $0.contexts.contains(.root) && $0.button == binding.button
+                    && $0.modifiers == binding.modifiers && $0.kind != .press
+            }
+            let eventMask = UInt32(
+                XEventMask.buttonPress | (needsRelease ? XEventMask.buttonRelease : 0)
+            )
             for ignored in ignoredModifiers {
                 XGrabButton(
                     display,
@@ -2779,7 +3021,7 @@ final class WindowManager {
                     binding.modifiers | ignored,
                     root,
                     0,
-                    UInt32(binding.onRelease ? XEventMask.buttonRelease : XEventMask.buttonPress),
+                    eventMask,
                     1,
                     1,
                     0,
@@ -2800,40 +3042,218 @@ final class WindowManager {
 
     private func configuredButtonBinding(
         for event: XButtonEvent,
-        context: MwmContext
+        context: MwmContext,
+        kind: MwmButtonEvent = .press
     ) -> MwmButtonBinding? {
-        let modifiers = event.state & ~UInt32((1 << 1) | (1 << 4))
+        let modifiers = normalizedButtonModifiers(event.state)
         return configuration.buttonBindings.first {
             $0.button == Int(event.button)
                 && $0.modifiers == modifiers
-                && $0.kind == .press
+                && $0.kind == kind
                 && $0.contexts.contains(context)
         }
     }
 
+    private func normalizedButtonModifiers(_ state: UInt32) -> UInt32 {
+        let ignored = UInt32(
+            (1 << 1) | (1 << 4) | (1 << 8) | (1 << 9) | (1 << 10) | (1 << 11) | (1 << 12)
+        )
+        return state & ~ignored
+    }
+
+    private func beginConfiguredButtonAction(
+        _ event: XButtonEvent,
+        context: MwmContext,
+        managed: ManagedWindow?
+    ) -> Bool {
+        let configuredKinds: [MwmButtonEvent] = [.release, .click, .doubleClick]
+        guard configuredKinds.contains(where: {
+            configuredButtonBinding(for: event, context: context, kind: $0) != nil
+        }) else { return false }
+        if let binding = configuredButtonBinding(for: event, context: context, kind: .doubleClick),
+           let previous = lastButtonClick,
+           previous.button == Int(event.button),
+           previous.modifiers == normalizedButtonModifiers(event.state),
+           previous.window == event.window,
+           previous.context == context,
+           previous.client == managed?.client,
+           UInt32(truncatingIfNeeded: event.time) &- UInt32(truncatingIfNeeded: previous.time)
+               <= UInt32(clamping: resources.doubleClickTime) {
+            lastButtonClick = nil
+            execute(binding.action, for: managed, timestamp: event.time)
+            return true
+        }
+        let requiresUngrab = event.window != root
+            && windows[event.window] == nil
+            && (clientForFrame[event.window] != nil
+                || clientForIcon[event.window] != nil
+                || workspaceForIconBox[event.window] != nil)
+        if requiresUngrab,
+           XGrabPointer(
+               display,
+               event.window,
+               0,
+               UInt32(XEventMask.buttonRelease),
+               1,
+               1,
+               0,
+               0,
+               event.time
+           ) != 0 {
+            report("cannot track configured button release for window \(event.window)")
+            return false
+        }
+        pendingButtonAction = PendingButtonAction(
+            button: Int(event.button),
+            modifiers: normalizedButtonModifiers(event.state),
+            window: event.window,
+            context: context,
+            client: managed?.client,
+            requiresUngrab: requiresUngrab,
+            rootX: Int(event.x_root),
+            rootY: Int(event.y_root)
+        )
+        return true
+    }
+
+    private func buttonContext(
+        for event: XButtonEvent
+    ) -> (context: MwmContext, managed: ManagedWindow?)? {
+        if event.window == root { return (.root, nil) }
+        if let managed = windows[event.window] { return (.client, managed) }
+        if let client = clientForFrame[event.window], let managed = windows[client] {
+            return (frameContext(for: event, managed: managed), managed)
+        }
+        if let client = clientForIcon[event.window], let managed = windows[client] {
+            return (.icon, managed)
+        }
+        if let workspace = workspaceForIconBox[event.window],
+           let box = iconBoxes[workspace],
+           let client = box.client(at: Int(event.y), x: Int(event.x)),
+           let managed = windows[client] {
+            return (.icon, managed)
+        }
+        return nil
+    }
+
     private func openMenu(named name: String, for managed: ManagedWindow?, at point: (x: Int, y: Int)?) {
-        guard let spec = configuration.menus[name] else {
+        guard let spec = clientCommandMenus[name] ?? configuration.menus[name] else {
             report("unknown menu \(name)")
             return
         }
         closePopupMenu()
-        let dynamicItems = (managed.map { clientCommandRegistry.menuItems(for: UInt32($0.client)) }
-            ?? clientCommandRegistry.rootMenuItems()).filter(\.enabled).map {
-            MwmMenuItem(
-                label: $0.label,
-                mnemonic: nil,
-                accelerator: nil,
-                action: .clientCommand($0.id)
-            )
-        }
-        let menuSpec = dynamicItems.isEmpty
+        let menuSpec = configuration.menus[name] == nil
             ? spec
-            : MwmMenu(name: spec.name, items: spec.items + dynamicItems)
+            : expandClientCommands(in: spec, for: managed)
         let menu = PopupMenu(display: display, root: root, visual: visual, menu: menuSpec)
         popupMenu = menu
         popupTarget = managed
         let position = point ?? menuPosition(for: managed)
-        menu.show(at: position.x, y: position.y)
+        if !menu.show(at: position.x, y: position.y) {
+            report("cannot grab keyboard for menu \(name)")
+        }
+    }
+
+    private func expandClientCommands(in menu: MwmMenu, for managed: ManagedWindow?) -> MwmMenu {
+        clientCommandMenus.removeAll()
+        let client = managed.map { UInt32(truncatingIfNeeded: $0.client) }
+        let commands = (managed.map {
+            clientCommandRegistry.menuItems(for: UInt32(truncatingIfNeeded: $0.client))
+        } ?? clientCommandRegistry.rootMenuItems()).filter { $0.isEnabled(for: client) }
+        let templates = menu.items.enumerated().compactMap { index, item -> (Int, MwmMenuItem, String, [String])? in
+            guard case .cci(let modifier, let entries) = item.action else { return nil }
+            return (index, item, modifier, entries.map {
+                String($0.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+            })
+        }
+        func menuItem(
+            for command: ClientCommand,
+            template: MwmMenuItem?,
+            cascade: Bool = false,
+            ancestors: Set<UInt32> = []
+        ) -> MwmMenuItem {
+            let label = template.flatMap { $0.label == "DEFAULT_NAME" ? nil : $0.label }
+                ?? command.label
+            let children = commands.filter { $0.parent == command.id && !ancestors.contains($0.id) }
+            var action = MwmAction.clientCommand(command.id)
+            if cascade, !children.isEmpty {
+                let submenuName = "__mwm_cci_\(command.id)"
+                let visited = ancestors.union([command.id])
+                let childrenItems = children.map {
+                    menuItem(for: $0, template: nil, cascade: true, ancestors: visited)
+                }
+                clientCommandMenus[submenuName] = MwmMenu(name: submenuName, items: childrenItems)
+                action = .menu(submenuName)
+            }
+            return MwmMenuItem(
+                label: label,
+                mnemonic: template?.mnemonic,
+                accelerator: template?.accelerator,
+                action: action
+            )
+        }
+        guard !templates.isEmpty else {
+            return MwmMenu(name: menu.name, items: menu.items + commands.map { menuItem(for: $0, template: nil) })
+        }
+
+        var matches: [Int: [MwmMenuItem]] = [:]
+        for command in commands {
+            guard let path = clientCommandPath(command) else { continue }
+            let candidates = templates.filter { clientCommandPattern($0.3, matches: path) }
+            let best = candidates.sorted { left, right in
+                let leftWildcards = left.3.filter { $0 == "*" }.count
+                let rightWildcards = right.3.filter { $0 == "*" }.count
+                if leftWildcards != rightWildcards { return leftWildcards < rightWildcards }
+                for (a, b) in zip(left.3, right.3) where (a == "*") != (b == "*") {
+                    return a != "*"
+                }
+                return left.0 < right.0
+            }.first
+            guard let best, best.2 != "exclude" else { continue }
+            let cascade = best.2 == "cascade" || best.2 == "delimit_cascade"
+            matches[best.0, default: []].append(menuItem(for: command, template: best.1, cascade: cascade))
+        }
+        var items: [MwmMenuItem] = []
+        for (index, item) in menu.items.enumerated() {
+            guard case .cci(let modifier, _) = item.action else {
+                items.append(item)
+                continue
+            }
+            guard let expanded = matches[index], !expanded.isEmpty else { continue }
+            let delimit = modifier == "delimit" || modifier == "delimit_inline" || modifier == "delimit_cascade"
+            if delimit { items.append(MwmMenuItem(label: "", mnemonic: nil, accelerator: nil, action: .separator)) }
+            items.append(contentsOf: expanded)
+            if delimit { items.append(MwmMenuItem(label: "", mnemonic: nil, accelerator: nil, action: .separator)) }
+        }
+        return MwmMenu(name: menu.name, items: items)
+    }
+
+    private func clientCommandPath(_ command: ClientCommand) -> [String]? {
+        var path = [command.name]
+        var parent = command.parent
+        var visited: Set<UInt32> = [command.id]
+        while parent != 0 {
+            guard visited.insert(parent).inserted,
+                  let ancestor = clientCommandRegistry.command(parent) else {
+                report("invalid client command hierarchy for \(command.name)")
+                return nil
+            }
+            path.append(ancestor.name)
+            parent = ancestor.parent
+        }
+        return Array(path.reversed())
+    }
+
+    private func clientCommandPattern(_ pattern: [String], matches path: [String]) -> Bool {
+        func match(_ patternIndex: Int, _ pathIndex: Int) -> Bool {
+            if patternIndex == pattern.count { return pathIndex == path.count }
+            guard pathIndex < path.count else { return false }
+            if pattern[patternIndex] == "*" {
+                return (pathIndex..<path.count).contains { match(patternIndex + 1, $0 + 1) }
+            }
+            return pattern[patternIndex] == path[pathIndex] && match(patternIndex + 1, pathIndex + 1)
+        }
+        return match(0, 0)
     }
 
     private func menuPosition(for managed: ManagedWindow?) -> (x: Int, y: Int) {
@@ -2855,15 +3275,21 @@ final class WindowManager {
     private func handlePopupButtonPress(_ event: XButtonEvent) -> Bool {
         guard let popupMenu, event.window == popupMenu.window else { return false }
         let item = popupMenu.item(at: Int(event.y))
-        let target = popupTarget
-        closePopupMenu()
-        if let item, case .separator = item.action {
-            return true
-        }
         if let item {
-            execute(item.action, for: target, timestamp: event.time)
+            performPopupItem(item, timestamp: event.time)
         }
         return true
+    }
+
+    private func performPopupItem(_ item: MwmMenuItem, timestamp: Time) {
+        switch item.action {
+        case .separator, .title:
+            return
+        default:
+            let target = popupTarget
+            closePopupMenu()
+            execute(item.action, for: target, timestamp: timestamp)
+        }
     }
 
     private func closePopupMenu() {
@@ -2961,7 +3387,8 @@ final class WindowManager {
     }
 
     private func invokeClientCommand(_ id: UInt32, target: UInt64, timestamp: Time) {
-        guard let command = clientCommandRegistry.command(id), command.enabled else {
+        guard let command = clientCommandRegistry.command(id),
+              command.isEnabled(for: UInt32(truncatingIfNeeded: target)) else {
             report("cannot invoke disabled or unknown client command \(id)")
             return
         }
@@ -3473,6 +3900,7 @@ final class WindowManager {
         for child in children {
             unmanage(child, destroyed: false)
         }
+        updateColormapSubscriptions(for: managed, new: [])
         let wasActive = activeClient == managed.client
         windows.removeValue(forKey: managed.client)
         let anyModifier = UInt32(1 << 15)
@@ -3521,6 +3949,8 @@ final class WindowManager {
             isVisible($0) && !$0.minimized
         }) {
             activate(next)
+        } else if wasActive {
+            installActiveColormap()
         }
         saveSession()
     }

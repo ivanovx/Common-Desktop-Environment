@@ -3,13 +3,15 @@ import CX11
 
 final class FeedbackWindow {
     private let display: OpaquePointer
+    private let root: Window
     private let visual: UnsafeMutablePointer<Visual>
     private var window: Window = 0
     private let width = 170
     private let height = 46
 
-    init(display: OpaquePointer, visual: UnsafeMutablePointer<Visual>) {
+    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>) {
         self.display = display
+        self.root = root
         self.visual = visual
     }
 
@@ -23,7 +25,7 @@ final class FeedbackWindow {
             attributes.override_redirect = 1
             window = XCreateWindow(
                 display,
-                XDefaultRootWindow(display),
+                root,
                 Int32(positionX),
                 Int32(positionY),
                 UInt32(self.width),

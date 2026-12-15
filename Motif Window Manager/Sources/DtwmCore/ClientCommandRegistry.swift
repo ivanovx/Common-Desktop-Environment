@@ -6,6 +6,9 @@ public struct ClientCommand: Sendable, Hashable {
     public var label: String
     public var notifyWindow: UInt32
     public var enabled: Bool
+    public var enabledInRootMenu: Bool
+    public var explicitlyEnabledClients: Set<UInt32>
+    public var explicitlyDisabledClients: Set<UInt32>
     public var includedInRootMenu: Bool
     public var includedClients: Set<UInt32>
 
@@ -24,8 +27,18 @@ public struct ClientCommand: Sendable, Hashable {
         self.label = label
         self.notifyWindow = notifyWindow
         enabled = true
+        enabledInRootMenu = true
+        explicitlyEnabledClients = []
+        explicitlyDisabledClients = []
         includedInRootMenu = false
         includedClients = []
+    }
+
+    public func isEnabled(for client: UInt32?) -> Bool {
+        guard let client, client != 0 else { return enabledInRootMenu }
+        if explicitlyEnabledClients.contains(client) { return true }
+        if explicitlyDisabledClients.contains(client) { return false }
+        return enabled
     }
 }
 
@@ -64,8 +77,21 @@ public final class ClientCommandRegistry {
 
     public func setEnabled(_ enabled: Bool, id: UInt32, for client: UInt32?) {
         guard var command = commands[id] else { return }
-        command.enabled = enabled
-        if let client, !enabled { command.includedClients.insert(client) }
+        if let client, client == 0 {
+            command.enabledInRootMenu = enabled
+        } else if let client, client != UInt32.max {
+            if enabled {
+                command.explicitlyDisabledClients.remove(client)
+                command.explicitlyEnabledClients.insert(client)
+            } else {
+                command.explicitlyEnabledClients.remove(client)
+                command.explicitlyDisabledClients.insert(client)
+            }
+        } else {
+            command.enabled = enabled
+            command.explicitlyEnabledClients.removeAll()
+            command.explicitlyDisabledClients.removeAll()
+        }
         commands[id] = command
     }
 

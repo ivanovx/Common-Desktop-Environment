@@ -9,6 +9,12 @@ final class IconWindow {
     private(set) var title: String
     private let iconPixmap: Pixmap
     private let iconMask: Pixmap
+    private let imageMinimum: (width: Int, height: Int)
+    private let imageMaximum: (width: Int, height: Int)
+    private let imageForeground: String?
+    private let imageBackground: String?
+    private let imageTopShadow: String?
+    private let imageBottomShadow: String?
 
     init(
         display: OpaquePointer,
@@ -18,13 +24,25 @@ final class IconWindow {
         x: Int,
         y: Int,
         iconPixmap: Pixmap = 0,
-        iconMask: Pixmap = 0
+        iconMask: Pixmap = 0,
+        imageMinimum: (width: Int, height: Int) = (16, 16),
+        imageMaximum: (width: Int, height: Int) = (50, 50),
+        imageForeground: String? = nil,
+        imageBackground: String? = nil,
+        imageTopShadow: String? = nil,
+        imageBottomShadow: String? = nil
     ) {
         self.display = display
         self.visual = visual
         self.title = title
         self.iconPixmap = iconPixmap
         self.iconMask = iconMask
+        self.imageMinimum = imageMinimum
+        self.imageMaximum = imageMaximum
+        self.imageForeground = imageForeground
+        self.imageBackground = imageBackground
+        self.imageTopShadow = imageTopShadow
+        self.imageBottomShadow = imageBottomShadow
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = 1
         window = XCreateWindow(
@@ -73,16 +91,31 @@ final class IconWindow {
         cairo_line_to(context, 1, 73)
         cairo_stroke(context)
 
-        cairo_set_source_rgb(context, 0.83, 0.85, 0.94)
-        cairo_rectangle(context, 12, 8, 48, 44)
-        cairo_fill(context)
-        cairo_set_source_rgb(context, 0.25, 0.28, 0.56)
-        cairo_rectangle(context, 18, 15, 36, 28)
-        cairo_stroke(context)
-        cairo_set_source_rgb(context, 0.25, 0.28, 0.56)
-        cairo_move_to(context, 18, 21)
-        cairo_line_to(context, 54, 21)
-        cairo_stroke(context)
+        if iconPixmap == 0 {
+            cairo_set_source_rgb(context, 0.83, 0.85, 0.94)
+            cairo_rectangle(context, 12, 8, 48, 44)
+            cairo_fill(context)
+            cairo_set_source_rgb(context, 0.25, 0.28, 0.56)
+            cairo_rectangle(context, 18, 15, 36, 28)
+            cairo_stroke(context)
+            cairo_move_to(context, 18, 21)
+            cairo_line_to(context, 54, 21)
+            cairo_stroke(context)
+        } else {
+            setColor(context, imageBackground, fallback: (0.83, 0.85, 0.94))
+            cairo_rectangle(context, 12, 8, 48, 44)
+            cairo_fill(context)
+            setColor(context, imageTopShadow, fallback: (0.96, 0.96, 1))
+            cairo_move_to(context, 12, 51)
+            cairo_line_to(context, 12, 8)
+            cairo_line_to(context, 59, 8)
+            cairo_stroke(context)
+            setColor(context, imageBottomShadow, fallback: (0.18, 0.18, 0.27))
+            cairo_move_to(context, 60, 8)
+            cairo_line_to(context, 60, 51)
+            cairo_line_to(context, 12, 51)
+            cairo_stroke(context)
+        }
 
         cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL)
         cairo_set_font_size(context, 9)
@@ -132,8 +165,9 @@ final class IconWindow {
             &depth
         ) != 0, let gc = XCreateGC(display, window, 0, nil) else { return }
         defer { XFreeGC(display, gc) }
-        let sourceWidth = min(width, 48)
-        let sourceHeight = min(height, 44)
+        guard Int(width) >= imageMinimum.width, Int(height) >= imageMinimum.height else { return }
+        let sourceWidth = min(width, UInt32(min(48, imageMaximum.width)))
+        let sourceHeight = min(height, UInt32(min(44, imageMaximum.height)))
         let sourceX = Int32((width - sourceWidth) / 2)
         let sourceY = Int32((height - sourceHeight) / 2)
         let destinationX = Int32(36 - Int(sourceWidth) / 2)
@@ -146,8 +180,25 @@ final class IconWindow {
             var attributes = XWindowAttributes()
             guard XGetWindowAttributes(display, window, &attributes) != 0,
                   let screen = attributes.screen else { return }
-            XSetForeground(display, gc, XBlackPixelOfScreen(screen))
-            XSetBackground(display, gc, XWhitePixelOfScreen(screen))
+            let colormap = XDefaultColormapOfScreen(screen)
+            let foreground = resolvePixel(
+                imageForeground, fallback: XBlackPixelOfScreen(screen), colormap: colormap
+            )
+            let background = resolvePixel(
+                imageBackground, fallback: XWhitePixelOfScreen(screen), colormap: colormap
+            )
+            defer {
+                if foreground.allocated {
+                    var pixel = foreground.pixel
+                    XFreeColors(display, colormap, &pixel, 1, 0)
+                }
+                if background.allocated {
+                    var pixel = background.pixel
+                    XFreeColors(display, colormap, &pixel, 1, 0)
+                }
+            }
+            XSetForeground(display, gc, foreground.pixel)
+            XSetBackground(display, gc, background.pixel)
             XCopyPlane(display, iconPixmap, window, gc, sourceX, sourceY,
                        sourceWidth, sourceHeight, destinationX, destinationY, 1)
         } else {
@@ -160,5 +211,46 @@ final class IconWindow {
             XCopyArea(display, iconPixmap, window, gc, sourceX, sourceY,
                       sourceWidth, sourceHeight, destinationX, destinationY)
         }
+    }
+
+    private func resolvePixel(
+        _ name: String?,
+        fallback: UInt64,
+        colormap: Colormap
+    ) -> (pixel: UInt64, allocated: Bool) {
+        guard let name, !name.isEmpty else { return (fallback, false) }
+        var color = XColor()
+        guard name.withCString({ XParseColor(display, colormap, $0, &color) }) != 0,
+              XAllocColor(display, colormap, &color) != 0 else { return (fallback, false) }
+        return (color.pixel, true)
+    }
+
+    private func setColor(
+        _ context: OpaquePointer,
+        _ name: String?,
+        fallback: (red: Double, green: Double, blue: Double)
+    ) {
+        guard let name, !name.isEmpty else {
+            cairo_set_source_rgb(context, fallback.red, fallback.green, fallback.blue)
+            return
+        }
+        var attributes = XWindowAttributes()
+        guard XGetWindowAttributes(display, window, &attributes) != 0,
+              let screen = attributes.screen else {
+            cairo_set_source_rgb(context, fallback.red, fallback.green, fallback.blue)
+            return
+        }
+        let colormap = XDefaultColormapOfScreen(screen)
+        var color = XColor()
+        guard name.withCString({ XParseColor(display, colormap, $0, &color) }) != 0 else {
+            cairo_set_source_rgb(context, fallback.red, fallback.green, fallback.blue)
+            return
+        }
+        cairo_set_source_rgb(
+            context,
+            Double(color.red) / Double(UInt16.max),
+            Double(color.green) / Double(UInt16.max),
+            Double(color.blue) / Double(UInt16.max)
+        )
     }
 }

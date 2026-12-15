@@ -47,13 +47,14 @@ compatibility. Runtime parity with the original window manager is unverified.
 - Initial Alt+Tab window cycling and Alt+F3/F4/F5/F9/F10 window actions
   using the standard Mod1 and Mod2 modifier assignments.
 - Typed X Resources plus `.mwmrc` menus, key/button bindings, include files,
-  executable actions, and client-command registry integration.
+  keyboard menu navigation, executable actions, and client-command integration.
 - Multi-screen startup through `--multiscreen` and `--screens`, with separate
-  root ownership, Motif/EWMH protocol properties, and selection ownership.
+  root ownership, Motif/EWMH protocol properties, selection ownership, and
+  per-screen session snapshots when multiple screens are managed.
 - Explicit and pointer focus policies, keyboard/pointer colormap policy,
   auto-raise, focus priority, transient modal focus, and focus traversal.
 - Basic workspace icon boxes with Cairo grid rendering, click-to-restore
-  behavior, and title updates. Icon-box images remain placeholders.
+  behavior, title updates, and client pixmap or named XBM images.
 - WSM workspace occupancy/presence hints, multi-workspace clients, CDE
   `_DT_WM_REQUEST` actions, `_DT_WORKSPACE_HINTS`, session snapshots, and
   restart restoration from client IDs, commands, geometry, and state.

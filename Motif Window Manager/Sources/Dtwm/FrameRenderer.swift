@@ -41,7 +41,11 @@ final class FrameRenderer {
             height: height,
             active: active,
             policy: policy,
-            palette: palette(overriding: resources),
+            palette: palette(overriding: resources, active: active),
+            body: resolveColor(
+                resources.matteBackground ?? resources.appearanceBackground,
+                fallback: RGBColor(hex: 0xB9BAC9)
+            ),
             pressedControl: pressedControl
         )
         cairo_surface_flush(surface)
@@ -55,6 +59,7 @@ final class FrameRenderer {
         active: Bool,
         policy: MotifWindowPolicy,
         palette: WindowPalette,
+        body: RGBColor,
         pressedControl: FrameControl?
     ) {
         let metrics = policy.metrics
@@ -81,7 +86,7 @@ final class FrameRenderer {
         cairo_line_to(context, w - 5, 2)
         cairo_stroke(context)
 
-        setSource(context, RGBColor(hex: 0xB9BAC9))
+        setSource(context, body)
         cairo_rectangle(context, border, border + titleHeight, w - border * 2, h - titleHeight - border * 2)
         cairo_fill(context)
 
@@ -192,19 +197,23 @@ final class FrameRenderer {
         cairo_set_source_rgb(context, color.red, color.green, color.blue)
     }
 
-    private func palette(overriding resources: MwmResources) -> WindowPalette {
-        let inactive = resolveColor(resources.appearanceBackground, fallback: palette.inactiveTop)
-        let active = resolveColor(resources.activeAppearanceBackground, fallback: palette.activeTop)
+    private func palette(overriding resources: MwmResources, active: Bool) -> WindowPalette {
         return WindowPalette(
-            activeTop: active,
-            activeBottom: active,
-            inactiveTop: inactive,
-            inactiveBottom: inactive,
+            activeTop: resolveColor(resources.activeAppearanceBackground, fallback: palette.activeTop),
+            activeBottom: resolveColor(resources.activeAppearanceBackground, fallback: palette.activeBottom),
+            inactiveTop: resolveColor(resources.appearanceBackground, fallback: palette.inactiveTop),
+            inactiveBottom: resolveColor(resources.appearanceBackground, fallback: palette.inactiveBottom),
             border: palette.border,
-            highlight: resolveColor(resources.activeTopShadowColor, fallback: palette.highlight),
-            shadow: resolveColor(resources.activeBottomShadowColor, fallback: palette.shadow),
+            highlight: resolveColor(
+                active ? resources.activeTopShadowColor : resources.topShadowColor,
+                fallback: palette.highlight
+            ),
+            shadow: resolveColor(
+                active ? resources.activeBottomShadowColor : resources.bottomShadowColor,
+                fallback: palette.shadow
+            ),
             titleText: resolveColor(
-                resources.activeAppearanceForeground ?? resources.appearanceForeground,
+                active ? resources.activeAppearanceForeground : resources.appearanceForeground,
                 fallback: palette.titleText
             )
         )

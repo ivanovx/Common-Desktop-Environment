@@ -58,8 +58,8 @@ public struct MwmResources: Sendable {
     public var iconPlacement = "left bottom"
     public var iconPlacementMargin = 0
     public var maximumMaximumSize: (width: Int, height: Int)?
-    public var iconImageMinimum: (width: Int, height: Int)?
-    public var iconImageMaximum: (width: Int, height: Int)?
+    public var iconImageMinimum: (width: Int, height: Int)? = (16, 16)
+    public var iconImageMaximum: (width: Int, height: Int)? = (50, 50)
     public var screenNames: [Int: String] = [:]
     public var moveThreshold = 4
     public var doubleClickTime = 500
@@ -79,8 +79,16 @@ public struct MwmResources: Sendable {
     public var clientDecoration: String?
     public var clientFunctions: String?
     public var maximumClientSize: (width: Int, height: Int)?
-    public var useClientIcon = true
+    public var useClientIcon = false
     public var clientIconImage: String?
+    public var iconImageBackground: String?
+    public var iconImageForeground: String?
+    public var iconImageTopShadowColor: String?
+    public var iconImageBottomShadowColor: String?
+    public var matteBackground: String?
+    public var matteForeground: String?
+    public var matteTopShadowColor: String?
+    public var matteBottomShadowColor: String?
     public var clientFocusAutoRaise = false
     public var clientWindowMenu: String?
     public var appearanceBackground: String?
@@ -136,17 +144,20 @@ public struct MwmResources: Sendable {
     public mutating func merge(
         _ database: ResourceDatabase,
         screen: Int? = nil,
+        screenName: String? = nil,
         client: (instance: String, className: String)? = nil
     ) {
         for (application, applicationClass) in [("mwm", "Mwm"), ("dtwm", "Dtwm")] {
             var names = [application]
             var classes = [applicationClass]
+            if let screen {
+                let name = screenName ?? String(screen)
+                names.append(name)
+                classes.append(name)
+            }
             if let client {
                 names.append(client.instance)
                 classes.append(client.className)
-            } else if let screen {
-                names.append(String(screen))
-                classes.append("Screen")
             }
             for name in Self.resourceNames {
                 let className = name.prefix(1).uppercased() + name.dropFirst()
@@ -154,14 +165,43 @@ public struct MwmResources: Sendable {
                     apply(name: name.lowercased(), value: value)
                 }
             }
+            if case nil = client {
+                for component in ["client", "icon", "feedback"] {
+                    let componentClass = component.prefix(1).uppercased() + component.dropFirst()
+                    for (resource, className) in Self.appearanceResources {
+                        var componentNames = [application]
+                        var componentClasses = [applicationClass]
+                        if let screen {
+                            componentNames.append(screenName ?? String(screen))
+                            componentClasses.append(screenName ?? String(screen))
+                        }
+                        componentNames.append(component)
+                        componentClasses.append(componentClass)
+                        guard let value = database.value(
+                            names: componentNames + [resource],
+                            classes: componentClasses + [className]
+                        ) else { continue }
+                        if component == "icon" {
+                            guard let iconName = [
+                                "background": "iconimagebackground",
+                                "foreground": "iconimageforeground",
+                                "topshadowcolor": "iconimagetopshadowcolor",
+                                "bottomshadowcolor": "iconimagebottomshadowcolor",
+                            ][resource.lowercased()] else { continue }
+                            apply(name: iconName, value: value)
+                        } else if component == "client" {
+                            apply(name: resource.lowercased(), value: value)
+                        } else {
+                            continue
+                        }
+                    }
+                }
+            }
         }
     }
 
     public mutating func merge(environment: [String: String]) {
         if let file = environment["MWMRC"] { configFile = file }
-        if let display = environment["DISPLAY"], let screen = display.split(separator: ".").last {
-            screenNames[Int(screen) ?? 0] = display
-        }
     }
 
     public func forClient(database: String, instance: String, className: String) -> MwmResources {
@@ -171,10 +211,12 @@ public struct MwmResources: Sendable {
     public func forClient(
         database: ResourceDatabase,
         instance: String,
-        className: String
+        className: String,
+        screen: Int? = nil,
+        screenName: String? = nil
     ) -> MwmResources {
         var result = self
-        result.merge(database, client: (instance, className))
+        result.merge(database, screen: screen, screenName: screenName, client: (instance, className))
         return result
     }
 
@@ -204,7 +246,10 @@ public struct MwmResources: Sendable {
         "freezeOnConfig", "iconClick", "systemButtonClick", "systemButtonClick2",
         "refreshByClearing", "transientDecoration", "transientFunctions", "frameBorderWidth",
         "resizeBorderWidth", "feedbackGeometry", "clientDecoration", "clientFunctions",
-        "maximumClientSize", "useClientIcon", "iconImage", "maximumMaximumSize",
+        "maximumClientSize", "useClientIcon", "iconImage", "iconImageBackground",
+        "iconImageForeground", "iconImageTopShadowColor", "iconImageBottomShadowColor",
+        "matteBackground", "matteForeground", "matteTopShadowColor",
+        "matteBottomShadowColor", "maximumMaximumSize",
         "iconImageMinimum", "iconImageMaximum", "screens", "screenList",
         "backdropDirectories", "blinkOnExec", "cleanText", "cppCommand", "fadeNormalIcon",
         "frameExternalShadowWidth", "iconExternalShadowWidth", "frameStyle", "iconDecoration",
@@ -215,6 +260,17 @@ public struct MwmResources: Sendable {
         "initialWorkspace", "matteWidth", "usePPosition", "workspaceCount", "workspaceList",
         "helpDirectory", "background", "foreground", "activeBackground", "activeForeground",
         "topShadowColor", "bottomShadowColor", "activeTopShadowColor", "activeBottomShadowColor",
+    ]
+
+    private static let appearanceResources = [
+        ("background", "Background"),
+        ("foreground", "Foreground"),
+        ("topShadowColor", "Foreground"),
+        ("bottomShadowColor", "Foreground"),
+        ("activeBackground", "Background"),
+        ("activeForeground", "Foreground"),
+        ("activeTopShadowColor", "Foreground"),
+        ("activeBottomShadowColor", "Foreground"),
     ]
 
     private mutating func apply(name: String, value rawValue: String) {
@@ -296,6 +352,14 @@ public struct MwmResources: Sendable {
         case "maximumclientsize": maximumClientSize = Self.parseSize(value)
         case "useclienticon": set(&useClientIcon)
         case "iconimage": clientIconImage = value
+        case "iconimagebackground": iconImageBackground = value
+        case "iconimageforeground": iconImageForeground = value
+        case "iconimagetopshadowcolor": iconImageTopShadowColor = value
+        case "iconimagebottomshadowcolor": iconImageBottomShadowColor = value
+        case "mattebackground": matteBackground = value
+        case "matteforeground": matteForeground = value
+        case "mattetopshadowcolor": matteTopShadowColor = value
+        case "mattebottomshadowcolor": matteBottomShadowColor = value
         case "maximummaximumsize": maximumMaximumSize = Self.parseSize(value)
         case "iconimageminimum": iconImageMinimum = Self.parseSize(value)
         case "iconimagemaximum": iconImageMaximum = Self.parseSize(value)
@@ -338,7 +402,7 @@ public struct MwmResources: Sendable {
         case "ignorewmsavehints": set(&ignoreWMSaveHints)
         case "initialworkspace": initialWorkspace = value
         case "mattewidth": set(&matteWidth)
-        case "useppposition":
+        case "usepposition":
             if ["on", "off", "nonzero"].contains(lower) { usePPosition = lower }
         case "workspacecount": set(&workspaceCount, minimum: 1)
         case "workspacelist":

@@ -78,6 +78,7 @@ public enum MwmAction: Hashable, Sendable {
     case sendMessage(UInt32)
     case setBehavior
     case invokeCommand(String)
+    case cci(modifier: String, entries: [String])
 }
 
 public struct MwmKeyBinding: Hashable, Sendable {
@@ -252,18 +253,34 @@ public struct MwmConfiguration: Sendable {
     ) -> MwmConfiguration {
         var keys = keyBindingSets[keyName]
             ?? keyBindingSets[Self.defaultKeyBindingsName] ?? []
-        if let menu = windowMenu.flatMap({ menus[$0] }) {
+        var pendingMenus = windowMenu.map { [$0] } ?? []
+        var visitedMenus: Set<String> = []
+        while let menuName = pendingMenus.popLast() {
+            guard visitedMenus.insert(menuName).inserted, let menu = menus[menuName] else { continue }
             for item in menu.items {
+                if case .menu(let submenu) = item.action {
+                    pendingMenus.append(submenu)
+                }
                 guard let accelerator = item.accelerator,
                       let chord = Self.parseKeyChord(accelerator) else { continue }
-                let taken = keys.contains {
+                let conflicting = keys.filter {
                     $0.key == chord.name && $0.modifiers == chord.modifiers
                 }
-                if !taken {
+                var contexts: MwmContext = [.window, .icon]
+                if conflicting.contains(where: {
+                    !$0.contexts.intersection([.window, .frame, .title, .client, .system,
+                                               .minimize, .maximize, .resize]).isEmpty
+                }) {
+                    contexts.remove(.window)
+                }
+                if conflicting.contains(where: { $0.contexts.contains(.icon) }) {
+                    contexts.remove(.icon)
+                }
+                if !contexts.isEmpty {
                     keys.append(MwmKeyBinding(
                         key: chord.name,
                         modifiers: chord.modifiers,
-                        contexts: [.window, .icon],
+                        contexts: contexts,
                         action: item.action
                     ))
                 }
@@ -423,6 +440,31 @@ public struct MwmConfiguration: Sendable {
 
     private static func parseMenuItem(_ line: Line, diagnostics: inout [String]) -> MwmMenuItem? {
         let tokens = tokenize(line.text)
+        if let first = tokens.first, !first.quoted,
+           ["<", "->", "=", "~"].contains(where: { first.text.hasPrefix($0) }) {
+            var specification = line.text.trimmingCharacters(in: .whitespaces)
+            let modifier: String
+            if specification.hasPrefix("=>") {
+                modifier = "delimit_cascade"
+                specification.removeFirst(2)
+            } else if specification.hasPrefix("->") {
+                modifier = "cascade"
+                specification.removeFirst(2)
+            } else if specification.hasPrefix("=") {
+                modifier = "delimit"
+                specification.removeFirst()
+            } else if specification.hasPrefix("~") {
+                modifier = "exclude"
+                specification.removeFirst()
+            } else {
+                modifier = "none"
+            }
+            guard let action = parseCCI("\(modifier) \(specification)") else {
+                diagnostics.append("line \(line.number): invalid client command specification")
+                return nil
+            }
+            return MwmMenuItem(label: "DEFAULT_NAME", mnemonic: nil, accelerator: nil, action: action)
+        }
         guard let functionIndex = tokens.firstIndex(where: isFunctionToken) else {
             diagnostics.append("line \(line.number): menu item has no function")
             return nil
@@ -440,11 +482,18 @@ public struct MwmConfiguration: Sendable {
             }
         }
         let accelerator = acceleratorParts.joined(separator: " ")
+        if !accelerator.isEmpty, parseKeyChord(accelerator) == nil {
+            diagnostics.append("line \(line.number): invalid menu accelerator '\(accelerator)'")
+        }
+        let action = parseFunction(tokens, at: functionIndex, in: line.text)
+        if case .unknown(let name, _) = action {
+            diagnostics.append("line \(line.number): invalid or unsupported function '\(name)'")
+        }
         return MwmMenuItem(
             label: label,
             mnemonic: mnemonic,
             accelerator: parseKeyChord(accelerator) == nil ? nil : accelerator,
-            action: parseFunction(tokens, at: functionIndex, in: line.text)
+            action: action
         )
     }
 
@@ -475,11 +524,15 @@ public struct MwmConfiguration: Sendable {
             diagnostics.append("line \(line.number): invalid key specification '\(parts.chord)'")
             return nil
         }
+        let action = parseFunction(parts.tokens, at: parts.function, in: line.text)
+        if case .unknown(let name, _) = action {
+            diagnostics.append("line \(line.number): invalid or unsupported function '\(name)'")
+        }
         return MwmKeyBinding(
             key: key.name,
             modifiers: key.modifiers,
             contexts: parts.contexts,
-            action: parseFunction(parts.tokens, at: parts.function, in: line.text)
+            action: action
         )
     }
 
@@ -492,12 +545,16 @@ public struct MwmConfiguration: Sendable {
             diagnostics.append("line \(line.number): invalid button specification '\(parts.chord)'")
             return nil
         }
+        let action = parseFunction(parts.tokens, at: parts.function, in: line.text)
+        if case .unknown(let name, _) = action {
+            diagnostics.append("line \(line.number): invalid or unsupported function '\(name)'")
+        }
         return MwmButtonBinding(
             button: chord.button,
             modifiers: chord.modifiers,
             contexts: parts.contexts,
             kind: chord.kind,
-            action: parseFunction(parts.tokens, at: parts.function, in: line.text)
+            action: action
         )
     }
 
@@ -513,6 +570,7 @@ public struct MwmConfiguration: Sendable {
         case "f.beep": return .beep
         case "f.circle_down": return .circleDown
         case "f.circle_up": return .circleUp
+        case "f.cci": return parseCCI(argument) ?? .unknown(name, argument)
         case "f.exec": return .exec(argument ?? "")
         case "f.focus_color": return .focusColor
         case "f.focus_key": return .focusKey
@@ -534,7 +592,9 @@ public struct MwmConfiguration: Sendable {
         case "f.pack_icons": return .packIcons
         case "f.pass_keys": return .passKeys
         case "f.screen": return .screen(argument ?? "")
-        case "f.send_msg": return .sendMessage(UInt32(argument ?? "0") ?? 0)
+        case "f.send_msg":
+            guard let argument, let number = parseNumber(argument) else { return .unknown(name, argument) }
+            return .sendMessage(number)
         case "f.set_behavior": return .setBehavior
         case "f.invoke_command": return .invokeCommand(argument ?? "")
         case "f.prev_cmap": return .previousColormap
@@ -555,6 +615,56 @@ public struct MwmConfiguration: Sendable {
         }
     }
 
+    private static func parseNumber(_ text: String) -> UInt32? {
+        let value = text.trimmingCharacters(in: .whitespaces)
+        if value.hasPrefix("0x") || value.hasPrefix("0X") {
+            return UInt32(value.dropFirst(2), radix: 16)
+        }
+        if value.count > 1, value.hasPrefix("0") {
+            return UInt32(value.dropFirst(), radix: 8)
+        }
+        return UInt32(value, radix: 10)
+    }
+
+    private static func parseCCI(_ argument: String?) -> MwmAction? {
+        guard let argument else { return nil }
+        let parts = argument.split(maxSplits: 1, whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard let first = parts.first else { return nil }
+        let modifiers: Set<String> = [
+            "none", "inline", "cascade", "delimit", "delimit_inline",
+            "delimit_cascade", "exclude",
+        ]
+        let modifier: String
+        let entriesText: String
+        if first.hasPrefix("<") {
+            modifier = "none"
+            entriesText = argument.replacingOccurrences(
+                of: "\\s*\\.\\s*",
+                with: ".",
+                options: .regularExpression
+            )
+        } else {
+            guard modifiers.contains(first.lowercased()), parts.count == 2 else { return nil }
+            modifier = first.lowercased()
+            entriesText = parts[1].replacingOccurrences(
+                of: "\\s*\\.\\s*",
+                with: ".",
+                options: .regularExpression
+            )
+        }
+        let entries = entriesText.split(separator: ".", omittingEmptySubsequences: false).map {
+            String($0).trimmingCharacters(in: .whitespaces)
+        }
+        guard !entries.isEmpty, entries.allSatisfy({ entry in
+            guard entry.first == "<", entry.last == ">", entry.count > 2 else { return false }
+            let name = entry.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+            return !name.isEmpty && (name == "*" || name.allSatisfy {
+                $0.isLetter || $0.isNumber || $0 == "_" || $0 == " " || $0 == "\t"
+            })
+        }) else { return nil }
+        return .cci(modifier: modifier, entries: entries)
+    }
+
     private static func parseContexts(_ text: String) -> MwmContext? {
         var result: MwmContext = []
         let frameParts: MwmContext = [.frame, .title, .system, .minimize, .maximize, .resize]
@@ -565,8 +675,8 @@ public struct MwmConfiguration: Sendable {
             case "root": result.insert(.root)
             case "icon": result.insert(.icon)
             case "window": result.formUnion(frameParts.union([.window, .client]))
-            case "frame": result.insert(.frame)
-            case "title": result.formUnion([.title, .system, .minimize, .maximize])
+            case "frame": result.formUnion([.title, .system, .minimize, .maximize, .resize])
+            case "title": result.insert(.title)
             case "app": result.insert(.client)
             case "border": result.insert(.resize)
             default: return nil
@@ -594,7 +704,9 @@ public struct MwmConfiguration: Sendable {
         guard let range = text.range(of: "<Key>", options: .caseInsensitive),
               !text[range.upperBound...].isEmpty,
               let modifiers = parseModifiers(String(text[..<range.lowerBound])) else { return nil }
-        return (String(text[range.upperBound...]).trimmingCharacters(in: .whitespaces), modifiers)
+        let name = String(text[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, !name.contains(where: { $0.isWhitespace }) else { return nil }
+        return (name, modifiers)
     }
 
     private static func parseButtonChord(
@@ -602,6 +714,7 @@ public struct MwmConfiguration: Sendable {
     ) -> (button: Int, modifiers: UInt32, kind: MwmButtonEvent)? {
         guard let open = text.firstIndex(of: "<"), let close = text.firstIndex(of: ">"),
               open < close,
+              text[text.index(after: close)...].allSatisfy({ $0.isWhitespace }),
               let modifiers = parseModifiers(String(text[..<open])) else { return nil }
         let event = text[text.index(after: open)..<close].lowercased()
         guard event.hasPrefix("btn"), let button = Int(String(event.dropFirst(3).prefix(1))),

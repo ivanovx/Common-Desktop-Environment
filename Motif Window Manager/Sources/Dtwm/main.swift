@@ -69,6 +69,9 @@ do {
         Usage: dtwm [--display NAME] [--multiscreen | --screens N ...] [--help]
         """)
     } else {
+        guard XInitThreads() != 0 else {
+            throw CLIError.message("cannot initialize Xlib thread support")
+        }
         let count = displayScreenCount(options.displayName)
         let screens: [Int32]
         if let requested = options.screens {
@@ -78,20 +81,28 @@ do {
         } else {
             screens = [nil].compactMap { _ in XDefaultScreenOfDisplayName(options.displayName) }
         }
-        _ = XInitThreads()
         if screens.count == 1 {
             let manager = try WindowManager(displayName: options.displayName, screenNumber: screens[0])
+            try manager.prepare()
             try manager.run()
         } else {
+            let managers = try screens.map { screen in
+                let manager = try WindowManager(
+                    displayName: options.displayName,
+                    screenNumber: screen,
+                    multiScreen: true
+                )
+                try manager.prepare()
+                return (screen, manager)
+            }
             let group = DispatchGroup()
             let queue = DispatchQueue(label: "dtwm.screens", attributes: .concurrent)
             let failures = Locked<[String]>([])
-            for screen in screens {
+            for (screen, manager) in managers {
                 group.enter()
                 queue.async {
                     defer { group.leave() }
                     do {
-                        let manager = try WindowManager(displayName: options.displayName, screenNumber: screen)
                         try manager.run()
                     } catch {
                         failures.withLock { $0.append("screen \(screen): \(error)") }

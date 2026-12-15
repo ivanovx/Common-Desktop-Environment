@@ -7,6 +7,10 @@ final class IconBox {
         let title: String
         let pixmap: Pixmap
         let mask: Pixmap
+        let minimumSize: (width: Int, height: Int)
+        let maximumSize: (width: Int, height: Int)
+        let foreground: String?
+        let background: String?
     }
 
     let window: Window
@@ -42,11 +46,28 @@ final class IconBox {
         XStoreName(display, window, "Icons - Workspace \(workspace + 1)")
     }
 
-    func add(client: Window, title: String, pixmap: Pixmap, mask: Pixmap = 0) {
+    func add(
+        client: Window,
+        title: String,
+        pixmap: Pixmap,
+        mask: Pixmap = 0,
+        minimumSize: (width: Int, height: Int) = (16, 16),
+        maximumSize: (width: Int, height: Int) = (50, 50),
+        foreground: String? = nil,
+        background: String? = nil
+    ) {
         if let index = entries.firstIndex(where: { $0.client == client }) {
-            entries[index] = Entry(client: client, title: title, pixmap: pixmap, mask: mask)
+            entries[index] = Entry(
+                client: client, title: title, pixmap: pixmap, mask: mask,
+                minimumSize: minimumSize, maximumSize: maximumSize,
+                foreground: foreground, background: background
+            )
         } else {
-            entries.append(Entry(client: client, title: title, pixmap: pixmap, mask: mask))
+            entries.append(Entry(
+                client: client, title: title, pixmap: pixmap, mask: mask,
+                minimumSize: minimumSize, maximumSize: maximumSize,
+                foreground: foreground, background: background
+            ))
         }
         render()
     }
@@ -154,13 +175,15 @@ final class IconBox {
             &sourceWidth, &sourceHeight, &border, &depth
         ) != 0, let gc = XCreateGC(display, window, 0, nil) else { return }
         defer { XFreeGC(display, gc) }
+        guard Int(sourceWidth) >= entry.minimumSize.width,
+              Int(sourceHeight) >= entry.minimumSize.height else { return }
 
         let column = index % columns
         let row = index / columns
         let cellX = 4 + column * cellWidth
         let cellY = titleHeight + row * cellHeight
-        let copyWidth = min(sourceWidth, 44)
-        let copyHeight = min(sourceHeight, 38)
+        let copyWidth = min(sourceWidth, UInt32(min(44, entry.maximumSize.width)))
+        let copyHeight = min(sourceHeight, UInt32(min(38, entry.maximumSize.height)))
         let srcX = Int32((sourceWidth - copyWidth) / 2)
         let srcY = Int32((sourceHeight - copyHeight) / 2)
         let destX = Int32(cellX + 56 - Int(copyWidth) / 2)
@@ -173,8 +196,25 @@ final class IconBox {
             var attributes = XWindowAttributes()
             guard XGetWindowAttributes(display, window, &attributes) != 0,
                   let screen = attributes.screen else { return }
-            XSetForeground(display, gc, XBlackPixelOfScreen(screen))
-            XSetBackground(display, gc, XWhitePixelOfScreen(screen))
+            let colormap = XDefaultColormapOfScreen(screen)
+            let foreground = resolvePixel(
+                entry.foreground, fallback: XBlackPixelOfScreen(screen), colormap: colormap
+            )
+            let background = resolvePixel(
+                entry.background, fallback: XWhitePixelOfScreen(screen), colormap: colormap
+            )
+            defer {
+                if foreground.allocated {
+                    var pixel = foreground.pixel
+                    XFreeColors(display, colormap, &pixel, 1, 0)
+                }
+                if background.allocated {
+                    var pixel = background.pixel
+                    XFreeColors(display, colormap, &pixel, 1, 0)
+                }
+            }
+            XSetForeground(display, gc, foreground.pixel)
+            XSetBackground(display, gc, background.pixel)
             XCopyPlane(display, entry.pixmap, window, gc, srcX, srcY,
                        copyWidth, copyHeight, destX, destY, 1)
         } else {
@@ -184,5 +224,17 @@ final class IconBox {
             XCopyArea(display, entry.pixmap, window, gc, srcX, srcY,
                       copyWidth, copyHeight, destX, destY)
         }
+    }
+
+    private func resolvePixel(
+        _ name: String?,
+        fallback: UInt64,
+        colormap: Colormap
+    ) -> (pixel: UInt64, allocated: Bool) {
+        guard let name, !name.isEmpty else { return (fallback, false) }
+        var color = XColor()
+        guard name.withCString({ XParseColor(display, colormap, $0, &color) }) != 0,
+              XAllocColor(display, colormap, &color) != 0 else { return (fallback, false) }
+        return (color.pixel, true)
     }
 }

@@ -30,14 +30,12 @@ public struct ResourceDatabase: Sendable {
     /// `names` and `classes` must have the same length; the last element of each is the resource.
     public func value(names: [String], classes: [String]) -> String? {
         guard names.count == classes.count, !names.isEmpty else { return nil }
-        let lowerNames = names.map { $0.lowercased() }
-        let lowerClasses = classes.map { $0.lowercased() }
         var best: (score: [Int], value: String)?
         for entry in entries {
             guard let score = Self.bestScore(
                 entry,
-                names: lowerNames,
-                classes: lowerClasses
+                names: names,
+                classes: classes
             ) else { continue }
             if best == nil || !Self.lessThan(score, best!.score) {
                 best = (score, entry.value)
@@ -99,7 +97,7 @@ public struct ResourceDatabase: Sendable {
         var sawBinding = false
         func flush() {
             guard !current.isEmpty else { return }
-            components.append(current.lowercased())
+            components.append(current)
             tight.append(nextTight)
             current = ""
             nextTight = true

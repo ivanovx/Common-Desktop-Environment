@@ -9,6 +9,8 @@ final class PopupMenu {
     private let menu: MwmMenu
     private let itemHeight = 26
     private let width = 230
+    private var selectedIndex: Int?
+    private var keyboardGrabbed = false
 
     init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, menu: MwmMenu) {
         self.display = display
@@ -30,16 +32,20 @@ final class PopupMenu {
             1 << 9,
             &attributes
         )
-        XSelectInput(display, window, 1 << 2 | 1 << 6 | 1 << 15)
+        XSelectInput(display, window, 1 << 0 | 1 << 2 | 1 << 6 | 1 << 15)
     }
 
-    func show(at x: Int, y: Int) {
+    func show(at x: Int, y: Int) -> Bool {
         XMoveWindow(display, window, Int32(x), Int32(y))
         XMapRaised(display, window)
+        keyboardGrabbed = XGrabKeyboard(display, window, 0, 1, 1, 0) == 0
         render()
+        return keyboardGrabbed
     }
 
     func render(highlighted: Int? = nil) {
+        if let highlighted { selectedIndex = highlighted }
+        let highlighted = selectedIndex
         let height = menu.items.count * itemHeight + 4
         guard let surface = cairo_xlib_surface_create(display, window, visual, Int32(width), Int32(height)),
               cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
@@ -86,6 +92,22 @@ final class PopupMenu {
                 cairo_move_to(context, 12, y + 18)
                 cairo_show_text(context, $0)
             }
+            if let mnemonic = item.mnemonic,
+               let range = item.label.range(of: mnemonic, options: .caseInsensitive) {
+                var prefixExtents = cairo_text_extents_t()
+                var mnemonicExtents = cairo_text_extents_t()
+                String(item.label[..<range.lowerBound]).withCString {
+                    cairo_text_extents(context, $0, &prefixExtents)
+                }
+                String(item.label[range]).withCString {
+                    cairo_text_extents(context, $0, &mnemonicExtents)
+                }
+                let underlineX = 12 + prefixExtents.x_advance
+                cairo_move_to(context, underlineX, y + 19)
+                cairo_line_to(context, underlineX + mnemonicExtents.x_advance, y + 19)
+                cairo_set_line_width(context, 1)
+                cairo_stroke(context)
+            }
             if let accelerator = item.accelerator {
                 let shortcut = displayShortcut(accelerator)
                 cairo_set_font_size(context, 10)
@@ -114,7 +136,42 @@ final class PopupMenu {
         return menu.items.indices.contains(index) ? index : nil
     }
 
+    func selectNext(backward: Bool) {
+        let selectable = menu.items.indices.filter { isSelectable(menu.items[$0]) }
+        guard !selectable.isEmpty else { return }
+        if let selectedIndex, let current = selectable.firstIndex(of: selectedIndex) {
+            let next = (current + (backward ? selectable.count - 1 : 1)) % selectable.count
+            self.selectedIndex = selectable[next]
+        } else {
+            selectedIndex = backward ? selectable.last : selectable.first
+        }
+        render()
+    }
+
+    func selectedItem() -> MwmMenuItem? {
+        guard let selectedIndex, menu.items.indices.contains(selectedIndex),
+              isSelectable(menu.items[selectedIndex]) else { return nil }
+        return menu.items[selectedIndex]
+    }
+
+    func item(mnemonic: String) -> MwmMenuItem? {
+        menu.items.first {
+            isSelectable($0) && $0.mnemonic?.caseInsensitiveCompare(mnemonic) == .orderedSame
+        }
+    }
+
+    private func isSelectable(_ item: MwmMenuItem) -> Bool {
+        switch item.action {
+        case .separator, .title: return false
+        default: return true
+        }
+    }
+
     func close() {
+        if keyboardGrabbed {
+            XUngrabKeyboard(display, 0)
+            keyboardGrabbed = false
+        }
         XDestroyWindow(display, window)
     }
 
