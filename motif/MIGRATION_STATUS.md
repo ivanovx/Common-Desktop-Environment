@@ -3,6 +3,11 @@
 Проверка на работното дърво към 15 декември 2026 г. Референтният код е
 `clients/mwm`; Swift реализацията е в `Sources/Dtwm` и `Sources/DtwmCore`.
 
+Планът за довършване е в `MIGRATION_ROADMAP.md`. C `dtwm` остава наличен;
+Swift `dtwm-swift` се изгражда отделно за сравнителни тестове. Swift manager-ът
+изпраща `_DT_WM_READY`, така че C `dtsession` да може да продължи стартирането и
+да пусне външния Swift `dtpanel`.
+
 Инвентаризацията на `clients/mwm` и `clients/dtwm` показва съответно 33 и 52
 `.c` файла: 30 имена са общи, 3 са само в `mwm`, а 22 са допълнения в `dtwm`.
 Това е броене на изходни единици, не оценка за редове код или процент паритет.
@@ -19,6 +24,15 @@
 - Започната MWM продуктова интеграция: SwiftPM вече публикува и `mwm`, и
   `dtwm` имена за изпълнимия файл; CLI приема традиционните `-display`,
   `-screens`, `-multiscreen`, `-help` и `-version` варианти.
+- Съвместно изграждане: CDE инсталира Swift `dtwm-swift` до C `dtwm`, без да
+  заменя референтния C изпълним файл.
+- XSMP вече има първа реална Swift/libSM връзка при `SESSION_MANAGER`, ICE
+  дескрипторът се обработва в същия poll цикъл като X11, а Swift отговаря на
+  save-yourself и die; пълната XSMP фаза и SM restart properties още липсват.
+- Taskbar-ът запазва стабилния ред от `_NET_CLIENT_LIST`, преглежда задачите
+  на страници при тесен панел и автоматично показва страницата на новия активен
+  прозорец; цветовата палитра на панела и рамките е уеднаквена към GNOME 2 /
+  Clearlooks стил.
 
 Това са частични реализации на поведенията, а не доказана пълна съвместимост.
 Подробният списък на текущия прототип е в `README.md`.
@@ -44,7 +58,7 @@
 | `WmIconBox.c`, `WmFeedback.c` | `IconBox.swift`, `FeedbackWindow.swift` | Частично |
 | `WmWsm.c`, `WmWsmLib/*.c` | `CdeWorkspaceBridge.swift` | WSM properties/actions са частични; двоичният WSM wire protocol не е пренесен |
 | `WmSignal.c` | `SignalCoordinator` в `main.swift`, shutdown в `WindowManager.swift` | Частично: SIGINT/SIGTERM/SIGHUP/SIGQUIT, SIGCHLD reaping и POSIX fatal-signal focus reset/close/re-raise са пренесени; оригиналната WSM conditional semantics не е |
-| `WmXSMP.c` | `SessionState.swift` | Само локални snapshot-и; XSMP клиентска сесия не е мигрирана |
+| `WmXSMP.c` | `SessionInterop.swift`, `SessionState.swift`, `X11EventLoop.swift` | Частично: Swift отваря libSM връзка, обработва ICE събития и изпълнява save/die callbacks; restart/clone/discard properties, XSMP phase protocol и CDE `dtwm.db`/proxy-client форматът още не са пренесени |
 | `WmError.c` | X error/IO error closures в `WindowManager.swift` | Частично: X error database request names и serial/resource diagnostics са добавени; Xt handlers и оригиналната managed-window error flag/context семантика не са |
 | `version.c` | `--version` в `main.swift` | Статичният release идентификатор `Motif mwm 2.3.4 Release.` е пренесен; идентификационният ELF string marker не е |
 

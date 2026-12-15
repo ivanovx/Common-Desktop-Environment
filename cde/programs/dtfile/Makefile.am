@@ -9,6 +9,9 @@ CLEANFILES = dtfile.config dtfile_error
 
 dist_config_DATA = dtfile.config
 
+applicationsdir = $(datadir)/applications
+dist_applications_DATA = dtfile.desktop
+
 dist_bin_SCRIPTS = dtfile_error dterror.ds
 
 dtfile_CPPFLAGS = -I./dtcopy -DSHAPE -D_ILS_MACROS -DSUN_PERF \

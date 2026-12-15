@@ -91,6 +91,10 @@ final class FileView {
             | XConst.structureNotifyMask | XConst.keyPressMask
         let win = canvas.makeWindow(x: 100, y: 100, width: width, height: height, overrideRedirect: false, eventMask: mask)
         canvas.attach(window: win, width: width, height: height)
+        var classHint = XClassHint(res_name: strdup("dtfile"), res_class: strdup("Dtfile"))
+        XSetClassHint(canvas.display, win, &classHint)
+        free(classHint.res_name)
+        free(classHint.res_class)
         wmDelete = canvas.atom("WM_DELETE_WINDOW")
         XSetWMProtocols(canvas.display, win, &wmDelete, 1)
         XMapRaised(canvas.display, win)

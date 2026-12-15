@@ -69,6 +69,8 @@ final class PanelApp {
     private var cdeWmWindow: Window?
     private var cdeWorkspaces: [Int] = []
     private var clients: [DesktopClient] = []
+    private var taskWindowOffset = 0
+    private var lastActiveWindow: Int?
 
     private var pressed: LayoutItem.Kind?
     private var lastClick: (kind: LayoutItem.Kind, time: Date)?
@@ -95,7 +97,8 @@ final class PanelApp {
         }
         guard let c = XCanvas(display: display) else { return nil }
         canvas = c
-        statusHeight = options.stats ? 14 : 0
+        // The dock is fixed to 45 px; keep diagnostics from changing its geometry.
+        statusHeight = 0
 
         let wsCount = options.workspaces ?? 4   // Dtwm.defs: workspaceCount 4 на екран 0
         workspaceCount = wsCount
@@ -213,7 +216,7 @@ final class PanelApp {
             tasks.append(Task.detached { for await s in mon.updates(every: 5) { st.setMonitor(key, s) } })
         }
 
-        if options.stats {
+        if options.stats, statusHeight > 0 {
             let collector = SystemStatsCollector()
             tasks.append(Task.detached { for await s in collector.updates(every: 5) { st.setStats(s) } })
         }
@@ -249,9 +252,21 @@ final class PanelApp {
     }
 
     private func relayoutIfNeeded(force: Bool = false) {
-        let newLayout = PanelLayout.dock(config, metrics: metrics, workspaceCount: workspaceCount,
-                                         displayWidth: canvas.screenWidth,
-                                         activeWindowCount: clients.count)
+        func makeLayout() -> PanelLayout {
+            PanelLayout.dock(config, metrics: metrics, workspaceCount: workspaceCount,
+                             displayWidth: canvas.screenWidth,
+                             activeWindowCount: clients.count,
+                             activeWindowOffset: taskWindowOffset)
+        }
+        var newLayout = makeLayout()
+        let visibleTasks = newLayout.items.reduce(into: 0) { count, item in
+            if case .activeWindow = item.kind { count += 1 }
+        }
+        let maximumOffset = max(0, clients.count - visibleTasks)
+        if taskWindowOffset > maximumOffset {
+            taskWindowOffset = maximumOffset
+            newLayout = makeLayout()
+        }
         guard force || newLayout != layout else { return }
         layout = newLayout
         let w = layout.width, h = layout.height + statusHeight
@@ -267,17 +282,22 @@ final class PanelApp {
     }
 
     private func readClients() {
-        let ids = canvas.longs(of: canvas.root, "_NET_CLIENT_LIST_STACKING")
-            ?? canvas.longs(of: canvas.root, "_NET_CLIENT_LIST") ?? []
+        // Client list order is stable as windows are raised. Use stacking order
+        // only for WMs that do not publish the EWMH client list.
+        let ids = canvas.longs(of: canvas.root, "_NET_CLIENT_LIST")
+            ?? canvas.longs(of: canvas.root, "_NET_CLIENT_LIST_STACKING") ?? []
         let desktop = canvas.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? currentWorkspace
         let dockTypes = [Int(canvas.atom("_NET_WM_WINDOW_TYPE_DOCK")),
                          Int(canvas.atom("_NET_WM_WINDOW_TYPE_DESKTOP"))]
         let skipTaskbar = Int(canvas.atom("_NET_WM_STATE_SKIP_TASKBAR"))
         let hidden = Int(canvas.atom("_NET_WM_STATE_HIDDEN"))
         let activeWindow = canvas.longs(of: canvas.root, "_NET_ACTIVE_WINDOW")?.first
+        let activeChanged = activeWindow != lastActiveWindow
+        lastActiveWindow = activeWindow
         var found: [DesktopClient] = []
 
-        for id in ids {
+        var seen: Set<Int> = []
+        for id in ids where seen.insert(id).inserted {
             let window = Window(id)
             let types = canvas.longs(of: window, "_NET_WM_WINDOW_TYPE") ?? []
             let states = canvas.longs(of: window, "_NET_WM_STATE") ?? []
@@ -295,6 +315,20 @@ final class PanelApp {
                                        isActive: activeWindow == id, isMinimized: states.contains(hidden)))
         }
         clients = found
+        if clients.isEmpty { taskWindowOffset = 0 }
+        else { taskWindowOffset = min(taskWindowOffset, clients.count - 1) }
+        if activeChanged, let activeWindow,
+           let activeIndex = clients.firstIndex(where: { Int($0.window) == activeWindow }) {
+            let capacityLayout = PanelLayout.dock(
+                config, metrics: metrics, workspaceCount: workspaceCount,
+                displayWidth: canvas.screenWidth, activeWindowCount: clients.count,
+                activeWindowOffset: 0
+            )
+            let pageSize = max(1, capacityLayout.items.reduce(into: 0) { count, item in
+                if case .activeWindow = item.kind { count += 1 }
+            })
+            taskWindowOffset = (activeIndex / pageSize) * pageSize
+        }
     }
 
     // MARK: - Събития
@@ -406,7 +440,8 @@ final class PanelApp {
         let item = layout.item(at: Int(e.x), Int(e.y))
         guard e.button == 1, let it = item else { return }
         switch it.kind {
-        case .control, .switchControl, .subpanelArrow, .activeWindow, .startButton:
+        case .control, .switchControl, .subpanelArrow, .activeWindow, .taskPage,
+             .fileManager, .textEditor, .startButton:
             pressed = it.kind
             needsRedraw = true
         default:
@@ -431,6 +466,21 @@ final class PanelApp {
                     canvas.activateWindow(clients[i].window)
                 }
             }
+        case .taskPage(let backward):
+            if was == item.kind {
+                let pageSize = max(1, layout.items.reduce(into: 0) { count, item in
+                    if case .activeWindow = item.kind { count += 1 }
+                })
+                taskWindowOffset = max(0, min(
+                    clients.count - pageSize,
+                    taskWindowOffset + (backward ? -pageSize : pageSize)
+                ))
+                relayoutIfNeeded(force: true)
+            }
+        case .fileManager:
+            if was == item.kind { launchFileManager(at: NSHomeDirectory()) }
+        case .textEditor:
+            if was == item.kind { launchTextEditor() }
         case .workspace(let i):
             if let wm = cdeWmWindow, i < cdeWorkspaces.count,
                let name = canvas.atomName(Atom(cdeWorkspaces[i])) {
@@ -492,6 +542,16 @@ final class PanelApp {
     private func runSubpanelItem(_ c: ControlSpec) { runPush(c, key: nil) }
 
     private func launch(_ a: PanelAction) {
+        // Make directory opening use the Swift CDE file manager even when the
+        // optional CDE action database is unavailable on this installation.
+        if a.name == "Open", let path = a.arguments.first {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                launchFileManager(at: path)
+                return
+            }
+        }
         if cdeWmWindow != nil {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -513,6 +573,54 @@ final class PanelApp {
         p.standardInput = FileHandle.nullDevice
         do { try p.run() } catch {
             FileHandle.standardError.write(Data("dtpanel: неуспешно стартиране на '\(command)': \(error)\n".utf8))
+        }
+    }
+
+    private func launchFileManager(at path: String) {
+        let process = Process()
+        let environment = ProcessInfo.processInfo.environment
+        let installedPath = environment["CDE_INSTALLATION_TOP"]
+            .map { URL(fileURLWithPath: $0).appendingPathComponent("bin/dtfile").path }
+        let executable = [installedPath, "/usr/dt/bin/dtfile"]
+            .compactMap { $0 }
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+        if let executable {
+            process.executableURL = URL(fileURLWithPath: executable)
+            process.arguments = ["-dir", path]
+        } else {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["dtfile", "-dir", path]
+        }
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            FileHandle.standardError.write(
+                Data("dtpanel: неуспешно стартиране на dtfile за \(path): \(error)\n".utf8)
+            )
+        }
+    }
+
+    private func launchTextEditor() {
+        let process = Process()
+        let environment = ProcessInfo.processInfo.environment
+        let installedPath = environment["CDE_INSTALLATION_TOP"]
+            .map { URL(fileURLWithPath: $0).appendingPathComponent("bin/dtpad").path }
+        let executable = [installedPath, "/usr/dt/bin/dtpad"]
+            .compactMap { $0 }
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+        if let executable {
+            process.executableURL = URL(fileURLWithPath: executable)
+            process.arguments = []
+        } else {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["dtpad"]
+        }
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            FileHandle.standardError.write(Data("dtpanel: неуспешно стартиране на dtpad: \(error)\n".utf8))
         }
     }
 
@@ -952,7 +1060,7 @@ final class PanelApp {
 
         for item in layout.items { draw(item, snap) }
 
-        if options.stats {
+        if options.stats, statusHeight > 0 {
             let strip = Rect(x: 0, y: layout.height, width: windowWidth, height: statusHeight)
             canvas.fill(strip, bg.darker.scaled(1.3))
             canvas.text(snap.stats.summary, x: 6, baseline: strip.y + statusHeight - 3, Palette.text)
@@ -1002,6 +1110,15 @@ final class PanelApp {
             canvas.text("Launch", x: lx + 1, baseline: baseline + 1, RGB(0x17440C))
             canvas.text("Launch", x: lx, baseline: baseline, RGB(0xFFFFFF))
 
+        case .fileManager, .textEditor:
+            canvas.fill(r, bg)
+            canvas.bevel(r, base: bg, raised: pressed != item.kind, thickness: 1)
+            let iconName = item.kind == .fileManager ? "Fphome" : "Dtpenpd"
+            let label = item.kind == .fileManager ? "File Manager" : "Text Editor"
+            let iconRect = Rect(x: r.x + (r.width - 18) / 2, y: r.y + 1,
+                                width: 18, height: 18)
+            drawIcon(named: iconName, in: iconRect, on: canvas, fallbackLabel: label)
+
         case .activeWindow(let index):
             guard clients.indices.contains(index) else { return }
             canvas.verticalGradient(r, top: clients[index].isActive ? Palette.taskActiveTop : Palette.taskTop,
@@ -1028,6 +1145,15 @@ final class PanelApp {
             }
             canvas.centeredText(fitted, in: r, clients[index].isActive
                                  ? RGB(JDSTheme.panelTextLight) : Palette.text)
+
+        case .taskPage(let backward):
+            canvas.bevel(r, base: bg, raised: pressed != item.kind, thickness: 1)
+            let cx = r.x + r.width / 2
+            let cy = r.y + r.height / 2
+            let points = backward
+                ? [(cx + 3, cy - 5), (cx + 3, cy + 5), (cx - 3, cy)]
+                : [(cx - 3, cy - 5), (cx - 3, cy + 5), (cx + 3, cy)]
+            canvas.triangle(points, Palette.text)
 
         case .clock:
             drawLCDClock(r, snap.now)
@@ -1066,8 +1192,11 @@ final class PanelApp {
         canvas.bevel(r, base: bg, raised: !isPressed, thickness: 2)
 
         let off = isPressed ? 1 : 0
-        let iconRect = Rect(x: r.x + metrics.padding + off, y: r.y + metrics.padding + off,
-                            width: metrics.iconSize, height: metrics.iconSize)
+        let iconRect = Rect(
+            x: r.x + max(0, (r.width - metrics.iconSize) / 2) + off,
+            y: r.y + max(0, (r.height - metrics.iconSize) / 2) + off,
+            width: min(metrics.iconSize, r.width), height: min(metrics.iconSize, r.height)
+        )
 
         switch c.type {
         case .clock:
@@ -1133,17 +1262,16 @@ final class PanelApp {
     }
 
     private func drawLCDClock(_ r: Rect, _ now: Date) {
-        let face = Rect(x: r.x + 3, y: 2, width: max(1, r.width - 6), height: r.height - 4)
+        let face = Rect(x: r.x + 3, y: 1, width: max(1, r.width - 6), height: r.height - 2)
         canvas.fill(face, RGB(JDSTheme.clockFace))
         canvas.bevel(face, base: RGB(JDSTheme.panelBorder), raised: false, thickness: 1)
 
         let value = DateFormatting.format(now, "%H:%M:%S")
-        let digitWidth = 12
-        let digitHeight = 18
-        let colonWidth = 5
+        let digitWidth = 14
+        let colonWidth = 6
         let textWidth = value.reduce(0) { $0 + ($1 == ":" ? colonWidth : digitWidth) + 1 } - 1
         var x = face.x + max(2, (face.width - textWidth) / 2)
-        let y = face.y + max(1, (face.height - digitHeight) / 2)
+        let y = face.y + 1
         let masks: [Character: UInt8] = [
             "0": 0b0111111, "1": 0b0000110, "2": 0b1011011, "3": 0b1001111,
             "4": 0b1100110, "5": 0b1101101, "6": 0b1111101, "7": 0b0000111,
@@ -1153,27 +1281,32 @@ final class PanelApp {
         for character in value {
             if character == ":" {
                 let dot = RGB(JDSTheme.clockSegment)
-                canvas.fill(Rect(x: x + 1, y: y + 5, width: 2, height: 2), dot)
-                canvas.fill(Rect(x: x + 1, y: y + 12, width: 2, height: 2), dot)
+                canvas.fill(Rect(x: x + 2, y: y + 6, width: 2, height: 3), dot)
+                canvas.fill(Rect(x: x + 2, y: y + 14, width: 2, height: 3), dot)
                 x += colonWidth + 1
                 continue
             }
 
             let mask = masks[character] ?? 0
             let segments: [(UInt8, Rect)] = [
-                (0b0000001, Rect(x: x + 2, y: y, width: 8, height: 2)),
-                (0b0000010, Rect(x: x + 9, y: y + 2, width: 2, height: 6)),
-                (0b0000100, Rect(x: x + 9, y: y + 10, width: 2, height: 6)),
-                (0b0001000, Rect(x: x + 2, y: y + 16, width: 8, height: 2)),
-                (0b0010000, Rect(x: x + 1, y: y + 10, width: 2, height: 6)),
-                (0b0100000, Rect(x: x + 1, y: y + 2, width: 2, height: 6)),
-                (0b1000000, Rect(x: x + 2, y: y + 8, width: 8, height: 2)),
+                (0b0000001, Rect(x: x + 2, y: y, width: 10, height: 2)),
+                (0b0000010, Rect(x: x + 11, y: y + 2, width: 2, height: 8)),
+                (0b0000100, Rect(x: x + 11, y: y + 12, width: 2, height: 8)),
+                (0b0001000, Rect(x: x + 2, y: y + 20, width: 10, height: 2)),
+                (0b0010000, Rect(x: x, y: y + 12, width: 2, height: 8)),
+                (0b0100000, Rect(x: x, y: y + 2, width: 2, height: 8)),
+                (0b1000000, Rect(x: x + 2, y: y + 10, width: 10, height: 2)),
             ]
             for (bit, segment) in segments {
                 canvas.fill(segment, RGB(mask & bit == bit ? JDSTheme.clockSegment : JDSTheme.clockSegmentOff))
             }
             x += digitWidth + 1
         }
+        canvas.centeredText(
+            DateFormatting.format(now, "%d/%m/%Y"),
+            in: Rect(x: face.x + 2, y: face.y + 24, width: face.width - 4, height: 15),
+            RGB(JDSTheme.clockSegment)
+        )
     }
 
     private func drawDate(_ r: Rect, _ now: Date, format: String?) {

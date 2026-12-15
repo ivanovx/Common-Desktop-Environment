@@ -21,6 +21,10 @@
 | ls -l изглед „attributes“             | `AttributeFormatter`                                   |
 
 Изпълними файлове: `dtfile` (X11 изглед), `dtfile_copy` (CLI, с опциите на оригинала).
+В CDE инсталацията Swift `dtfile` заема стандартния път `bin/dtfile`, който се
+използва от действията `OpenFolder`, `DtfileHome` и Trash. Прозорците му са
+обикновени X11 прозорци с `WM_CLASS=Dtfile` и се управляват от избрания `mwm`
+или `dtwm`, включително Swift вариантите.
 
 ## Сглобяване
 

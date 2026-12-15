@@ -261,6 +261,7 @@ final class WindowManager {
     private var iconBoxes: [Int: IconBox] = [:]
     private var workspaceForIconBox: [Window: Int] = [:]
     private let sessionStore: SessionStore
+    private var sessionInterop: SessionInterop?
     private let applicationName: String?
     private let applicationIdentity: String
     private var commandLineResourceDatabase = ResourceDatabase()
@@ -585,6 +586,16 @@ final class WindowManager {
         )
         installConfiguredKeyBindings()
         installConfiguredButtonBindings()
+        if ProcessInfo.processInfo.environment["SESSION_MANAGER"] != nil {
+            sessionInterop = SessionInterop.connect(
+                previousClientID: ProcessInfo.processInfo.environment["SM_CLIENT_ID"],
+                onSave: { [weak self] in
+                    guard let self else { return false }
+                    return self.saveSession()
+                },
+                onDie: { [weak self] in self?.requestSignalShutdown() }
+            )
+        }
         notifySessionManagerReady()
     }
 
@@ -607,7 +618,12 @@ final class WindowManager {
     }
 
     func run() throws {
-        X11EventLoop(display: display, dispatch: process)
+        X11EventLoop(
+            display: display,
+            sessionFileDescriptor: sessionInterop?.fileDescriptor,
+            dispatch: process,
+            processSessionMessages: { [weak self] in _ = self?.sessionInterop?.processMessages() }
+        )
             .run(while: { !self.shouldQuit }, onTimer: { self.frontPanel?.tick() })
         shutdown()
     }
@@ -628,6 +644,8 @@ final class WindowManager {
         guard !isShuttingDown else { return }
         isShuttingDown = true
         saveSession()
+        sessionInterop?.close()
+        sessionInterop = nil
         for managed in windows.values.sorted(by: { $0.client < $1.client }) {
             if windows[managed.client] != nil { unmanage(managed, destroyed: false) }
         }
@@ -4530,7 +4548,8 @@ final class WindowManager {
         }
     }
 
-    private func saveSession() {
+    @discardableResult
+    private func saveSession() -> Bool {
         let states = windows.values.compactMap { managed -> WindowSessionState? in
             let geometry = currentFrameRect(managed)
             let identifier = readStringProperty(smClientId, from: managed.client)
@@ -4558,8 +4577,10 @@ final class WindowManager {
             for managed in windows.values where supportsProtocol(wmSaveYourself, client: managed.client) {
                 sendProtocol(wmSaveYourself, to: managed.client, timestamp: lastUserTime)
             }
+            return true
         } catch {
             report("cannot save session \(sessionStore.fileURL.path): \(error)")
+            return false
         }
     }
 

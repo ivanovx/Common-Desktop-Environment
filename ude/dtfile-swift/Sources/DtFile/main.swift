@@ -35,7 +35,9 @@ if let path = listPath {
 }
 
 if options.noView {
-    print("dtfile: режимът -noview (сървър за други клиенти през ToolTalk) не е реализиран.")
+    // CDE starts this mode as a headless ToolTalk file-manager service. Visible
+    // file views are launched directly by the OpenFolder actions; until the
+    // ToolTalk service is ported, keep autostart quiet and successful.
     exit(0)
 }
 if options.session != nil { FileHandle.standardError.write(Data("dtfile: -session не се поддържа, пропуснато\n".utf8)) }

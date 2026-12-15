@@ -52,7 +52,10 @@ public struct LayoutItem: Equatable, Sendable {
         case handle(left: Bool)
         case sideFrame(left: Bool)
         case startButton
+        case fileManager
+        case textEditor
         case activeWindow(index: Int)
+        case taskPage(backward: Bool)
         case clock
         case control(box: Int, index: Int)
         case subpanelArrow(box: Int, index: Int)
@@ -144,11 +147,11 @@ public struct PanelLayout: Equatable, Sendable {
     /// workspace switcher and an LCD clock at the far right.
     public static func dock(_ config: FpConfiguration, metrics m: PanelMetrics,
                             workspaceCount: Int, displayWidth: Int,
-                            activeWindowCount: Int) -> PanelLayout {
+                            activeWindowCount: Int, activeWindowOffset: Int = 0) -> PanelLayout {
         let width = max(displayWidth, 1)
-        let panelHeight = 26
+        let panelHeight = 45
         let startWidth = min(90, max(76, width / 12))
-        let clockWidth = min(112, max(100, width / 9))
+        let clockWidth = min(158, max(146, width / 7))
         let workspaceCount = max(1, workspaceCount)
         let workspaceWidth = min(width / 3, max(74, workspaceCount * 22 + 8))
         let clockX = max(startWidth, width - clockWidth)
@@ -164,13 +167,20 @@ public struct PanelLayout: Equatable, Sendable {
                 candidates.append((box: boxIndex, index: controlIndex))
             }
         }
-        let controlSlotWidth = min(max(m.iconSize + 8, 24), 32)
-        let availableControlWidth = max(workspaceX - startWidth - 190, 0)
+        let controlSlotWidth = 24
+        let launcherIconsWidth = 2 * controlSlotWidth
+        let launcherEnd = startWidth + launcherIconsWidth
+        let availableControlWidth = max(workspaceX - launcherEnd - 184, 0)
         let visibleControlCount = min(candidates.count, availableControlWidth / controlSlotWidth)
-        let controlsStart = startWidth
+        let controlsStart = launcherEnd
         var items: [LayoutItem] = [
             .init(kind: .startButton,
-                  rect: Rect(x: 0, y: 0, width: startWidth, height: panelHeight)),
+                  rect: Rect(x: 0, y: 23, width: startWidth, height: 21)),
+            .init(kind: .fileManager,
+                  rect: Rect(x: startWidth, y: 23, width: controlSlotWidth, height: 21)),
+            .init(kind: .textEditor,
+                  rect: Rect(x: startWidth + controlSlotWidth, y: 23,
+                             width: controlSlotWidth, height: 21)),
         ]
 
         for slot in 0..<visibleControlCount {
@@ -178,12 +188,12 @@ public struct PanelLayout: Equatable, Sendable {
             let x = controlsStart + slot * controlSlotWidth
             items.append(.init(
                 kind: .control(box: candidate.box, index: candidate.index),
-                rect: Rect(x: x, y: 1, width: controlSlotWidth, height: panelHeight - 2)
+                rect: Rect(x: x, y: 23, width: controlSlotWidth, height: 21)
             ))
             if config.boxes[candidate.box].controls[candidate.index].subpanel != nil {
                 items.append(.init(
                     kind: .subpanelArrow(box: candidate.box, index: candidate.index),
-                    rect: Rect(x: x + controlSlotWidth - 10, y: 0, width: 10, height: 10)
+                    rect: Rect(x: x + controlSlotWidth - 10, y: 23, width: 10, height: 10)
                 ))
             }
         }
@@ -191,13 +201,37 @@ public struct PanelLayout: Equatable, Sendable {
         let taskStart = controlsStart + visibleControlCount * controlSlotWidth
         let taskWidth = max(workspaceX - taskStart, 0)
         if activeWindowCount > 0, taskWidth > 0 {
-            let buttonWidth = min(240, max(1, taskWidth / activeWindowCount))
-            let visibleTaskCount = min(activeWindowCount, taskWidth / buttonWidth)
-            for index in 0..<visibleTaskCount {
+            let minimumTaskWidth = 92
+            let rawColumns = min(3, max(1, taskWidth / minimumTaskWidth))
+            let needsPaging = activeWindowCount > rawColumns * 2
+            let pageButtonWidth = needsPaging ? min(18, max(taskWidth / 6, 1)) : 0
+            let tasksWidth = max(taskWidth - 2 * pageButtonWidth, 1)
+            let columns = min(3, max(1, tasksWidth / minimumTaskWidth))
+            let visibleTaskCount = min(activeWindowCount, columns * 2)
+            let lastOffset = max(0, activeWindowCount - visibleTaskCount)
+            let offset = min(max(activeWindowOffset, 0), lastOffset)
+            let buttonWidth = max(1, tasksWidth / columns)
+            if needsPaging, offset > 0 {
                 items.append(.init(
-                    kind: .activeWindow(index: index),
-                    rect: Rect(x: taskStart + index * buttonWidth, y: 2,
-                               width: buttonWidth, height: panelHeight - 4)
+                    kind: .taskPage(backward: true),
+                    rect: Rect(x: taskStart, y: 1, width: pageButtonWidth, height: 43)
+                ))
+            }
+            for index in 0..<visibleTaskCount {
+                let slot = index
+                let row = slot / columns
+                let column = slot % columns
+                items.append(.init(
+                    kind: .activeWindow(index: offset + index),
+                    rect: Rect(x: taskStart + pageButtonWidth + column * buttonWidth,
+                               y: row == 0 ? 1 : 23, width: buttonWidth, height: 21)
+                ))
+            }
+            if needsPaging, offset + visibleTaskCount < activeWindowCount {
+                items.append(.init(
+                    kind: .taskPage(backward: false),
+                    rect: Rect(x: taskStart + taskWidth - pageButtonWidth, y: 1,
+                               width: pageButtonWidth, height: 43)
                 ))
             }
         }
@@ -208,7 +242,7 @@ public struct PanelLayout: Equatable, Sendable {
             guard x + workspaceButtonWidth <= clockX - 3 else { break }
             items.append(.init(
                 kind: .workspace(index: index),
-                rect: Rect(x: x, y: 3, width: workspaceButtonWidth, height: panelHeight - 6)
+                rect: Rect(x: x, y: 23, width: workspaceButtonWidth, height: 21)
             ))
         }
 

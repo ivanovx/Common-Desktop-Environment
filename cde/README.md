@@ -70,6 +70,12 @@ private Swift toolchain. The legacy C window manager remains available as
 testing. To test it through `dtsession`, set `Dtsession*wmStartupCommand` to the
 installed `dtwm-swift` path. `dtsession` disables the duplicate built-in panel
 and starts `dtpanel` after Swift `dtwm` sends its CDE-ready notification.
+The installed `dtfile` command is the Swift file manager: CDE's `OpenFolder`,
+`DtfileHome`, and Trash actions resolve to it, and the panel launches it for
+directory-open requests. Its windows carry `WM_CLASS=Dtfile`, so the selected
+C or Swift window manager manages them as ordinary application windows. A
+desktop entry is installed for `inode/directory`; outside CDE you can select it
+as the preferred handler with `xdg-mime default dtfile.desktop inode/directory`.
 
 For example, add this resource to `~/.Xdefaults`, using your CDE prefix:
 
