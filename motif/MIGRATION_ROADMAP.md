@@ -80,8 +80,8 @@ behavior belong in Swift.
 
 ## Immediate next work
 
-Implement the XSMP lifecycle in Swift. `SessionInterop.swift` currently imports
-libSM/libICE and defines local session-state models, but does not open an XSMP
-connection. The C reference is `clients/mwm/WmXSMP.c` and
-`clients/dtwm/WmXSMP.c`; their CDE-specific client resource database behavior
-must be ported in addition to the protocol callbacks.
+Stabilize the existing window lifecycle, focus, stacking, and EWMH properties,
+then complete the XSMP callback phases and restart properties. A first Swift
+libSM/libICE connection and save/die callback bridge now exist, but the CDE
+resource database behavior is still missing. The actionable backlog is in
+`TODO.md`; C references are `clients/mwm/WmXSMP.c` and `clients/dtwm/WmXSMP.c`.

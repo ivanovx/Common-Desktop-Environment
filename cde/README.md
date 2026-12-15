@@ -70,6 +70,11 @@ private Swift toolchain. The legacy C window manager remains available as
 testing. To test it through `dtsession`, set `Dtsession*wmStartupCommand` to the
 installed `dtwm-swift` path. `dtsession` disables the duplicate built-in panel
 and starts `dtpanel` after Swift `dtwm` sends its CDE-ready notification.
+The Swift session-process supervisor is installed separately as
+`dtsession-swift`; the original C `dtsession` remains the default. The Swift
+implementation is an early port and does not yet implement XSMP save/restore,
+the CDE lock/logout UI, or the full legacy startup-file behavior. See
+`../ude/dtsession-swift/README.md` for current coverage and side-by-side testing.
 The installed `dtfile` command is the Swift file manager: CDE's `OpenFolder`,
 `DtfileHome`, and Trash actions resolve to it, and the panel launches it for
 directory-open requests. Its windows carry `WM_CLASS=Dtfile`, so the selected

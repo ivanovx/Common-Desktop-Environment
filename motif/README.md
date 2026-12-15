@@ -41,6 +41,10 @@ DISPLAY=:2 swift run dtwm
 
 ## Current prototype
 
+See [`TODO.md`](TODO.md) for the prioritized remaining work and
+[`MIGRATION_STATUS.md`](MIGRATION_STATUS.md) for the current C-to-Swift module
+inventory.
+
 These are partial implementations, not claims of complete protocol or behavior
 compatibility. Runtime parity with the original window manager is unverified.
 

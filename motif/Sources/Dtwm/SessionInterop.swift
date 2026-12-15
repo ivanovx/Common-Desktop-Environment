@@ -86,7 +86,7 @@ final class SessionInterop {
     @discardableResult
     func processMessages() -> Bool {
         guard let handle else { return false }
-        return dtwm_sm_process_messages(handle) == Int32(IceProcessMessagesSuccess)
+        return dtwm_sm_process_messages(handle) != 0
     }
 
     func saveYourselfDone(success: Bool) {

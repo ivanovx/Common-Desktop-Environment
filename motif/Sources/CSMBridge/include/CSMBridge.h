@@ -19,6 +19,7 @@ void *dtwm_sm_open(const char *previous_client_id,
                    size_t error_buffer_size);
 int dtwm_sm_connection_fd(void *connection);
 const char *dtwm_sm_client_id(void *connection);
+/* Returns 1 when libICE reports success, otherwise 0. */
 int dtwm_sm_process_messages(void *connection);
 void dtwm_sm_save_yourself_done(void *connection, int success);
 void dtwm_sm_close(void *connection);

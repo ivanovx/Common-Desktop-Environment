@@ -103,11 +103,11 @@ const char *dtwm_sm_client_id(void *connection) {
 }
 
 int dtwm_sm_process_messages(void *connection) {
-    if (!connection) return IceProcessMessagesIOError;
+    if (!connection) return 0;
     DtwmSMHandle *handle = (DtwmSMHandle *)connection;
     IceConn ice = SmcGetIceConnection(handle->connection);
-    if (!ice) return IceProcessMessagesIOError;
-    return (int)IceProcessMessages(ice, NULL, NULL);
+    if (!ice) return 0;
+    return IceProcessMessages(ice, NULL, NULL) == IceProcessMessagesSuccess ? 1 : 0;
 }
 
 void dtwm_sm_save_yourself_done(void *connection, int success) {
