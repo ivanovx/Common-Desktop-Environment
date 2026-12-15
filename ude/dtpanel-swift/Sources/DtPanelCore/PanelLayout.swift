@@ -154,16 +154,14 @@ public struct PanelLayout: Equatable, Sendable {
         let clockX = max(startWidth, width - clockWidth)
         let workspaceX = max(startWidth, clockX - workspaceWidth)
 
-        let candidates: [(box: Int, index: Int)] = config.boxes.enumerated().flatMap { boxEntry in
-            let boxIndex = boxEntry.offset
-            return boxEntry.element.controls.enumerated().compactMap { controlEntry in
-                let controlIndex = controlEntry.offset
-                let node = controlEntry.element
+        var candidates: [(box: Int, index: Int)] = []
+        for (boxIndex, box) in config.boxes.enumerated() {
+            for (controlIndex, node) in box.controls.enumerated() {
                 let control = node.control
                 guard !control.delete, control.type != .client,
                       control.pushAction != nil || control.fileName != nil
-                        || control.icon != nil || node.subpanel != nil else { return nil }
-                return (boxIndex, controlIndex)
+                        || control.icon != nil || node.subpanel != nil else { continue }
+                candidates.append((box: boxIndex, index: controlIndex))
             }
         }
         let controlSlotWidth = min(max(m.iconSize + 8, 24), 32)
