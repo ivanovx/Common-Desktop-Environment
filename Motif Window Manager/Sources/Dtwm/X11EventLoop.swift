@@ -1,4 +1,5 @@
 import CX11
+import Foundation
 
 /// Swift equivalent of XtAppNextEvent/XtDispatchEvent for this WM's
 /// non-widget Xlib windows. WindowManager's dispatcher routes each event to
@@ -12,11 +13,21 @@ final class X11EventLoop {
         self.dispatch = dispatch
     }
 
-    func run(while shouldContinue: () -> Bool) {
+    func run(while shouldContinue: () -> Bool, onTimer: () -> Void = {}) {
+        var nextTimer = Date().addingTimeInterval(1)
         while shouldContinue() {
-            var event = XEvent()
-            XNextEvent(display, &event)
-            dispatch(event)
+            if XPending(display) == 0 {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            if XPending(display) > 0 {
+                var event = XEvent()
+                XNextEvent(display, &event)
+                dispatch(event)
+            }
+            if Date() >= nextTimer {
+                onTimer()
+                nextTimer = Date().addingTimeInterval(1)
+            }
         }
     }
 }

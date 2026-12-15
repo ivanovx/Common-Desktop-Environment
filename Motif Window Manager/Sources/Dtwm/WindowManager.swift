@@ -240,6 +240,12 @@ final class WindowManager {
     private var pressedControl: (client: Window, control: FrameControl)?
     private var popupMenu: PopupMenu?
     private var popupTarget: ManagedWindow?
+    private var workspacePresenceDialog: WorkspacePresenceDialog?
+    private var workspacePresenceTarget: Window?
+    private var instantTitleDialog: InstantTitleDialog?
+    private var instantTitleTarget: Window?
+    private var versionDialog: VersionDialog?
+    private var frontPanel: FrontPanel?
     private var clientCommandMenus: [String: MwmMenu] = [:]
     private var focusConfiguration = FocusConfiguration()
     private var resources = MwmResources()
@@ -297,6 +303,7 @@ final class WindowManager {
     private let netFrameExtents: Atom
     private let netWmPing: Atom
     private let netWmVisibleName: Atom
+    private let netWmVisibleIconName: Atom
     private let netSupportingWmCheck: Atom
     private let targets: Atom
     private let multiple: Atom
@@ -457,6 +464,7 @@ final class WindowManager {
         netFrameExtents = XInternAtom(display, "_NET_FRAME_EXTENTS", 0)
         netWmPing = XInternAtom(display, "_NET_WM_PING", 0)
         netWmVisibleName = XInternAtom(display, "_NET_WM_VISIBLE_NAME", 0)
+        netWmVisibleIconName = XInternAtom(display, "_NET_WM_VISIBLE_ICON_NAME", 0)
         netSupportingWmCheck = XInternAtom(display, "_NET_SUPPORTING_WM_CHECK", 0)
         targets = XInternAtom(display, "TARGETS", 0)
         multiple = XInternAtom(display, "MULTIPLE", 0)
@@ -539,6 +547,14 @@ final class WindowManager {
 
     deinit {
         cdeBridge = nil
+        workspacePresenceDialog?.close()
+        workspacePresenceDialog = nil
+        instantTitleDialog?.close()
+        instantTitleDialog = nil
+        versionDialog?.close()
+        versionDialog = nil
+        frontPanel?.close()
+        frontPanel = nil
         iconBitmapCache = nil
         feedback.close()
         XCloseDisplay(display)
@@ -551,16 +567,21 @@ final class WindowManager {
         claimSelections()
         publishSupportedAtoms()
         publishWorkspaceProperties()
+        setupFrontPanel()
         loadSession()
         adoptExistingWindows()
         updateWorkarea()
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current
+        )
         installConfiguredKeyBindings()
         installConfiguredButtonBindings()
     }
 
     func run() throws {
         X11EventLoop(display: display, dispatch: process)
-            .run(while: { !self.shouldQuit })
+            .run(while: { !self.shouldQuit }, onTimer: { self.frontPanel?.tick() })
         shutdown()
     }
 
@@ -780,13 +801,21 @@ final class WindowManager {
         }
         switch event.type {
         case XEventKind.keyPress:
-            handleKeyPress(event.xkey)
+            if !handleInstantTitleKeyPress(event.xkey) { handleKeyPress(event.xkey) }
         case XEventKind.mapRequest:
             handleMapRequest(event.xmaprequest)
         case XEventKind.configureRequest:
             handleConfigureRequest(event.xconfigurerequest)
         case XEventKind.expose:
-            if let box = iconBoxes.values.first(where: { $0.window == event.xexpose.window }) {
+            if frontPanel?.window == event.xexpose.window {
+                frontPanel?.render()
+            } else if versionDialog?.window == event.xexpose.window {
+                versionDialog?.render()
+            } else if instantTitleDialog?.windowID == event.xexpose.window {
+                instantTitleDialog?.render()
+            } else if workspacePresenceDialog?.windowID == event.xexpose.window {
+                workspacePresenceDialog?.render()
+            } else if let box = iconBoxes.values.first(where: { $0.window == event.xexpose.window }) {
                 box.render()
             } else if let client = clientForIcon[event.xexpose.window], let managed = windows[client] {
                 managed.icon?.render(active: managed.active)
@@ -796,7 +825,11 @@ final class WindowManager {
                 handleExpose(event.xexpose)
             }
         case XEventKind.buttonPress:
-            if !handlePopupButtonPress(event.xbutton) {
+            if !handleFrontPanelButtonPress(event.xbutton),
+               !handleVersionButtonPress(event.xbutton),
+               !handleInstantTitleButtonPress(event.xbutton),
+               !handleWorkspacePresenceButtonPress(event.xbutton),
+               !handlePopupButtonPress(event.xbutton) {
                 if let box = iconBoxes.values.first(where: { $0.window == event.xbutton.window }) {
                     if !box.handleScroll(
                         button: event.xbutton.button, x: Int(event.xbutton.x), y: Int(event.xbutton.y)
@@ -1490,7 +1523,7 @@ final class WindowManager {
     }
 
     private func updateEwmhState(_ managed: ManagedWindow, atom: Atom, action: Int) {
-        guard atom != 0 else { return }
+        guard atom != 0, (0...2).contains(action) else { return }
         func requested(_ enabled: Bool) -> Bool {
             action == 1 || (action == 2 && !enabled)
         }
@@ -1523,6 +1556,10 @@ final class WindowManager {
             draw(managed)
         } else if atom == netWmStateModal {
             managed.modal = requested(managed.modal)
+            installModalGrab()
+        }
+        if atom == netWmStateAbove || atom == netWmStateBelow {
+            publishClientStackingList()
         }
     }
 
@@ -2140,6 +2177,63 @@ final class WindowManager {
                 Int32(buffer.count)
             )
         }
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current
+        )
+    }
+
+    private func setupFrontPanel() {
+        guard applicationIdentity == "dtwm" else { return }
+        let panel = FrontPanel(display: display, root: root, visual: visual, screen: screen)
+        frontPanel = panel
+        let windowTypes = [Int(netWmWindowTypeDock)]
+        windowTypes.withUnsafeBufferPointer { buffer in
+            _ = XChangeProperty(
+                display, panel.window, netWmWindowType, Atom(4), 32, 0,
+                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
+                Int32(buffer.count)
+            )
+        }
+        let screenWidth = Int(XDisplayWidth(display, screen))
+        let strut = [0, 0, 0, panel.height]
+        let partial = [0, 0, 0, panel.height, 0, 0, 0, 0, 0, 0, 0, screenWidth - 1]
+        for (propertyName, values) in [("_NET_WM_STRUT", strut), ("_NET_WM_STRUT_PARTIAL", partial)] {
+            let property = XInternAtom(display, propertyName, 0)
+            values.withUnsafeBufferPointer { buffer in
+                _ = XChangeProperty(
+                    display, panel.window, property, Atom(6), 32, 0,
+                    buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
+                    Int32(buffer.count)
+                )
+            }
+        }
+        panel.show(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current
+        )
+        registerDesktopWindow(panel.window)
+    }
+
+    private func handleFrontPanelButtonPress(_ event: XButtonEvent) -> Bool {
+        guard frontPanel?.window == event.window,
+              let control = frontPanel?.control(at: Int(event.x), y: Int(event.y)) else { return false }
+        switch control {
+        case .rootMenu:
+            let menuHeight = (configuration.menus[resources.rootMenu]?.items.count ?? 6) * 24 + 4
+            let menuY = max(
+                0,
+                Int(XDisplayHeight(display, screen)) - (frontPanel?.height ?? 46) - menuHeight - 4
+            )
+            openMenu(named: resources.rootMenu, for: nil, at: (x: Int(event.x_root), y: menuY))
+        case .version:
+            execute(.version, for: nil, timestamp: event.time)
+        case .workspace(let index):
+            selectWorkspace(index)
+        case .clock:
+            break
+        }
+        return true
     }
 
     private func selectWorkspace(_ index: Int, activateVisible: Bool = true) {
@@ -2150,6 +2244,10 @@ final class WindowManager {
         }
         guard index != workspaces.current, workspaces.select(index) else { return }
         writeCardinal(workspaces.current, to: root, property: netCurrentDesktop)
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current
+        )
         cdeBridge?.publishCurrent(index)
         for managed in windows.values {
             updateVisibility(managed)
@@ -3235,6 +3333,26 @@ final class WindowManager {
             }
             publishWorkspaceProperties()
             rebuildWorkspaceBridge()
+        case .workspacePresence:
+            guard let managed else {
+                report("f.workspace_presence requires a client window")
+                return
+            }
+            showWorkspacePresence(for: managed)
+        case .rename:
+            guard let managed else {
+                report("f.rename requires a client window")
+                return
+            }
+            showInstantTitleDialog(for: transientLeader(of: managed))
+        case .version:
+            if versionDialog == nil {
+                versionDialog = VersionDialog(display: display, root: root, visual: visual)
+            }
+            versionDialog?.show(
+                screenWidth: Int(XDisplayWidth(display, screen)),
+                screenHeight: Int(XDisplayHeight(display, screen))
+            )
         case .occupyAllWorkspaces:
             if let managed {
                 managed.workspace = nil
@@ -3436,6 +3554,129 @@ final class WindowManager {
         } catch {
             report("cannot rebuild CDE workspace bridge: \(error)")
         }
+    }
+
+    private func showWorkspacePresence(for managed: ManagedWindow) {
+        if workspacePresenceDialog == nil {
+            workspacePresenceDialog = WorkspacePresenceDialog(display: display, root: root, visual: visual)
+        }
+        workspacePresenceTarget = managed.client
+        let geometry = currentFrameRect(managed)
+        workspacePresenceDialog?.show(
+            title: managed.minimized ? "Icon: \(managed.title)" : "Window: \(managed.title)",
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current,
+            selected: managed.occupiedWorkspaces,
+            x: geometry.x + 24,
+            y: geometry.y + 32,
+            screenWidth: Int(XDisplayWidth(display, screen)),
+            screenHeight: Int(XDisplayHeight(display, screen))
+        )
+    }
+
+    private func handleWorkspacePresenceButtonPress(_ event: XButtonEvent) -> Bool {
+        guard workspacePresenceDialog?.windowID == event.window,
+              let dialog = workspacePresenceDialog else { return false }
+        switch dialog.handleButton(button: event.button, x: Int(event.x), y: Int(event.y)) {
+        case .pending:
+            break
+        case .cancel:
+            closeWorkspacePresence()
+        case .apply(let selection):
+            if let client = workspacePresenceTarget, let managed = windows[client] {
+                for box in iconBoxes.values { box.remove(client: managed.client) }
+                if let selection, !selection.isEmpty {
+                    managed.occupiedWorkspaces = selection
+                    managed.workspace = selection.contains(workspaces.current)
+                        ? workspaces.current : selection.min()
+                } else if selection == nil {
+                    managed.occupiedWorkspaces = nil
+                    managed.workspace = nil
+                }
+                if selection == nil || !(selection ?? []).isEmpty {
+                    publishWindowWorkspace(managed)
+                    updateVisibility(managed)
+                    if managed.minimized { showIcon(for: managed) }
+                    reconcileActiveWindow()
+                }
+            }
+            closeWorkspacePresence()
+        }
+        return true
+    }
+
+    private func closeWorkspacePresence() {
+        workspacePresenceDialog?.close()
+        workspacePresenceDialog = nil
+        workspacePresenceTarget = nil
+    }
+
+    private func showInstantTitleDialog(for managed: ManagedWindow) {
+        if instantTitleDialog == nil {
+            instantTitleDialog = InstantTitleDialog(display: display, root: root, visual: visual)
+        }
+        instantTitleTarget = managed.client
+        let geometry = currentFrameRect(managed)
+        instantTitleDialog?.show(
+            value: managed.title,
+            x: geometry.x + 32,
+            y: geometry.y + 44,
+            screenWidth: Int(XDisplayWidth(display, screen)),
+            screenHeight: Int(XDisplayHeight(display, screen))
+        )
+    }
+
+    private func handleInstantTitleKeyPress(_ event: XKeyEvent) -> Bool {
+        guard instantTitleDialog?.windowID == event.window,
+              let dialog = instantTitleDialog else { return false }
+        applyInstantTitleResult(dialog.handleKey(event))
+        return true
+    }
+
+    private func handleInstantTitleButtonPress(_ event: XButtonEvent) -> Bool {
+        guard instantTitleDialog?.windowID == event.window,
+              let dialog = instantTitleDialog else { return false }
+        applyInstantTitleResult(dialog.handleButton(x: Int(event.x), y: Int(event.y)))
+        return true
+    }
+
+    private func handleVersionButtonPress(_ event: XButtonEvent) -> Bool {
+        guard versionDialog?.window == event.window else { return false }
+        _ = versionDialog?.handleButton(x: Int(event.x), y: Int(event.y))
+        if versionDialog?.window == 0 { versionDialog = nil }
+        return true
+    }
+
+    private func applyInstantTitleResult(_ result: InstantTitleDialog.Result) {
+        switch result {
+        case .pending:
+            break
+        case .cancel:
+            closeInstantTitleDialog()
+        case .save(let title):
+            if let client = instantTitleTarget, let managed = windows[client] {
+                if title.isEmpty {
+                    XDeleteProperty(display, client, netWmVisibleName)
+                    XDeleteProperty(display, client, netWmVisibleIconName)
+                    managed.title = readTitle(client)
+                } else {
+                    writeUtf8(title, to: client, property: netWmVisibleName)
+                    writeUtf8(title, to: client, property: netWmVisibleIconName)
+                    managed.title = title
+                }
+                managed.icon?.update(title: managed.title)
+                for box in iconBoxes.values { box.remove(client: client) }
+                if managed.minimized { showIcon(for: managed) }
+                draw(managed)
+            }
+            closeInstantTitleDialog()
+        }
+    }
+
+    private func closeInstantTitleDialog() {
+        instantTitleDialog?.close()
+        instantTitleDialog = nil
+        instantTitleTarget = nil
     }
 
     private func cycleFocus(backward: Bool, timestamp: Time, transientOnly: Bool = false) {
@@ -4526,6 +4767,8 @@ final class WindowManager {
 
     private func unmanage(_ managed: ManagedWindow, destroyed: Bool) {
         guard managed.lifecycle.isManaged else { return }
+        if instantTitleTarget == managed.client { closeInstantTitleDialog() }
+        if workspacePresenceTarget == managed.client { closeWorkspacePresence() }
         if drag?.client == managed.client {
             let wasInteractivePlacement = drag?.interactivePlacement == true
             drag = nil

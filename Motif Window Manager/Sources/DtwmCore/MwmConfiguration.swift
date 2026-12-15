@@ -45,6 +45,9 @@ public enum MwmAction: Hashable, Sendable {
     case createWorkspace(String)
     case deleteWorkspace(String)
     case changeWorkspaceTitle(String)
+    case workspacePresence
+    case rename
+    case version
     case occupyAllWorkspaces
     case removeFromWorkspace
     case kill
@@ -199,6 +202,7 @@ public struct MwmConfiguration: Sendable {
     {
         "Root Menu" f.title
         "New Window" f.exec "xterm &"
+        "About dtwm..." f.version
         "Shuffle Up" f.circle_up
         "Shuffle Down" f.circle_down
         "Refresh" f.refresh
@@ -214,6 +218,11 @@ public struct MwmConfiguration: Sendable {
         Minimize _n Alt<Key>F9 f.minimize
         Maximize _x Alt<Key>F10 f.maximize
         Lower _L Alt<Key>F3 f.lower
+        no-label f.separator
+        "Rename..." _a f.rename
+        "Occupy Workspace..." _O f.workspace_presence
+        "Occupy All Workspaces" _A f.occupy_all
+        "Unoccupy Workspace" _U f.remove
         no-label f.separator
         Close _C Alt<Key>F4 f.kill
     }
@@ -579,6 +588,9 @@ public struct MwmConfiguration: Sendable {
         case "f.exec": return .exec(argument ?? "")
         case "f.focus_color": return .focusColor
         case "f.focus_key": return .focusKey
+        case "f.rename": return .rename
+        case "f.version": return .version
+        case "f.workspace_presence": return .workspacePresence
         case "f.goto_workspace": return .goToWorkspace(argument ?? "")
         case "f.create_workspace": return .createWorkspace(argument ?? "")
         case "f.delete_workspace": return .deleteWorkspace(argument ?? "")
