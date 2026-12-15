@@ -19,6 +19,7 @@ swift_sources = $(wildcard $(swift_srcdir)/dtfile-swift/Package.swift \
 	$(swift_srcdir)/dtpanel-swift/Package.resolved $(swift_srcdir)/dtpanel-swift/Sources/*/* \
 	$(swift_srcdir)/dtsession-swift/Package.swift \
 	$(swift_srcdir)/dtsession-swift/Package.resolved $(swift_srcdir)/dtsession-swift/Sources/*/* \
+	$(swift_srcdir)/dtsession-swift/Sources/*/*/* \
 	$(swift_wm_srcdir)/Package.swift $(swift_wm_srcdir)/Package.resolved \
 	$(swift_wm_srcdir)/Sources/CX11/* \
 	$(swift_wm_srcdir)/Sources/Dtwm/*.swift $(swift_wm_srcdir)/Sources/DtwmCore/*.swift)

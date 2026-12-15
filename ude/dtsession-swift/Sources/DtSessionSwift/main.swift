@@ -1,4 +1,5 @@
 import Dispatch
+import DtsessionX11Bridge
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -10,6 +11,8 @@ struct SessionOptions {
     var windowManager: String?
     var panel: String?
     var display: String?
+    var windowManagerTimeout = 15
+    var windowManagerTimeoutExplicit = false
     var dryRun = false
     var help = false
 }
@@ -26,9 +29,18 @@ enum SessionError: Error, CustomStringConvertible {
     }
 }
 
-func resourceValue(_ name: String, in files: [URL]) -> String? {
-    for file in files {
-        guard let contents = try? String(contentsOf: file, encoding: .utf8) else { continue }
+func resourceValue(_ name: String, in files: [URL], resourceDatabase: String? = nil) -> String? {
+    var sources: [String] = []
+    let environmentFile = ProcessInfo.processInfo.environment["XENVIRONMENT"]
+    if let environmentFile,
+       let contents = try? String(contentsOfFile: environmentFile, encoding: .utf8) {
+        sources.append(contents)
+    }
+    if let resourceDatabase { sources.append(resourceDatabase) }
+    sources += files
+        .filter { $0.path != environmentFile }
+        .compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+    for contents in sources {
         for rawLine in contents.split(whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("!") else { continue }
@@ -40,6 +52,25 @@ func resourceValue(_ name: String, in files: [URL]) -> String? {
         }
     }
     return nil
+}
+
+func currentXResourceDatabase() -> String? {
+    guard let xrdb = executablePath("xrdb") else { return nil }
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = URL(fileURLWithPath: xrdb)
+    process.arguments = ["-query"]
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    do {
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        return String(data: data, encoding: .utf8)
+    } catch {
+        return nil
+    }
 }
 
 func configFiles() -> [URL] {
@@ -60,14 +91,20 @@ func parseArguments(_ args: [String]) throws -> SessionOptions {
         switch option {
         case "--help", "-h": result.help = true
         case "--dry-run": result.dryRun = true
-        case "--wm", "--panel", "--display":
+        case "--wm", "--panel", "--display", "--wm-timeout":
             guard index < args.count else { throw SessionError.usage("\(option) requires a value") }
             let value = args[index]
             index += 1
             switch option {
             case "--wm": result.windowManager = value
             case "--panel": result.panel = value
-            default: result.display = value
+            case "--display": result.display = value
+            default:
+                guard let seconds = Int(value), (1...300).contains(seconds) else {
+                    throw SessionError.usage("--wm-timeout must be between 1 and 300 seconds")
+                }
+                result.windowManagerTimeout = seconds
+                result.windowManagerTimeoutExplicit = true
             }
         default: throw SessionError.usage("unknown option: \(option)")
         }
@@ -110,19 +147,67 @@ func executablePath(_ command: String) -> String? {
     return nil
 }
 
+func defaultWindowManager() -> String {
+    var candidates: [String] = []
+    if let ownPath = executablePath(CommandLine.arguments[0]) {
+        candidates.append(URL(fileURLWithPath: ownPath).deletingLastPathComponent()
+            .appendingPathComponent("dtwm").path)
+    }
+    if let prefix = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"] {
+        candidates.append(URL(fileURLWithPath: prefix).appendingPathComponent("bin/dtwm").path)
+    }
+    candidates += ["/usr/dt/bin/dtwm", "dtwm", "mwm"]
+    return candidates.first(where: { executablePath($0) != nil }) ?? "dtwm"
+}
+
 final class SessionSupervisor {
     private var children: [(name: String, process: Process)] = []
     private var signalSources: [DispatchSourceSignal] = []
     private let exitLock = NSLock()
+    private let childExitGroup = DispatchGroup()
     private var isStopping = false
+    private var windowManagerStatus: Int32?
+    private var wmBridge: OpaquePointer?
 
-    func run(windowManager: [String], panel: [String]?) throws -> Int32 {
+    func run(windowManager: [String], panel: [String]?, readyTimeout: Int) throws -> Int32 {
         if let display = ProcessInfo.processInfo.environment["DISPLAY"], !display.isEmpty {
             print("dtsession-swift: display \(display)")
         }
-        try launch(name: "window manager", command: windowManager)
-        if let panel { try launch(name: "panel", command: panel) }
+        installSignalHandlers()
+        var wmCommand = windowManager
+        let wmName = URL(fileURLWithPath: wmCommand[0]).lastPathComponent
+        if panel != nil, wmName == "dtwm" || wmName == "dtwm-swift" {
+            wmCommand += ["-xrm", "Dtwm*useFrontPanel: False"]
+        }
+        let wm = try launch(name: "window manager", command: wmCommand)
 
+        if let panel {
+            let displayName = ProcessInfo.processInfo.environment["DISPLAY"]
+            let bridge: OpaquePointer?
+            if let displayName {
+                bridge = displayName.withCString { dtsession_wm_bridge_open($0) }
+            } else {
+                bridge = nil
+            }
+            if let bridge {
+                wmBridge = bridge
+                if waitForWindowManagerReady(bridge, process: wm, timeout: readyTimeout) {
+                    do { _ = try launch(name: "panel", command: panel) }
+                    catch { fputs("dtsession-swift: could not start panel: \(error)\n", stderr) }
+                } else if wm.isRunning {
+                    fputs("dtsession-swift: timed out waiting for _DT_WM_READY; panel not started\n", stderr)
+                }
+            } else {
+                fputs("dtsession-swift: cannot connect to X display; panel not started\n", stderr)
+            }
+        }
+
+        childExitGroup.wait()
+        if let wmBridge { dtsession_wm_bridge_close(wmBridge); self.wmBridge = nil }
+        return windowManagerStatus ?? 0
+    }
+
+    private func installSignalHandlers() {
         for signalNumber in [SIGINT, SIGTERM, SIGHUP] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global())
@@ -130,33 +215,57 @@ final class SessionSupervisor {
             source.resume()
             signalSources.append(source)
         }
-
-        let group = DispatchGroup()
-        for child in children {
-            group.enter()
-            child.process.terminationHandler = { [weak self] process in
-                print("dtsession-swift: \(child.name) exited (\(process.terminationStatus))")
-                self?.stopAll()
-                group.leave()
-            }
-        }
-        group.wait()
-        return children.first(where: { $0.name == "window manager" })?.process.terminationStatus ?? 0
     }
 
-    private func launch(name: String, command: [String]) throws {
+    private func waitForWindowManagerReady(_ bridge: OpaquePointer, process: Process,
+                                           timeout: Int) -> Bool {
+        var remaining = timeout * 1_000
+        while remaining > 0 && process.isRunning {
+            let interval = min(remaining, 250)
+            let status = dtsession_wm_bridge_wait_ready(bridge, Int32(interval))
+            if status == 1 { return true }
+            if status < 0 { return false }
+            remaining -= interval
+        }
+        return false
+    }
+
+    @discardableResult
+    private func launch(name: String, command: [String]) throws -> Process {
         guard let executable = command.first, let resolved = executablePath(executable) else {
             throw SessionError.missingExecutable(command.first ?? "")
         }
         let process = Process()
+        let arguments = Array(command.dropFirst())
         process.executableURL = URL(fileURLWithPath: resolved)
-        process.arguments = Array(command.dropFirst())
+        process.arguments = arguments
         process.environment = ProcessInfo.processInfo.environment
+        exitLock.lock()
+        if isStopping {
+            exitLock.unlock()
+            throw SessionError.usage("session is already shutting down")
+        }
+        children.append((name, process))
+        childExitGroup.enter()
+        process.terminationHandler = { [weak self] child in
+            guard let self else { return }
+            self.exitLock.lock()
+            if name == "window manager" { self.windowManagerStatus = child.terminationStatus }
+            self.exitLock.unlock()
+            print("dtsession-swift: \(name) exited (\(child.terminationStatus))")
+            self.stopAll()
+            self.childExitGroup.leave()
+        }
         do {
             try process.run()
-            children.append((name, process))
-            print("dtsession-swift: started \(name): \(([resolved] + process.arguments).joined(separator: " "))")
+            exitLock.unlock()
+            print("dtsession-swift: started \(name): \(([resolved] + arguments).joined(separator: " "))")
+            return process
         } catch {
+            process.terminationHandler = nil
+            children.removeAll(where: { $0.process === process })
+            childExitGroup.leave()
+            exitLock.unlock()
             throw SessionError.missingExecutable("\(resolved): \(error)")
         }
     }
@@ -166,18 +275,26 @@ final class SessionSupervisor {
         guard !isStopping else { exitLock.unlock(); return }
         isStopping = true
         exitLock.unlock()
-        for child in children where child.process.isRunning { child.process.terminate() }
+        let running = children.filter { $0.process.isRunning }
+        for child in running { child.process.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+            for child in running where child.process.isRunning {
+                _ = kill(child.process.processIdentifier, SIGKILL)
+            }
+        }
     }
 }
 
 let usage = """
 dtsession-swift — Swift session process supervisor (CDE)
 
-Usage: dtsession-swift [--wm COMMAND] [--panel COMMAND] [--display NAME] [--dry-run]
+Usage: dtsession-swift [--wm COMMAND] [--panel COMMAND] [--display NAME]
+                       [--wm-timeout SECONDS] [--dry-run]
 
 Reads Dtsession*wmStartupCommand and Dtsession*panelStartupCommand from
-$XENVIRONMENT, ~/.Xresources, then ~/.Xdefaults. Defaults to mwm from PATH.
-Commands are launched directly (without a shell).
+$XENVIRONMENT, the X resource database, ~/.Xresources, and ~/.Xdefaults.
+Defaults to dtwm/mwm and starts dtpanel only after the CDE _DT_WM_READY handshake. Commands
+are launched directly (without a shell).
 """
 
 do {
@@ -186,28 +303,56 @@ do {
     if let display = options.display { setenv("DISPLAY", display, 1) }
 
     let resources = configFiles()
+    let xResourceDatabase = currentXResourceDatabase()
+    if !options.windowManagerTimeoutExplicit,
+       let timeout = resourceValue("Dtsession*waitWmTimeout", in: resources, resourceDatabase: xResourceDatabase),
+       let seconds = Int(timeout), (1...300).contains(seconds) {
+        options.windowManagerTimeout = seconds
+    }
     if options.windowManager == nil {
-        options.windowManager = resourceValue("Dtsession*wmStartupCommand", in: resources)
-            ?? resourceValue("Dtsession.wmStartupCommand", in: resources)
-            ?? "mwm"
+        options.windowManager = resourceValue("Dtsession*wmStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
+            ?? resourceValue("Dtsession.wmStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
+            ?? defaultWindowManager()
     }
     if options.panel == nil {
-        options.panel = resourceValue("Dtsession*panelStartupCommand", in: resources)
-            ?? resourceValue("Dtsession.panelStartupCommand", in: resources)
+        options.panel = resourceValue("Dtsession*panelStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
+            ?? resourceValue("Dtsession.panelStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
+        if options.panel == nil {
+            var panelCandidates: [String] = []
+            if let ownPath = executablePath(CommandLine.arguments[0]) {
+                panelCandidates.append(URL(fileURLWithPath: ownPath).deletingLastPathComponent()
+                    .appendingPathComponent("dtpanel").path)
+            }
+            if let prefix = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"] {
+                panelCandidates.append(URL(fileURLWithPath: prefix).appendingPathComponent("bin/dtpanel").path)
+            }
+            panelCandidates += ["/usr/dt/bin/dtpanel", "dtpanel"]
+            options.panel = panelCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+        }
     }
 
-    let wm = splitCommand(options.windowManager ?? "mwm")
+    let wm = splitCommand(options.windowManager ?? defaultWindowManager())
     let panel = options.panel.map(splitCommand)
     guard !wm.isEmpty, panel?.isEmpty != true else { throw SessionError.usage("empty startup command") }
+    var selectedWM = wm
+    if executablePath(wm[0]) == nil {
+        let fallback = defaultWindowManager()
+        guard executablePath(fallback) != nil else { throw SessionError.missingExecutable(wm[0]) }
+        fputs("dtsession-swift: cannot start '\(wm[0])'; falling back to '\(fallback)'\n", stderr)
+        selectedWM = [fallback]
+    }
 
     if options.dryRun {
-        print("window manager: \(wm.joined(separator: " "))")
+        print("window manager: \(selectedWM.joined(separator: " "))")
         if let panel { print("panel: \(panel.joined(separator: " "))") }
         else { print("panel: not configured") }
         print("resources: \(resources.map(\.path).joined(separator: ", "))")
+        print("X resource database: \(xResourceDatabase == nil ? "unavailable" : "loaded")")
+        print("window manager ready timeout: \(options.windowManagerTimeout)s")
         exit(0)
     }
-    exit(try SessionSupervisor().run(windowManager: wm, panel: panel))
+    exit(try SessionSupervisor().run(windowManager: selectedWM, panel: panel,
+                                     readyTimeout: options.windowManagerTimeout))
 } catch {
     FileHandle.standardError.write(Data("dtsession-swift: \(error)\n\(usage)\n".utf8))
     exit(2)

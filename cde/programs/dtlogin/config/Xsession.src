@@ -488,6 +488,18 @@ StartFirst()
     startup=$(GetFirst xdmstart_session)    # get xdm session client
     StartFirst xdmstart_hello               # start xdm hello client
   else
+    if [ "$SESSIONTYPE" != "altDt" ]; then
+      if [ -n "$DTSESSION_ARGS" ]; then
+        Log "using C dtsession because named session restore is not implemented in dtsession-swift"
+      elif [ "$DTSESSION_IMPLEMENTATION" = "c" ]; then
+        dtstart_session[0]="$DT_BINPATH/dtsession"
+      elif [ -x "$DT_BINPATH/dtsession-swift" ]; then
+        dtstart_session[0]="$DT_BINPATH/dtsession-swift"
+      else
+        Log "dtsession-swift is missing; falling back to C dtsession"
+        dtstart_session[0]="$DT_BINPATH/dtsession"
+      fi
+    fi
     startup=$(GetFirst dtstart_session)     # get desktop session client
     StartFirst dtstart_hello                # start desktop hello client
     StartFirst dtstart_searchpath eval      # setup desktop search paths

@@ -9,18 +9,22 @@ the default and is not overwritten.
 This package currently implements the session process-supervision slice:
 
 - reads `Dtsession*wmStartupCommand` and `Dtsession*panelStartupCommand` from
-  `$XENVIRONMENT`, `~/.Xresources`, and `~/.Xdefaults`;
-- accepts explicit `--wm`, `--panel`, and `--display` options;
+  `$XENVIRONMENT`, the live X resource database (`xrdb -query`),
+  `~/.Xresources`, and `~/.Xdefaults`;
+- accepts explicit `--wm`, `--panel`, `--display`, and `--wm-timeout` options;
 - starts configured commands without a shell and shuts sibling processes down
   when the window manager or a termination signal ends the session;
-- provides `--dry-run` to inspect startup resolution without launching X clients.
+- publishes the CDE `_DT_SM_WINDOW_INFO` root property, waits for the
+  `_DT_WM_READY` client message before starting the panel, and disables the
+  duplicate in-window panel when the configured WM is `dtwm` or `dtwm-swift`;
+- provides `--dry-run` to inspect startup resolution without launching the WM or panel.
 
 It is **not yet a complete dtsession replacement**. XSMP/ICE server support,
 save and restore of client state, session database compatibility, CDE lock and
-logout UI, screen saver control, PAM/authentication, resource loading, and
+logout UI, screen saver control, PAM/authentication, CDE resource restore and
 legacy `dtsmcmd` startup-file semantics still need Swift implementations.
-Until those parts are ported and validated, use the original C `dtsession` for
-normal sessions.
+Until those parts are ported and validated, keep the original C `dtsession`
+as the default for normal sessions.
 
 ## Build and use
 
@@ -37,3 +41,19 @@ Example resource for side-by-side startup testing:
 Dtsession*wmStartupCommand: /usr/dt/bin/dtwm-swift
 Dtsession*panelStartupCommand: /usr/dt/bin/dtpanel
 ```
+
+The CDE login `Xsession` starts `dtsession-swift` by default. To use the C
+implementation for a user, add this line to `~/.dtprofile`:
+
+```sh
+DTSESSION_IMPLEMENTATION=c; export DTSESSION_IMPLEMENTATION
+```
+
+If `dtsession-swift` is missing at login, `Xsession` falls back to C
+`dtsession`. A login requesting a named session with `-session` also uses C
+until named-session restore is ported.
+
+## Remaining migration work
+
+See [`TODO.md`](TODO.md) for the parity checklist against
+`cde/programs/dtsession`.

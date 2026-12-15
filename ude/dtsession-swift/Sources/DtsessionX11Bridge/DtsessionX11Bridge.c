@@ -1,0 +1,87 @@
+#include "DtsessionX11Bridge.h"
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+
+struct DtsessionWMBridge {
+    Display *display;
+    Window root;
+    Window session_window;
+    Atom window_info;
+    Atom wm_protocol;
+    Atom wm_ready;
+};
+
+DtsessionWMBridge *dtsession_wm_bridge_open(const char *display_name) {
+    Display *display = XOpenDisplay(display_name && *display_name ? display_name : NULL);
+    if (!display) return NULL;
+
+    DtsessionWMBridge *bridge = calloc(1, sizeof(*bridge));
+    if (!bridge) { XCloseDisplay(display); return NULL; }
+    bridge->display = display;
+    bridge->root = DefaultRootWindow(display);
+    bridge->session_window = XCreateSimpleWindow(display, bridge->root, 0, 0, 1, 1, 0, 0, 0);
+    bridge->window_info = XInternAtom(display, "_DT_SM_WINDOW_INFO", False);
+    bridge->wm_protocol = XInternAtom(display, "_DT_SM_WM_PROTOCOL", False);
+    bridge->wm_ready = XInternAtom(display, "_DT_WM_READY", False);
+
+    /* CDE property layout is two 32-bit CARDINALs: flags, session-manager XID. */
+    unsigned long info[2] = {0, bridge->session_window};
+    XChangeProperty(display, bridge->root, bridge->window_info, bridge->window_info,
+                    32, PropModeReplace, (unsigned char *)info, 2);
+    XFlush(display);
+    return bridge;
+}
+
+int dtsession_wm_bridge_wait_ready(DtsessionWMBridge *bridge, int timeout_ms) {
+    if (!bridge || timeout_ms < 0) return -1;
+    int fd = ConnectionNumber(bridge->display);
+    int remaining = timeout_ms;
+    while (remaining > 0) {
+        while (XPending(bridge->display) > 0) {
+            XEvent event;
+            XNextEvent(bridge->display, &event);
+            if (event.type == ClientMessage && event.xclient.window == bridge->session_window &&
+                event.xclient.message_type == bridge->wm_protocol &&
+                event.xclient.format == 32 && (Atom)event.xclient.data.l[0] == bridge->wm_ready)
+                return 1;
+        }
+
+        struct pollfd descriptor = { .fd = fd, .events = POLLIN, .revents = 0 };
+        int status = poll(&descriptor, 1, remaining);
+        if (status == 0) return 0;
+        if (status < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)) return -1;
+        /* Bound the timeout across spurious readable events. */
+        remaining = remaining > 100 ? remaining - 100 : 1;
+    }
+    return 0;
+}
+
+void dtsession_wm_bridge_close(DtsessionWMBridge *bridge) {
+    if (!bridge) return;
+    if (bridge->display) {
+        Atom actual_type = None;
+        int actual_format = 0;
+        unsigned long count = 0, remaining = 0;
+        unsigned char *data = NULL;
+        if (XGetWindowProperty(bridge->display, bridge->root, bridge->window_info,
+                               0, 2, False, bridge->window_info, &actual_type,
+                               &actual_format, &count, &remaining, &data) == Success &&
+            actual_type == bridge->window_info && actual_format == 32 && count >= 2) {
+            unsigned long *values = (unsigned long *)data;
+            if (values[1] == bridge->session_window)
+                XDeleteProperty(bridge->display, bridge->root, bridge->window_info);
+        }
+        if (data) XFree(data);
+        XDestroyWindow(bridge->display, bridge->session_window);
+        XCloseDisplay(bridge->display);
+    }
+    free(bridge);
+}
