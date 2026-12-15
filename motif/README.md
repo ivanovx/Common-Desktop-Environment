@@ -46,8 +46,9 @@ compatibility. Runtime parity with the original window manager is unverified.
 
 - X11 root-window ownership, existing-window adoption, reparenting, and
   MapRequest/ConfigureRequest handling.
-- Cairo-rendered blue-violet gradient title bars, beveled frames, and
-  circular minimize/maximize/close controls.
+- Cairo-rendered blue-gray gradient title bars, beveled frames, and compact
+  rectangular minimize/maximize/close controls. The intended visual direction
+  is GNOME 2 / GTK2 Clearlooks; the current renderer is only a partial match.
 - Click-to-focus, title-bar move, eight-edge resize, minimize, maximize, and
   restore.
 - Basic ICCCM `WM_STATE`, `WM_NORMAL_HINTS` size limits and increments, and

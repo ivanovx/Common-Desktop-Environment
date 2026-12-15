@@ -32,7 +32,7 @@ final class FrontPanelController {
     }
 
     private func acceptsActivation(identity: String, at time: Date) -> Bool {
-        guard configuration?.panel.controlBehavior != .singleClick else {
+        guard (configuration?.panel.controlBehavior ?? .doubleClick) != .singleClick else {
             lastActivation = nil
             return true
         }

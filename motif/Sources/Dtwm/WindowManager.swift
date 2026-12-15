@@ -27,6 +27,7 @@ private enum XEventKind {
     static let propertyNotify: Int32 = 28
     static let selectionClear: Int32 = 29
     static let selectionRequest: Int32 = 30
+    static let selectionNotify: Int32 = 31
     static let clientMessage: Int32 = 33
 }
 
@@ -886,11 +887,17 @@ final class WindowManager {
                 registerDesktopWindow(event.xmap.window)
             }
         case XEventKind.clientMessage:
-            handleClientMessage(event.xclient)
+            if frontPanel?.handleClientMessage(event.xclient) != true {
+                handleClientMessage(event.xclient)
+            }
         case XEventKind.selectionClear:
             selectionOwners.remove(event.xselectionclear.selection)
         case XEventKind.selectionRequest:
             handleSelectionRequest(event.xselectionrequest)
+        case XEventKind.selectionNotify:
+            if let command = frontPanel?.handleSelectionNotify(event.xselection) {
+                launch(command)
+            }
         case XEventKind.colormapNotify:
             handleColormapNotify(event.xcolormap)
         default:

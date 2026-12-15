@@ -3,6 +3,10 @@
 Проверка на работното дърво към 15 декември 2026 г. Референтният код е
 `clients/mwm`; Swift реализацията е в `Sources/Dtwm` и `Sources/DtwmCore`.
 
+Инвентаризацията на `clients/mwm` и `clients/dtwm` показва съответно 33 и 52
+`.c` файла: 30 имена са общи, 3 са само в `mwm`, а 22 са допълнения в `dtwm`.
+Това е броене на изходни единици, не оценка за редове код или процент паритет.
+
 ## Какво вече е пренесено
 
 - Управление на X11 прозорци: root ownership, осиновяване, frame/reparent,
@@ -33,7 +37,7 @@
 | `WmMenu.c`, `WmFunction.c`, `WmCmd.c`, `WmWrkspace.c`, `WmPresence.c` | `PopupMenu.swift`, `WorkspacePresenceDialog.swift`, `MwmConfiguration.swift`, `WorkspaceState.swift`, `CdeWorkspaceBridge.swift` | Частично: `f.workspace_presence` отваря Swift/Cairo диалог с GTK2 вид, multi-select, All/Cancel/OK и `_DT_WORKSPACE_PRESENCE`; `f.occupy_all`, `f.remove`, create/delete/title имат Swift пътища. Остават други CDE/Xt действия, WSM wire protocol и client-command edge case-ове |
 | `WmInstantTitle.c` | `InstantTitleDialog.swift`, `WindowManager.swift` | Частично: `f.rename` вече отваря GTK2-стилизиран редактор, поддържа клавиатурно въвеждане, Enter/Escape и Save/Cancel; Swift задава/изчиства `_NET_WM_VISIBLE_NAME` и `_NET_WM_VISIBLE_ICON_NAME` и обновява рамка/икона. Xt help/locale callbacks и workspace-modified callback-ът не са пренесени |
 | `WmHelp.c`, `WmFunction.c` (`F_Version`) | `VersionDialog.swift`, `WindowManager.swift` | `f.version` отваря нативен GTK2-стилизиран Swift about dialog с release идентификатора; CDE Help browser/topic integration и `f.help`/`f.help_mode` още липсват |
-| `UI.c`, `PanelS.c`, `Button.c`, `Clock.c`, `WmFP.c` | `FrontPanel.swift`, `X11EventLoop.swift`, `WindowManager.swift`, `ude/dtpanel-swift/Sources/DtPanelCore` | Native Swift/Cairo Front Panel за `dtwm` зарежда CDE `.fp` контроли и `.dt` actions през `DtPanelCore`; бутоните изпълняват `PUSH_ACTION`, показват намерените XPM/XBM икони и отварят подпанели за техните контроли. Menu/About, workspaces и часовник остават налични. Остават `DROP_ACTION`, drag callbacks, иконирането на всички специални control типове и пълната Xt/Motif widget семантика |
+| `UI.c`, `PanelS.c`, `Button.c`, `Clock.c`, `WmFP.c` | `FrontPanelController.swift`, `FrontPanel.swift`, `X11EventLoop.swift`, `WindowManager.swift`, `ude/dtpanel-swift/Sources/DtPanelCore` | Native Swift/Cairo Front Panel зарежда CDE `.fp` контроли и `.dt` actions през `DtPanelCore`; controller прилага `CONTROL_BEHAVIOR` (single/double click), разрешава `PUSH_ACTION`/`DROP_ACTION`, а изгледът показва XPM/XBM икони и отваря подпанели. Добавен е Xdnd приемник за `text/uri-list` върху main-panel контролите с drop action и copy операция. Остават drop targets в подпанелите, всички специални control типове и пълната Xt/Motif widget семантика |
 | `WmCDecor.c`, `WmIDecor.c`, `WmGraphics.c`, `WmImage.c` | `FrameRenderer.swift`, `PopupMenu.swift`, `IconWindow.swift`, `IconBox.swift`, `FeedbackWindow.swift` | Визуалният default е променен към класически GTK2/Clearlooks мотив: синьо-сиви активни заглавия, сиви релефни правоъгълни контроли и светли менюта; не е pixel-identical GTK2 тема и Motif image/graphics edge cases остават |
 | `WmEvent.c`, `WmCEvent.c`, `WmProperty.c`, `WmProtocol.c` | `WindowManager.swift`, `CdeWorkspaceBridge.swift` | Частично: покрити са основни X11/ICCCM/EWMH/CDE събития |
 | `WmCPlace.c`, `WmIPlace.c`, `WmKeyFocus.c`, `WmColormap.c` | `WindowPlacement.swift`, `IconPlacementGrid.swift`, `FocusPolicy.swift`, `WindowManager.swift` | Частично: интерактивно първоначално позициониране с pointer/keyboard grabs, стрелки и Space за resize; grid inverse lookup, близка свободна икона и resource-aware pack; modal focus блокира cycling. Остават пълните C sizing режими, transient focus edge case-ове и colormap parity |
