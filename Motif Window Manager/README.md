@@ -1,4 +1,4 @@
-# dtwm-swift
+# mwm / dtwm Swift
 
 Swift + Cairo reimplementation of the CDE Motif window manager. This package is
 kept in the Motif Window Manager directory alongside the original C sources,
@@ -13,6 +13,10 @@ Requires Swift 6, X11 and Xpm development headers, Cairo with Xlib support, and
 swift test
 swift build -c release
 ```
+
+The Swift package exposes both `mwm` and `dtwm` executable product names. They
+currently run the same Swift implementation; the historical C executable is
+still available only through the legacy CMake build.
 
 Run it only inside a test X server/session, for example Xephyr:
 
@@ -51,10 +55,17 @@ compatibility. Runtime parity with the original window manager is unverified.
 - Multi-screen startup through `--multiscreen` and `--screens`, with separate
   root ownership, Motif/EWMH protocol properties, selection ownership, and
   per-screen session snapshots when multiple screens are managed.
+- Graceful shutdown on `SIGINT`, `SIGTERM`, `SIGHUP`, and `SIGQUIT`, routed
+  through the X11 event loop so managed clients are reparented and the local
+  session snapshot is saved.
 - Explicit and pointer focus policies, keyboard/pointer colormap policy,
   auto-raise, focus priority, transient modal focus, and focus traversal.
 - Basic workspace icon boxes with Cairo grid rendering, click-to-restore
   behavior, title updates, and client pixmap or named XBM/XPM images.
+- Configured icon placement with primary/secondary grid directions, reverse
+  position lookup, nearby vacant-cell search, and grid-aware `f.pack_icons`.
+- Initial interactive client placement with pointer and keyboard grabs, live
+  move feedback, Enter to accept, and Escape to restore the starting position.
 - WSM workspace occupancy/presence hints, multi-workspace clients, CDE
   `_DT_WM_REQUEST` actions, `_DT_WORKSPACE_HINTS`, session snapshots, and
   restart restoration from client IDs, commands, geometry, and state.

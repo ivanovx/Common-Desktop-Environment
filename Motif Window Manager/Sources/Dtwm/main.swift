@@ -1,10 +1,16 @@
 import CX11
 import Dispatch
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
 
 private struct Options {
     var displayName: String?
     var showHelp = false
+    var showVersion = false
     var multiScreen = false
     var screens: [Int32]?
 
@@ -13,7 +19,7 @@ private struct Options {
         var index = 0
         while index < arguments.count {
             switch arguments[index] {
-            case "--display":
+            case "--display", "-display":
                 index += 1
                 guard index < arguments.count else {
                     throw CLIError.message("--display requires an X11 display name")
@@ -34,8 +40,10 @@ private struct Options {
                 }
                 options.screens = values
                 index -= 1
-            case "-h", "--help":
+            case "-h", "--help", "-help":
                 options.showHelp = true
+            case "-version", "--version":
+                options.showVersion = true
             default:
                 throw CLIError.message("unknown option: \(arguments[index])")
             }
@@ -64,10 +72,12 @@ do {
     let options = try Options.parse(Array(CommandLine.arguments.dropFirst()))
     if options.showHelp {
         print("""
-        dtwm - Swift/Cairo CDE window manager
+        mwm - Swift/Cairo Motif window manager
 
-        Usage: dtwm [--display NAME] [--multiscreen | --screens N ...] [--help]
+        Usage: mwm [-display NAME] [-multiscreen | -screens N ...] [-version]
         """)
+    } else if options.showVersion {
+        print("Motif mwm 2.3.4 Release (Swift port)")
     } else {
         guard XInitThreads() != 0 else {
             throw CLIError.message("cannot initialize Xlib thread support")
@@ -84,7 +94,10 @@ do {
         if screens.count == 1 {
             let manager = try WindowManager(displayName: options.displayName, screenNumber: screens[0])
             try manager.prepare()
-            try manager.run()
+            let signalCoordinator = SignalCoordinator(managers: [manager])
+            try withExtendedLifetime(signalCoordinator) {
+                try manager.run()
+            }
         } else {
             let managers = try screens.map { screen in
                 let manager = try WindowManager(
@@ -98,6 +111,7 @@ do {
             let group = DispatchGroup()
             let queue = DispatchQueue(label: "dtwm.screens", attributes: .concurrent)
             let failures = Locked<[String]>([])
+            let signalCoordinator = SignalCoordinator(managers: managers.map { $0.1 })
             for (screen, manager) in managers {
                 group.enter()
                 queue.async {
@@ -110,6 +124,7 @@ do {
                 }
             }
             group.wait()
+            withExtendedLifetime(signalCoordinator) {}
             if let failure = failures.value.first {
                 throw CLIError.message(failure)
             }
@@ -118,6 +133,28 @@ do {
 } catch {
     FileHandle.standardError.write(Data("dtwm: \(error)\n".utf8))
     exit(1)
+}
+
+private final class SignalCoordinator {
+    private let sources: [DispatchSourceSignal]
+
+    init(managers: [WindowManager]) {
+        let signals = [SIGINT, SIGTERM, SIGHUP, SIGQUIT]
+        for signalNumber in signals {
+            _ = signal(signalNumber, SIG_IGN)
+        }
+        sources = signals.map { signalNumber in
+            let source = DispatchSource.makeSignalSource(
+                signal: signalNumber,
+                queue: DispatchQueue.global(qos: .userInitiated)
+            )
+            source.setEventHandler {
+                managers.forEach { $0.requestSignalShutdown() }
+            }
+            source.resume()
+            return source
+        }
+    }
 }
 
 private func XDefaultScreenOfDisplayName(_ name: String?) -> Int32 {

@@ -256,7 +256,8 @@ public struct MwmResources: Sendable {
         "iconBoxGeometry", "iconBoxLayout", "iconBoxName", "iconBoxSBDisplayPolicy",
         "iconBoxScheme", "iconBoxTitle", "marqueeSelectGranularity", "quitTimeout",
         "rootButtonClick", "secondariesOnTop", "sessionVersion", "sessionClientDB", "showNames",
-        "useFrontPanel", "useWindowOutline", "dtLite", "absentMapBehavior", "ignoreWMSaveHints",
+        "useFrontPanel", "useWindowOutline", "dtLite", "useDtLite", "absentMapBehavior", "ignoreWMSaveHints",
+        "wMenuButtonClick", "wMenuButtonClick2",
         "initialWorkspace", "matteWidth", "usePPosition", "workspaceCount", "workspaceList",
         "helpDirectory", "background", "foreground", "activeBackground", "activeForeground",
         "topShadowColor", "bottomShadowColor", "activeTopShadowColor", "activeBottomShadowColor",
@@ -339,8 +340,8 @@ public struct MwmResources: Sendable {
         case "enablewarp": set(&enableWarp)
         case "freezeonconfig": set(&freezeOnConfig)
         case "iconclick": set(&iconClick)
-        case "systembuttonclick": set(&systemButtonClick)
-        case "systembuttonclick2": set(&systemButtonClick2)
+        case "systembuttonclick", "wmenubuttonclick": set(&systemButtonClick)
+        case "systembuttonclick2", "wmenubuttonclick2": set(&systemButtonClick2)
         case "refreshbyclearing": set(&refreshByClearing)
         case "transientdecoration": transientDecoration = lower
         case "transientfunctions": transientFunctions = lower
@@ -396,7 +397,7 @@ public struct MwmResources: Sendable {
             if let names = ShowNames(rawValue: lower) { showNames = names }
         case "usefrontpanel": set(&useFrontPanel)
         case "usewindowoutline": set(&useWindowOutline)
-        case "dtlite": set(&dtLite)
+        case "dtlite", "usedtlite": set(&dtLite)
         case "absentmapbehavior":
             if let behavior = AbsentMapBehavior(rawValue: lower) { absentMapBehavior = behavior }
         case "ignorewmsavehints": set(&ignoreWMSaveHints)

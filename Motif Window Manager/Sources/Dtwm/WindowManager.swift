@@ -77,11 +77,13 @@ private struct DragOperation {
     }
 
     let client: Window
-    let mode: Mode
-    let startRootX: Int
-    let startRootY: Int
-    let initial: FrameRect
+    var mode: Mode
+    var startRootX: Int
+    var startRootY: Int
+    let origin: FrameRect
+    var initial: FrameRect
     var latest: FrameRect
+    var interactivePlacement = false
 }
 
 private struct PendingButtonAction {
@@ -139,6 +141,7 @@ private final class ManagedWindow {
     var windowGravity = 1
     var iconX: Int?
     var iconY: Int?
+    var restoredFromSession = false
 
     init(
         client: Window,
@@ -217,6 +220,7 @@ final class WindowManager {
     private let pointerFocusTimer: Atom
     private let wmChangeState: Atom
     private let wmSaveYourself: Atom
+    private let signalShutdown: Atom
     private let wmState: Atom
     private let netSupported: Atom
     private let netClientList: Atom
@@ -287,6 +291,8 @@ final class WindowManager {
     private var workspaces = WorkspaceState()
     private var cdeBridge: CdeWorkspaceBridge?
     private var lastUserTime: Time = 0
+    private var shouldQuit = false
+    private var isShuttingDown = false
 
     init(displayName: String?, screenNumber: Int32? = nil, multiScreen: Bool = false) throws {
         let environment = ProcessInfo.processInfo.environment
@@ -341,6 +347,7 @@ final class WindowManager {
         pointerFocusTimer = XInternAtom(display, "_DTWM_SWIFT_POINTER_FOCUS_TIMER", 0)
         wmChangeState = XInternAtom(display, "WM_CHANGE_STATE", 0)
         wmSaveYourself = XInternAtom(display, "WM_SAVE_YOURSELF", 0)
+        signalShutdown = XInternAtom(display, "_DTWM_SWIFT_SIGNAL_SHUTDOWN", 0)
         wmState = XInternAtom(display, "WM_STATE", 0)
         netSupported = XInternAtom(display, "_NET_SUPPORTED", 0)
         netClientList = XInternAtom(display, "_NET_CLIENT_LIST", 0)
@@ -449,11 +456,43 @@ final class WindowManager {
     }
 
     func run() throws {
-        while true {
+        while !shouldQuit {
             var event = XEvent()
             XNextEvent(display, &event)
             process(event)
         }
+        shutdown()
+    }
+
+    func requestSignalShutdown() {
+        var event = XEvent()
+        event.xclient.type = XEventKind.clientMessage
+        event.xclient.display = display
+        event.xclient.window = root
+        event.xclient.message_type = signalShutdown
+        event.xclient.format = 32
+        event.xclient.data.l.0 = 1
+        XSendEvent(display, root, 0, XEventMask.substructureNotify, &event)
+        XFlush(display)
+    }
+
+    private func shutdown() {
+        guard !isShuttingDown else { return }
+        isShuttingDown = true
+        saveSession()
+        for managed in windows.values.sorted(by: { $0.client < $1.client }) {
+            if windows[managed.client] != nil { unmanage(managed, destroyed: false) }
+        }
+        for selection in selectionOwners {
+            XSetSelectionOwner(display, selection, 0, 0)
+        }
+        selectionOwners.removeAll()
+        XDeleteProperty(display, root, netSupported)
+        XDeleteProperty(display, root, netClientList)
+        XDeleteProperty(display, root, netActiveWindow)
+        XDeleteProperty(display, root, netSupportingWmCheck)
+        XSelectInput(display, root, 0)
+        XSync(display, 0)
     }
 
     private func installXErrorHandler() {
@@ -794,6 +833,10 @@ final class WindowManager {
             && resources.autoKeyFocus {
             activate(managed)
         }
+        if framePosition.interactive, !managed.restoredFromSession,
+           !managed.minimized, isVisible(managed) {
+            beginInteractivePlacement(managed)
+        }
     }
 
     private func handleConfigureRequest(_ request: XConfigureRequestEvent) {
@@ -861,6 +904,7 @@ final class WindowManager {
 
     private func handleButtonPress(_ event: XButtonEvent) {
         lastUserTime = event.time
+        if drag?.interactivePlacement == true { return }
         if modalGrabWindows.contains(event.window) {
             let client = clientForFrame[event.window] ?? event.window
             if let requested = windows[client] {
@@ -952,6 +996,7 @@ final class WindowManager {
                 mode: mode,
                 startRootX: Int(event.x_root),
                 startRootY: Int(event.y_root),
+                origin: geometry,
                 initial: geometry,
                 latest: geometry
             )
@@ -965,6 +1010,7 @@ final class WindowManager {
             self.drag = nil
             feedback.hide()
             XUngrabPointer(display, 0)
+            if drag.interactivePlacement { XUngrabKeyboard(display, 0) }
             repairPointerFocus()
             return
         }
@@ -1163,6 +1209,10 @@ final class WindowManager {
     }
 
     private func handleClientMessage(_ event: XClientMessageEvent) {
+        if event.window == root, event.message_type == signalShutdown {
+            shouldQuit = true
+            return
+        }
         if event.window == root, event.message_type == pointerFocusTimer, event.format == 32 {
             guard let pendingPointerFocus,
                   pendingPointerFocus.serial == UInt32(truncatingIfNeeded: event.data.l.0) else { return }
@@ -2035,7 +2085,7 @@ final class WindowManager {
         client: Window,
         attributes: XWindowAttributes,
         layout: FrameLayout
-    ) -> (x: Int32, y: Int32) {
+    ) -> (x: Int32, y: Int32, interactive: Bool) {
         var hints = XSizeHints()
         var supplied: Int = 0
         let hasHints = XGetWMNormalHints(display, client, &hints, &supplied) != 0
@@ -2048,7 +2098,7 @@ final class WindowManager {
             let constrained = resources.positionOnScreen
                 ? forceOnScreen(FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight))
                 : FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)
-            return (Int32(constrained.x), Int32(constrained.y))
+            return (Int32(constrained.x), Int32(constrained.y), false)
         }
 
         let occupied = windows.values.compactMap { window -> FrameRect? in
@@ -2066,7 +2116,7 @@ final class WindowManager {
         let constrained = resources.positionOnScreen
             ? forceOnScreen(placement)
             : placement
-        return (Int32(constrained.x), Int32(constrained.y))
+        return (Int32(constrained.x), Int32(constrained.y), resources.interactivePlacement)
     }
 
     private func forceOnScreen(_ rect: FrameRect) -> FrameRect {
@@ -2696,6 +2746,7 @@ final class WindowManager {
             self.drag = nil
             feedback.hide()
             XUngrabPointer(display, event.time)
+            if drag.interactivePlacement { XUngrabKeyboard(display, event.time) }
             return
         }
         if key == XStringToKeysym("Return") {
@@ -2703,11 +2754,49 @@ final class WindowManager {
             self.drag = nil
             feedback.hide()
             XUngrabPointer(display, event.time)
+            if drag.interactivePlacement { XUngrabKeyboard(display, event.time) }
             return
         }
-        let amount = event.state & UInt32(1 << 2) != 0
-            ? 20
-            : 1
+        if drag.interactivePlacement && key == XStringToKeysym("space") {
+            switch drag.mode {
+            case .move:
+                drag.mode = .resize(ResizeEdges(left: false, right: true, top: false, bottom: true))
+                drag.initial = drag.latest
+                drag.startRootX = drag.latest.maxX - 1
+                drag.startRootY = drag.latest.maxY - 1
+                if resources.enableWarp {
+                    XWarpPointer(
+                        display, 0, root, 0, 0, 0, 0,
+                        Int32(drag.startRootX), Int32(drag.startRootY)
+                    )
+                }
+            case .resize:
+                drag.mode = .move
+                drag.initial = drag.latest
+                var rootWindow: Window = 0
+                var child: Window = 0
+                var rootX: Int32 = 0
+                var rootY: Int32 = 0
+                var childX: Int32 = 0
+                var childY: Int32 = 0
+                var mask: UInt32 = 0
+                if XQueryPointer(
+                    display, root, &rootWindow, &child, &rootX, &rootY,
+                    &childX, &childY, &mask
+                ) != 0 {
+                    drag.startRootX = Int(rootX)
+                    drag.startRootY = Int(rootY)
+                }
+            }
+            self.drag = drag
+            showFeedback(for: managed, geometry: drag.latest)
+            return
+        }
+        let amount = drag.interactivePlacement
+            ? (event.state & UInt32(1 << 2) != 0
+                ? max(1, Int(XDisplayWidth(display, screen)) / 20)
+                : 1)
+            : (event.state & UInt32(1 << 2) != 0 ? 20 : 1)
         var x = 0
         var y = 0
         if key == XStringToKeysym("Left") { x = -amount }
@@ -2726,6 +2815,7 @@ final class WindowManager {
             )
             if resources.moveOpaque { applyGeometry(managed, frame: newRect) }
             drag.latest = newRect
+            reanchorInteractivePlacement(&drag)
             self.drag = drag
             showFeedback(for: managed, geometry: newRect)
         case .resize(let edges):
@@ -2757,6 +2847,7 @@ final class WindowManager {
                 draw(managed)
             }
             drag.latest = final
+            reanchorInteractivePlacement(&drag)
             self.drag = drag
             showFeedback(for: managed, geometry: final)
         }
@@ -2774,14 +2865,33 @@ final class WindowManager {
         draw(managed)
     }
 
+    private func reanchorInteractivePlacement(_ operation: inout DragOperation) {
+        guard operation.interactivePlacement else { return }
+        switch operation.mode {
+        case .move:
+            operation.startRootX = operation.latest.x
+            operation.startRootY = operation.latest.y
+        case .resize:
+            operation.startRootX = operation.latest.maxX - 1
+            operation.startRootY = operation.latest.maxY - 1
+        }
+        operation.initial = operation.latest
+        if resources.enableWarp {
+            XWarpPointer(
+                display, 0, root, 0, 0, 0, 0,
+                Int32(operation.startRootX), Int32(operation.startRootY)
+            )
+        }
+    }
+
     private func restoreDragGeometry(_ operation: DragOperation, managed: ManagedWindow) {
         let metrics = managed.policy.metrics
-        managed.clientWidth = max(1, operation.initial.width - metrics.border * 2)
+        managed.clientWidth = max(1, operation.origin.width - metrics.border * 2)
         managed.clientHeight = max(
             1,
-            operation.initial.height - metrics.titleHeight - metrics.border * 2
+            operation.origin.height - metrics.titleHeight - metrics.border * 2
         )
-        applyGeometry(managed, frame: operation.initial)
+        applyGeometry(managed, frame: operation.origin)
         draw(managed)
     }
 
@@ -2973,9 +3083,15 @@ final class WindowManager {
     }
 
     private func cycleFocus(backward: Bool, timestamp: Time, transientOnly: Bool = false) {
+        if windows.values.contains(where: {
+            $0.policy.inputMode == .systemModal && !$0.minimized && isVisible($0)
+        }) {
+            return
+        }
         let treeLeader = activeClient.flatMap { windows[$0].map { transientLeader(of: $0) } }
         let candidates = windowOrder.compactMap { windows[$0] }.filter {
             isVisible($0)
+                && (!transientOnly || !$0.minimized)
                 && (!transientOnly || (treeLeader != nil && transientLeader(of: $0).client == treeLeader?.client))
         }
         guard !candidates.isEmpty else { return }
@@ -3494,16 +3610,24 @@ final class WindowManager {
     private func packIcons() {
         let width = Int(XDisplayWidth(display, screen))
         let height = Int(XDisplayHeight(display, screen))
-        let columns = max(1, width / 80)
-        for (offset, managed) in windows.values.filter(\.minimized).sorted(by: {
-            $0.client < $1.client
-        }).enumerated() {
-            let column = offset % columns
-            let row = offset / columns
-            let x = max(8, column * 80 + 4)
-            let y = max(8, height - 80 - row * 82)
-            if let icon = managed.icon {
-                XMoveWindow(display, icon.window, Int32(x), Int32(y))
+        if resources.iconAutoPlace {
+            let grid = IconPlacementGrid(
+                resource: resources.iconPlacement,
+                width: width,
+                height: height,
+                margin: resources.iconPlacementMargin
+            )
+            let icons = windows.values.filter { $0.minimized && $0.icon != nil }.sorted {
+                let left = iconPlaces[$0.client] ?? Int.max
+                let right = iconPlaces[$1.client] ?? Int.max
+                return left == right ? $0.client < $1.client : left < right
+            }
+            for (place, managed) in icons.prefix(grid.totalPlaces).enumerated() {
+                let position = grid.position(for: place)
+                iconPlaces[managed.client] = place
+                if let icon = managed.icon {
+                    XMoveWindow(display, icon.window, Int32(position.x), Int32(position.y))
+                }
             }
         }
         for box in iconBoxes.values {
@@ -3811,6 +3935,7 @@ final class WindowManager {
                 || (!$0.title.isEmpty && $0.title == managed.title)
         }) else { return }
         let state = restoredSessionWindows.remove(at: index)
+        managed.restoredFromSession = true
         managed.workspace = state.workspace
         managed.occupiedWorkspaces = state.occupiedWorkspaces.map(Set.init) ?? state.workspace.map { Set([$0]) }
         managed.minimized = state.minimized
@@ -3937,10 +4062,60 @@ final class WindowManager {
                 : .move,
             startRootX: Int(rootX),
             startRootY: Int(rootY),
+            origin: geometry,
             initial: geometry,
             latest: geometry
         )
         showFeedback(for: managed, geometry: geometry)
+    }
+
+    private func beginInteractivePlacement(_ managed: ManagedWindow) {
+        var rootWindow: Window = 0
+        var child: Window = 0
+        var rootX: Int32 = 0
+        var rootY: Int32 = 0
+        var childX: Int32 = 0
+        var childY: Int32 = 0
+        var mask: UInt32 = 0
+        guard XQueryPointer(
+            display, root, &rootWindow, &child, &rootX, &rootY, &childX, &childY, &mask
+        ) != 0,
+              XGrabPointer(
+                display,
+                root,
+                0,
+                UInt32(XEventMask.pointerMotion | XEventMask.buttonRelease),
+                1,
+                1,
+                0,
+                0,
+                0
+              ) == 0 else {
+            report("cannot start interactive window placement")
+            return
+        }
+        guard XGrabKeyboard(display, root, 0, 1, 1, 0) == 0 else {
+            XUngrabPointer(display, 0)
+            report("cannot grab keyboard for interactive window placement")
+            return
+        }
+        let current = currentFrameRect(managed)
+        let proposed = FrameRect(
+            x: Int(rootX), y: Int(rootY), width: current.width, height: current.height
+        )
+        let initial = resources.positionOnScreen ? forceOnScreen(proposed) : proposed
+        if resources.moveOpaque { applyGeometry(managed, frame: initial) }
+        drag = DragOperation(
+            client: managed.client,
+            mode: .move,
+            startRootX: Int(rootX),
+            startRootY: Int(rootY),
+            origin: current,
+            initial: initial,
+            latest: initial,
+            interactivePlacement: true
+        )
+        showFeedback(for: managed, geometry: initial)
     }
 
     private static func openedResourceDatabase(displayName: String?) -> String {
@@ -3957,6 +4132,13 @@ final class WindowManager {
     }
 
     private func unmanage(_ managed: ManagedWindow, destroyed: Bool) {
+        if drag?.client == managed.client {
+            let wasInteractivePlacement = drag?.interactivePlacement == true
+            drag = nil
+            feedback.hide()
+            XUngrabPointer(display, 0)
+            if wasInteractivePlacement { XUngrabKeyboard(display, 0) }
+        }
         let children = windows.values
             .filter { $0.transientFor == managed.client }
             .sorted { $0.client < $1.client }
@@ -4021,6 +4203,6 @@ final class WindowManager {
         if hadPointerColormap, focusConfiguration.colormap == .pointer {
             installActiveColormap()
         }
-        saveSession()
+        if !isShuttingDown { saveSession() }
     }
 }
