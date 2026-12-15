@@ -2652,21 +2652,34 @@ final class WindowManager {
             XInstallColormap(display, XDefaultColormap(display, screen))
             return
         }
-        var candidates: [Window] = []
-        if managed.colormapWindows.indices.contains(managed.colormapIndex) {
-            candidates.append(managed.colormapWindows[managed.colormapIndex])
+        let windowsInPriorityOrder: [Window]
+        if managed.colormapWindows.isEmpty {
+            windowsInPriorityOrder = [managed.client]
+        } else {
+            // Match WmColormap.c: install windows before the selected index,
+            // then wrap from the end back through the selected window.
+            let start = min(max(0, managed.colormapIndex), managed.colormapWindows.count - 1)
+            windowsInPriorityOrder = Array(managed.colormapWindows[..<start].reversed())
+                + Array(managed.colormapWindows[start...].reversed())
         }
-        if !candidates.contains(managed.client) { candidates.append(managed.client) }
-        for window in candidates {
+        var installed: Set<Colormap> = []
+        for window in windowsInPriorityOrder {
             var attributes = XWindowAttributes()
-            if XGetWindowAttributes(display, window, &attributes) != 0,
-               attributes.colormap != 0 {
-                XInstallColormap(display, attributes.colormap)
-                return
+            guard XGetWindowAttributes(display, window, &attributes) != 0 else {
+                report("cannot determine colormap for window \(window)")
+                continue
             }
-            report("cannot determine colormap for window \(window)")
+            guard attributes.colormap != 0 else {
+                report("window \(window) has no usable colormap")
+                continue
+            }
+            if installed.insert(attributes.colormap).inserted {
+                XInstallColormap(display, attributes.colormap)
+            }
         }
-        XInstallColormap(display, XDefaultColormap(display, screen))
+        if installed.isEmpty {
+            XInstallColormap(display, XDefaultColormap(display, screen))
+        }
     }
 
     private func cycleColormap(for managed: ManagedWindow, backward: Bool) {

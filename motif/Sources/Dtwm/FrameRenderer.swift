@@ -76,6 +76,25 @@ final class FrameRenderer {
                 )
             }
         }
+        let topShadowPixmap = bitmapCache?.bitmap(named: resources.topShadowPixmap)?.pixmap
+        let bottomShadowPixmap = bitmapCache?.bitmap(named: resources.bottomShadowPixmap)?.pixmap
+        let shadowWidth = max(1, metrics.border)
+        if policy.hasBorder, let topShadowPixmap {
+            cairo_surface_flush(surface)
+            _ = tilePixmap(topShadowPixmap, into: pixmap, x: 0, y: 0,
+                           width: width, height: shadowWidth)
+            _ = tilePixmap(topShadowPixmap, into: pixmap, x: 0, y: shadowWidth,
+                           width: shadowWidth, height: max(0, height - shadowWidth * 2))
+        }
+        if policy.hasBorder, let bottomShadowPixmap {
+            cairo_surface_flush(surface)
+            _ = tilePixmap(bottomShadowPixmap, into: pixmap,
+                           x: 0, y: max(0, height - shadowWidth),
+                           width: width, height: shadowWidth)
+            _ = tilePixmap(bottomShadowPixmap, into: pixmap,
+                           x: max(0, width - shadowWidth), y: shadowWidth,
+                           width: shadowWidth, height: max(0, height - shadowWidth * 2))
+        }
         cairo_surface_flush(surface)
     }
 
@@ -294,25 +313,38 @@ final class FrameRenderer {
         var sourceHeight: UInt32 = 0
         var borderWidth: UInt32 = 0
         var sourceDepth: UInt32 = 0
-        guard XGetGeometry(
+        guard width > 0, height > 0,
+        XGetGeometry(
             display, source, &sourceRoot, &sourceX, &sourceY,
             &sourceWidth, &sourceHeight, &borderWidth, &sourceDepth
         ) != 0,
-        sourceDepth == UInt32(XDefaultDepth(display, screen)),
+        sourceDepth == 1 || sourceDepth == UInt32(XDefaultDepth(display, screen)),
         sourceWidth > 0, sourceHeight > 0,
         let gc = XCreateGC(display, destination, 0, nil) else { return false }
         defer { XFreeGC(display, gc) }
+        if sourceDepth == 1 {
+            XSetForeground(display, gc, XBlackPixel(display, screen))
+            XSetBackground(display, gc, XWhitePixel(display, screen))
+        }
         var tileY = 0
         while tileY < height {
             let copyHeight = min(Int(sourceHeight), height - tileY)
             var tileX = 0
             while tileX < width {
                 let copyWidth = min(Int(sourceWidth), width - tileX)
-                XCopyArea(
-                    display, source, destination, gc, 0, 0,
-                    UInt32(copyWidth), UInt32(copyHeight),
-                    Int32(x + tileX), Int32(y + tileY)
-                )
+                if sourceDepth == 1 {
+                    XCopyPlane(
+                        display, source, destination, gc, 0, 0,
+                        UInt32(copyWidth), UInt32(copyHeight),
+                        Int32(x + tileX), Int32(y + tileY), 1
+                    )
+                } else {
+                    XCopyArea(
+                        display, source, destination, gc, 0, 0,
+                        UInt32(copyWidth), UInt32(copyHeight),
+                        Int32(x + tileX), Int32(y + tileY)
+                    )
+                }
                 tileX += copyWidth
             }
             tileY += copyHeight

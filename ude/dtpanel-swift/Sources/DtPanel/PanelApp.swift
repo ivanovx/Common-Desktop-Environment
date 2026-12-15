@@ -1264,7 +1264,7 @@ final class PanelApp {
     private func drawLCDClock(_ r: Rect, _ now: Date) {
         let face = Rect(x: r.x + 3, y: 1, width: max(1, r.width - 6), height: r.height - 2)
         canvas.fill(face, RGB(JDSTheme.clockFace))
-        canvas.bevel(face, base: RGB(JDSTheme.panelBorder), raised: false, thickness: 1)
+        canvas.bevel(face, base: RGB(0xA6A9A5), raised: false, thickness: 1)
 
         let value = DateFormatting.format(now, "%H:%M:%S")
         let digitWidth = 14

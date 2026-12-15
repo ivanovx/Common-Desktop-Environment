@@ -96,10 +96,11 @@ workspace, session и Front Panel изисквания.
 
 - [ ] Довърши GNOME 2 / GTK2 Clearlooks рамките, бутоните и менюто за window
   actions; запази override ресурсите и CDE/Motif функциите.
-- [ ] Пренеси оставащото graphics/image поведение: shadow pixmaps, bitmap/XPM
-  fallback, color depth, active/inactive backgrounds и icon masks.
-- [ ] Довърши icon box-овете: layout, scrolling, collision, restore и
-  workspace-specific икони.
+- [ ] Довърши graphics/image parity за pixmap-и с различна depth, C image
+  conversion/fallback и реални X11 проверки на shadow/background pixmap-ите,
+  active/inactive ресурси и icon masks.
+- [ ] Довърши icon box parity: конфигурируем layout/geometry, Motif selection
+  и drag поведение, collision, restore и workspace-specific икони.
 - [ ] Провери colormap policy, multi-screen, Xinerama/workarea, display resize,
   signal shutdown и WM crash recovery.
 - [ ] Провери прозорците на Swift `dtfile`/`dtpad` през `mwm` и `dtwm`:

@@ -214,7 +214,7 @@ public struct PanelLayout: Equatable, Sendable {
             if needsPaging, offset > 0 {
                 items.append(.init(
                     kind: .taskPage(backward: true),
-                    rect: Rect(x: taskStart, y: 1, width: pageButtonWidth, height: 43)
+                    rect: Rect(x: taskStart, y: 0, width: pageButtonWidth, height: panelHeight)
                 ))
             }
             for index in 0..<visibleTaskCount {
@@ -224,14 +224,14 @@ public struct PanelLayout: Equatable, Sendable {
                 items.append(.init(
                     kind: .activeWindow(index: offset + index),
                     rect: Rect(x: taskStart + pageButtonWidth + column * buttonWidth,
-                               y: row == 0 ? 1 : 23, width: buttonWidth, height: 21)
+                               y: row == 0 ? 0 : 23, width: buttonWidth, height: 22)
                 ))
             }
             if needsPaging, offset + visibleTaskCount < activeWindowCount {
                 items.append(.init(
                     kind: .taskPage(backward: false),
-                    rect: Rect(x: taskStart + taskWidth - pageButtonWidth, y: 1,
-                               width: pageButtonWidth, height: 43)
+                    rect: Rect(x: taskStart + taskWidth - pageButtonWidth, y: 0,
+                               width: pageButtonWidth, height: panelHeight)
                 ))
             }
         }
