@@ -368,7 +368,7 @@ final class WindowManager {
             applicationIdentity: self.applicationIdentity
         )
         preliminaryResources.merge(
-            preliminaryDatabase,
+            ResourceDatabase(preliminaryDatabase),
             screen: Int(screenNumber ?? 0),
             screenName: screenName,
             applicationName: applicationName,
