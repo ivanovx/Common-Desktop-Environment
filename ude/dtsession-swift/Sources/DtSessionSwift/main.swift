@@ -168,6 +168,8 @@ final class SessionSupervisor {
     private var isStopping = false
     private var windowManagerStatus: Int32?
     private var wmBridge: OpaquePointer?
+    private var wmEventSource: DispatchSourceRead?
+    private let sessionScripts = SessionScriptRunner()
 
     func run(windowManager: [String], panel: [String]?, readyTimeout: Int) throws -> Int32 {
         if let display = ProcessInfo.processInfo.environment["DISPLAY"], !display.isEmpty {
@@ -192,6 +194,7 @@ final class SessionSupervisor {
             if let bridge {
                 wmBridge = bridge
                 if waitForWindowManagerReady(bridge, process: wm, timeout: readyTimeout) {
+                    monitorWindowManagerEvents(bridge)
                     do { _ = try launch(name: "panel", command: panel) }
                     catch { fputs("dtsession-swift: could not start panel: \(error)\n", stderr) }
                 } else if wm.isRunning {
@@ -202,7 +205,10 @@ final class SessionSupervisor {
             }
         }
 
+        sessionScripts.run("sessionetc")
         childExitGroup.wait()
+        wmEventSource?.cancel()
+        wmEventSource = nil
         if let wmBridge { dtsession_wm_bridge_close(wmBridge); self.wmBridge = nil }
         return windowManagerStatus ?? 0
     }
@@ -211,7 +217,7 @@ final class SessionSupervisor {
         for signalNumber in [SIGINT, SIGTERM, SIGHUP] {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global())
-            source.setEventHandler { [weak self] in self?.stopAll() }
+            source.setEventHandler { [weak self] in self?.finishSession() }
             source.resume()
             signalSources.append(source)
         }
@@ -228,6 +234,26 @@ final class SessionSupervisor {
             remaining -= interval
         }
         return false
+    }
+
+    private func monitorWindowManagerEvents(_ bridge: OpaquePointer) {
+        let descriptor = dtsession_wm_bridge_fd(bridge)
+        guard descriptor >= 0 else { return }
+        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .global())
+        source.setEventHandler { [weak self] in
+            guard let self else { return }
+            switch dtsession_wm_bridge_next_event(bridge) {
+            case 2:
+                print("dtsession-swift: window manager requested session exit")
+                self.finishSession()
+            case 3:
+                fputs("dtsession-swift: lock-display request received; Swift lock UI is not implemented yet\n", stderr)
+            default:
+                break
+            }
+        }
+        source.resume()
+        wmEventSource = source
     }
 
     @discardableResult
@@ -253,7 +279,7 @@ final class SessionSupervisor {
             if name == "window manager" { self.windowManagerStatus = child.terminationStatus }
             self.exitLock.unlock()
             print("dtsession-swift: \(name) exited (\(child.terminationStatus))")
-            self.stopAll()
+            self.finishSession()
             self.childExitGroup.leave()
         }
         do {
@@ -281,6 +307,51 @@ final class SessionSupervisor {
             for child in running where child.process.isRunning {
                 _ = kill(child.process.processIdentifier, SIGKILL)
             }
+        }
+    }
+
+    private func finishSession() {
+        sessionScripts.runExitOnce()
+        stopAll()
+    }
+}
+
+private final class SessionScriptRunner {
+    private let lock = NSLock()
+    private var didRunExit = false
+    private var runningScripts: [Process] = []
+
+    func runExitOnce() {
+        lock.lock()
+        guard !didRunExit else { lock.unlock(); return }
+        didRunExit = true
+        lock.unlock()
+        run("sessionexit")
+    }
+
+    func run(_ name: String) {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let session = ProcessInfo.processInfo.environment["DTSESSION_SESSION"] ?? "current"
+        let root = home.appendingPathComponent(".dt/sessions", isDirectory: true)
+        let paths = [session, "current", "home"].reduce(into: [String]()) { result, item in
+            let path = root.appendingPathComponent(item, isDirectory: true)
+                .appendingPathComponent(name).path
+            if !result.contains(path) { result.append(path) }
+        }
+        guard let path = paths.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = [name]
+        process.environment = ProcessInfo.processInfo.environment
+        do {
+            try process.run()
+            lock.lock()
+            runningScripts.append(process)
+            lock.unlock()
+            print("dtsession-swift: started \(name): \(path)")
+        } catch {
+            fputs("dtsession-swift: could not start \(name) at \(path): \(error)\n", stderr)
         }
     }
 }

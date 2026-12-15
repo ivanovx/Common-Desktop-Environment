@@ -13,6 +13,8 @@ struct DtsessionWMBridge {
     Atom window_info;
     Atom wm_protocol;
     Atom wm_ready;
+    Atom wm_exit_session;
+    Atom wm_lock_display;
 };
 
 DtsessionWMBridge *dtsession_wm_bridge_open(const char *display_name) {
@@ -27,6 +29,8 @@ DtsessionWMBridge *dtsession_wm_bridge_open(const char *display_name) {
     bridge->window_info = XInternAtom(display, "_DT_SM_WINDOW_INFO", False);
     bridge->wm_protocol = XInternAtom(display, "_DT_SM_WM_PROTOCOL", False);
     bridge->wm_ready = XInternAtom(display, "_DT_WM_READY", False);
+    bridge->wm_exit_session = XInternAtom(display, "_DT_WM_EXIT_SESSION", False);
+    bridge->wm_lock_display = XInternAtom(display, "_DT_WM_LOCK_DISPLAY", False);
 
     /* CDE property layout is two 32-bit CARDINALs: flags, session-manager XID. */
     unsigned long info[2] = {0, bridge->session_window};
@@ -34,6 +38,26 @@ DtsessionWMBridge *dtsession_wm_bridge_open(const char *display_name) {
                     32, PropModeReplace, (unsigned char *)info, 2);
     XFlush(display);
     return bridge;
+}
+
+int dtsession_wm_bridge_fd(DtsessionWMBridge *bridge) {
+    return bridge ? ConnectionNumber(bridge->display) : -1;
+}
+
+int dtsession_wm_bridge_next_event(DtsessionWMBridge *bridge) {
+    if (!bridge) return -1;
+    while (XPending(bridge->display) > 0) {
+        XEvent event;
+        XNextEvent(bridge->display, &event);
+        if (event.type != ClientMessage || event.xclient.window != bridge->session_window ||
+            event.xclient.message_type != bridge->wm_protocol || event.xclient.format != 32)
+            continue;
+        Atom request = (Atom)event.xclient.data.l[0];
+        if (request == bridge->wm_ready) return 1;
+        if (request == bridge->wm_exit_session) return 2;
+        if (request == bridge->wm_lock_display) return 3;
+    }
+    return 0;
 }
 
 int dtsession_wm_bridge_wait_ready(DtsessionWMBridge *bridge, int timeout_ms) {
