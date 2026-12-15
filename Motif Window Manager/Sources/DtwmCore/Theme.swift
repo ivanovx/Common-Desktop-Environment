@@ -27,13 +27,13 @@ public struct WindowPalette: Sendable {
     public let titleText: RGBColor
 
     public init(
-        activeTop: RGBColor = RGBColor(hex: 0x625BC3),
-        activeBottom: RGBColor = RGBColor(hex: 0x171744),
-        inactiveTop: RGBColor = RGBColor(hex: 0x85829F),
-        inactiveBottom: RGBColor = RGBColor(hex: 0x39374F),
-        border: RGBColor = RGBColor(hex: 0x17162B),
-        highlight: RGBColor = RGBColor(hex: 0xD6D4EA),
-        shadow: RGBColor = RGBColor(hex: 0x080817),
+        activeTop: RGBColor = RGBColor(hex: 0x8094AE),
+        activeBottom: RGBColor = RGBColor(hex: 0x536A85),
+        inactiveTop: RGBColor = RGBColor(hex: 0xD7D9DC),
+        inactiveBottom: RGBColor = RGBColor(hex: 0xAEB2B7),
+        border: RGBColor = RGBColor(hex: 0x565B61),
+        highlight: RGBColor = RGBColor(hex: 0xF5F6F7),
+        shadow: RGBColor = RGBColor(hex: 0x777C82),
         titleText: RGBColor = RGBColor(hex: 0xFFFFFF)
     ) {
         self.activeTop = activeTop

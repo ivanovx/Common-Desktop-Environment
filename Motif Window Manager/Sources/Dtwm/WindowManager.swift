@@ -1666,6 +1666,7 @@ final class WindowManager {
             active: managed.active,
             policy: managed.policy,
             resources: managed.clientResources,
+            bitmapCache: iconBitmapCache,
             pressedControl: pressed
         )
         present(managed)
@@ -3192,10 +3193,68 @@ final class WindowManager {
         case .previousWorkspace:
             selectWorkspace((workspaces.current + workspaces.count - 1) % workspaces.count)
         case .goToWorkspace(let name):
-            if let index = cdeBridge?.workspaceIndex(named: name) {
+            if let index = workspaces.index(named: name) ?? cdeBridge?.workspaceIndex(named: name) {
                 selectWorkspace(index)
             } else {
                 report("unknown workspace in f.goto_workspace: \(name)")
+            }
+        case .createWorkspace(let name):
+            let workspaceName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "Workspace \(workspaces.count + 1)" : name
+            guard workspaces.create(named: workspaceName) != nil else {
+                report("cannot create workspace with duplicate or empty name: \(workspaceName)")
+                return
+            }
+            publishWorkspaceProperties()
+            updateWorkarea()
+            rebuildWorkspaceBridge()
+        case .deleteWorkspace(let name):
+            let index = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? workspaces.current : (workspaces.index(named: name) ?? cdeBridge?.workspaceIndex(named: name))
+            guard let index, workspaces.count > 1 else {
+                report("cannot delete workspace: \(name)")
+                return
+            }
+            deleteWorkspace(at: index)
+        case .changeWorkspaceTitle(let specification):
+            let parts = specification.split(separator: "=", maxSplits: 1).map {
+                String($0).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            let index: Int
+            let title: String
+            if parts.count == 2, let namedIndex = workspaces.index(named: parts[0]) {
+                index = namedIndex
+                title = parts[1]
+            } else {
+                index = workspaces.current
+                title = specification
+            }
+            guard workspaces.rename(at: index, to: title) else {
+                report("cannot change workspace title: \(specification)")
+                return
+            }
+            publishWorkspaceProperties()
+            rebuildWorkspaceBridge()
+        case .occupyAllWorkspaces:
+            if let managed {
+                managed.workspace = nil
+                managed.occupiedWorkspaces = nil
+                publishWindowWorkspace(managed)
+                updateVisibility(managed)
+                reconcileActiveWindow()
+            }
+        case .removeFromWorkspace:
+            if let managed {
+                var occupied = managed.occupiedWorkspaces ?? Set(0..<workspaces.count)
+                guard occupied.count > 1 else { return }
+                occupied.remove(workspaces.current)
+                managed.occupiedWorkspaces = occupied
+                if managed.workspace == workspaces.current || managed.workspace.map({ !occupied.contains($0) }) == true {
+                    managed.workspace = occupied.min()
+                }
+                publishWindowWorkspace(managed)
+                updateVisibility(managed)
+                reconcileActiveWindow()
             }
         case .lower:
             if let managed {
@@ -3329,6 +3388,53 @@ final class WindowManager {
             )
         case .cci:
             break
+        }
+    }
+
+    private func deleteWorkspace(at index: Int) {
+        guard workspaces.contains(index), workspaces.count > 1 else { return }
+        let destination = min(index, workspaces.count - 2)
+        for managed in windows.values {
+            if let workspace = managed.workspace {
+                if workspace == index {
+                    managed.workspace = destination
+                } else if workspace > index {
+                    managed.workspace = workspace - 1
+                }
+            }
+            if let occupied = managed.occupiedWorkspaces {
+                managed.occupiedWorkspaces = Set(occupied.map { workspace in
+                    if workspace == index { return destination }
+                    return workspace > index ? workspace - 1 : workspace
+                })
+                if let workspace = managed.workspace,
+                   !managed.occupiedWorkspaces!.contains(workspace) {
+                    managed.workspace = managed.occupiedWorkspaces!.min() ?? destination
+                }
+            }
+        }
+        guard workspaces.delete(at: index) else { return }
+        for box in iconBoxes.values { box.close() }
+        iconBoxes.removeAll()
+        workspaceForIconBox.removeAll()
+        publishWorkspaceProperties()
+        updateWorkarea()
+        rebuildWorkspaceBridge()
+        for managed in windows.values {
+            publishWindowWorkspace(managed)
+            updateVisibility(managed)
+            if managed.minimized { showIcon(for: managed) }
+        }
+        installModalGrab()
+        reconcileActiveWindow()
+    }
+
+    private func rebuildWorkspaceBridge() {
+        cdeBridge = nil
+        do {
+            cdeBridge = try CdeWorkspaceBridge(display: display, root: root, workspaces: workspaces)
+        } catch {
+            report("cannot rebuild CDE workspace bridge: \(error)")
         }
     }
 

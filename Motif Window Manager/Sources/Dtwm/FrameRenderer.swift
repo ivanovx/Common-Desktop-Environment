@@ -6,11 +6,13 @@ final class FrameRenderer {
     private let display: OpaquePointer
     private let visual: UnsafeMutablePointer<Visual>
     private let colormap: Colormap
+    private let screen: Int32
     private let palette: WindowPalette
 
     init(display: OpaquePointer, visual: UnsafeMutablePointer<Visual>, screen: Int32) {
         self.display = display
         self.visual = visual
+        self.screen = screen
         colormap = XDefaultColormap(display, screen)
         palette = WindowPalette()
     }
@@ -23,6 +25,7 @@ final class FrameRenderer {
         active: Bool,
         policy: MotifWindowPolicy,
         resources: MwmResources,
+        bitmapCache: IconBitmapCache? = nil,
         pressedControl: FrameControl? = nil
     ) {
         guard width > 0, height > 0 else { return }
@@ -44,10 +47,35 @@ final class FrameRenderer {
             palette: palette(overriding: resources, active: active),
             body: resolveColor(
                 resources.matteBackground ?? resources.appearanceBackground,
-                fallback: RGBColor(hex: 0xB9BAC9)
+                fallback: RGBColor(hex: 0xD5D6D8)
             ),
             pressedControl: pressedControl
         )
+        let bodyPixmap = bitmapCache?.bitmap(
+            named: active
+                ? (resources.activeBackgroundPixmap ?? resources.backgroundPixmap)
+                : resources.backgroundPixmap
+        )?.pixmap
+        let metrics = policy.metrics
+        let bodyX = metrics.border
+        let bodyY = metrics.border + metrics.titleHeight
+        let bodyWidth = width - metrics.border * 2
+        let bodyHeight = height - metrics.titleHeight - metrics.border * 2
+        if let bodyPixmap, bodyWidth > 0, bodyHeight > 0 {
+            cairo_surface_flush(surface)
+            if tilePixmap(
+                bodyPixmap,
+                into: pixmap,
+                x: bodyX,
+                y: bodyY,
+                width: bodyWidth,
+                height: bodyHeight
+            ) {
+                cairo_surface_mark_dirty_rectangle(
+                    surface, Int32(bodyX), Int32(bodyY), Int32(bodyWidth), Int32(bodyHeight)
+                )
+            }
+        }
         cairo_surface_flush(surface)
     }
 
@@ -102,7 +130,7 @@ final class FrameRenderer {
             let gradient = cairo_pattern_create_linear(0, border, 0, border + titleHeight)
             cairo_pattern_add_color_stop_rgb(gradient, 0, top.red, top.green, top.blue)
             cairo_pattern_add_color_stop_rgb(gradient, 1, bottom.red, bottom.green, bottom.blue)
-            roundedTopRectangle(context, x: border, y: border, width: w - border * 2, height: titleHeight, radius: 3)
+            roundedTopRectangle(context, x: border, y: border, width: w - border * 2, height: titleHeight, radius: 2)
             cairo_set_source(context, gradient)
             cairo_fill(context)
             cairo_pattern_destroy(gradient)
@@ -170,22 +198,25 @@ final class FrameRenderer {
         let rect = layout.controlRect(control)
         let x = Double(rect.x) + Double(rect.width) / 2
         let y = Double(metrics.border + (titleHeight - rect.height) / 2) + Double(rect.height) / 2
-        let radius = Double(rect.width) / 2
-        let light = pressed ? RGBColor(hex: 0x45436F) : RGBColor(hex: 0xF5F4FF)
-        let dark = pressed ? RGBColor(hex: 0xD6D4EA) : RGBColor(hex: 0x514E7B)
-        let gradient = cairo_pattern_create_linear(x - radius, y - radius, x + radius, y + radius)
+        let buttonWidth = max(11.0, Double(rect.width) - 5)
+        let buttonHeight = max(11.0, Double(rect.height) - 5)
+        let buttonX = x - buttonWidth / 2
+        let buttonY = y - buttonHeight / 2
+        let light = pressed ? RGBColor(hex: 0xADB2B8) : RGBColor(hex: 0xF1F2F3)
+        let dark = pressed ? RGBColor(hex: 0xD4D6D8) : RGBColor(hex: 0xC0C3C7)
+        let gradient = cairo_pattern_create_linear(buttonX, buttonY, buttonX, buttonY + buttonHeight)
         cairo_pattern_add_color_stop_rgb(gradient, 0, light.red, light.green, light.blue)
         cairo_pattern_add_color_stop_rgb(gradient, 1, dark.red, dark.green, dark.blue)
-        cairo_arc(context, x, y, radius, 0, 6.283185307179586)
+        roundedRectangle(context, x: buttonX, y: buttonY, width: buttonWidth, height: buttonHeight, radius: 2)
         cairo_set_source(context, gradient)
         cairo_fill_preserve(context)
         cairo_pattern_destroy(gradient)
         setSource(context, palette.border)
-        cairo_set_line_width(context, 0.8)
+        cairo_set_line_width(context, 0.7)
         cairo_stroke(context)
 
-        setSource(context, RGBColor(hex: 0x25243A))
-        cairo_set_line_width(context, 1.4)
+        setSource(context, RGBColor(hex: 0x34383D))
+        cairo_set_line_width(context, 1.2)
         switch control {
         case .minimize:
             cairo_move_to(context, x - 3, y + 2)
@@ -230,7 +261,7 @@ final class FrameRenderer {
             ),
             titleText: resolveColor(
                 active ? resources.activeAppearanceForeground : resources.appearanceForeground,
-                fallback: palette.titleText
+                fallback: active ? palette.titleText : RGBColor(hex: 0x30343A)
             )
         )
     }
@@ -246,6 +277,47 @@ final class FrameRenderer {
             green: Double(color.green) / Double(UInt16.max),
             blue: Double(color.blue) / Double(UInt16.max)
         )
+    }
+
+    private func tilePixmap(
+        _ source: Pixmap,
+        into destination: Pixmap,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int
+    ) -> Bool {
+        var sourceRoot: Window = 0
+        var sourceX: Int32 = 0
+        var sourceY: Int32 = 0
+        var sourceWidth: UInt32 = 0
+        var sourceHeight: UInt32 = 0
+        var borderWidth: UInt32 = 0
+        var sourceDepth: UInt32 = 0
+        guard XGetGeometry(
+            display, source, &sourceRoot, &sourceX, &sourceY,
+            &sourceWidth, &sourceHeight, &borderWidth, &sourceDepth
+        ) != 0,
+        sourceDepth == UInt32(XDefaultDepth(display, screen)),
+        sourceWidth > 0, sourceHeight > 0,
+        let gc = XCreateGC(display, destination, 0, nil) else { return false }
+        defer { XFreeGC(display, gc) }
+        var tileY = 0
+        while tileY < height {
+            let copyHeight = min(Int(sourceHeight), height - tileY)
+            var tileX = 0
+            while tileX < width {
+                let copyWidth = min(Int(sourceWidth), width - tileX)
+                XCopyArea(
+                    display, source, destination, gc, 0, 0,
+                    UInt32(copyWidth), UInt32(copyHeight),
+                    Int32(x + tileX), Int32(y + tileY)
+                )
+                tileX += copyWidth
+            }
+            tileY += copyHeight
+        }
+        return true
     }
 
     private func roundedRectangle(

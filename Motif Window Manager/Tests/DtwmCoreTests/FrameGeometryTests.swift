@@ -113,3 +113,10 @@ final class WindowLifecycleTests: XCTestCase {
         XCTAssertFalse(lifecycle.minimize())
     }
 }
+
+final class WorkspaceActionParsingTests: XCTestCase {
+    func testWorkspaceOccupancyActionsParse() {
+        XCTAssertEqual(MwmConfiguration.parseAction(["f.occupy_all"]), .occupyAllWorkspaces)
+        XCTAssertEqual(MwmConfiguration.parseAction(["f.remove"]), .removeFromWorkspace)
+    }
+}

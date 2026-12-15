@@ -42,6 +42,11 @@ public enum MwmAction: Hashable, Sendable {
     case focusColor
     case focusKey
     case goToWorkspace(String)
+    case createWorkspace(String)
+    case deleteWorkspace(String)
+    case changeWorkspaceTitle(String)
+    case occupyAllWorkspaces
+    case removeFromWorkspace
     case kill
     case lower
     case maximize
@@ -575,6 +580,9 @@ public struct MwmConfiguration: Sendable {
         case "f.focus_color": return .focusColor
         case "f.focus_key": return .focusKey
         case "f.goto_workspace": return .goToWorkspace(argument ?? "")
+        case "f.create_workspace": return .createWorkspace(argument ?? "")
+        case "f.delete_workspace": return .deleteWorkspace(argument ?? "")
+        case "f.change_workspace_title": return .changeWorkspaceTitle(argument ?? "")
         case "f.kill": return .kill
         case "f.lower": return .lower
         case "f.maximize": return .maximize
@@ -585,6 +593,7 @@ public struct MwmConfiguration: Sendable {
         case "f.next_key": return .nextKey(flags.contains("transient"))
         case "f.next_workspace": return .nextWorkspace
         case "f.nop": return .nop
+        case "f.occupy_all": return .occupyAllWorkspaces
         case "f.normalize": return .normalize
         case "f.normalize_and_raise": return .normalizeAndRaise
         case "f.post_wmenu": return .postWindowMenu
@@ -607,6 +616,7 @@ public struct MwmConfiguration: Sendable {
         case "f.refresh_win": return .refreshWindow
         case "f.resize": return .resize
         case "f.restart": return .restart
+        case "f.remove": return .removeFromWorkspace
         case "f.restore": return .restore
         case "f.restore_and_raise": return .restoreAndRaise
         case "f.separator": return .separator

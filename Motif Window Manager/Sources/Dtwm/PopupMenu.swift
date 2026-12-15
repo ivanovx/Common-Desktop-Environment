@@ -7,8 +7,8 @@ final class PopupMenu {
     private let display: OpaquePointer
     private let visual: UnsafeMutablePointer<Visual>
     private let menu: MwmMenu
-    private let itemHeight = 26
-    private let width = 230
+    private let itemHeight = 24
+    private let width = 240
     private var selectedIndex: Int?
     private var keyboardGrabbed = false
 
@@ -55,16 +55,16 @@ final class PopupMenu {
             cairo_surface_destroy(surface)
         }
 
-        cairo_set_source_rgb(context, 0.67, 0.68, 0.75)
+        cairo_set_source_rgb(context, 0.91, 0.92, 0.93)
         cairo_rectangle(context, 0, 0, Double(width), Double(height))
         cairo_fill(context)
-        cairo_set_source_rgb(context, 0.96, 0.96, 1)
+        cairo_set_source_rgb(context, 0.99, 0.99, 0.99)
         cairo_move_to(context, 1, Double(height - 1))
         cairo_line_to(context, 1, 1)
         cairo_line_to(context, Double(width - 1), 1)
         cairo_set_line_width(context, 2)
         cairo_stroke(context)
-        cairo_set_source_rgb(context, 0.23, 0.23, 0.34)
+        cairo_set_source_rgb(context, 0.40, 0.42, 0.44)
         cairo_move_to(context, Double(width - 1), 1)
         cairo_line_to(context, Double(width - 1), Double(height - 1))
         cairo_line_to(context, 1, Double(height - 1))
@@ -75,7 +75,7 @@ final class PopupMenu {
         for (index, item) in menu.items.enumerated() {
             let y = Double(2 + index * itemHeight)
             if case .separator = item.action {
-                cairo_set_source_rgb(context, 0.32, 0.32, 0.43)
+                cairo_set_source_rgb(context, 0.66, 0.68, 0.70)
                 cairo_move_to(context, 8, y + Double(itemHeight) / 2)
                 cairo_line_to(context, Double(width - 8), y + Double(itemHeight) / 2)
                 cairo_set_line_width(context, 1)
@@ -83,11 +83,11 @@ final class PopupMenu {
                 continue
             }
             if index == highlighted {
-                cairo_set_source_rgb(context, 0.24, 0.29, 0.58)
+                cairo_set_source_rgb(context, 0.31, 0.43, 0.56)
                 cairo_rectangle(context, 3, y + 1, Double(width - 6), Double(itemHeight - 2))
                 cairo_fill(context)
             }
-            cairo_set_source_rgb(context, index == highlighted ? 1 : 0.08, index == highlighted ? 1 : 0.08, index == highlighted ? 1 : 0.10)
+            cairo_set_source_rgb(context, index == highlighted ? 1 : 0.12, index == highlighted ? 1 : 0.13, index == highlighted ? 1 : 0.15)
             item.label.withCString {
                 cairo_move_to(context, 12, y + 18)
                 cairo_show_text(context, $0)

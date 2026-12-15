@@ -85,7 +85,7 @@ public struct MotifWindowPolicy: Equatable, Sendable {
     }
 
     public var metrics: FrameMetrics {
-        FrameMetrics(border: hasBorder ? 4 : 0, titleHeight: hasTitle ? 30 : 0)
+        FrameMetrics(border: hasBorder ? 3 : 0, titleHeight: hasTitle ? 26 : 0)
     }
 
     public static func resourceFunctions(_ value: String?) -> Int? {
