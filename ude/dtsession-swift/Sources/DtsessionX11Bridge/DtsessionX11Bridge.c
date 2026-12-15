@@ -18,6 +18,7 @@ struct DtsessionWMBridge {
 };
 
 DtsessionWMBridge *dtsession_wm_bridge_open(const char *display_name) {
+    XInitThreads();
     Display *display = XOpenDisplay(display_name && *display_name ? display_name : NULL);
     if (!display) return NULL;
 

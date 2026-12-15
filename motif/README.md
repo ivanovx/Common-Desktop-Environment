@@ -104,6 +104,10 @@ parity still need to be completed and validated.
 
 ## Structure
 
+The Swift package exposes `dtwm-swift` for the CDE window-manager behavior
+and `mwm-swift` for the Motif identity. CDE installs both beside the original
+C executables; neither Swift product replaces the C binary.
+
 - `DtwmCore` contains shared window geometry, size constraints, workspace state,
   and workspace commands without X11 dependencies.
 - `Dtwm` owns the X11 event loop and managed windows. `FrameRenderer` draws

@@ -119,7 +119,7 @@ private func displayScreenCount(_ name: String?) -> Int32 {
 do {
     StartupLocale.configure()
     let executableName = URL(fileURLWithPath: CommandLine.arguments.first ?? "dtwm").lastPathComponent
-    let applicationIdentity = executableName == "mwm" ? "mwm" : "dtwm"
+    let applicationIdentity = ["mwm", "mwm-swift"].contains(executableName) ? "mwm" : "dtwm"
     let options = try Options.parse(
         Array(CommandLine.arguments.dropFirst()),
         applicationIdentity: applicationIdentity
@@ -300,10 +300,16 @@ private final class ProcessControl {
         guard let executable = CommandLine.arguments.first else {
             throw CLIError.message("cannot determine executable for restart")
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = Array(CommandLine.arguments.dropFirst())
-        try process.run()
+        let arguments = [executable] + Array(CommandLine.arguments.dropFirst())
+        var argv = arguments.map { strdup($0) }
+        argv.append(nil)
+        let status = argv.withUnsafeMutableBufferPointer { buffer -> Int32 in
+            guard let base = buffer.baseAddress, let program = base[0] else { return -1 }
+            return execvp(program, base)
+        }
+        let message = String(cString: strerror(errno))
+        for argument in argv { if let argument { free(argument) } }
+        throw CLIError.message("cannot restart \(executable): \(message) (exec status \(status))")
     }
 }
 

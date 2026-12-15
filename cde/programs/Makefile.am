@@ -39,6 +39,7 @@ $(swift_builddir)/.built: $(swift_sources)
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_srcdir)/dtpad-swift" --scratch-path "$(swift_builddir)/dtpad"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_srcdir)/dtpanel-swift" --scratch-path "$(swift_builddir)/dtpanel"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_srcdir)/dtsession-swift" --scratch-path "$(swift_builddir)/dtsession"
+	$(SWIFT) build -c release --product mwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"
 	$(SWIFT) build -c release --product dtwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"
 	touch "$@"
 
@@ -55,6 +56,8 @@ install-exec-hook:
 	done
 	test -x "$(swift_builddir)/dtwm/release/dtwm-swift" || \
 		{ echo "Missing Swift window manager dtwm-swift; run make before make install" >&2; exit 1; }
+	test -x "$(swift_builddir)/dtwm/release/mwm-swift" || \
+		{ echo "Missing Swift Motif window manager mwm-swift; run make before make install" >&2; exit 1; }
 	test -x "$(swift_builddir)/dtsession/release/dtsession-swift" || \
 		{ echo "Missing Swift session manager dtsession-swift; run make before make install" >&2; exit 1; }
 	$(MKDIR_P) "$(DESTDIR)$(bindir)"
@@ -63,12 +66,14 @@ install-exec-hook:
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtpad/release/dtpad" "$(DESTDIR)$(bindir)/dtpad"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtpanel/release/dtpanel" "$(DESTDIR)$(bindir)/dtpanel"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/dtwm-swift" "$(DESTDIR)$(bindir)/dtwm-swift"
+	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/mwm-swift" "$(DESTDIR)$(bindir)/mwm-swift"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtsession/release/dtsession-swift" "$(DESTDIR)$(bindir)/dtsession-swift"
 
 uninstall-hook:
 	rm -f "$(DESTDIR)$(bindir)/dtfile" "$(DESTDIR)$(bindir)/dtfile_copy" \
 		"$(DESTDIR)$(bindir)/dtpad" "$(DESTDIR)$(bindir)/dtpanel" \
-		"$(DESTDIR)$(bindir)/dtwm-swift" "$(DESTDIR)$(bindir)/dtsession-swift"
+		"$(DESTDIR)$(bindir)/dtwm-swift" "$(DESTDIR)$(bindir)/mwm-swift" \
+		"$(DESTDIR)$(bindir)/dtsession-swift"
 
 install-data-hook:
 	-if [ $(CDE_INSTALLATION_TOP)/bin != $(bindir) ];then \

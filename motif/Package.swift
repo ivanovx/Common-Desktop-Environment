@@ -9,6 +9,7 @@ let package = Package(
     name: "dtwm-swift",
     products: [
         .executable(name: "mwm", targets: ["Dtwm"]),
+        .executable(name: "mwm-swift", targets: ["Dtwm"]),
         .executable(name: "dtwm", targets: ["Dtwm"]),
         .executable(name: "dtwm-swift", targets: ["Dtwm"]),
         .library(name: "DtwmCore", targets: ["DtwmCore"]),

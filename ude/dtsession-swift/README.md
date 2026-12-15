@@ -1,8 +1,8 @@
 # dtsession-swift
 
-`dtsession-swift` is a side-by-side Swift implementation track for the CDE
-session manager. The original C `dtsession` in `cde/programs/dtsession` remains
-the default and is not overwritten.
+`dtsession-swift` is the Swift session supervisor selected by CDE `Xsession`
+when installed. The original C `dtsession` in `cde/programs/dtsession` remains
+installed for explicit fallback and named-session restore.
 
 ## Current port status
 
@@ -17,6 +17,8 @@ This package currently implements the session process-supervision slice:
 - publishes the CDE `_DT_SM_WINDOW_INFO` root property, waits for the
   `_DT_WM_READY` client message before starting the panel, and disables the
   duplicate in-window panel when the configured WM is `dtwm` or `dtwm-swift`;
+- handles the WM's `_DT_WM_EXIT_SESSION` request and runs the user's
+  `sessionetc` / `sessionexit` scripts;
 - provides `--dry-run` to inspect startup resolution without launching the WM or panel.
 
 It is **not yet a complete dtsession replacement**. XSMP/ICE server support,
@@ -34,7 +36,9 @@ swift build -c release --product dtsession-swift
 ```
 
 The CDE integrated build installs this executable as
-`$CDE_INSTALLATION_TOP/bin/dtsession-swift`, alongside C `dtsession`.
+`$CDE_INSTALLATION_TOP/bin/dtsession-swift`, alongside C `dtsession`. With no
+`wmStartupCommand` resource, it prefers sibling `dtwm-swift`, then falls back
+to C `dtwm` and `mwm`.
 Example resource for side-by-side startup testing:
 
 ```text

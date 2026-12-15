@@ -150,13 +150,16 @@ func executablePath(_ command: String) -> String? {
 func defaultWindowManager() -> String {
     var candidates: [String] = []
     if let ownPath = executablePath(CommandLine.arguments[0]) {
-        candidates.append(URL(fileURLWithPath: ownPath).deletingLastPathComponent()
-            .appendingPathComponent("dtwm").path)
+        let bin = URL(fileURLWithPath: ownPath).deletingLastPathComponent()
+        candidates.append(bin.appendingPathComponent("dtwm-swift").path)
+        candidates.append(bin.appendingPathComponent("dtwm").path)
     }
     if let prefix = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"] {
-        candidates.append(URL(fileURLWithPath: prefix).appendingPathComponent("bin/dtwm").path)
+        let bin = URL(fileURLWithPath: prefix).appendingPathComponent("bin")
+        candidates.append(bin.appendingPathComponent("dtwm-swift").path)
+        candidates.append(bin.appendingPathComponent("dtwm").path)
     }
-    candidates += ["/usr/dt/bin/dtwm", "dtwm", "mwm"]
+    candidates += ["/usr/dt/bin/dtwm-swift", "dtwm-swift", "/usr/dt/bin/dtwm", "dtwm", "mwm"]
     return candidates.first(where: { executablePath($0) != nil }) ?? "dtwm"
 }
 
@@ -165,6 +168,7 @@ final class SessionSupervisor {
     private var signalSources: [DispatchSourceSignal] = []
     private let exitLock = NSLock()
     private let childExitGroup = DispatchGroup()
+    private let wmEventQueue = DispatchQueue(label: "dtsession-swift.x11")
     private var isStopping = false
     private var windowManagerStatus: Int32?
     private var wmBridge: OpaquePointer?
@@ -181,33 +185,38 @@ final class SessionSupervisor {
         if panel != nil, wmName == "dtwm" || wmName == "dtwm-swift" {
             wmCommand += ["-xrm", "Dtwm*useFrontPanel: False"]
         }
+        let displayName = ProcessInfo.processInfo.environment["DISPLAY"]
+        let bridge: OpaquePointer?
+        if let displayName {
+            bridge = displayName.withCString { dtsession_wm_bridge_open($0) }
+        } else {
+            bridge = nil
+        }
+        wmBridge = bridge
         let wm = try launch(name: "window manager", command: wmCommand)
 
-        if let panel {
-            let displayName = ProcessInfo.processInfo.environment["DISPLAY"]
-            let bridge: OpaquePointer?
-            if let displayName {
-                bridge = displayName.withCString { dtsession_wm_bridge_open($0) }
-            } else {
-                bridge = nil
+        var wmReady = false
+        if let bridge {
+            wmReady = waitForWindowManagerReady(bridge, process: wm, timeout: readyTimeout)
+            if wmReady {
+                monitorWindowManagerEvents(bridge)
+            } else if wm.isRunning {
+                fputs("dtsession-swift: timed out waiting for _DT_WM_READY\n", stderr)
             }
-            if let bridge {
-                wmBridge = bridge
-                if waitForWindowManagerReady(bridge, process: wm, timeout: readyTimeout) {
-                    monitorWindowManagerEvents(bridge)
-                    do { _ = try launch(name: "panel", command: panel) }
-                    catch { fputs("dtsession-swift: could not start panel: \(error)\n", stderr) }
-                } else if wm.isRunning {
-                    fputs("dtsession-swift: timed out waiting for _DT_WM_READY; panel not started\n", stderr)
-                }
+        }
+        if let panel {
+            if wmReady {
+                do { _ = try launch(name: "panel", command: panel) }
+                catch { fputs("dtsession-swift: could not start panel: \(error)\n", stderr) }
             } else {
-                fputs("dtsession-swift: cannot connect to X display; panel not started\n", stderr)
+                fputs("dtsession-swift: panel not started because the WM did not report readiness\n", stderr)
             }
         }
 
         sessionScripts.run("sessionetc")
         childExitGroup.wait()
         wmEventSource?.cancel()
+        wmEventQueue.sync {}
         wmEventSource = nil
         if let wmBridge { dtsession_wm_bridge_close(wmBridge); self.wmBridge = nil }
         return windowManagerStatus ?? 0
@@ -239,7 +248,7 @@ final class SessionSupervisor {
     private func monitorWindowManagerEvents(_ bridge: OpaquePointer) {
         let descriptor = dtsession_wm_bridge_fd(bridge)
         guard descriptor >= 0 else { return }
-        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .global())
+        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: wmEventQueue)
         source.setEventHandler { [weak self] in
             guard let self else { return }
             switch dtsession_wm_bridge_next_event(bridge) {

@@ -60,6 +60,8 @@ public enum MwmAction: Hashable, Sendable {
     case nextKey(Bool)
     case nextWorkspace
     case nop
+    case exitSession
+    case lockDisplay
     case normalize
     case normalizeAndRaise
     case postWindowMenu
@@ -604,6 +606,8 @@ public struct MwmConfiguration: Sendable {
         case "f.next_cmap": return .nextColormap
         case "f.next_key": return .nextKey(flags.contains("transient"))
         case "f.next_workspace": return .nextWorkspace
+        case "f.exit_session": return .exitSession
+        case "f.lock_display": return .lockDisplay
         case "f.nop": return .nop
         case "f.occupy_all": return .occupyAllWorkspaces
         case "f.normalize": return .normalize

@@ -324,6 +324,8 @@ final class WindowManager {
     private let dtSmWindowInfo: Atom
     private let dtSmWmProtocol: Atom
     private let dtWmReady: Atom
+    private let dtWmExitSession: Atom
+    private let dtWmLockDisplay: Atom
     private let motifWmDefineCommand: Atom
     private let motifWmIncludeCommand: Atom
     private let motifWmRemoveCommand: Atom
@@ -488,6 +490,8 @@ final class WindowManager {
         dtSmWindowInfo = XInternAtom(display, "_DT_SM_WINDOW_INFO", 0)
         dtSmWmProtocol = XInternAtom(display, "_DT_SM_WM_PROTOCOL", 0)
         dtWmReady = XInternAtom(display, "_DT_WM_READY", 0)
+        dtWmExitSession = XInternAtom(display, "_DT_WM_EXIT_SESSION", 0)
+        dtWmLockDisplay = XInternAtom(display, "_DT_WM_LOCK_DISPLAY", 0)
         motifWmDefineCommand = XInternAtom(display, "_MOTIF_WM_DEFINE_COMMAND", 0)
         motifWmIncludeCommand = XInternAtom(display, "_MOTIF_WM_INCLUDE_COMMAND", 0)
         motifWmRemoveCommand = XInternAtom(display, "_MOTIF_WM_REMOVE_COMMAND", 0)
@@ -615,6 +619,25 @@ final class WindowManager {
         event.xclient.data.l.0 = Int(dtWmReady)
         XSendEvent(display, event.xclient.window, 0, 0, &event)
         XFlush(display)
+    }
+
+    @discardableResult
+    private func sendSessionManagerRequest(_ request: Atom) -> Bool {
+        let sessionInfo = readLongs(
+            from: root, property: dtSmWindowInfo, type: dtSmWindowInfo, limit: 2
+        )
+        guard sessionInfo.count >= 2, sessionInfo[1] > 0 else { return false }
+
+        var event = XEvent()
+        event.xclient.type = XEventKind.clientMessage
+        event.xclient.display = display
+        event.xclient.window = Window(sessionInfo[1])
+        event.xclient.message_type = dtSmWmProtocol
+        event.xclient.format = 32
+        event.xclient.data.l.0 = Int(request)
+        let sent = XSendEvent(display, event.xclient.window, 0, 0, &event)
+        XFlush(display)
+        return sent != 0
     }
 
     func run() throws {
@@ -3505,6 +3528,17 @@ final class WindowManager {
             closePopupMenu()
             if let onQuitRequested { onQuitRequested() }
             else { shouldQuit = true }
+        case .exitSession:
+            closePopupMenu()
+            if !sendSessionManagerRequest(dtWmExitSession) {
+                if let onQuitRequested { onQuitRequested() }
+                else { shouldQuit = true }
+            }
+        case .lockDisplay:
+            closePopupMenu()
+            if !sendSessionManagerRequest(dtWmLockDisplay) {
+                report("no CDE session manager is available to lock the display")
+            }
         case .restart:
             closePopupMenu()
             if let onRestartRequested { onRestartRequested() }

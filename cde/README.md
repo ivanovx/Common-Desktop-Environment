@@ -62,14 +62,19 @@ The build requires Swift 5.9 or newer and the Swift packages in the sibling
 `ude/` directory plus the Swift window-manager package in `../motif`. The
 standard build installs the Swift `dtfile`, `dtfile_copy`, `dtpad`, and
 `dtpanel` executables in place of their originals, and installs `dtwm-swift`
-beside the original C `dtwm`. Run `make` before `make install`; staged installs with
+and `mwm-swift` beside their C counterparts. Run `make` before `make install`; staged installs with
 `DESTDIR` are supported. On Linux, Swift's static runtime libraries are required
 at build time so the installed executables do not depend on the builder's
-private Swift toolchain. The legacy C window manager remains available as
-`dtwm`; the Swift port is installed beside it as `dtwm-swift` for side-by-side
-testing. To test it through `dtsession`, set `Dtsession*wmStartupCommand` to the
-installed `dtwm-swift` path. `dtsession` disables the duplicate built-in panel
-and starts `dtpanel` after Swift `dtwm` sends its CDE-ready notification.
+private Swift toolchain. The legacy C window managers remain available as
+`dtwm` and `mwm`; the Swift ports are installed beside them as `dtwm-swift`
+and `mwm-swift` for side-by-side testing. The default `dtsession-swift`
+prefers `dtwm-swift`; to use C
+`dtsession` with it, set `Dtsession*wmStartupCommand` to the installed
+`dtwm-swift` path. Both session managers disable the duplicate built-in panel
+and start `dtpanel` after Swift `dtwm` sends its CDE-ready notification.
+Swift `dtwm` also implements `.mwmrc` `f.exit_session` and `f.lock_display`
+requests through `_DT_SM_WM_PROTOCOL`; C `dtsession` handles both. Swift
+`dtsession` handles exit requests, while its display-lock UI is still pending.
 The Swift session manager is installed as `dtsession-swift` beside the original
 C `dtsession`. CDE login now starts `dtsession-swift` by default; set
 `DTSESSION_IMPLEMENTATION=c` in `~/.dtprofile` to select the C implementation.
