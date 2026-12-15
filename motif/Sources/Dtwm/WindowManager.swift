@@ -808,8 +808,8 @@ final class WindowManager {
         case XEventKind.configureRequest:
             handleConfigureRequest(event.xconfigurerequest)
         case XEventKind.expose:
-            if frontPanel?.window == event.xexpose.window {
-                frontPanel?.render()
+            if frontPanel?.render(event.xexpose.window) == true {
+                break
             } else if versionDialog?.window == event.xexpose.window {
                 versionDialog?.render()
             } else if instantTitleDialog?.windowID == event.xexpose.window {
@@ -2217,8 +2217,10 @@ final class WindowManager {
     }
 
     private func handleFrontPanelButtonPress(_ event: XButtonEvent) -> Bool {
-        guard frontPanel?.window == event.window,
-              let control = frontPanel?.control(at: Int(event.x), y: Int(event.y)) else { return false }
+        guard let frontPanel, frontPanel.containsWindow(event.window) else { return false }
+        guard let control = frontPanel.control(at: Int(event.x), y: Int(event.y), in: event.window) else {
+            return true
+        }
         switch control {
         case .rootMenu:
             let menuHeight = (configuration.menus[resources.rootMenu]?.items.count ?? 6) * 24 + 4
@@ -2232,6 +2234,12 @@ final class WindowManager {
         case .workspace(let index):
             selectWorkspace(index)
         case .clock:
+            break
+        case .launch(let command):
+            launch(command)
+        case .subpanel(let controls):
+            frontPanel.showSubpanel(controls, anchorX: Int(event.x_root))
+        case .none:
             break
         }
         return true
