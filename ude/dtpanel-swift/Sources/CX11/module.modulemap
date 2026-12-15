@@ -1,4 +1,4 @@
-module CX11 [system] {
+module DtPanelX11 [system] {
     header "shim.h"
     link "X11"
     export *

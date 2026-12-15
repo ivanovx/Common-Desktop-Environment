@@ -9,16 +9,17 @@ let package = Package(
         .library(name: "DtPanelCore", targets: ["DtPanelCore"]),
     ],
     targets: [
-        // Системна обвивка около Xlib (виж Sources/CX11/module.modulemap)
+        // Системна обвивка около Xlib (уникално име в общия SwiftPM graph с motif).
         .systemLibrary(
-            name: "CX11",
+            name: "DtPanelX11",
+            path: "Sources/CX11",
             pkgConfig: "x11",
             providers: [.apt(["libx11-dev"]), .brew(["libx11"])]
         ),
         // Платформено-независимо ядро: .fp парсер, модел, резолвер, колектори, икони
         .target(name: "DtPanelCore"),
         // X11 прозорец + рисуване + събития
-        .executableTarget(name: "DtPanel", dependencies: ["DtPanelCore", "CX11"]),
+        .executableTarget(name: "DtPanel", dependencies: ["DtPanelCore", "DtPanelX11"]),
         .testTarget(name: "DtPanelCoreTests", dependencies: ["DtPanelCore"]),
     ]
 )

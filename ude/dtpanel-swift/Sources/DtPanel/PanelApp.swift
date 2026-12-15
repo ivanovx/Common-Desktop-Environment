@@ -1,4 +1,4 @@
-import CX11
+import DtPanelX11
 import DtPanelCore
 import Foundation
 
