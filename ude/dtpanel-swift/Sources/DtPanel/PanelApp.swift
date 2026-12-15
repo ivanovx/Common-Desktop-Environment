@@ -934,9 +934,22 @@ final class PanelApp {
             canvas.fill(r, RGB(0x28313D))
 
         case .startButton:
-            canvas.fill(r, bg)
-            canvas.bevel(r, base: bg, raised: startMenu == nil && pressed != item.kind, thickness: 3)
-            canvas.centeredText("Start", in: r, Palette.text)
+            // Силуетът повтаря CDE Launch: плосък ляв ръб и извито дясно рамо.
+            let curve = min(10, max(5, r.height / 3))
+            let points: [(Int, Int)] = [
+                (r.x + 1, r.y + 2), (r.maxX - curve, r.y + 2),
+                (r.maxX - curve / 2, r.y + 4), (r.maxX - 2, r.y + curve),
+                (r.maxX - 2, r.maxY - curve), (r.maxX - curve / 2, r.maxY - 4),
+                (r.maxX - curve, r.maxY - 2), (r.x + 1, r.maxY - 2)
+            ]
+            canvas.polygon(points, Palette.launch)
+            canvas.line(r.x + 1, r.y + 2, r.maxX - curve, r.y + 2, Palette.launch.lighter)
+            canvas.line(r.x + 1, r.y + 2, r.x + 1, r.maxY - 2, Palette.launch.lighter)
+            canvas.line(r.x + 1, r.maxY - 2, r.maxX - curve, r.maxY - 2, Palette.launch.darker)
+            canvas.line(r.maxX - curve / 2, r.y + 4, r.maxX - 2, r.y + curve, Palette.launch.lighter)
+            canvas.line(r.maxX - 2, r.y + curve, r.maxX - 2, r.maxY - curve, Palette.launch.darker)
+            canvas.line(r.maxX - 2, r.maxY - curve, r.maxX - curve / 2, r.maxY - 4, Palette.launch.darker)
+            canvas.centeredText("Launch", in: r, RGB(0xFFFFFF))
 
         case .activeWindow(let index):
             guard clients.indices.contains(index) else { return }

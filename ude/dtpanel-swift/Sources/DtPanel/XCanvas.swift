@@ -124,6 +124,14 @@ final class XCanvas {
         XFillPolygon(display, backing, gc, &pts, 3, XConst.convex, XConst.coordModeOrigin)
     }
 
+    /// Запълнен многоъгълник за контури на бутони с извита форма.
+    func polygon(_ points: [(Int, Int)], _ c: RGB) {
+        guard let gc = gc, points.count >= 3 else { return }
+        setFG(c)
+        var pts = points.map { XPoint(x: Int16($0.0), y: Int16($0.1)) }
+        XFillPolygon(display, backing, gc, &pts, Int32(pts.count), XConst.convex, XConst.coordModeOrigin)
+    }
+
     /// CDE „shadow“ рамка: издигната (raised) или вдлъбната (sunken).
     func bevel(_ r: Rect, base: RGB, raised: Bool, thickness: Int = 2) {
         let hi = raised ? base.lighter : base.darker

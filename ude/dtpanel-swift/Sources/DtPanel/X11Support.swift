@@ -55,12 +55,13 @@ struct RGB: Hashable {
     var darker: RGB { scaled(0.55) }
 }
 
-/// CDE-подобна палитра (синкаво-сива).
+/// Неутрална сива палитра с CDE зелено за Launch.
 enum Palette {
-    static let background = RGB(0xAEB2C3)
-    static let activeWorkspace = RGB(0x7A8BB5)
+    static let background = RGB(0xB8B8B8)
+    static let activeWorkspace = RGB(0x7D8580)
+    static let launch = RGB(0x368A43)
     static let text = RGB(0x000000)
-    static let clockFace = RGB(0xF2F2F2)
+    static let clockFace = RGB(0xE7E7E7)
     static let busyIdle = RGB(0x3C9A50)
     static let busyActive = RGB(0xE0A020)
     static let mailAlert = RGB(0xD04040)

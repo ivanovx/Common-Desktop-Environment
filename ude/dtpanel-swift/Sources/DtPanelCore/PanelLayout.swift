@@ -182,7 +182,10 @@ public struct PanelLayout: Equatable, Sendable {
         let iconX = width - sideWidth - clockWidth - iconWidth
         let windowX = sideWidth + startWidth
         let windowWidth = max(iconX - windowX, 0)
-        let panelHeight = max(76, iconLayout.height + 4)
+        // Намаляваме дока приблизително с 10%; височината на реда с икони
+        // остава долна граница, за да не се отрязват контролите.
+        let naturalHeight = max(76, iconLayout.height + 4)
+        let panelHeight = max(iconLayout.height, max(68, Int((Double(naturalHeight) * 0.9).rounded())))
         let iconY = (panelHeight - iconLayout.height) / 2
 
         var items: [LayoutItem] = [
