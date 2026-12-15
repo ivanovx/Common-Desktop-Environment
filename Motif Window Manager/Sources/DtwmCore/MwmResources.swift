@@ -133,6 +133,8 @@ public struct MwmResources: Sendable {
     public var workspaceCount = 4
     public var workspaceList: [String] = []
     public var helpDirectory: String?
+    /// Retains recognized MWM resources whose rendering/runtime behavior is pending.
+    public var additionalResources: [String: String] = [:]
 
     public init() {}
 
@@ -145,11 +147,16 @@ public struct MwmResources: Sendable {
         _ database: ResourceDatabase,
         screen: Int? = nil,
         screenName: String? = nil,
-        client: (instance: String, className: String)? = nil
+        client: (instance: String, className: String)? = nil,
+        applicationName: String? = nil
     ) {
         for (application, applicationClass) in [("mwm", "Mwm"), ("dtwm", "Dtwm")] {
             var names = [application]
             var classes = [applicationClass]
+            if let applicationName, applicationName != application {
+                names.insert(applicationName, at: 0)
+                classes.insert(applicationClass, at: 0)
+            }
             if let screen {
                 let name = screenName ?? String(screen)
                 names.append(name)
@@ -171,6 +178,10 @@ public struct MwmResources: Sendable {
                     for (resource, className) in Self.appearanceResources {
                         var componentNames = [application]
                         var componentClasses = [applicationClass]
+                        if let applicationName, applicationName != application {
+                            componentNames.insert(applicationName, at: 0)
+                            componentClasses.insert(applicationClass, at: 0)
+                        }
                         if let screen {
                             componentNames.append(screenName ?? String(screen))
                             componentClasses.append(screenName ?? String(screen))
@@ -181,12 +192,16 @@ public struct MwmResources: Sendable {
                             names: componentNames + [resource],
                             classes: componentClasses + [className]
                         ) else { continue }
+                        additionalResources["\(component).\(resource.lowercased())"] = value
                         if component == "icon" {
                             guard let iconName = [
                                 "background": "iconimagebackground",
                                 "foreground": "iconimageforeground",
                                 "topshadowcolor": "iconimagetopshadowcolor",
                                 "bottomshadowcolor": "iconimagebottomshadowcolor",
+                                "backgroundpixmap": "iconimagebackgroundpixmap",
+                                "topshadowpixmap": "iconimagetopshadowpixmap",
+                                "bottomshadowpixmap": "iconimagebottomshadowpixmap",
                             ][resource.lowercased()] else { continue }
                             apply(name: iconName, value: value)
                         } else if component == "client" {
@@ -231,7 +246,7 @@ public struct MwmResources: Sendable {
         case "buttonbindings": return buttonBindings
         case "bitmapdirectory": return bitmapDirectory
         case "iconplacement": return iconPlacement
-        default: return nil
+        default: return additionalResources[key.lowercased()]
         }
     }
 
@@ -248,8 +263,10 @@ public struct MwmResources: Sendable {
         "resizeBorderWidth", "feedbackGeometry", "clientDecoration", "clientFunctions",
         "maximumClientSize", "useClientIcon", "iconImage", "iconImageBackground",
         "iconImageForeground", "iconImageTopShadowColor", "iconImageBottomShadowColor",
+        "iconImageTopShadowPixmap", "iconImageBottomShadowPixmap",
         "matteBackground", "matteForeground", "matteTopShadowColor",
-        "matteBottomShadowColor", "maximumMaximumSize",
+        "matteBottomShadowColor", "matteTopShadowPixmap", "matteBottomShadowPixmap",
+        "maximumMaximumSize", "helpResources",
         "iconImageMinimum", "iconImageMaximum", "screens", "screenList",
         "backdropDirectories", "blinkOnExec", "cleanText", "cppCommand", "fadeNormalIcon",
         "frameExternalShadowWidth", "iconExternalShadowWidth", "frameStyle", "iconDecoration",
@@ -261,6 +278,8 @@ public struct MwmResources: Sendable {
         "initialWorkspace", "matteWidth", "usePPosition", "workspaceCount", "workspaceList",
         "helpDirectory", "background", "foreground", "activeBackground", "activeForeground",
         "topShadowColor", "bottomShadowColor", "activeTopShadowColor", "activeBottomShadowColor",
+        "backgroundPixmap", "activeBackgroundPixmap", "topShadowPixmap", "bottomShadowPixmap",
+        "activeTopShadowPixmap", "activeBottomShadowPixmap", "font", "saveUnder",
     ]
 
     private static let appearanceResources = [
@@ -272,6 +291,14 @@ public struct MwmResources: Sendable {
         ("activeForeground", "Foreground"),
         ("activeTopShadowColor", "Foreground"),
         ("activeBottomShadowColor", "Foreground"),
+        ("backgroundPixmap", "Pixmap"),
+        ("activeBackgroundPixmap", "Pixmap"),
+        ("topShadowPixmap", "Pixmap"),
+        ("bottomShadowPixmap", "Pixmap"),
+        ("activeTopShadowPixmap", "Pixmap"),
+        ("activeBottomShadowPixmap", "Pixmap"),
+        ("font", "Font"),
+        ("saveUnder", "Boolean"),
     ]
 
     private mutating func apply(name: String, value rawValue: String) {
@@ -418,7 +445,9 @@ public struct MwmResources: Sendable {
         case "activetopshadowcolor": activeTopShadowColor = value
         case "activebottomshadowcolor": activeBottomShadowColor = value
         default:
-            break
+            if Self.resourceNames.contains(where: { $0.lowercased() == name }) {
+                additionalResources[name] = value
+            }
         }
     }
 

@@ -26,9 +26,9 @@
 
 | C модул | Swift покритие | Статус |
 | --- | --- | --- |
-| `WmMain.c` | `Sources/Dtwm/main.swift` | Частично: CLI и стартиране; без всички опции на mwm |
+| `WmMain.c` | `Sources/Dtwm/main.swift` | Частично: multi-screen name/options, `-name`, `-xrm`, Xt resource aliases и synchronous mode са добавени; Xt app-context event dispatch няма |
 | `WmManage.c`, `WmWinConf.c`, `WmWinInfo.c`, `WmWinList.c`, `WmWinState.c` | `WindowManager.swift`, `DtwmCore` | Частично: базов lifecycle/geometry/state |
-| `WmResource.c`, `WmResCvt.c`, `WmResParse.c` | `MwmResources.swift`, `ResourceDatabase.swift`, `MwmConfiguration.swift` | Частично: непълни Xrm и mwmrc семантики |
+| `WmResource.c`, `WmResCvt.c`, `WmResParse.c` | `MwmResources.swift`, `ResourceDatabase.swift`, `MwmConfiguration.swift` | Частично: `-xrm`/application-name matching и запазване на appearance pixmap/font/save-under resource стойности са добавени; конверторите към Motif/Xt типове и част от mwmrc семантиките липсват |
 | `WmCDecor.c`, `WmIDecor.c`, `WmGraphics.c`, `WmImage.c` | `FrameRenderer.swift`, `IconWindow.swift`, `IconBitmapCache.swift` | Частично: renderer-ът и форматите не са parity-complete |
 | `WmMenu.c`, `WmFunction.c`, `WmCmd.c` | `PopupMenu.swift`, `MwmConfiguration.swift`, `ClientCommandRegistry.swift` | Частично: липсват действия и Xt/client-command edge case-ове |
 | `WmEvent.c`, `WmCEvent.c`, `WmProperty.c`, `WmProtocol.c` | `WindowManager.swift`, `CdeWorkspaceBridge.swift` | Частично: покрити са основни X11/ICCCM/EWMH/CDE събития |

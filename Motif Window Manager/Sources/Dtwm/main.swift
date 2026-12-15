@@ -13,6 +13,10 @@ private struct Options {
     var showVersion = false
     var multiScreen = false
     var screens: [Int32]?
+    var screenNames: [String]?
+    var instanceName: String?
+    var commandLineResources: [String] = []
+    var synchronous = false
 
     static func parse(_ arguments: [String]) throws -> Options {
         var options = Options()
@@ -27,7 +31,7 @@ private struct Options {
                 options.displayName = arguments[index]
             case "--multiscreen", "-multiscreen":
                 options.multiScreen = true
-            case "--screens", "-screens":
+            case "--screens":
                 index += 1
                 var values: [Int32] = []
                 while index < arguments.count, !arguments[index].hasPrefix("-"),
@@ -40,10 +44,54 @@ private struct Options {
                 }
                 options.screens = values
                 index -= 1
+            case "-screens":
+                index += 1
+                var names: [String] = []
+                while index < arguments.count, !arguments[index].hasPrefix("-") {
+                    names.append(arguments[index])
+                    index += 1
+                }
+                guard !names.isEmpty else {
+                    throw CLIError.message("-screens requires one or more screen names")
+                }
+                options.screenNames = names
+                options.multiScreen = true
+                index -= 1
             case "-h", "--help", "-help":
                 options.showHelp = true
             case "-version", "--version":
                 options.showVersion = true
+            case "-name":
+                index += 1
+                guard index < arguments.count else {
+                    throw CLIError.message("-name requires an application instance name")
+                }
+                options.instanceName = arguments[index]
+            case "-xrm":
+                index += 1
+                guard index < arguments.count else {
+                    throw CLIError.message("-xrm requires a resource specification")
+                }
+                options.commandLineResources.append(arguments[index])
+            case "-bg", "-background", "-fg", "-foreground":
+                let option = arguments[index]
+                index += 1
+                guard index < arguments.count else {
+                    throw CLIError.message("\(option) requires a value")
+                }
+                let resource = option == "-bg" || option == "-background" ? "background" : "foreground"
+                options.commandLineResources.append("mwm*\(resource): \(arguments[index])")
+            case "-synchronous":
+                options.synchronous = true
+            case "-iconic", "-rv", "-reverse", "+rv":
+                break
+            case "-geometry", "-bd", "-bordercolor", "-bw", "-borderwidth",
+                 "-fn", "-font", "-xnllanguage", "-selectionTimeout":
+                let option = arguments[index]
+                index += 1
+                guard index < arguments.count else {
+                    throw CLIError.message("\(option) requires a value")
+                }
             default:
                 throw CLIError.message("unknown option: \(arguments[index])")
             }
@@ -74,7 +122,9 @@ do {
         print("""
         mwm - Swift/Cairo Motif window manager
 
-        Usage: mwm [-display NAME] [-multiscreen | -screens N ...] [-version]
+        Usage: mwm [-display NAME] [-name INSTANCE] [-multiscreen | -screens NAME ...]
+                   [--screens N ...] [-xrm RESOURCE] [-bg COLOR] [-fg COLOR]
+                   [-synchronous] [-version]
         """)
     } else if options.showVersion {
         print("Motif mwm 2.3.4 Release (Swift port)")
@@ -92,18 +142,37 @@ do {
             screens = [nil].compactMap { _ in XDefaultScreenOfDisplayName(options.displayName) }
         }
         if screens.count == 1 {
-            let manager = try WindowManager(displayName: options.displayName, screenNumber: screens[0])
+            let manager = try WindowManager(
+                displayName: options.displayName,
+                screenNumber: screens[0],
+                screenName: options.screenNames.flatMap {
+                    $0.indices.contains(Int(screens[0])) ? $0[Int(screens[0])] : nil
+                },
+                commandLineResources: options.commandLineResources.joined(separator: "\n"),
+                applicationName: options.instanceName,
+                synchronous: options.synchronous
+            )
             try manager.prepare()
             let signalCoordinator = SignalCoordinator(managers: [manager])
+            let processControl = ProcessControl(managers: [manager])
+            manager.onQuitRequested = { processControl.requestQuit() }
+            manager.onRestartRequested = { processControl.requestRestart() }
             try withExtendedLifetime(signalCoordinator) {
-                try manager.run()
+                try withExtendedLifetime(processControl) { try manager.run() }
             }
+            if processControl.restartRequested { try processControl.restartProcess() }
         } else {
             let managers = try screens.map { screen in
                 let manager = try WindowManager(
                     displayName: options.displayName,
                     screenNumber: screen,
-                    multiScreen: true
+                    screenName: options.screenNames.flatMap {
+                        $0.indices.contains(Int(screen)) ? $0[Int(screen)] : nil
+                    },
+                    multiScreen: true,
+                    commandLineResources: options.commandLineResources.joined(separator: "\n"),
+                    applicationName: options.instanceName,
+                    synchronous: options.synchronous
                 )
                 try manager.prepare()
                 return (screen, manager)
@@ -112,6 +181,11 @@ do {
             let queue = DispatchQueue(label: "dtwm.screens", attributes: .concurrent)
             let failures = Locked<[String]>([])
             let signalCoordinator = SignalCoordinator(managers: managers.map { $0.1 })
+            let processControl = ProcessControl(managers: managers.map { $0.1 })
+            for (_, manager) in managers {
+                manager.onQuitRequested = { processControl.requestQuit() }
+                manager.onRestartRequested = { processControl.requestRestart() }
+            }
             for (screen, manager) in managers {
                 group.enter()
                 queue.async {
@@ -125,9 +199,11 @@ do {
             }
             group.wait()
             withExtendedLifetime(signalCoordinator) {}
+            withExtendedLifetime(processControl) {}
             if let failure = failures.value.first {
                 throw CLIError.message(failure)
             }
+            if processControl.restartRequested { try processControl.restartProcess() }
         }
     }
 } catch {
@@ -154,6 +230,46 @@ private final class SignalCoordinator {
             source.resume()
             return source
         }
+    }
+}
+
+private final class ProcessControl {
+    private let shutdownRequests: [() -> Void]
+    private let lock = NSLock()
+    private var restart = false
+
+    init(managers: [WindowManager]) {
+        shutdownRequests = managers.map { manager in
+            { [weak manager] in manager?.requestSignalShutdown() }
+        }
+    }
+
+    var restartRequested: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return restart
+    }
+
+    func requestQuit() {
+        shutdownRequests.forEach { $0() }
+    }
+
+    func requestRestart() {
+        lock.lock()
+        restart = true
+        lock.unlock()
+        requestQuit()
+    }
+
+    func restartProcess() throws {
+        guard let executable = CommandLine.arguments.first else {
+            throw CLIError.message("cannot determine executable for restart")
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = Array(CommandLine.arguments.dropFirst())
+        process.environment = ProcessInfo.processInfo.environment
+        try process.run()
     }
 }
 

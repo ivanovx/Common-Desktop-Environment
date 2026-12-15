@@ -18,6 +18,11 @@ The Swift package exposes both `mwm` and `dtwm` executable product names. They
 currently run the same Swift implementation; the historical C executable is
 still available only through the legacy CMake build.
 
+The MWM CLI supports `-display`, named `-screens`, `-multiscreen`, `-name`,
+`-xrm`, common Xt color/synchronous flags, and `--screens` for explicit screen
+indices. Resource loading includes app-default files, `.Xdefaults` fallback,
+`RESOURCE_MANAGER`, `XENVIRONMENT`, and command-line overrides.
+
 Run it only inside a test X server/session, for example Xephyr:
 
 ```sh

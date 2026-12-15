@@ -175,6 +175,8 @@ private final class ManagedWindow {
 private var startupXError: UInt8 = 0
 
 final class WindowManager {
+    var onQuitRequested: (() -> Void)?
+    var onRestartRequested: (() -> Void)?
     private let display: OpaquePointer
     private let screen: Int32
     private let root: Window
@@ -211,6 +213,8 @@ final class WindowManager {
     private var iconBoxes: [Int: IconBox] = [:]
     private var workspaceForIconBox: [Window: Int] = [:]
     private let sessionStore: SessionStore
+    private let applicationName: String?
+    private var commandLineResourceDatabase = ResourceDatabase()
     private var restoredSessionWindows: [WindowSessionState] = []
     private var selectionOwners: Set<Atom> = []
 
@@ -294,12 +298,35 @@ final class WindowManager {
     private var shouldQuit = false
     private var isShuttingDown = false
 
-    init(displayName: String?, screenNumber: Int32? = nil, multiScreen: Bool = false) throws {
+    init(
+        displayName: String?,
+        screenNumber: Int32? = nil,
+        screenName: String? = nil,
+        multiScreen: Bool = false,
+        commandLineResources: String = "",
+        applicationName: String? = nil,
+        synchronous: Bool = false
+    ) throws {
+        self.applicationName = applicationName
+        commandLineResourceDatabase = ResourceDatabase(commandLineResources)
         let environment = ProcessInfo.processInfo.environment
         var preliminaryResources = MwmResources()
         let preliminaryDatabase = Self.openedResourceDatabase(displayName: displayName)
-        preliminaryResources.merge(preliminaryDatabase)
+        preliminaryResources.merge(
+            preliminaryDatabase,
+            screen: Int(screenNumber ?? 0),
+            screenName: screenName,
+            applicationName: applicationName
+        )
         preliminaryResources.merge(environment: environment)
+        if !commandLineResources.isEmpty {
+            preliminaryResources.merge(
+                ResourceDatabase(commandLineResources),
+                screen: Int(screenNumber ?? 0),
+                screenName: screenName,
+                applicationName: applicationName
+            )
+        }
         let userFile = (preliminaryResources.configFile
             ?? environment["MWMRC"]
             ?? environment["HOME"].map { "\($0)/.mwmrc" })
@@ -320,6 +347,7 @@ final class WindowManager {
             opened = XOpenDisplay(nil)
         }
         guard let display = opened else { throw WMError.displayUnavailable(displayName) }
+        if synchronous { _ = XSynchronize(display, 1) }
         self.display = display
         screen = screenNumber ?? XDefaultScreen(display)
         guard screen >= 0, screen < XScreenCount(display) else {
@@ -420,8 +448,16 @@ final class WindowManager {
         resources.merge(
             ResourceDatabase(resourceDatabase),
             screen: Int(screen),
-            screenName: resources.screenNames[Int(screen)]
+            screenName: screenName ?? resources.screenNames[Int(screen)]
         )
+        if !commandLineResources.isEmpty {
+            resources.merge(
+                ResourceDatabase(commandLineResources),
+                screen: Int(screen),
+                screenName: screenName ?? resources.screenNames[Int(screen)],
+                applicationName: applicationName
+            )
+        }
         iconBitmapCache = IconBitmapCache(
             display: display,
             root: root,
@@ -2484,13 +2520,21 @@ final class WindowManager {
             if let resName = hints.res_name { XFree(resName) }
             if let resClass = hints.res_class { XFree(resClass) }
         }
-        return resources.forClient(
+        var clientResources = resources.forClient(
             database: ResourceDatabase(resourceDatabase),
             instance: instance,
             className: className,
             screen: Int(screen),
             screenName: resources.screenNames[Int(screen)]
         )
+        clientResources.merge(
+            commandLineResourceDatabase,
+            screen: Int(screen),
+            screenName: resources.screenNames[Int(screen)],
+            client: (instance, className),
+            applicationName: applicationName
+        )
+        return clientResources
     }
 
     private func readTransientFor(_ client: Window) -> (isTransient: Bool, parent: Window?) {
@@ -3019,10 +3063,14 @@ final class WindowManager {
             openMenu(named: resources.rootMenu, for: nil, at: nil)
         case .menu(let name):
             openMenu(named: name, for: managed, at: nil)
-        case .quit, .restart:
+        case .quit:
             closePopupMenu()
-            saveSession()
-            _exit(action == .quit ? 0 : 1)
+            if let onQuitRequested { onQuitRequested() }
+            else { shouldQuit = true }
+        case .restart:
+            closePopupMenu()
+            if let onRestartRequested { onRestartRequested() }
+            else { shouldQuit = true }
         case .nextColormap:
             if let target = managed ?? colormapFocusClient.flatMap({ windows[$0] }) {
                 cycleColormap(for: target, backward: false)
@@ -4124,7 +4172,29 @@ final class WindowManager {
             : displayName!.withCString { XOpenDisplay($0) }
         guard let display else { return "" }
         defer { XCloseDisplay(display) }
-        return XResourceManagerString(display).map { String(cString: $0) } ?? ""
+        let environment = ProcessInfo.processInfo.environment
+        let serverDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""
+        var databases: [String] = []
+
+        func appendFile(_ path: String?) {
+            guard let path, let contents = try? String(contentsOfFile: path, encoding: .utf8) else { return }
+            databases.append(contents)
+        }
+
+        if let applicationResourceDirectory = environment["XAPPLRESDIR"] {
+            appendFile(URL(fileURLWithPath: applicationResourceDirectory)
+                .appendingPathComponent("Mwm").path)
+        }
+        for path in ["/usr/share/X11/app-defaults/Mwm", "/usr/lib/X11/app-defaults/Mwm"] {
+            appendFile(path)
+        }
+        if serverDatabase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let home = environment["HOME"] {
+            appendFile(URL(fileURLWithPath: home).appendingPathComponent(".Xdefaults").path)
+        }
+        if !serverDatabase.isEmpty { databases.append(serverDatabase) }
+        appendFile(environment["XENVIRONMENT"])
+        return databases.joined(separator: "\n")
     }
 
     private func report(_ message: String) {
