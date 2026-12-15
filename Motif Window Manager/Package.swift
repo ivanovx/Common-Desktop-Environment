@@ -25,7 +25,6 @@ let package = Package(
         ),
         .systemLibrary(
             name: "CXm",
-            pkgConfig: "motif",
             providers: [.apt(["libmotif-dev"])]
         ),
         .systemLibrary(

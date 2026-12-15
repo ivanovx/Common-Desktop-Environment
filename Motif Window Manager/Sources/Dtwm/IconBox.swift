@@ -279,9 +279,9 @@ final class IconBox {
 
     private func resolvePixel(
         _ name: String?,
-        fallback: UInt64,
+        fallback: UInt,
         colormap: Colormap
-    ) -> (pixel: UInt64, allocated: Bool) {
+    ) -> (pixel: UInt, allocated: Bool) {
         guard let name, !name.isEmpty else { return (fallback, false) }
         var color = XColor()
         guard name.withCString({ XParseColor(display, colormap, $0, &color) }) != 0,
