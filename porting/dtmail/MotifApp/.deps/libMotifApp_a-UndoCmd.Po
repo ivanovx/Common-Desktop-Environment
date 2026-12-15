@@ -1,7 +1,0 @@
-libMotifApp_a-UndoCmd.o: UndoCmd.C /usr/include/stdc-predef.h \
- ../include/MotifApp/UndoCmd.h ../include/MotifApp/NoUndoCmd.h \
- ../include/MotifApp/Cmd.h
-/usr/include/stdc-predef.h:
-../include/MotifApp/UndoCmd.h:
-../include/MotifApp/NoUndoCmd.h:
-../include/MotifApp/Cmd.h:
