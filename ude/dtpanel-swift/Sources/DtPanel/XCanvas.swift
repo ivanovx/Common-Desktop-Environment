@@ -28,7 +28,8 @@ final class XCanvas {
         visual = v
         depth = XDefaultDepth(display, screen)
         colormap = XDefaultColormap(display, screen)
-        for name in ["-*-helvetica-medium-r-normal-*-12-*-*-*-*-*-iso8859-1",
+        for name in ["-*-helvetica-medium-r-normal-*-10-*-*-*-*-*-iso8859-1",
+                     "-*-helvetica-medium-r-normal-*-12-*-*-*-*-*-iso8859-1",
                      "-*-*-medium-r-normal-*-12-*-*-*-*-*-*-*", "fixed", "6x13"] {
             if let f = XLoadQueryFont(display, name) { font = f; break }
         }

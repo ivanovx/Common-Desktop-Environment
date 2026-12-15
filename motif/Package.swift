@@ -50,7 +50,10 @@ let package = Package(
             pkgConfig: "xpm",
             providers: [.apt(["libxpm-dev"])]
         ),
-        .target(name: "DtwmCore"),
+        .target(
+            name: "DtwmCore",
+            dependencies: [.product(name: "DtPanelCore", package: "dtpanel-swift")]
+        ),
         .executableTarget(
             name: "Dtwm",
             dependencies: [

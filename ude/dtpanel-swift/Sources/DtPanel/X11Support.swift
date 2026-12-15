@@ -9,6 +9,8 @@ enum XConst {
     static let buttonRelease: Int32 = 5
     static let motionNotify: Int32 = 6
     static let leaveNotify: Int32 = 8
+    static let unmapNotify: Int32 = 18
+    static let destroyNotify: Int32 = 17
     static let expose: Int32 = 12
     static let mapNotify: Int32 = 19
     static let configureNotify: Int32 = 22
@@ -55,21 +57,21 @@ struct RGB: Hashable {
     var darker: RGB { scaled(0.55) }
 }
 
-/// Неутрална сива палитра с CDE зелено за Launch.
+/// Споделена JDS / GNOME 2 палитра за панела и прозоречните рамки.
 enum Palette {
-    static let background = RGB(0x245EDC)
-    static let activeWorkspace = RGB(0x7D8580)
-    static let launch = RGB(0x3E9B27)
-    static let text = RGB(0xFFFFFF)
-    static let barTop = RGB(0x3168D5)
-    static let barBottom = RGB(0x1941A5)
-    static let taskTop = RGB(0x3C78E6)
-    static let taskBottom = RGB(0x2B5FC7)
-    static let taskActiveTop = RGB(0x183C8C)
-    static let taskActiveBottom = RGB(0x214FA8)
-    static let trayTop = RGB(0x1290E8)
-    static let trayBottom = RGB(0x0E73C2)
-    static let clockFace = RGB(0xE7E7E7)
+    static let background = RGB(JDSTheme.panelMiddle)
+    static let activeWorkspace = RGB(JDSTheme.workspaceActive)
+    static let launch = RGB(JDSTheme.launch)
+    static let text = RGB(JDSTheme.panelText)
+    static let barTop = RGB(JDSTheme.panelTop)
+    static let barBottom = RGB(JDSTheme.panelBottom)
+    static let taskTop = RGB(JDSTheme.taskTop)
+    static let taskBottom = RGB(JDSTheme.taskBottom)
+    static let taskActiveTop = RGB(JDSTheme.taskActiveTop)
+    static let taskActiveBottom = RGB(JDSTheme.taskActiveBottom)
+    static let trayTop = RGB(JDSTheme.panelTop)
+    static let trayBottom = RGB(JDSTheme.panelBottom)
+    static let clockFace = RGB(0xF2F2F2)
     static let busyIdle = RGB(0x3C9A50)
     static let busyActive = RGB(0xE0A020)
     static let mailAlert = RGB(0xD04040)

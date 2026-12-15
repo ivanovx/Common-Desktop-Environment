@@ -99,8 +99,9 @@ final class PanelApp {
 
         let wsCount = options.workspaces ?? 4   // Dtwm.defs: workspaceCount 4 на екран 0
         workspaceCount = wsCount
-        metrics = PanelMetrics.make(resolution: config.panel.resolution, displayWidth: c.screenWidth,
-                                    showLabels: config.panel.displayControlLabels)
+        // The JDS panel is a compact taskbar. CDE controls remain data-driven,
+        // but their launcher glyphs use the 16px icon tier at this height.
+        metrics = PanelMetrics(iconSize: 16, labelHeight: 0, workspaceButtonWidth: 20)
         layout = PanelLayout.dock(config, metrics: metrics, workspaceCount: wsCount,
                                   displayWidth: c.screenWidth, activeWindowCount: 0)
     }
@@ -307,13 +308,43 @@ final class PanelApp {
             else if let menu = startMenu, ev.xexpose.window == menu.submenuCanvas?.window { drawStartSubmenu() }
 
         case XConst.configureNotify:
-            if !isMenuWindow(ev.xconfigure.window) {
+            if ev.xconfigure.window == canvas.window {
+                let expectedY = Int32(canvas.screenHeight - windowHeight)
+                if ev.xconfigure.x != 0 || ev.xconfigure.y != expectedY
+                    || ev.xconfigure.width != Int32(windowWidth)
+                    || ev.xconfigure.height != Int32(windowHeight) {
+                    XMoveResizeWindow(canvas.display, canvas.window, 0, expectedY,
+                                      UInt32(windowWidth), UInt32(windowHeight))
+                }
                 XRaiseWindow(canvas.display, canvas.window)
             }
 
         case XConst.mapNotify:
-            if !isMenuWindow(ev.xmap.window) {
+            if ev.xmap.window == canvas.window {
                 XRaiseWindow(canvas.display, canvas.window)
+            } else if !isMenuWindow(ev.xmap.window) {
+                readClients()
+                relayoutIfNeeded()
+                needsRedraw = true
+            }
+
+        case XConst.unmapNotify:
+            if ev.xunmap.window == canvas.window {
+                // Ignore minimize/hide requests: the panel is a persistent dock.
+                XMoveWindow(canvas.display, canvas.window, 0,
+                            Int32(canvas.screenHeight - windowHeight))
+                XMapRaised(canvas.display, canvas.window)
+            } else if !isMenuWindow(ev.xunmap.window) {
+                readClients()
+                relayoutIfNeeded()
+                needsRedraw = true
+            }
+
+        case XConst.destroyNotify:
+            if !isMenuWindow(ev.xdestroywindow.window) {
+                readClients()
+                relayoutIfNeeded()
+                needsRedraw = true
             }
 
         case XConst.propertyNotify:
@@ -917,7 +948,7 @@ final class PanelApp {
         let bg = Palette.background
         let full = Rect(x: 0, y: 0, width: windowWidth, height: windowHeight)
         canvas.verticalGradient(full, top: Palette.barTop, middle: bg, bottom: Palette.barBottom)
-        canvas.line(0, 0, windowWidth - 1, 0, RGB(0x5A8DEE))
+        canvas.line(0, 0, windowWidth - 1, 0, RGB(JDSTheme.panelTextLight))
 
         for item in layout.items { draw(item, snap) }
 
@@ -954,11 +985,11 @@ final class PanelApp {
                 (r.maxX - 2, r.maxY - curve), (r.maxX - curve / 2, r.maxY - 4),
                 (r.maxX - curve, r.maxY - 2), (r.x + 1, r.maxY - 2)
             ]
-            let launchColor = pressed == item.kind ? RGB(0x256715) : Palette.launch
+            let launchColor = pressed == item.kind ? RGB(JDSTheme.launchPressed) : Palette.launch
             canvas.polygon(points, launchColor)
             canvas.verticalGradient(Rect(x: r.x + 2, y: r.y + 3, width: max(1, r.width - curve - 2), height: max(1, r.height - 6)),
-                                   top: pressed == item.kind ? RGB(0x256715) : RGB(0x56B437),
-                                   bottom: pressed == item.kind ? RGB(0x256715) : RGB(0x2E7D1B))
+                                   top: pressed == item.kind ? RGB(JDSTheme.launchPressed) : RGB(JDSTheme.launchTop),
+                                   bottom: pressed == item.kind ? RGB(JDSTheme.launchPressed) : RGB(JDSTheme.launchBottom))
             canvas.line(r.x + 1, r.y + 2, r.maxX - curve, r.y + 2, Palette.launch.lighter)
             canvas.line(r.x + 1, r.y + 2, r.x + 1, r.maxY - 2, Palette.launch.lighter)
             canvas.line(r.x + 1, r.maxY - 2, r.maxX - curve, r.maxY - 2, Palette.launch.darker)
@@ -975,7 +1006,7 @@ final class PanelApp {
             guard clients.indices.contains(index) else { return }
             canvas.verticalGradient(r, top: clients[index].isActive ? Palette.taskActiveTop : Palette.taskTop,
                                     bottom: clients[index].isActive ? Palette.taskActiveBottom : Palette.taskBottom)
-            canvas.bevel(r, base: clients[index].isActive ? Palette.taskActiveTop : RGB(0x1B4399),
+            canvas.bevel(r, base: clients[index].isActive ? Palette.taskActiveTop : Palette.taskTop,
                          raised: !clients[index].isActive && pressed != item.kind, thickness: 1)
             let title = clients[index].title
             let maxWidth = max(r.width - 12, 0)
@@ -990,17 +1021,21 @@ final class PanelApp {
                 fitted += "..."
             }
             if clients[index].isActive {
-                canvas.line(r.x + 1, r.y + 1, r.maxX - 2, r.y + 1, RGB(0x0F265C))
-                canvas.line(r.x + 1, r.y + 1, r.x + 1, r.maxY - 2, RGB(0x0F265C))
-                canvas.line(r.x + 1, r.maxY - 2, r.maxX - 2, r.maxY - 2, RGB(0x4A80E8))
-                canvas.line(r.maxX - 2, r.y + 1, r.maxX - 2, r.maxY - 2, RGB(0x4A80E8))
+                canvas.line(r.x + 1, r.y + 1, r.maxX - 2, r.y + 1, RGB(JDSTheme.taskActiveBottom))
+                canvas.line(r.x + 1, r.y + 1, r.x + 1, r.maxY - 2, RGB(JDSTheme.taskActiveBottom))
+                canvas.line(r.x + 1, r.maxY - 2, r.maxX - 2, r.maxY - 2, RGB(JDSTheme.panelTextLight))
+                canvas.line(r.maxX - 2, r.y + 1, r.maxX - 2, r.maxY - 2, RGB(JDSTheme.panelTextLight))
             }
-            canvas.centeredText(fitted, in: r, RGB(0xFFFFFF))
+            canvas.centeredText(fitted, in: r, clients[index].isActive
+                                 ? RGB(JDSTheme.panelTextLight) : Palette.text)
 
         case .clock:
-            canvas.verticalGradient(r, top: Palette.trayTop, bottom: Palette.trayBottom)
-            canvas.line(r.x, r.y, r.x, r.maxY - 1, RGB(0x15519A))
-            canvas.centeredText(DateFormatting.format(snap.now, "%H:%M"), in: r, RGB(0xE8F6FF))
+            canvas.line(r.x + 2, r.y + 5, r.x + 2, r.maxY - 6, RGB(JDSTheme.panelBorder))
+            canvas.centeredText(
+                DateFormatting.format(snap.now, "%a %b %e, %I:%M %p"),
+                in: Rect(x: r.x + 5, y: r.y, width: max(1, r.width - 7), height: r.height),
+                Palette.text
+            )
 
         case .subpanelArrow:
             let isOpen = popup?.owner == item.kind
@@ -1010,7 +1045,7 @@ final class PanelApp {
 
         case .workspace(let i):
             let active = i == currentWorkspace
-            let base = active ? Palette.activeWorkspace : bg
+            let base = active ? Palette.activeWorkspace : RGB(JDSTheme.workspaceInactive)
             canvas.fill(r, base)
             canvas.bevel(r, base: base, raised: !active, thickness: 2)
             let label = i < workspaceNames.count ? workspaceNames[i] : "\(i + 1)"

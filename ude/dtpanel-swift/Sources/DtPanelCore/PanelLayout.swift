@@ -140,45 +140,79 @@ public struct PanelLayout: Equatable, Sendable {
         return PanelLayout(width: x, height: barHeight, items: items)
     }
 
-    /// Фиксирана 32px taskbar лента по цялата ширина.
+    /// JDS-style bottom panel: Launch, local date/clock, CDE launch controls,
+    /// active-window buttons and a compact workspace switcher.
     public static func dock(_ config: FpConfiguration, metrics m: PanelMetrics,
                             workspaceCount: Int, displayWidth: Int,
                             activeWindowCount: Int) -> PanelLayout {
         let width = max(displayWidth, 1)
-        let sideWidth = 0
-        let contentWidth = width
-        let startWidth = min(142, max(110, contentWidth / 8))
-        let clockWidth = min(80, contentWidth)
-        let flexibleWidth = max(contentWidth - startWidth - clockWidth, 0)
+        let panelHeight = 26
+        let startWidth = min(90, max(76, width / 12))
+        let clockWidth = min(136, max(108, width / 7))
+        let workspaceCount = max(1, workspaceCount)
+        let workspaceWidth = min(width / 3, max(74, workspaceCount * 22 + 8))
+        let workspaceX = max(startWidth + clockWidth, width - workspaceWidth)
 
-        let windowX = sideWidth + startWidth
-        let windowWidth = flexibleWidth
-        let panelHeight = 32
-
+        let candidates: [(box: Int, index: Int)] = config.boxes.enumerated().flatMap { boxEntry in
+            let boxIndex = boxEntry.offset
+            return boxEntry.element.controls.enumerated().compactMap { controlEntry in
+                let controlIndex = controlEntry.offset
+                let node = controlEntry.element
+                let control = node.control
+                guard !control.delete, control.type != .client,
+                      control.pushAction != nil || control.fileName != nil
+                        || control.icon != nil || node.subpanel != nil else { return nil }
+                return (boxIndex, controlIndex)
+            }
+        }
+        let controlSlotWidth = min(max(m.iconSize + 8, 24), 32)
+        let availableControlWidth = max(workspaceX - startWidth - clockWidth - 190, 0)
+        let visibleControlCount = min(candidates.count, availableControlWidth / controlSlotWidth)
+        let controlsStart = startWidth + clockWidth
         var items: [LayoutItem] = [
-            .init(kind: .sideFrame(left: true),
-                  rect: Rect(x: 0, y: 0, width: sideWidth, height: panelHeight)),
             .init(kind: .startButton,
-                  rect: Rect(x: sideWidth, y: 0, width: startWidth, height: panelHeight)),
-            .init(kind: .sideFrame(left: false),
-                  rect: Rect(x: width - sideWidth, y: 0, width: sideWidth, height: panelHeight)),
+                  rect: Rect(x: 0, y: 0, width: startWidth, height: panelHeight)),
             .init(kind: .clock,
-                  rect: Rect(x: width - sideWidth - clockWidth, y: 0,
-                             width: clockWidth, height: panelHeight)),
+                  rect: Rect(x: startWidth, y: 0, width: clockWidth, height: panelHeight)),
         ]
 
-        if activeWindowCount > 0, windowWidth > 0 {
-            let columns = activeWindowCount
-            for index in 0..<activeWindowCount {
-                let column = index
-                let buttonWidth = min(180, windowWidth / columns)
-                let usedWidth = buttonWidth * columns
-                let left = windowX + max(0, (windowWidth - usedWidth) / 2)
-                let x = left + column * buttonWidth
+        for slot in 0..<visibleControlCount {
+            let candidate = candidates[slot]
+            let x = controlsStart + slot * controlSlotWidth
+            items.append(.init(
+                kind: .control(box: candidate.box, index: candidate.index),
+                rect: Rect(x: x, y: 1, width: controlSlotWidth, height: panelHeight - 2)
+            ))
+            if config.boxes[candidate.box].controls[candidate.index].subpanel != nil {
+                items.append(.init(
+                    kind: .subpanelArrow(box: candidate.box, index: candidate.index),
+                    rect: Rect(x: x + controlSlotWidth - 10, y: 0, width: 10, height: 10)
+                ))
+            }
+        }
+
+        let taskStart = controlsStart + visibleControlCount * controlSlotWidth
+        let taskWidth = max(workspaceX - taskStart, 0)
+        if activeWindowCount > 0, taskWidth > 0 {
+            let buttonWidth = min(240, max(1, taskWidth / activeWindowCount))
+            let visibleTaskCount = min(activeWindowCount, taskWidth / buttonWidth)
+            for index in 0..<visibleTaskCount {
                 items.append(.init(
                     kind: .activeWindow(index: index),
-                    rect: Rect(x: x, y: 1, width: buttonWidth, height: panelHeight - 2)))
+                    rect: Rect(x: taskStart + index * buttonWidth, y: 2,
+                               width: buttonWidth, height: panelHeight - 4)
+                ))
             }
+        }
+
+        let workspaceButtonWidth = max(14, min(22, (workspaceWidth - 8) / workspaceCount))
+        for index in 0..<workspaceCount {
+            let x = workspaceX + 4 + index * workspaceButtonWidth
+            guard x + workspaceButtonWidth <= width - 3 else { break }
+            items.append(.init(
+                kind: .workspace(index: index),
+                rect: Rect(x: x, y: 3, width: workspaceButtonWidth, height: panelHeight - 6)
+            ))
         }
 
         return PanelLayout(width: width, height: panelHeight, items: items)

@@ -2192,7 +2192,7 @@ final class WindowManager {
     }
 
     private func setupFrontPanel() {
-        guard applicationIdentity == "dtwm" else { return }
+        guard applicationIdentity == "dtwm", resources.useFrontPanel else { return }
         let panel = FrontPanel(display: display, root: root, visual: visual, screen: screen)
         frontPanel = panel
         let windowTypes = [Int(netWmWindowTypeDock)]
