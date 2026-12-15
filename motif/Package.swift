@@ -7,13 +7,13 @@ fatalError("dtwm-swift supports Linux only")
 
 let package = Package(
     name: "dtwm-swift",
-    dependencies: [
-        .package(path: "../ude/dtpanel-swift"),
-    ],
     products: [
         .executable(name: "mwm", targets: ["Dtwm"]),
         .executable(name: "dtwm", targets: ["Dtwm"]),
         .library(name: "DtwmCore", targets: ["DtwmCore"]),
+    ],
+    dependencies: [
+        .package(path: "../ude/dtpanel-swift"),
     ],
     targets: [
         .systemLibrary(
