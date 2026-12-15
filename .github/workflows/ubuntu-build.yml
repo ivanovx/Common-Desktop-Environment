@@ -43,4 +43,5 @@ jobs:
           pkg-config --modversion x11 xt sm ice cairo xpm
 
       - name: Build Swift package
+        working-directory: motif
         run: swift build -c release
