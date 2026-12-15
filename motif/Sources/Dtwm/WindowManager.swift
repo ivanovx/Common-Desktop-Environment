@@ -34,6 +34,7 @@ private enum XEventKind {
 // Keep only the primary display here: the handler must be a C-compatible
 // function and cannot capture a WindowManager instance.
 private var fatalSignalDisplay: OpaquePointer?
+private var xErrorHandlerApplicationName = "dtwm"
 
 private func restoreXFocusAndReraise(_ signalNumber: Int32) {
     if let display = fatalSignalDisplay {
@@ -618,7 +619,7 @@ final class WindowManager {
     }
 
     private func installXErrorHandler() {
-        let wmName = applicationIdentity
+        xErrorHandlerApplicationName = applicationIdentity
         if fatalSignalDisplay == nil {
             fatalSignalDisplay = display
             for signalNumber in [SIGILL, SIGFPE, SIGBUS, SIGSEGV] {
@@ -636,14 +637,14 @@ final class WindowManager {
             XGetErrorText(display, Int32(code), &message, Int32(message.count))
             var requestName = [CChar](repeating: 0, count: 256)
             let requestKey = String(Int(error.pointee.request_code))
-            requestKey.withCString {
+            _ = requestKey.withCString {
                 XGetErrorDatabaseText(display, "XRequest", $0, " ", &requestName, Int32(requestName.count))
             }
             let description = String(cString: message)
             let request = String(cString: requestName).trimmingCharacters(in: .whitespaces)
             let serial = XNextRequest(display) - 1
             let report = """
-            \(wmName): X error occurred during window management operation
+            \(xErrorHandlerApplicationName): X error occurred during window management operation
               Description = '\(description)'
               MajorCode = \(error.pointee.request_code) (\(request))
               MinorCode = \(error.pointee.minor_code)
@@ -662,7 +663,7 @@ final class WindowManager {
             } else {
                 displayName = "(unknown)"
             }
-            FileHandle.standardError.write(Data("\(wmName): I/O error on display: \(displayName)\n".utf8))
+            FileHandle.standardError.write(Data("\(xErrorHandlerApplicationName): I/O error on display: \(displayName)\n".utf8))
             _exit(1)
         }
     }
