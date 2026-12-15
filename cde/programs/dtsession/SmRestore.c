@@ -679,7 +679,7 @@ StartWM( void )
 	{
 	    wmName = strrchr(smExecArray[0], '/');
 	    wmName = (wmName != NULL) ? wmName + 1 : smExecArray[0];
-	    if (strcmp(wmName, "dtwm") == 0)
+	    if (strcmp(wmName, "dtwm") == 0 || strcmp(wmName, "dtwm-swift") == 0)
 	    {
 		wmArgc = 0;
 		while (smExecArray[wmArgc] != NULL)
@@ -765,9 +765,7 @@ StartWM( void )
      * panacomm dtwm.
      */
 
-    /* WaitForWM() above is the readiness check; Swift dtwm does not emit the
-     * legacy dtwmRunning session-manager handshake. */
-    if (useExternalPanel && !wmTimeout)
+    if (useExternalPanel && smGD.dtwmRunning && !wmTimeout)
     {
 	char *panelArgs[] = { CDE_INSTALLATION_TOP "/bin/dtpanel", NULL };
 	(void) StartClient(panelArgs[0], panelArgs, NULL, NULL, NULL,

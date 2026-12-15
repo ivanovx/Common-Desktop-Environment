@@ -320,6 +320,9 @@ final class WindowManager {
     private let wmClientId: Atom
     private let wmCommand: Atom
     private let smClientId: Atom
+    private let dtSmWindowInfo: Atom
+    private let dtSmWmProtocol: Atom
+    private let dtWmReady: Atom
     private let motifWmDefineCommand: Atom
     private let motifWmIncludeCommand: Atom
     private let motifWmRemoveCommand: Atom
@@ -481,6 +484,9 @@ final class WindowManager {
         wmClientId = XInternAtom(display, "WM_CLIENT_ID", 0)
         wmCommand = XInternAtom(display, "WM_COMMAND", 0)
         smClientId = XInternAtom(display, "SM_CLIENT_ID", 0)
+        dtSmWindowInfo = XInternAtom(display, "_DT_SM_WINDOW_INFO", 0)
+        dtSmWmProtocol = XInternAtom(display, "_DT_SM_WM_PROTOCOL", 0)
+        dtWmReady = XInternAtom(display, "_DT_WM_READY", 0)
         motifWmDefineCommand = XInternAtom(display, "_MOTIF_WM_DEFINE_COMMAND", 0)
         motifWmIncludeCommand = XInternAtom(display, "_MOTIF_WM_INCLUDE_COMMAND", 0)
         motifWmRemoveCommand = XInternAtom(display, "_MOTIF_WM_REMOVE_COMMAND", 0)
@@ -579,6 +585,25 @@ final class WindowManager {
         )
         installConfiguredKeyBindings()
         installConfiguredButtonBindings()
+        notifySessionManagerReady()
+    }
+
+    /// Releases CDE dtsession's WaitForWM() loop once initialization is complete.
+    private func notifySessionManagerReady() {
+        let sessionInfo = readLongs(
+            from: root, property: dtSmWindowInfo, type: dtSmWindowInfo, limit: 2
+        )
+        guard sessionInfo.count >= 2, sessionInfo[1] > 0 else { return }
+
+        var event = XEvent()
+        event.xclient.type = XEventKind.clientMessage
+        event.xclient.display = display
+        event.xclient.window = Window(sessionInfo[1])
+        event.xclient.message_type = dtSmWmProtocol
+        event.xclient.format = 32
+        event.xclient.data.l.0 = Int(dtWmReady)
+        XSendEvent(display, event.xclient.window, 0, 0, &event)
+        XFlush(display)
     }
 
     func run() throws {

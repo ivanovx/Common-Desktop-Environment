@@ -23,9 +23,9 @@ swift test
 swift build -c release
 ```
 
-The Swift package exposes both `mwm` and `dtwm` executable product names. They
-currently run the same Swift implementation; the historical C executable is
-still available only through the legacy CMake build.
+The Swift package exposes `mwm`, `dtwm`, and `dtwm-swift` executable product
+names. They run the same Swift implementation. The CDE build installs
+`dtwm-swift` beside the original C `dtwm`, so both can be tested independently.
 
 The MWM CLI supports `-display`, named `-screens`, `-multiscreen`, `-name`,
 `-xrm`, common Xt color/synchronous flags, and `--screens` for explicit screen

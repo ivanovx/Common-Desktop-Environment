@@ -58,17 +58,24 @@ $ make
 $ sudo make install
 ```
 
-The build requires Swift 5.9 or newer and the three Swift packages in the
-repository's sibling `ude/` directory. The standard build installs their
-`dtfile`, `dtfile_copy`, `dtpad`, and `dtpanel` executables in place of the
-original applications. Run `make` before `make install`; staged installs with
+The build requires Swift 5.9 or newer and the Swift packages in the sibling
+`ude/` directory plus the Swift window-manager package in `../motif`. The
+standard build installs the Swift `dtfile`, `dtfile_copy`, `dtpad`, and
+`dtpanel` executables in place of their originals, and installs `dtwm-swift`
+beside the original C `dtwm`. Run `make` before `make install`; staged installs with
 `DESTDIR` are supported. On Linux, Swift's static runtime libraries are required
 at build time so the installed executables do not depend on the builder's
-private Swift toolchain. `dtwm` remains the window manager: `dtsession` starts
-the external panel and disables the built-in panel when `dtpanel` is installed.
-An explicit `dtwm` `wmStartupCommand` is also handled. A custom wrapper that
-starts `dtwm` must pass `-xrm 'Dtwm*useFrontPanel: False'`; `dtsession` then
-starts the external panel after the WM is ready.
+private Swift toolchain. The legacy C window manager remains available as
+`dtwm`; the Swift port is installed beside it as `dtwm-swift` for side-by-side
+testing. To test it through `dtsession`, set `Dtsession*wmStartupCommand` to the
+installed `dtwm-swift` path. `dtsession` disables the duplicate built-in panel
+and starts `dtpanel` after Swift `dtwm` sends its CDE-ready notification.
+
+For example, add this resource to `~/.Xdefaults`, using your CDE prefix:
+
+```text
+Dtsession*wmStartupCommand: /usr/dt/bin/dtwm-swift
+```
 
 Run `make check` to execute the unit tests for all three Swift replacements.
 The tests can also be run directly with `swift test` in each package directory
