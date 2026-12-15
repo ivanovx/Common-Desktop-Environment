@@ -1,5 +1,6 @@
 #include "include/DtsessionXSMPBridge.h"
 
+#include <X11/Xlib.h>
 #include <X11/ICE/ICEutil.h>
 #include <X11/ICE/ICElib.h>
 #include <X11/SM/SMlib.h>
