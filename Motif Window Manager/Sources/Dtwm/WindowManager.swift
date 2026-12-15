@@ -203,6 +203,8 @@ final class WindowManager {
     private var colormapSubscriptions: [Window: (count: Int, addedMask: Bool)] = [:]
     private var focusPriority: UInt64 = 0
     private var focusDelayWork: DispatchWorkItem?
+    private var focusDelaySerial: UInt32 = 0
+    private var pendingPointerFocus: (serial: UInt32, client: Window)?
     private var iconBoxes: [Int: IconBox] = [:]
     private var workspaceForIconBox: [Window: Int] = [:]
     private let sessionStore: SessionStore
@@ -212,6 +214,7 @@ final class WindowManager {
     private let wmProtocols: Atom
     private let wmDeleteWindow: Atom
     private let wmTakeFocus: Atom
+    private let pointerFocusTimer: Atom
     private let wmChangeState: Atom
     private let wmSaveYourself: Atom
     private let wmState: Atom
@@ -335,6 +338,7 @@ final class WindowManager {
         wmProtocols = XInternAtom(display, "WM_PROTOCOLS", 0)
         wmDeleteWindow = XInternAtom(display, "WM_DELETE_WINDOW", 0)
         wmTakeFocus = XInternAtom(display, "WM_TAKE_FOCUS", 0)
+        pointerFocusTimer = XInternAtom(display, "_DTWM_SWIFT_POINTER_FOCUS_TIMER", 0)
         wmChangeState = XInternAtom(display, "WM_CHANGE_STATE", 0)
         wmSaveYourself = XInternAtom(display, "WM_SAVE_YOURSELF", 0)
         wmState = XInternAtom(display, "WM_STATE", 0)
@@ -730,18 +734,7 @@ final class WindowManager {
             XEventMask.structureNotify | XEventMask.propertyChange | XEventMask.colormapChange
             | XEventMask.enterWindow | XEventMask.leaveWindow | XEventMask.focusChange
         )
-        XGrabButton(
-            display, 1, 1 << 15, client, 0,
-            UInt32(XEventMask.buttonPress | XEventMask.buttonRelease), 0, 1, 0, 0
-        )
-        for button in Set(configuration.buttonBindings.filter {
-            $0.button != 1 && !$0.contexts.intersection([.window, .client]).isEmpty
-        }.map(\.button)) {
-            XGrabButton(
-                display, UInt32(button), 1 << 15, client, 0,
-                UInt32(XEventMask.buttonPress | XEventMask.buttonRelease), 0, 1, 0, 0
-            )
-        }
+        installClientButtonGrabs(client)
         XAddToSaveSet(display, client)
         XSetWindowBorderWidth(display, client, 0)
         XReparentWindow(display, client, frame, Int32(layout.clientX), Int32(layout.clientY))
@@ -776,6 +769,7 @@ final class WindowManager {
         windows[client] = managed
         windowOrder.append(client)
         clientForFrame[frame] = client
+        installModalGrab()
         applyGeometry(managed, frame: FrameRect(x: Int(framePosition.x), y: Int(framePosition.y),
                                                 width: layout.frameWidth, height: layout.frameHeight))
         publishWindowWorkspace(managed)
@@ -868,9 +862,9 @@ final class WindowManager {
     private func handleButtonPress(_ event: XButtonEvent) {
         lastUserTime = event.time
         if modalGrabWindows.contains(event.window) {
-            if let modal = windowOrder.reversed().compactMap({ windows[$0] }).first(where: {
-                $0.policy.inputMode != .modeless && !$0.minimized && isVisible($0)
-            }) {
+            let client = clientForFrame[event.window] ?? event.window
+            if let requested = windows[client] {
+                let modal = focusTarget(allowing: requested)
                 activate(modal, timestamp: event.time)
             }
             XAllowEvents(display, 0, event.time)
@@ -1169,6 +1163,18 @@ final class WindowManager {
     }
 
     private func handleClientMessage(_ event: XClientMessageEvent) {
+        if event.window == root, event.message_type == pointerFocusTimer, event.format == 32 {
+            guard let pendingPointerFocus,
+                  pendingPointerFocus.serial == UInt32(truncatingIfNeeded: event.data.l.0) else { return }
+            self.pendingPointerFocus = nil
+            focusDelayWork = nil
+            guard focusConfiguration.keyboard == .pointer,
+                  let managed = windows[pendingPointerFocus.client],
+                  !managed.minimized, isVisible(managed) else { return }
+            let autoRaise = focusConfiguration.autoRaise || managed.clientResources.clientFocusAutoRaise
+            activate(managed, raise: autoRaise)
+            return
+        }
         if commandAtom(event.message_type) != nil {
             processClientCommandMessage(event)
             return
@@ -1463,7 +1469,7 @@ final class WindowManager {
         if supportsProtocol(wmTakeFocus, client: managed.client), focusTime != 0 {
             sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
         }
-        installModalGrab(for: managed)
+        installModalGrab()
         if focusConfiguration.colormap == .keyboard {
             installActiveColormap()
         }
@@ -1509,7 +1515,7 @@ final class WindowManager {
         if supportsProtocol(wmTakeFocus, client: managed.client), focusTime != 0 {
             sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
         }
-        installModalGrab(for: managed)
+        installModalGrab()
         draw(managed)
         var active = managed.client
         withUnsafePointer(to: &active) { pointer in
@@ -1555,6 +1561,7 @@ final class WindowManager {
             self.pointerColormapClient = nil
             if focusConfiguration.colormap == .pointer { installActiveColormap() }
         }
+        installModalGrab()
         if resources.lowerOnIconify { XLowerWindow(display, leader.frame) }
         showIcon(for: leader)
         guard containsActiveWindow else { return }
@@ -1863,6 +1870,7 @@ final class WindowManager {
         for managed in windows.values {
             updateVisibility(managed)
         }
+        installModalGrab()
         for (workspace, box) in iconBoxes {
             workspace == workspaces.current ? box.show() : box.hide()
         }
@@ -2280,23 +2288,8 @@ final class WindowManager {
         let namedImage = managed.clientResources.clientIconImage
         let previousPixmap = managed.iconPixmap
         let previousMask = managed.iconMask
-        if !managed.clientResources.useClientIcon, let namedImage {
-            if let bitmap = iconBitmapCache?.bitmap(named: namedImage) {
-                let minimum = resources.iconImageMinimum ?? (16, 16)
-                if Int(bitmap.width) >= minimum.width, Int(bitmap.height) >= minimum.height {
-                    managed.iconPixmap = bitmap.pixmap
-                    managed.iconMask = bitmap.mask
-                } else {
-                    managed.iconPixmap = 0
-                    managed.iconMask = 0
-                    report("icon image \(namedImage) is smaller than iconImageMinimum")
-                }
-            } else {
-                managed.iconPixmap = 0
-                managed.iconMask = 0
-                report("cannot load icon image \(namedImage)")
-            }
-        }
+        managed.iconPixmap = 0
+        managed.iconMask = 0
         if let hints = XGetWMHints(display, managed.client) {
             defer { XFree(hints) }
             let flags = Int(hints.pointee.flags)
@@ -2317,9 +2310,24 @@ final class WindowManager {
                 managed.iconX = Int(hints.pointee.icon_x)
                 managed.iconY = Int(hints.pointee.icon_y)
             }
-        } else if managed.clientResources.useClientIcon || namedImage == nil {
+        }
+        if managed.iconPixmap != 0 && !validClientIcon(managed.iconPixmap) {
+            report("invalid or unsupported client icon pixmap for window \(managed.client)")
             managed.iconPixmap = 0
             managed.iconMask = 0
+        }
+        if managed.iconPixmap == 0, let namedImage {
+            if let bitmap = iconBitmapCache?.bitmap(named: namedImage) {
+                let minimum = resources.iconImageMinimum ?? (16, 16)
+                if Int(bitmap.width) >= minimum.width, Int(bitmap.height) >= minimum.height {
+                    managed.iconPixmap = bitmap.pixmap
+                    managed.iconMask = bitmap.mask
+                } else {
+                    report("icon image \(namedImage) is smaller than iconImageMinimum")
+                }
+            } else {
+                report("cannot load icon image \(namedImage)")
+            }
         }
         guard managed.iconPixmap != previousPixmap || managed.iconMask != previousMask else { return }
         if let icon = managed.icon {
@@ -2328,6 +2336,22 @@ final class WindowManager {
             managed.icon = nil
         }
         if managed.minimized, windows[managed.client] != nil { showIcon(for: managed) }
+    }
+
+    private func validClientIcon(_ pixmap: Pixmap) -> Bool {
+        var sourceRoot: Window = 0
+        var x: Int32 = 0
+        var y: Int32 = 0
+        var width: UInt32 = 0
+        var height: UInt32 = 0
+        var border: UInt32 = 0
+        var sourceDepth: UInt32 = 0
+        let minimum = resources.iconImageMinimum ?? (16, 16)
+        return XGetGeometry(
+            display, pixmap, &sourceRoot, &x, &y, &width, &height, &border, &sourceDepth
+        ) != 0 && sourceRoot == root
+            && Int(width) >= minimum.width && Int(height) >= minimum.height
+            && (sourceDepth == 1 || sourceDepth == UInt32(depth))
     }
 
     private func loadWorkspaceHints(for managed: ManagedWindow) {
@@ -2396,6 +2420,7 @@ final class WindowManager {
             height: newLayout.frameHeight
         )
         applyGeometry(managed, frame: newFrame)
+        installModalGrab()
         draw(managed)
     }
 
@@ -2469,6 +2494,9 @@ final class WindowManager {
         if let systemModal = windowOrder.reversed().compactMap({ windows[$0] }).first(where: {
             $0.policy.inputMode == .systemModal && !$0.minimized && isVisible($0)
         }) {
+            if transientTree(of: systemModal).contains(where: { $0.client == requested.client }) {
+                return requested
+            }
             return systemModal
         }
 
@@ -2508,22 +2536,30 @@ final class WindowManager {
         return candidates.max { $0.focusPriority < $1.focusPriority }
     }
 
-    private func installModalGrab(for managed: ManagedWindow) {
+    private func installClientButtonGrabs(_ client: Window) {
+        XGrabButton(
+            display, 1, 1 << 15, client, 0,
+            UInt32(XEventMask.buttonPress | XEventMask.buttonRelease), 0, 1, 0, 0
+        )
+        for button in Set(configuration.buttonBindings.filter {
+            $0.button != 1 && !$0.contexts.intersection([.window, .client]).isEmpty
+        }.map(\.button)) {
+            XGrabButton(
+                display, UInt32(button), 1 << 15, client, 0,
+                UInt32(XEventMask.buttonPress | XEventMask.buttonRelease), 0, 1, 0, 0
+            )
+        }
+    }
+
+    private func installModalGrab() {
         let anyModifier = UInt32(1 << 15)
         for window in modalGrabWindows {
             XUngrabButton(display, 0, anyModifier, window)
+            if windows[window] != nil { installClientButtonGrabs(window) }
         }
         modalGrabWindows.removeAll()
-        guard managed.policy.inputMode != .modeless else {
-            return
-        }
-        let allowed: Set<Window>
-        if managed.policy.inputMode == .systemModal {
-            allowed = Set([managed.client])
-        } else {
-            allowed = Set(transientTree(of: managed).map(\.client))
-        }
-        for candidate in windows.values where !allowed.contains(candidate.client) {
+        for candidate in windows.values where isVisible(candidate) && !candidate.minimized
+            && focusTarget(allowing: candidate) !== candidate {
             for window in [candidate.frame, candidate.client] {
                 XGrabButton(
                     display, 0, anyModifier, window, 0,
@@ -3972,6 +4008,7 @@ final class WindowManager {
         }
         XDestroyWindow(display, managed.frame)
         if managed.active { managed.active = false }
+        installModalGrab()
         if activeClient == nil { XDeleteProperty(display, root, netActiveWindow) }
         publishClientList()
         if wasActive, let next = windows.values.first(where: {
