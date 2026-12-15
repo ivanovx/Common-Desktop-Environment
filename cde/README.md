@@ -66,7 +66,9 @@ original applications. Run `make` before `make install`; staged installs with
 at build time so the installed executables do not depend on the builder's
 private Swift toolchain. `dtwm` remains the window manager: `dtsession` starts
 the external panel and disables the built-in panel when `dtpanel` is installed.
-Custom window-manager startup commands must start the panel themselves.
+An explicit `dtwm` `wmStartupCommand` is also handled. A custom wrapper that
+starts `dtwm` must pass `-xrm 'Dtwm*useFrontPanel: False'`; `dtsession` then
+starts the external panel after the WM is ready.
 
 Run `make check` to execute the unit tests for all three Swift replacements.
 The tests can also be run directly with `swift test` in each package directory

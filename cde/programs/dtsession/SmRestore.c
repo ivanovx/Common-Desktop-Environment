@@ -649,11 +649,13 @@ StartWM( void )
     char localWmErrorString[(2 * MAXPATHSM) + 1];
     Boolean goodWmStartup = True;
     Boolean useExternalPanel = False;
-    int status;
+    int status, wmArgc;
+    char *wmName;
+
+    useExternalPanel = access(CDE_INSTALLATION_TOP "/bin/dtpanel", X_OK) == 0;
   
     if((smGD.wmStartup == NULL) || (*smGD.wmStartup == 0))
     {
-	useExternalPanel = access(CDE_INSTALLATION_TOP "/bin/dtpanel", X_OK) == 0;
 	ForkWM(useExternalPanel);
     }
     else
@@ -669,6 +671,25 @@ StartWM( void )
 	{
 	    goodWmStartup = False;
 	    CreateExecString(CDE_INSTALLATION_TOP "/bin/dtwm");	    
+	}
+
+	/* A custom dtwm command also needs to disable its built-in panel when
+	 * dtsession will start the standalone dtpanel after the WM is ready. */
+	if (useExternalPanel && smExecArray[0] != NULL)
+	{
+	    wmName = strrchr(smExecArray[0], '/');
+	    wmName = (wmName != NULL) ? wmName + 1 : smExecArray[0];
+	    if (strcmp(wmName, "dtwm") == 0)
+	    {
+		wmArgc = 0;
+		while (smExecArray[wmArgc] != NULL)
+		    wmArgc++;
+		smExecArray = (char **) XtRealloc((char *) smExecArray,
+						  (wmArgc + 3) * sizeof(char *));
+		smExecArray[wmArgc++] = "-xrm";
+		smExecArray[wmArgc++] = "Dtwm*useFrontPanel: False";
+		smExecArray[wmArgc] = NULL;
+	    }
 	}
 	
 	if(smExecArray[0] != NULL)
@@ -744,7 +765,9 @@ StartWM( void )
      * panacomm dtwm.
      */
 
-    if (useExternalPanel && smGD.dtwmRunning && !wmTimeout)
+    /* WaitForWM() above is the readiness check; Swift dtwm does not emit the
+     * legacy dtwmRunning session-manager handshake. */
+    if (useExternalPanel && !wmTimeout)
     {
 	char *panelArgs[] = { CDE_INSTALLATION_TOP "/bin/dtpanel", NULL };
 	(void) StartClient(panelArgs[0], panelArgs, NULL, NULL, NULL,
