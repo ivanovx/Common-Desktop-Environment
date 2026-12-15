@@ -1,0 +1,34 @@
+Target dependency graph (12 targets)
+Target 'AllExcludingTests' in project 'Aggregate'
+➜ Explicit dependency on target 'mwm-product' in project 'dtwm-swift'
+➜ Explicit dependency on target 'dtwm-product' in project 'dtwm-swift'
+➜ Explicit dependency on target 'DtwmCore-product' in project 'dtwm-swift'
+➜ Explicit dependency on target 'DtwmCore' in project 'dtwm-swift'
+Target 'DtwmCore-product' in project 'dtwm-swift'
+➜ Explicit dependency on target 'DtwmCore' in project 'dtwm-swift'
+Target 'dtwm-product' in project 'dtwm-swift'
+➜ Explicit dependency on target 'DtwmCore' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CX11' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CXT' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CXm' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CSM' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CICE' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CCairo' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CXpm' in project 'dtwm-swift'
+Target 'mwm-product' in project 'dtwm-swift'
+➜ Explicit dependency on target 'DtwmCore' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CX11' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CXT' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CXm' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CSM' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CICE' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CCairo' in project 'dtwm-swift'
+➜ Explicit dependency on target 'CXpm' in project 'dtwm-swift'
+Target 'CXpm' in project 'dtwm-swift' (no dependencies)
+Target 'CCairo' in project 'dtwm-swift' (no dependencies)
+Target 'CICE' in project 'dtwm-swift' (no dependencies)
+Target 'CSM' in project 'dtwm-swift' (no dependencies)
+Target 'CXm' in project 'dtwm-swift' (no dependencies)
+Target 'CXT' in project 'dtwm-swift' (no dependencies)
+Target 'CX11' in project 'dtwm-swift' (no dependencies)
+Target 'DtwmCore' in project 'dtwm-swift' (no dependencies)

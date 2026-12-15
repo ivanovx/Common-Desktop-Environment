@@ -1,0 +1,30 @@
+{
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/CdeWorkspaceBridge.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/CdeWorkspaceBridge.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/CdeWorkspaceBridge.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/CdeWorkspaceBridge.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/CdeWorkspaceBridge.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/CdeWorkspaceBridge.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/FeedbackWindow.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FeedbackWindow.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FeedbackWindow.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FeedbackWindow.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FeedbackWindow.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FeedbackWindow.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/FrameRenderer.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FrameRenderer.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FrameRenderer.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FrameRenderer.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FrameRenderer.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/FrameRenderer.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/IconBitmapCache.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/mwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.swiftdeps"
+  }
+}

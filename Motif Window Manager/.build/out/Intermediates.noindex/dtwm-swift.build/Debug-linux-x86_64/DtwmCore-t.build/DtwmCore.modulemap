@@ -1,0 +1,4 @@
+module DtwmCore {
+header "DtwmCore-Swift.h"
+export *
+}

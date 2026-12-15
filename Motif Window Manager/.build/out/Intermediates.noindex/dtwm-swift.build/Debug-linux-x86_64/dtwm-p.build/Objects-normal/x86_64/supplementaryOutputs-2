@@ -1,0 +1,23 @@
+{
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/IconBitmapCache.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBitmapCache.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/IconBox.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBox.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBox.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBox.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBox.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconBox.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/IconWindow.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconWindow.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconWindow.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconWindow.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconWindow.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/IconWindow.swiftdeps"
+  }
+}

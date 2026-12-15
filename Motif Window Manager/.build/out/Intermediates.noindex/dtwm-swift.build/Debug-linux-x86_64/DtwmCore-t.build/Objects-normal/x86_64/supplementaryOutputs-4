@@ -1,0 +1,23 @@
+{
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/DtwmCore\/WindowPlacement.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WindowPlacement.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WindowPlacement.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WindowPlacement.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WindowPlacement.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WindowPlacement.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/DtwmCore\/WorkspaceCommand.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceCommand.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceCommand.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceCommand.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceCommand.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceCommand.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/DtwmCore\/WorkspaceState.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceState.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceState.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceState.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceState.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/DtwmCore-t.build\/Objects-normal\/x86_64\/WorkspaceState.swiftdeps"
+  }
+}

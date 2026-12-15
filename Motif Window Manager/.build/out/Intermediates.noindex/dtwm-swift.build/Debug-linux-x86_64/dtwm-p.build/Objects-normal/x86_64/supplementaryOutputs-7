@@ -1,0 +1,23 @@
+{
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/PopupMenu.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/PopupMenu.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/PopupMenu.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/PopupMenu.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/PopupMenu.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/PopupMenu.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/SessionInterop.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/SessionInterop.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/SessionInterop.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/SessionInterop.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/SessionInterop.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/SessionInterop.swiftdeps"
+  },
+  "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/Sources\/Dtwm\/WindowManager.swift" : {
+    "const-values" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/WindowManager.swiftconstvalues",
+    "dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/WindowManager.d",
+    "diagnostics" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/WindowManager.dia",
+    "object" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/WindowManager.o",
+    "swift-dependencies" : "\/home\/ivanovx\/Common-Desktop-Environment\/Motif Window Manager\/.build\/out\/Intermediates.noindex\/dtwm-swift.build\/Debug-linux-x86_64\/dtwm-p.build\/Objects-normal\/x86_64\/WindowManager.swiftdeps"
+  }
+}
