@@ -21,7 +21,10 @@ Xephyr :2 -screen 1280x800 &
 DISPLAY=:2 swift run dtwm
 ```
 
-## First slice (not yet build or runtime verified)
+## Current prototype
+
+These are partial implementations, not claims of complete protocol or behavior
+compatibility. Runtime parity with the original window manager is unverified.
 
 - X11 root-window ownership, existing-window adoption, reparenting, and
   MapRequest/ConfigureRequest handling.
@@ -49,8 +52,8 @@ DISPLAY=:2 swift run dtwm
   root ownership, Motif/EWMH protocol properties, and selection ownership.
 - Explicit and pointer focus policies, keyboard/pointer colormap policy,
   auto-raise, focus priority, transient modal focus, and focus traversal.
-- Workspace icon boxes with Cairo grid rendering, click-to-restore behavior,
-  client icon pixmaps, icon masks, and title updates.
+- Basic workspace icon boxes with Cairo grid rendering, click-to-restore
+  behavior, and title updates. Icon-box images remain placeholders.
 - WSM workspace occupancy/presence hints, multi-workspace clients, CDE
   `_DT_WM_REQUEST` actions, `_DT_WORKSPACE_HINTS`, session snapshots, and
   restart restoration from client IDs, commands, geometry, and state.
@@ -60,12 +63,11 @@ DISPLAY=:2 swift run dtwm
 - Extended EWMH state/action support: close, restack, move/resize, frame
   extents, ping, fullscreen, above/below, modal, urgency, and allowed actions.
 
-This is not yet a full replacement for CDE `dtwm`. The `.mwmrc`/X Resources
-the complete historical `.mwmrc` grammar, Motif Xt menu
-compatibility, icon image caches, advanced focus edge cases, multi-screen
-edge cases, XSMP lifecycle integration, and complete ICCCM/EWMH/CDE parity
-still need to be ported and
-validated.
+This is not yet a full replacement for `mwm` or CDE `dtwm`. The complete
+historical `.mwmrc` grammar and X Resources semantics, Motif Xt menu
+compatibility, icon loading and icon-box behavior, focus and stacking edge
+cases, multi-screen behavior, XSMP lifecycle, and ICCCM/EWMH/CDE protocol
+parity still need to be completed and validated.
 
 ## Structure
 

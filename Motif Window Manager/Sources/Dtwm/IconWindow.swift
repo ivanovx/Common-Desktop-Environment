@@ -1,5 +1,6 @@
 import CCairo
 import CX11
+import Foundation
 
 final class IconWindow {
     let window: Window
@@ -98,6 +99,7 @@ final class IconWindow {
         cairo_restore(context)
         cairo_surface_flush(surface)
         drawIconPixmap()
+        cairo_surface_mark_dirty(surface)
     }
 
     func show() {
@@ -130,20 +132,33 @@ final class IconWindow {
             &depth
         ) != 0, let gc = XCreateGC(display, window, 0, nil) else { return }
         defer { XFreeGC(display, gc) }
-        if iconMask != 0 { XSetClipMask(display, gc, iconMask) }
         let sourceWidth = min(width, 48)
         let sourceHeight = min(height, 44)
-        XCopyArea(
-            display,
-            iconPixmap,
-            window,
-            gc,
-            0,
-            0,
-            sourceWidth,
-            sourceHeight,
-            Int32(36 - Int(sourceWidth) / 2),
-            Int32(30 - Int(sourceHeight) / 2)
-        )
+        let sourceX = Int32((width - sourceWidth) / 2)
+        let sourceY = Int32((height - sourceHeight) / 2)
+        let destinationX = Int32(36 - Int(sourceWidth) / 2)
+        let destinationY = Int32(30 - Int(sourceHeight) / 2)
+        if iconMask != 0 {
+            XSetClipMask(display, gc, iconMask)
+            XSetClipOrigin(display, gc, destinationX - sourceX, destinationY - sourceY)
+        }
+        if depth == 1 {
+            var attributes = XWindowAttributes()
+            guard XGetWindowAttributes(display, window, &attributes) != 0,
+                  let screen = attributes.screen else { return }
+            XSetForeground(display, gc, XBlackPixelOfScreen(screen))
+            XSetBackground(display, gc, XWhitePixelOfScreen(screen))
+            XCopyPlane(display, iconPixmap, window, gc, sourceX, sourceY,
+                       sourceWidth, sourceHeight, destinationX, destinationY, 1)
+        } else {
+            var attributes = XWindowAttributes()
+            guard XGetWindowAttributes(display, window, &attributes) != 0 else { return }
+            guard depth == UInt32(attributes.depth) else {
+                FileHandle.standardError.write(Data("dtwm: unsupported icon pixmap depth \(depth)\n".utf8))
+                return
+            }
+            XCopyArea(display, iconPixmap, window, gc, sourceX, sourceY,
+                      sourceWidth, sourceHeight, destinationX, destinationY)
+        }
     }
 }

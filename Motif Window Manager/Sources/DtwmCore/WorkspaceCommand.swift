@@ -11,6 +11,7 @@ public enum WorkspaceCommand: Equatable, Sendable {
             let tokens = parts.split(whereSeparator: \.isWhitespace).map(String.init)
             let action = MwmConfiguration.parseAction(tokens)
             if case .unknown = action { return nil }
+            if action == .nop { return nil }
             return .action(action)
         }
         let tail = parts.dropFirst(prefix.count)

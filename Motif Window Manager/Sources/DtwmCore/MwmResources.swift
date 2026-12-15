@@ -11,9 +11,26 @@ public struct MwmResources: Sendable {
         case pointer
     }
 
+    public enum ShowNames: String, Sendable {
+        case none
+        case all
+        case title
+    }
+
+    public enum FrameStyle: String, Sendable {
+        case slab
+        case `default`
+    }
+
+    public enum AbsentMapBehavior: String, Sendable {
+        case add
+        case move
+        case ignore
+    }
+
     public var keyboardFocusPolicy = FocusPolicy.explicit
     public var colormapFocusPolicy = ColormapPolicy.keyboard
-    public var autoRaiseDelay = 0
+    public var autoRaiseDelay = 500
     public var focusAutoRaise = false
     public var autoKeyFocus = true
     public var deiconifyKeyFocus = true
@@ -44,19 +61,91 @@ public struct MwmResources: Sendable {
     public var iconImageMinimum: (width: Int, height: Int)?
     public var iconImageMaximum: (width: Int, height: Int)?
     public var screenNames: [Int: String] = [:]
+    public var moveThreshold = 4
+    public var doubleClickTime = 500
+    public var passButtons = false
+    public var passSelectButton = true
+    public var enableWarp = true
+    public var freezeOnConfig = true
+    public var iconClick = true
+    public var systemButtonClick = true
+    public var systemButtonClick2 = true
+    public var refreshByClearing = true
+    public var transientDecoration = "title menu border resize"
+    public var transientFunctions = "move resize close"
+    public var frameBorderWidth = 4
+    public var resizeBorderWidth = 4
+    public var feedbackGeometry: String?
+    public var clientDecoration: String?
+    public var clientFunctions: String?
+    public var maximumClientSize: (width: Int, height: Int)?
+    public var useClientIcon = true
+    public var clientIconImage: String?
+    public var clientFocusAutoRaise = false
+    public var clientWindowMenu: String?
+
+    public var backdropDirectories: String?
+    public var blinkOnExec = false
+    public var cleanText = true
+    public var cppCommand: String?
+    public var fadeNormalIcon = false
+    public var frameExternalShadowWidth = 0
+    public var iconExternalShadowWidth = 0
+    public var frameStyle = FrameStyle.default
+    public var iconDecoration = "label image"
+    public var iconBoxGeometry: String?
+    public var iconBoxLayout: String?
+    public var iconBoxName = "iconbox"
+    public var iconBoxScrollbarDisplayPolicy = "all"
+    public var iconBoxScheme: String?
+    public var iconBoxTitle = "Icons"
+    public var marqueeSelectGranularity = 5
+    public var quitTimeout = 1000
+    public var rootButtonClick = true
+    public var secondariesOnTop = false
+    public var sessionVersion: String?
+    public var sessionClientDatabase: String?
+    public var showNames = ShowNames.all
+    public var useFrontPanel = true
+    public var useWindowOutline = false
+    public var dtLite = false
+    public var absentMapBehavior = AbsentMapBehavior.add
+    public var ignoreWMSaveHints = false
+    public var initialWorkspace: String?
+    public var matteWidth = 0
+    public var usePPosition = "nonzero"
+    public var workspaceCount = 4
+    public var workspaceList: [String] = []
+    public var helpDirectory: String?
 
     public init() {}
 
+    /// Merges a resource database string for the `mwm` application and, afterwards, `dtwm`.
     public mutating func merge(_ database: String) {
-        for rawLine in database.split(whereSeparator: \.isNewline) {
-            let text = rawLine.trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty, !text.hasPrefix("!"), let colon = text.firstIndex(of: ":") else {
-                continue
+        merge(ResourceDatabase(database))
+    }
+
+    public mutating func merge(
+        _ database: ResourceDatabase,
+        screen: Int? = nil,
+        client: (instance: String, className: String)? = nil
+    ) {
+        for (application, applicationClass) in [("mwm", "Mwm"), ("dtwm", "Dtwm")] {
+            var names = [application]
+            var classes = [applicationClass]
+            if let client {
+                names.append(client.instance)
+                classes.append(client.className)
+            } else if let screen {
+                names.append(String(screen))
+                classes.append("Screen")
             }
-            let path = String(text[..<colon]).lowercased()
-            let name = path.split(whereSeparator: { $0 == "." || $0 == "*" }).last.map(String.init) ?? path
-            let value = String(text[text.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
-            apply(name: name, value: value, path: path)
+            for name in Self.resourceNames {
+                let className = name.prefix(1).uppercased() + name.dropFirst()
+                if let value = database.value(names: names + [name], classes: classes + [className]) {
+                    apply(name: name.lowercased(), value: value)
+                }
+            }
         }
     }
 
@@ -67,13 +156,27 @@ public struct MwmResources: Sendable {
         }
     }
 
+    public func forClient(database: String, instance: String, className: String) -> MwmResources {
+        forClient(database: ResourceDatabase(database), instance: instance, className: className)
+    }
+
+    public func forClient(
+        database: ResourceDatabase,
+        instance: String,
+        className: String
+    ) -> MwmResources {
+        var result = self
+        result.merge(database, client: (instance, className))
+        return result
+    }
+
     public func value(_ key: String) -> String? {
         switch key.lowercased() {
         case "keyboardfocuspolicy": return keyboardFocusPolicy.rawValue
         case "colormapfocuspolicy": return colormapFocusPolicy.rawValue
         case "configfile": return configFile
         case "rootmenu": return rootMenu
-        case "windowmenu": return windowMenu
+        case "windowmenu", "systemmenu": return windowMenu
         case "keybindings": return keyBindings
         case "buttonbindings": return buttonBindings
         case "bitmapdirectory": return bitmapDirectory
@@ -82,70 +185,177 @@ public struct MwmResources: Sendable {
         }
     }
 
-    private mutating func apply(name: String, value: String, path: String) {
+    static let resourceNames = [
+        "keyboardFocusPolicy", "colormapFocusPolicy", "autoKeyFocus", "deiconifyKeyFocus",
+        "enforceKeyFocus", "raiseKeyFocus", "startupKeyFocus", "focusAutoRaise", "autoRaiseDelay",
+        "clientAutoPlace", "interactivePlacement", "iconAutoPlace", "useIconBox", "moveOpaque",
+        "showFeedback", "limitResize", "resizeCursors", "lowerOnIconify", "positionOnScreen",
+        "positionIsFrame", "multiScreen", "configFile", "rootMenu", "windowMenu", "systemMenu",
+        "keyBindings", "buttonBindings", "bitmapDirectory", "iconPlacement", "iconPlacementMargin",
+        "moveThreshold", "doubleClickTime", "passButtons", "passSelectButton", "enableWarp",
+        "freezeOnConfig", "iconClick", "systemButtonClick", "systemButtonClick2",
+        "refreshByClearing", "transientDecoration", "transientFunctions", "frameBorderWidth",
+        "resizeBorderWidth", "feedbackGeometry", "clientDecoration", "clientFunctions",
+        "maximumClientSize", "useClientIcon", "iconImage", "maximumMaximumSize",
+        "iconImageMinimum", "iconImageMaximum", "screens", "screenList",
+        "backdropDirectories", "blinkOnExec", "cleanText", "cppCommand", "fadeNormalIcon",
+        "frameExternalShadowWidth", "iconExternalShadowWidth", "frameStyle", "iconDecoration",
+        "iconBoxGeometry", "iconBoxLayout", "iconBoxName", "iconBoxSBDisplayPolicy",
+        "iconBoxScheme", "iconBoxTitle", "marqueeSelectGranularity", "quitTimeout",
+        "rootButtonClick", "secondariesOnTop", "sessionVersion", "sessionClientDB", "showNames",
+        "useFrontPanel", "useWindowOutline", "dtLite", "absentMapBehavior", "ignoreWMSaveHints",
+        "initialWorkspace", "matteWidth", "usePPosition", "workspaceCount", "workspaceList",
+        "helpDirectory",
+    ]
+
+    private mutating func apply(name: String, value rawValue: String) {
+        let value = rawValue.trimmingCharacters(in: .whitespaces)
         let lower = value.lowercased()
-        let boolean = ["true", "yes", "on", "1"].contains(lower)
+        let flag = Self.parseBoolean(lower)
+        let number = Int(value)
+
+        func set(_ target: inout Bool) { if let flag { target = flag } }
+        func set(_ target: inout Int, minimum: Int = 0) {
+            if let number { target = max(minimum, number) }
+        }
+
         switch name {
         case "keyboardfocuspolicy":
-            keyboardFocusPolicy = lower == "pointer" ? .pointer : .explicit
+            if let policy = FocusPolicy(rawValue: lower) { keyboardFocusPolicy = policy }
         case "colormapfocuspolicy":
-            colormapFocusPolicy = lower == "pointer" ? .pointer : .keyboard
-        case "autofocus", "autokeyfocus": autoKeyFocus = boolean
-        case "deiconifykeyfocus": deiconifyKeyFocus = boolean
-        case "enforcekeyfocus": enforceKeyFocus = boolean
-        case "raisekeyfocus": raiseKeyFocus = boolean
-        case "startupkeyfocus": startupKeyFocus = boolean
-        case "focusautoraise": focusAutoRaise = boolean
-        case "aut raisedelay", "autoraise delay", "autoraisedelay": autoRaiseDelay = max(0, Int(value) ?? 0)
-        case "clientautoplace": clientAutoPlace = boolean
-        case "interactiveplacement": interactivePlacement = boolean
-        case "iconautoplace": iconAutoPlace = boolean
-        case "useiconbox": useIconBox = boolean
-        case "moveopaque": moveOpaque = boolean
-        case "showfeedback": showFeedback = boolean
-        case "limitresize": limitResize = boolean
-        case "resizecursors": resizeCursors = boolean
-        case "loweroniconify": lowerOnIconify = boolean
-        case "positiononscreen": positionOnScreen = boolean
-        case "positionisframe": positionIsFrame = boolean
-        case "multiscreen": multiScreen = boolean
-        case "configfile": configFile = expandPath(value)
+            if let policy = ColormapPolicy(rawValue: lower) {
+                colormapFocusPolicy = policy
+            } else if lower == "explicit" {
+                colormapFocusPolicy = .keyboard
+            }
+        case "autokeyfocus": set(&autoKeyFocus)
+        case "deiconifykeyfocus": set(&deiconifyKeyFocus)
+        case "enforcekeyfocus": set(&enforceKeyFocus)
+        case "raisekeyfocus": set(&raiseKeyFocus)
+        case "startupkeyfocus": set(&startupKeyFocus)
+        case "focusautoraise":
+            set(&focusAutoRaise)
+            clientFocusAutoRaise = focusAutoRaise
+        case "autoraisedelay": set(&autoRaiseDelay)
+        case "clientautoplace": set(&clientAutoPlace)
+        case "interactiveplacement": set(&interactivePlacement)
+        case "iconautoplace": set(&iconAutoPlace)
+        case "useiconbox": set(&useIconBox)
+        case "moveopaque": set(&moveOpaque)
+        case "showfeedback":
+            // Motif also accepts a list of feedback kinds, e.g. "behavior move"; "all" enables it.
+            if let flag {
+                showFeedback = flag
+            } else if lower == "all" {
+                showFeedback = true
+            } else if lower == "none" {
+                showFeedback = false
+            }
+        case "limitresize": set(&limitResize)
+        case "resizecursors": set(&resizeCursors)
+        case "loweroniconify": set(&lowerOnIconify)
+        case "positiononscreen": set(&positionOnScreen)
+        case "positionisframe": set(&positionIsFrame)
+        case "multiscreen": set(&multiScreen)
+        case "configfile": configFile = Self.expandPath(value)
         case "rootmenu": rootMenu = value
-        case "windowmenu": windowMenu = value
+        case "windowmenu", "systemmenu":
+            windowMenu = value
+            clientWindowMenu = value
         case "keybindings": keyBindings = value
         case "buttonbindings": buttonBindings = value
-        case "bitmapdirectory": bitmapDirectory = expandPath(value)
+        case "bitmapdirectory": bitmapDirectory = Self.expandPath(value)
         case "iconplacement": iconPlacement = lower
-        case "iconplacementmargin": iconPlacementMargin = max(0, Int(value) ?? 0)
-        case "maximummaximumsize": maximumMaximumSize = parseSize(value)
-        case "iconimageminimum": iconImageMinimum = parseSize(value)
-        case "iconimagemaximum": iconImageMaximum = parseSize(value)
-        case "screens":
-            for component in value.split(whereSeparator: { $0 == "," || $0.isWhitespace }).enumerated() {
-                screenNames[component.offset] = String(component.element)
-            }
-        case "screenlist":
-            screenNames = Dictionary(uniqueKeysWithValues:
-                value.split(whereSeparator: { $0 == "," || $0.isWhitespace }).enumerated().map {
-                    ($0.offset, String($0.element))
-                }
+        case "iconplacementmargin": set(&iconPlacementMargin)
+        case "movethreshold": set(&moveThreshold)
+        case "doubleclicktime": set(&doubleClickTime)
+        case "passbuttons": set(&passButtons)
+        case "passselectbutton": set(&passSelectButton)
+        case "enablewarp": set(&enableWarp)
+        case "freezeonconfig": set(&freezeOnConfig)
+        case "iconclick": set(&iconClick)
+        case "systembuttonclick": set(&systemButtonClick)
+        case "systembuttonclick2": set(&systemButtonClick2)
+        case "refreshbyclearing": set(&refreshByClearing)
+        case "transientdecoration": transientDecoration = lower
+        case "transientfunctions": transientFunctions = lower
+        case "frameborderwidth": set(&frameBorderWidth)
+        case "resizeborderwidth": set(&resizeBorderWidth)
+        case "feedbackgeometry": feedbackGeometry = value
+        case "clientdecoration": clientDecoration = lower
+        case "clientfunctions": clientFunctions = lower
+        case "maximumclientsize": maximumClientSize = Self.parseSize(value)
+        case "useclienticon": set(&useClientIcon)
+        case "iconimage": clientIconImage = value
+        case "maximummaximumsize": maximumMaximumSize = Self.parseSize(value)
+        case "iconimageminimum": iconImageMinimum = Self.parseSize(value)
+        case "iconimagemaximum": iconImageMaximum = Self.parseSize(value)
+        case "screens", "screenlist":
+            screenNames = Dictionary(
+                uniqueKeysWithValues: value
+                    .split(whereSeparator: { $0 == "," || $0.isWhitespace })
+                    .enumerated()
+                    .map { ($0.offset, String($0.element)) }
             )
+        case "backdropdirectories": backdropDirectories = value
+        case "blinkonexec": set(&blinkOnExec)
+        case "cleantext": set(&cleanText)
+        case "cppcommand": cppCommand = value
+        case "fadenormalicon": set(&fadeNormalIcon)
+        case "frameexternalshadowwidth": set(&frameExternalShadowWidth)
+        case "iconexternalshadowwidth": set(&iconExternalShadowWidth)
+        case "framestyle":
+            if let style = FrameStyle(rawValue: lower) { frameStyle = style }
+        case "icondecoration": iconDecoration = lower
+        case "iconboxgeometry": iconBoxGeometry = value
+        case "iconboxlayout": iconBoxLayout = value
+        case "iconboxname": iconBoxName = value
+        case "iconboxsbdisplaypolicy": iconBoxScrollbarDisplayPolicy = lower
+        case "iconboxscheme": iconBoxScheme = value
+        case "iconboxtitle": iconBoxTitle = value
+        case "marqueeselectgranularity": set(&marqueeSelectGranularity)
+        case "quittimeout": set(&quitTimeout)
+        case "rootbuttonclick": set(&rootButtonClick)
+        case "secondariesontop": set(&secondariesOnTop)
+        case "sessionversion": sessionVersion = value
+        case "sessionclientdb": sessionClientDatabase = Self.expandPath(value)
+        case "shownames":
+            if let names = ShowNames(rawValue: lower) { showNames = names }
+        case "usefrontpanel": set(&useFrontPanel)
+        case "usewindowoutline": set(&useWindowOutline)
+        case "dtlite": set(&dtLite)
+        case "absentmapbehavior":
+            if let behavior = AbsentMapBehavior(rawValue: lower) { absentMapBehavior = behavior }
+        case "ignorewmsavehints": set(&ignoreWMSaveHints)
+        case "initialworkspace": initialWorkspace = value
+        case "mattewidth": set(&matteWidth)
+        case "useppposition":
+            if ["on", "off", "nonzero"].contains(lower) { usePPosition = lower }
+        case "workspacecount": set(&workspaceCount, minimum: 1)
+        case "workspacelist":
+            workspaceList = value.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
+        case "helpdirectory": helpDirectory = Self.expandPath(value)
         default:
-            if path.contains("screen"), let screen = path.compactMap({ $0.wholeNumberValue }).first {
-                screenNames[screen] = value
-            }
+            break
         }
     }
 
-    private func parseSize(_ value: String) -> (width: Int, height: Int)? {
+    private static func parseBoolean(_ lower: String) -> Bool? {
+        switch lower {
+        case "true", "yes", "on", "1": return true
+        case "false", "no", "off", "0": return false
+        default: return nil
+        }
+    }
+
+    private static func parseSize(_ value: String) -> (width: Int, height: Int)? {
         let values = value.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         guard values.count >= 2 else { return nil }
         return (max(1, values[0]), max(1, values[1]))
     }
 
-    private func expandPath(_ value: String) -> String {
+    private static func expandPath(_ value: String) -> String {
         guard value.hasPrefix("~") else { return value }
-        return FileManager.default.homeDirectoryForCurrentUser.path
-            + value.dropFirst()
+        return FileManager.default.homeDirectoryForCurrentUser.path + value.dropFirst()
     }
 }

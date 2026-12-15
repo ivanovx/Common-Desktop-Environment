@@ -24,7 +24,13 @@ public struct MotifWindowPolicy: Equatable, Sendable {
     private let decorations: Int
     public let inputMode: MotifInputMode
 
-    public init(property: [Int] = [], isTransient: Bool = false, systemModalAllowed: Bool = true) {
+    public init(
+        property: [Int] = [],
+        isTransient: Bool = false,
+        systemModalAllowed: Bool = true,
+        resourceFunctions: Int? = nil,
+        resourceDecorations: Int? = nil
+    ) {
         let allFunctions = isTransient
             ? Self.resize | Self.move | Self.close
             : Self.resize | Self.move | Self.minimize | Self.maximize | Self.close
@@ -36,8 +42,10 @@ public struct MotifWindowPolicy: Equatable, Sendable {
         let functionHints = property.count >= 2 && flags & 1 != 0 ? property[1] : nil
         let decorationHints = property.count >= 3 && flags & 2 != 0 ? property[2] : nil
 
-        let allowedFunctions = Self.resolve(functionHints, all: allFunctions)
-        var allowedDecorations = Self.resolve(decorationHints, all: allDecorations)
+        let functionBaseline = resourceFunctions ?? allFunctions
+        let decorationBaseline = resourceDecorations ?? allDecorations
+        let allowedFunctions = Self.resolve(functionHints, all: functionBaseline)
+        var allowedDecorations = Self.resolve(decorationHints, all: decorationBaseline)
         if allowedDecorations & (Self.menu | Self.minimizeDecoration | Self.maximizeDecoration) != 0 {
             allowedDecorations |= Self.title
         }
@@ -78,5 +86,57 @@ public struct MotifWindowPolicy: Equatable, Sendable {
 
     public var metrics: FrameMetrics {
         FrameMetrics(border: hasBorder ? 4 : 0, titleHeight: hasTitle ? 30 : 0)
+    }
+
+    public static func resourceFunctions(_ value: String?) -> Int? {
+        resourceMask(
+            value,
+            named: [
+                "resize": resize,
+                "move": move,
+                "minimize": minimize,
+                "maximize": maximize,
+                "close": close,
+            ],
+            all: resize | move | minimize | maximize | close
+        )
+    }
+
+    public static func resourceDecorations(_ value: String?) -> Int? {
+        resourceMask(
+            value,
+            named: [
+                "border": border,
+                "resizeh": resizeHandle,
+                "resize": resizeHandle,
+                "title": title,
+                "menu": menu,
+                "minimize": minimizeDecoration,
+                "maximize": maximizeDecoration,
+            ],
+            all: border | resizeHandle | title | menu | minimizeDecoration | maximizeDecoration
+        )
+    }
+
+    private static func resourceMask(
+        _ value: String?,
+        named: [String: Int],
+        all: Int
+    ) -> Int? {
+        guard var text = value?.lowercased() else { return nil }
+        if text == "all" { return all }
+        if text == "none" { return 0 }
+        var result = 0
+        let subtract = text.contains("all") && text.contains("-")
+        if subtract { result = all }
+        text = text.replacingOccurrences(of: "all", with: "")
+        for (name, bit) in named {
+            let token = text
+                .split(whereSeparator: { !$0.isLetter })
+                .map(String.init)
+                .contains(name)
+            if token { subtract ? (result &= ~bit) : (result |= bit) }
+        }
+        return result
     }
 }

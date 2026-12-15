@@ -1,0 +1,250 @@
+{
+  "schema": "clarification-questions/v1",
+  "generated_at": "2026-12-15T09:57:25.219Z",
+  "user_input": "The user explicitly wants the remaining pre-UI Motif window-manager compatibility work completed, and clarified that `dtwm` must be rewritten too. Treat the target as the current Swift/Cairo `dtwm` plus historical `clients/mwm` and the repository's CDE `dtwm` reference, not a UI task. Remaining areas listed by the user: full `.mwmrc` grammar, all contexts/actions and menu accelerators; final per-client X Resources and appearance overrides; named icon loading/scaling/clipping/cache cleanup; full icon-box placement/scroll/interaction; focus traversal, explicit/modal grabs and auto-repair; complete transient-tree stacking/sibling order; window gravity/frame offsets/configure edge cases; ICCCM/EWMH corners; Motif automation/window-query protocol; colormap fallback/multi-screen edges; WM_SAVE_YOURSELF/XSMP restart lifecycle; opaque/outline resize, freeze and feedback semantics; signals/shutdown/error recovery. Inspect the current Swift implementation and both C references; the user chose an assessment first but then explicitly redirected to implementation/completion. Produce a dependency-ordered plan and execute the first self-contained, testable pre-UI slice now, including focused tests and validation. Continue further only if safe and feasible in this task. Leave the UI/panel untouched. IMPORTANT: the worktree already has user changes in README.md, multiple Sources files, and untracked Swift files including IconBitmapCache.swift and ResourceDatabase.swift; preserve and integrate them, never reset/revert or overwrite them blindly.",
+  "title": "Motif Window Manager Compatibility",
+  "assessment_snapshot": {
+    "intro": "The repository contains a Swift/Cairo window-manager implementation and historical C/C++ Motif and CDE references. The requested work is explicitly pre-UI and focused on behavior compatibility.",
+    "bullets": [
+      "Project facts report 170,511 nonblank Swift and C/C++ source LOC.",
+      "The requested target is the current Swift/Cairo dtwm, informed by historical clients/mwm and the repository's CDE dtwm reference.",
+      "Requested areas include .mwmrc grammar, resources and icons, icon-box interactions, focus/grabs, stacking/configure behavior, ICCCM/EWMH and Motif protocols, colormaps, session lifecycle, resize feedback, and shutdown/error recovery.",
+      "The user asks to preserve existing working-tree changes and explicitly excludes UI/panel work."
+    ]
+  },
+  "proposed_outcome": "Complete the requested pre-UI Motif window-manager compatibility work in the existing Swift/Cairo dtwm, using both historical C references to guide behavior; produce a dependency-ordered plan, implement the first self-contained testable slice with focused tests and validation, preserve user changes, and leave the UI/panel untouched.",
+  "scope": [
+    "backend",
+    "generic"
+  ],
+  "status": "awaiting_answers",
+  "questions": [
+    {
+      "id": "B1",
+      "kit": "backend",
+      "field": "target.framework",
+      "title": "Target stack and versions",
+      "question": "Confirm the target implementation stack and version policy. The request names the current Swift/Cairo dtwm but does not specify their exact versions; should implementation retain the versions already used by the repository?",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "Keep the current Swift and Cairo versions detected in the repository",
+      "default": null,
+      "prefilled": true,
+      "prefilled_value": "Current Swift/Cairo dtwm; exact versions not provided",
+      "answer": null,
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Keep the current Swift and Cairo versions detected in the repository",
+          "label": "Keep current repository versions"
+        },
+        {
+          "value": "Specify exact Swift and Cairo versions",
+          "label": "Specify exact versions"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B2",
+      "kit": "backend",
+      "field": "api.contract_preservation",
+      "title": "Compatibility contract policy",
+      "question": "What preservation policy should govern externally observable compatibility, including Motif/ICCCM/EWMH behavior, .mwmrc semantics, and existing client interactions?",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "must preserve",
+      "default": "must preserve",
+      "prefilled": true,
+      "prefilled_value": "must preserve",
+      "answer": null,
+      "depends_on": null,
+      "options": [
+        {
+          "value": "must preserve",
+          "label": "Must preserve existing contracts and behavior"
+        },
+        {
+          "value": "can break with versioning",
+          "label": "Breaking changes allowed only with versioning"
+        },
+        {
+          "value": "can break",
+          "label": "Breaking changes allowed; redesign may proceed"
+        },
+        {
+          "value": "partial: specify items",
+          "label": "Preserve only specified contracts/behaviors"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B3",
+      "kit": "backend",
+      "field": "data.migration_strategy",
+      "title": "Persistent data strategy",
+      "question": "Should this in-place window-manager compatibility upgrade make any migration to persistent data or configuration, such as existing resource or session state?",
+      "importance": "required",
+      "impact": 4,
+      "recommended": "no migration",
+      "default": "TBD / assess in research phase",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": null,
+      "depends_on": null,
+      "options": [
+        {
+          "value": "in-place",
+          "label": "Retain the same formats/storage and update in place"
+        },
+        {
+          "value": "dual-write",
+          "label": "Introduce new storage alongside existing state during transition"
+        },
+        {
+          "value": "new schema",
+          "label": "Move to a new format/schema and migrate existing state"
+        },
+        {
+          "value": "no migration",
+          "label": "Do not migrate persistent data/configuration"
+        },
+        {
+          "value": "TBD / assess in research phase",
+          "label": "Assess and recommend during research"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B4",
+      "kit": "backend",
+      "field": "auth.framework",
+      "title": "Authentication policy",
+      "question": "Is there an authentication or authorization mechanism/policy that must be preserved or integrated for window-manager clients or related protocols?",
+      "importance": "recommended",
+      "impact": 2,
+      "recommended": "Preserve existing mechanism; detect from codebase",
+      "default": "preserve existing auth mechanism; detect from codebase",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": null,
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Preserve existing mechanism; detect from codebase",
+          "label": "Preserve existing behavior and detect from code"
+        },
+        {
+          "value": "No authentication/authorization changes in scope",
+          "label": "No changes in scope"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B5",
+      "kit": "backend",
+      "field": "nfr.sla",
+      "title": "Runtime targets",
+      "question": "What latency, responsiveness, reliability, or other runtime targets should the compatibility work meet?",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": null,
+      "default": "match current production baseline; no regression",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": null,
+      "depends_on": null,
+      "type": "text"
+    },
+    {
+      "id": "G1",
+      "kit": "generic",
+      "field": "success.definition",
+      "title": "Definition of done",
+      "question": "What outcome and evidence will define successful completion of the requested compatibility work?",
+      "importance": "required",
+      "impact": 5,
+      "recommended": null,
+      "default": "feature parity with the current system; all existing user-facing behaviors preserved",
+      "prefilled": true,
+      "prefilled_value": "Complete the requested pre-UI compatibility areas in the current Swift/Cairo dtwm, implement and validate the first self-contained testable slice, and preserve the UI/panel and existing user changes.",
+      "answer": null,
+      "depends_on": null,
+      "type": "text"
+    },
+    {
+      "id": "G2",
+      "kit": "generic",
+      "field": "out_of_scope",
+      "title": "Explicit exclusions",
+      "question": "Confirm components or behaviors that must remain untouched, in addition to those already excluded in the request.",
+      "importance": "recommended",
+      "impact": 4,
+      "recommended": null,
+      "default": "no explicit exclusions; agent will infer from project structure",
+      "prefilled": true,
+      "prefilled_value": "UI/panel; do not reset, revert, or blindly overwrite existing user changes.",
+      "answer": null,
+      "depends_on": null,
+      "type": "text"
+    },
+    {
+      "id": "G3",
+      "kit": "generic",
+      "field": "existing_tests.posture",
+      "title": "Existing test policy",
+      "question": "What must-pass policy should apply to existing tests while adding focused tests for the first compatibility slice?",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": "must pass",
+      "default": "must pass",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": null,
+      "depends_on": null,
+      "options": [
+        {
+          "value": "must pass",
+          "label": "All existing tests must pass"
+        },
+        {
+          "value": "can rewrite",
+          "label": "Equivalent coverage may replace existing tests"
+        },
+        {
+          "value": "ignore",
+          "label": "Existing suite may be ignored; add new tests"
+        },
+        {
+          "value": "partial: specify suites",
+          "label": "Only specified suites must pass"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "G5",
+      "kit": "generic",
+      "field": "constraints.additional",
+      "title": "Additional constraints",
+      "question": "Any additional requirements, exclusions, dependencies, compliance rules, or operational constraints not already captured?",
+      "importance": "optional",
+      "impact": 2,
+      "recommended": null,
+      "default": "None beyond the decisions listed in this specification.",
+      "prefilled": true,
+      "prefilled_value": "None beyond the decisions listed in this specification.",
+      "answer": null,
+      "depends_on": null,
+      "type": "text"
+    }
+  ]
+}

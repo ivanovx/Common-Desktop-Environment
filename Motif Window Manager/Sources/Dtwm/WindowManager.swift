@@ -9,6 +9,8 @@ private enum XEventKind {
     static let motionNotify: Int32 = 6
     static let enterNotify: Int32 = 7
     static let leaveNotify: Int32 = 8
+    static let focusIn: Int32 = 9
+    static let focusOut: Int32 = 10
     static let expose: Int32 = 12
     static let destroyNotify: Int32 = 17
     static let unmapNotify: Int32 = 18
@@ -30,6 +32,7 @@ private enum XEventMask {
     static let colormapChange = 1 << 13
     static let enterWindow = 1 << 4
     static let leaveWindow = 1 << 5
+    static let focusChange = 1 << 21
     static let exposure = 1 << 15
     static let structureNotify = 1 << 17
     static let substructureNotify = 1 << 19
@@ -110,6 +113,10 @@ private final class ManagedWindow {
     var alwaysBelow = false
     var demandsAttention = false
     var modal = false
+    var clientResources = MwmResources()
+    var windowGravity = 1
+    var iconX: Int?
+    var iconY: Int?
 
     init(
         client: Window,
@@ -151,6 +158,8 @@ final class WindowManager {
     private let renderer: FrameRenderer
     private let configuration: MwmConfiguration
     private let feedback: FeedbackWindow
+    private var iconBitmapCache: IconBitmapCache?
+    private var iconPlaces: [Window: Int] = [:]
     private var windows: [Window: ManagedWindow] = [:]
     private var windowOrder: [Window] = []
     private var desktopWindows: Set<Window> = []
@@ -163,6 +172,7 @@ final class WindowManager {
     private var popupTarget: ManagedWindow?
     private var focusConfiguration = FocusConfiguration()
     private var resources = MwmResources()
+    private var resourceDatabase = ""
     private var focusPriority: UInt64 = 0
     private var focusDelayWork: DispatchWorkItem?
     private var iconBoxes: [Int: IconBox] = [:]
@@ -261,6 +271,11 @@ final class WindowManager {
             .map(URL.init(fileURLWithPath:))
             .first { FileManager.default.fileExists(atPath: $0.path) }
         configuration = try MwmConfiguration.load(userFile: userFile, systemFile: systemFile)
+            .selecting(
+                keyBindings: preliminaryResources.keyBindings,
+                buttonBindings: preliminaryResources.buttonBindings,
+                windowMenu: preliminaryResources.windowMenu
+            )
         let opened: OpaquePointer?
         if let displayName {
             opened = displayName.withCString { XOpenDisplay($0) }
@@ -354,14 +369,20 @@ final class WindowManager {
         netWmStrut = XInternAtom(display, "_NET_WM_STRUT", 0)
         netWmStrutPartial = XInternAtom(display, "_NET_WM_STRUT_PARTIAL", 0)
         netWorkarea = XInternAtom(display, "_NET_WORKAREA", 0)
-        let resourceDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""
+        resourceDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""
         resources.merge(resourceDatabase)
         resources.merge(environment: ProcessInfo.processInfo.environment)
+        iconBitmapCache = IconBitmapCache(
+            display: display,
+            root: root,
+            bitmapDirectory: resources.bitmapDirectory
+        )
         loadFocusConfiguration()
     }
 
     deinit {
         cdeBridge = nil
+        iconBitmapCache = nil
         XCloseDisplay(display)
     }
 
@@ -533,9 +554,17 @@ final class WindowManager {
                 if let box = iconBoxes.values.first(where: { $0.window == event.xbutton.window }),
                    let client = box.client(at: Int(event.xbutton.y), x: Int(event.xbutton.x)),
                    let managed = windows[client] {
-                    activate(managed, timestamp: event.xbutton.time)
+                    if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
+                        execute(binding.action, for: managed, timestamp: event.xbutton.time)
+                    } else {
+                        activate(managed, timestamp: event.xbutton.time)
+                    }
                 } else if let client = clientForIcon[event.xbutton.window], let managed = windows[client] {
-                    activate(managed, timestamp: event.xbutton.time)
+                    if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
+                        execute(binding.action, for: managed, timestamp: event.xbutton.time)
+                    } else {
+                        activate(managed, timestamp: event.xbutton.time)
+                    }
                 } else {
                     handleButtonPress(event.xbutton)
                 }
@@ -552,6 +581,8 @@ final class WindowManager {
             handlePointerEnter(event.xcrossing)
         case XEventKind.leaveNotify:
             handlePointerLeave(event.xcrossing)
+        case XEventKind.focusOut:
+            handleFocusOut(event.xfocus)
         case XEventKind.propertyNotify:
             handleProperty(event.xproperty)
         case XEventKind.destroyNotify:
@@ -604,7 +635,12 @@ final class WindowManager {
         let clientWidth = max(Int(attributes.width), 1)
         let clientHeight = max(Int(attributes.height), 1)
         let transient = readTransientFor(client)
-        let policy = readMotifPolicy(client, isTransient: transient.isTransient)
+        let clientResources = readClientResources(client)
+        let policy = readMotifPolicy(
+            client,
+            isTransient: transient.isTransient,
+            resources: clientResources
+        )
         let metrics = policy.metrics
         let layout = FrameLayout(clientWidth: clientWidth, clientHeight: clientHeight, metrics: metrics)
         let framePosition = initialFramePosition(
@@ -639,7 +675,7 @@ final class WindowManager {
             display,
             client,
             XEventMask.structureNotify | XEventMask.propertyChange | XEventMask.colormapChange
-                | XEventMask.enterWindow | XEventMask.leaveWindow
+            | XEventMask.enterWindow | XEventMask.leaveWindow | XEventMask.focusChange
         )
         XGrabButton(display, 1, 1 << 15, client, 0, UInt32(XEventMask.buttonPress), 0, 1, 0, 0)
         XAddToSaveSet(display, client)
@@ -655,6 +691,7 @@ final class WindowManager {
             policy: policy,
             originalBorderWidth: Int(attributes.border_width)
         )
+        managed.clientResources = clientResources
         let requestedWorkspace = readWorkspace(client)
         managed.workspace = requestedWorkspace.found ? requestedWorkspace.index : workspaces.current
         managed.occupiedWorkspaces = managed.workspace.map { Set([$0]) }
@@ -693,7 +730,12 @@ final class WindowManager {
         publishAllowedActions(managed)
         publishFrameExtents(managed)
         publishClientList()
-        if activateAfterManagement && !managed.minimized { activate(managed) }
+        if activateAfterManagement
+            && !managed.minimized
+            && resources.startupKeyFocus
+            && resources.autoKeyFocus {
+            activate(managed)
+        }
     }
 
     private func handleConfigureRequest(_ request: XConfigureRequestEvent) {
@@ -716,17 +758,28 @@ final class WindowManager {
         var width = managed.clientWidth
         var height = managed.clientHeight
         let mask = Int(request.value_mask)
-        if mask & XConfigureMask.x != 0 { x = Int(request.x) }
-        if mask & XConfigureMask.y != 0 { y = Int(request.y) }
+        if mask & XConfigureMask.x != 0 {
+            x = resources.positionIsFrame
+                ? Int(request.x)
+                : Int(request.x) - managed.layout.clientX
+        }
+        if mask & XConfigureMask.y != 0 {
+            y = resources.positionIsFrame
+                ? Int(request.y)
+                : Int(request.y) - managed.layout.clientY
+        }
         if mask & XConfigureMask.width != 0 { width = Int(request.width) }
         if mask & XConfigureMask.height != 0 { height = Int(request.height) }
         let constrained = managed.sizeConstraints.constrain(width: width, height: height)
         managed.clientWidth = constrained.width
         managed.clientHeight = constrained.height
         let layout = managed.layout
+        let requested = resources.positionOnScreen
+            ? forceOnScreen(FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight))
+            : FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)
         applyGeometry(
             managed,
-            frame: FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)
+            frame: requested
         )
         draw(managed)
         if mask & XConfigureMask.stackMode != 0 {
@@ -766,7 +819,8 @@ final class WindowManager {
         }
         guard let client = clientForFrame[event.window], let managed = windows[client] else { return }
         activate(managed, timestamp: event.time)
-        if let binding = configuredButtonBinding(for: event, context: .frame) {
+        let context = frameContext(for: event, managed: managed)
+        if let binding = configuredButtonBinding(for: event, context: context) {
             execute(binding.action, for: managed, timestamp: event.time)
             return
         }
@@ -821,6 +875,7 @@ final class WindowManager {
             drag = nil
             feedback.hide()
             XUngrabPointer(display, 0)
+            repairPointerFocus()
             return
         }
         guard let pressedControl else { return }
@@ -843,6 +898,11 @@ final class WindowManager {
         guard let drag, let managed = windows[drag.client] else { return }
         let dx = Int(event.x_root) - drag.startRootX
         let dy = Int(event.y_root) - drag.startRootY
+        var resizing = false
+        if case .resize = drag.mode { resizing = true }
+        guard abs(dx) + abs(dy) >= resources.moveThreshold || resizing else {
+            return
+        }
         switch drag.mode {
         case .move:
             let position = FrameRect(
@@ -1123,11 +1183,12 @@ final class WindowManager {
 
     private func applyGeometry(_ managed: ManagedWindow, frame: FrameRect) {
         let layout = managed.layout
+        let constrainedFrame = resources.positionOnScreen ? forceOnScreen(frame) : frame
         XMoveResizeWindow(
             display,
             managed.frame,
-            Int32(frame.x),
-            Int32(frame.y),
+            Int32(constrainedFrame.x),
+            Int32(constrainedFrame.y),
             UInt32(layout.frameWidth),
             UInt32(layout.frameHeight)
         )
@@ -1139,7 +1200,7 @@ final class WindowManager {
             UInt32(layout.clientWidth),
             UInt32(layout.clientHeight)
         )
-        sendConfigureNotify(managed, frame: frame)
+        sendConfigureNotify(managed, frame: constrainedFrame)
     }
 
     private func sendConfigureNotify(_ managed: ManagedWindow, frame: FrameRect) {
@@ -1161,6 +1222,13 @@ final class WindowManager {
 
     private func sendClientOffsetMessage(_ managed: ManagedWindow) {
         let layout = managed.layout
+        guard resources.positionIsFrame,
+              layout.clientX != 0 || layout.clientY != 0,
+              readLongs(from: managed.client, property: motifWmMessages, type: 0, limit: 256)
+                .contains(Int(motifWmOffset)) else { return }
+        let offset = gravityOffset(
+            managed.windowGravity, layout: layout, borderWidth: managed.originalBorderWidth
+        )
         var event = XEvent()
         event.xclient.type = XEventKind.clientMessage
         event.xclient.display = display
@@ -1168,8 +1236,9 @@ final class WindowManager {
         event.xclient.message_type = motifWmMessages
         event.xclient.format = 32
         event.xclient.data.l.0 = Int(truncatingIfNeeded: motifWmOffset)
-        event.xclient.data.l.1 = Int(layout.clientX)
-        event.xclient.data.l.2 = Int(layout.clientY)
+        event.xclient.data.l.1 = offset.x
+        event.xclient.data.l.2 = managed.windowGravity == 5
+            ? (layout.clientY - layout.clientX) / 2 : offset.y
         _ = withUnsafeMutablePointer(to: &event) {
             XSendEvent(display, managed.client, 0, 0, $0)
         }
@@ -1204,7 +1273,7 @@ final class WindowManager {
         XFlush(display)
     }
 
-    private func activate(_ managed: ManagedWindow, timestamp: Time = 0) {
+    private func activate(_ managed: ManagedWindow, timestamp: Time = 0, raise: Bool = true) {
         let activationTarget = focusTarget(allowing: managed)
         guard activationTarget === managed else {
             activateModal(activationTarget, timestamp: timestamp)
@@ -1225,6 +1294,10 @@ final class WindowManager {
                 setWMState(member.client, state: 1)
                 publishWindowState(member)
             }
+            if !resources.deiconifyKeyFocus {
+                for member in transientTree(of: leader) { draw(member) }
+                return
+            }
         }
         if let activeClient, let previous = windows[activeClient], previous !== managed {
             previous.active = false
@@ -1235,7 +1308,7 @@ final class WindowManager {
         focusPriority &+= 1
         managed.focusPriority = focusPriority
         managed.icon?.hide()
-        raiseTransientFamily(managed)
+        if raise { raiseTransientFamily(managed) }
         let focusTime = timestamp == 0 ? lastUserTime : timestamp
         if clientAcceptsInput(managed.client) {
             XSetInputFocus(display, managed.client, 1, focusTime)
@@ -1245,6 +1318,7 @@ final class WindowManager {
         if supportsProtocol(wmTakeFocus, client: managed.client), focusTime != 0 {
             sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
         }
+        installModalGrab(for: managed)
         if focusConfiguration.colormap == .keyboard {
             installActiveColormap()
         }
@@ -1290,6 +1364,7 @@ final class WindowManager {
         if supportsProtocol(wmTakeFocus, client: managed.client), focusTime != 0 {
             sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
         }
+        installModalGrab(for: managed)
         draw(managed)
         var active = managed.client
         withUnsafePointer(to: &active) { pointer in
@@ -1326,6 +1401,7 @@ final class WindowManager {
                 pixmap: member.iconPixmap
             )
         }
+        if resources.lowerOnIconify { XLowerWindow(display, leader.frame) }
         showIcon(for: leader)
         guard containsActiveWindow else { return }
 
@@ -1333,9 +1409,7 @@ final class WindowManager {
         XDeleteProperty(display, root, netActiveWindow)
         XSetInputFocus(display, root, 1, 0)
         let treeWindows = Set(tree.map(\.client))
-        if let next = windows.values.first(where: {
-            !$0.minimized && !treeWindows.contains($0.client) && isVisible($0)
-        }) {
+        if let next = bestPreviousFocus(excluding: treeWindows) {
             activate(next)
         } else {
             for member in tree { draw(member) }
@@ -1596,7 +1670,8 @@ final class WindowManager {
             &actualType, &format, &count, &remaining, &data
         )
         defer { if let data { XFree(data) } }
-        guard status == 0, actualType == type, format == 32, let data else { return [] }
+        guard status == 0, actualType != 0, (type == 0 || actualType == type),
+              format == 32, let data else { return [] }
         return data.withMemoryRebound(to: UInt.self, capacity: Int(count)) { pointer in
             (0..<Int(count)).map { Int(pointer[$0] & UInt(UInt32.max)) }
         }
@@ -1664,6 +1739,7 @@ final class WindowManager {
         for box in iconBoxes.values {
             box.remove(client: managed.client)
         }
+        iconPlaces.removeValue(forKey: managed.client)
     }
 
     private func isVisible(_ managed: ManagedWindow) -> Bool {
@@ -1753,10 +1829,12 @@ final class WindowManager {
         var supplied: Int = 0
         guard XGetWMNormalHints(display, managed.client, &hints, &supplied) != 0 else {
             managed.sizeConstraints = ClientSizeConstraints()
+            managed.windowGravity = 1
             return
         }
 
         let flags = Int(hints.flags)
+        managed.windowGravity = flags & (1 << 9) != 0 ? Int(hints.win_gravity) : 1
         let minimumWidth = flags & (1 << 4) != 0 ? Int(hints.min_width) : 1
         let minimumHeight = flags & (1 << 4) != 0 ? Int(hints.min_height) : 1
         let hasBaseSize = flags & (1 << 8) != 0
@@ -1776,6 +1854,14 @@ final class WindowManager {
                 ? AspectRatio(Int(hints.max_aspect.x), Int(hints.max_aspect.y))
                 : nil
         )
+        if let maximum = managed.clientResources.maximumClientSize {
+            managed.sizeConstraints.maximumWidth = managed.sizeConstraints.maximumWidth.map {
+                min($0, max(managed.sizeConstraints.minimumWidth, maximum.width))
+            } ?? max(managed.sizeConstraints.minimumWidth, maximum.width)
+            managed.sizeConstraints.maximumHeight = managed.sizeConstraints.maximumHeight.map {
+                min($0, max(managed.sizeConstraints.minimumHeight, maximum.height))
+            } ?? max(managed.sizeConstraints.minimumHeight, maximum.height)
+        }
     }
 
     private func initialFramePosition(
@@ -1786,9 +1872,16 @@ final class WindowManager {
         var hints = XSizeHints()
         var supplied: Int = 0
         let hasHints = XGetWMNormalHints(display, client, &hints, &supplied) != 0
-        let userPositioned = hasHints && Int(hints.flags) & (1 << 1 | 1 << 2) != 0
+        let userPositioned = hasHints && Int(hints.flags) & (1 << 0 | 1 << 2) != 0
         if userPositioned || !resources.clientAutoPlace {
-            return (attributes.x, attributes.y)
+            let gravity = hasHints && Int(hints.flags) & (1 << 9) != 0 ? Int(hints.win_gravity) : 1
+            let offset = gravityOffset(gravity, layout: layout, borderWidth: Int(attributes.border_width))
+            let x = Int(attributes.x) + (resources.positionIsFrame ? offset.x : 0) - layout.clientX
+            let y = Int(attributes.y) + (resources.positionIsFrame ? offset.y : 0) - layout.clientY
+            let constrained = resources.positionOnScreen
+                ? forceOnScreen(FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight))
+                : FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)
+            return (Int32(constrained.x), Int32(constrained.y))
         }
 
         let occupied = windows.values.compactMap { window -> FrameRect? in
@@ -1803,7 +1896,40 @@ final class WindowManager {
             height: layout.frameHeight,
             occupied: occupied
         )
-        return (Int32(placement.x), Int32(placement.y))
+        let constrained = resources.positionOnScreen
+            ? forceOnScreen(placement)
+            : placement
+        return (Int32(constrained.x), Int32(constrained.y))
+    }
+
+    private func forceOnScreen(_ rect: FrameRect) -> FrameRect {
+        let screenWidth = Int(XDisplayWidth(display, screen))
+        let screenHeight = Int(XDisplayHeight(display, screen))
+        return FrameRect(
+            x: min(max(0, rect.x), max(0, screenWidth - rect.width)),
+            y: min(max(0, rect.y), max(0, screenHeight - rect.height)),
+            width: rect.width,
+            height: rect.height
+        )
+    }
+
+    private func gravityOffset(
+        _ gravity: Int, layout: FrameLayout, borderWidth: Int
+    ) -> (x: Int, y: Int) {
+        guard (0...10).contains(gravity) else { return (0, 0) }
+        let right = -layout.clientX + 2 * borderWidth
+        let middleY = borderWidth + (layout.clientY - layout.clientX) / 2
+        switch gravity {
+        case 2: return (borderWidth, layout.clientY)
+        case 3: return (right, layout.clientY)
+        case 4: return (layout.clientX, middleY)
+        case 5: return (0, 0)
+        case 6: return (right, middleY)
+        case 7: return (layout.clientX, right)
+        case 8: return (borderWidth, right)
+        case 9: return (right, right)
+        default: return (layout.clientX, layout.clientY)
+        }
     }
 
     private func showFeedback(for managed: ManagedWindow, geometry: FrameRect) {
@@ -1868,13 +1994,14 @@ final class WindowManager {
     }
 
     private func showIcon(for managed: ManagedWindow) {
-        if managed.workspace != nil {
+        if resources.useIconBox, managed.workspace != nil {
             let workspace = managed.workspace ?? workspaces.current
             let box = iconBoxes[workspace] ?? {
                 let created = IconBox(
                     display: display,
                     root: root,
                     visual: visual,
+                    screen: screen,
                     workspace: workspace
                 )
                 iconBoxes[workspace] = created
@@ -1889,17 +2016,29 @@ final class WindowManager {
         if let existing = managed.icon {
             icon = existing
         } else {
-            let position = windows.values.filter(\.minimized).count - 1
-            let columns = max(1, Int(XDisplayWidth(display, screen)) / 88)
-            let x = max(8, (position % columns) * 88 + 8)
-            let y = max(8, Int(XDisplayHeight(display, screen)) - 88 - (position / columns) * 82)
+            let position: (x: Int, y: Int)
+            if !resources.iconAutoPlace, let x = managed.iconX, let y = managed.iconY {
+                position = (x, y)
+            } else {
+                let occupied = Set(iconPlaces.filter { $0.key != managed.client }.map(\.value))
+                let grid = IconPlacementGrid(
+                    resource: resources.iconPlacement,
+                    width: Int(XDisplayWidth(display, screen)),
+                    height: Int(XDisplayHeight(display, screen)),
+                    margin: resources.iconPlacementMargin,
+                    occupied: occupied
+                )
+                let place = grid.nextFreePlace()
+                iconPlaces[managed.client] = place
+                position = grid.position(for: place)
+            }
             icon = IconWindow(
                 display: display,
                 root: root,
                 visual: visual,
                 title: managed.title,
-                x: x,
-                y: y,
+                x: position.x,
+                y: position.y,
                 iconPixmap: managed.iconPixmap,
                 iconMask: managed.iconMask
             )
@@ -1910,30 +2049,50 @@ final class WindowManager {
     }
 
     private func loadWMHints(for managed: ManagedWindow) {
-        guard let hints = XGetWMHints(display, managed.client) else { return }
-        defer { XFree(hints) }
-        let flags = Int(hints.pointee.flags)
-        if flags & (1 << 1) != 0 {
-            let initialState = Int(hints.pointee.initial_state)
-            if initialState == 3 {
-                managed.minimized = true
-            } else if initialState == 1 && managed.minimized && windows[managed.client] != nil {
-                activate(managed)
+        let namedImage = managed.clientResources.clientIconImage
+        let previousPixmap = managed.iconPixmap
+        let previousMask = managed.iconMask
+        if !managed.clientResources.useClientIcon, let namedImage {
+            if let bitmap = iconBitmapCache?.bitmap(named: namedImage) {
+                managed.iconPixmap = bitmap.pixmap
+                managed.iconMask = bitmap.mask
+            } else {
+                managed.iconPixmap = 0
+                managed.iconMask = 0
+                report("cannot load icon image \(namedImage)")
             }
         }
+        if let hints = XGetWMHints(display, managed.client) {
+            defer { XFree(hints) }
+            let flags = Int(hints.pointee.flags)
+            if flags & (1 << 1) != 0 {
+                let initialState = Int(hints.pointee.initial_state)
+                if initialState == 3 {
+                    managed.minimized = true
+                } else if initialState == 1 && managed.minimized && windows[managed.client] != nil {
+                    activate(managed)
+                }
+            }
 
-        if flags & (1 << 2) != 0 {
-            managed.iconPixmap = hints.pointee.icon_pixmap
+            if managed.clientResources.useClientIcon || namedImage == nil {
+                managed.iconPixmap = flags & (1 << 2) != 0 ? hints.pointee.icon_pixmap : 0
+                managed.iconMask = flags & (1 << 5) != 0 ? hints.pointee.icon_mask : 0
+            }
+            if flags & (1 << 4) != 0 {
+                managed.iconX = Int(hints.pointee.icon_x)
+                managed.iconY = Int(hints.pointee.icon_y)
+            }
+        } else if managed.clientResources.useClientIcon || namedImage == nil {
+            managed.iconPixmap = 0
+            managed.iconMask = 0
         }
-        if flags & (1 << 5) != 0 {
-            managed.iconMask = hints.pointee.icon_mask
-        }
-        if let icon = managed.icon, flags & (1 << 2 | 1 << 5) != 0 {
+        guard managed.iconPixmap != previousPixmap || managed.iconMask != previousMask else { return }
+        if let icon = managed.icon {
             icon.close()
             clientForIcon.removeValue(forKey: icon.window)
             managed.icon = nil
-            if managed.minimized { showIcon(for: managed) }
         }
+        if managed.minimized, windows[managed.client] != nil { showIcon(for: managed) }
     }
 
     private func loadWorkspaceHints(for managed: ManagedWindow) {
@@ -1962,15 +2121,22 @@ final class WindowManager {
         reconcileActiveWindow()
     }
 
-    private func readMotifPolicy(_ client: Window, isTransient: Bool) -> MotifWindowPolicy {
+    private func readMotifPolicy(
+        _ client: Window,
+        isTransient: Bool,
+        resources: MwmResources? = nil
+    ) -> MotifWindowPolicy {
         let property = readLongs(from: client, property: motifWmHints, type: motifWmHints, limit: 5)
+        let effective = resources ?? self.resources
         let systemModalAllowed = !windows.values.contains {
             $0.client != client && $0.policy.inputMode == .systemModal
         }
         return MotifWindowPolicy(
             property: property,
             isTransient: isTransient,
-            systemModalAllowed: systemModalAllowed
+            systemModalAllowed: systemModalAllowed,
+            resourceFunctions: MotifWindowPolicy.resourceFunctions(effective.clientFunctions),
+            resourceDecorations: MotifWindowPolicy.resourceDecorations(effective.clientDecoration)
         )
     }
 
@@ -1978,7 +2144,12 @@ final class WindowManager {
         let frame = currentFrameRect(managed)
         let oldLayout = managed.layout
         let transient = readTransientFor(managed.client)
-        managed.policy = readMotifPolicy(managed.client, isTransient: transient.isTransient)
+        managed.clientResources = readClientResources(managed.client)
+        managed.policy = readMotifPolicy(
+            managed.client,
+            isTransient: transient.isTransient,
+            resources: managed.clientResources
+        )
         managed.transientFor = managed.policy.inputMode == .systemModal
             ? nil
             : validTransientParent(transient.parent, for: managed.client)
@@ -1991,6 +2162,23 @@ final class WindowManager {
         )
         applyGeometry(managed, frame: newFrame)
         draw(managed)
+    }
+
+    private func readClientResources(_ client: Window) -> MwmResources {
+        var hints = XClassHint()
+        var instance = "defaults"
+        var className = "defaults"
+        if XGetClassHint(display, client, &hints) != 0 {
+            if let resName = hints.res_name { instance = String(cString: resName) }
+            if let resClass = hints.res_class { className = String(cString: resClass) }
+            if let resName = hints.res_name { XFree(resName) }
+            if let resClass = hints.res_class { XFree(resClass) }
+        }
+        return resources.forClient(
+            database: resourceDatabase,
+            instance: instance,
+            className: className
+        )
     }
 
     private func readTransientFor(_ client: Window) -> (isTransient: Bool, parent: Window?) {
@@ -2071,6 +2259,92 @@ final class WindowManager {
         return requested
     }
 
+    private func bestPreviousFocus(excluding excluded: Set<Window>) -> ManagedWindow? {
+        let candidates = windows.values.filter {
+            !$0.minimized
+                && isVisible($0)
+                && clientAcceptsInput($0.client)
+                && !excluded.contains($0.client)
+                && focusTarget(allowing: $0) === $0
+        }
+        return candidates.max { $0.focusPriority < $1.focusPriority }
+    }
+
+    private func installModalGrab(for managed: ManagedWindow) {
+        XUngrabButton(display, 0, 0, root)
+        for candidate in windows.values {
+            XUngrabButton(display, 0, 0, candidate.frame)
+            XUngrabButton(display, 0, 0, candidate.client)
+        }
+        guard managed.policy.inputMode != .modeless else {
+            return
+        }
+        let allowed: Set<Window>
+        if managed.policy.inputMode == .systemModal {
+            allowed = Set([managed.client])
+        } else {
+            allowed = Set(transientTree(of: managed).map(\.client))
+        }
+        for candidate in windows.values where !allowed.contains(candidate.client) {
+            XGrabButton(
+                display, 0, 0, candidate.frame, 0,
+                1 << 2 | 1 << 6, 1, 1, 0, 0
+            )
+        }
+    }
+
+    private func restack(
+        _ managed: [ManagedWindow],
+        relativeTo sibling: ManagedWindow?,
+        below: Bool
+    ) {
+        let unique = managed.reduce(into: [ManagedWindow]()) { result, window in
+            if !result.contains(where: { $0.client == window.client }) { result.append(window) }
+        }.filter { isVisible($0) && !$0.minimized }
+        if let sibling {
+            for (index, member) in unique.enumerated() {
+                var changes = XWindowChanges()
+                changes.sibling = index == 0 ? sibling.frame : unique[index - 1].frame
+                changes.stack_mode = below ? Int32(1) : Int32(0)
+                XConfigureWindow(display, member.frame, UInt32(1 << 5 | 1 << 6), &changes)
+            }
+        } else {
+            var frames = unique.map(\.frame)
+            frames.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                XRestackWindows(display, base, Int32(buffer.count))
+            }
+        }
+
+    }
+
+    private func moveWindowsToStackEnd(_ clients: [Window]) {
+        for client in clients {
+            windowOrder.removeAll { $0 == client }
+            windowOrder.append(client)
+        }
+    }
+
+    private func repairPointerFocus() {
+        guard focusConfiguration.keyboard == .pointer || focusConfiguration.colormap == .pointer else {
+            return
+        }
+        var rootReturn: Window = 0
+        var child: Window = 0
+        var rootX: Int32 = 0
+        var rootY: Int32 = 0
+        var childX: Int32 = 0
+        var childY: Int32 = 0
+        var mask: UInt32 = 0
+        guard XQueryPointer(
+            display, root, &rootReturn, &child, &rootX, &rootY, &childX, &childY, &mask
+        ) != 0 else { return }
+        let client = clientForFrame[child] ?? clientForIcon[child] ?? child
+        guard let managed = windows[client] else { return }
+        if focusConfiguration.keyboard == .pointer { activate(managed, timestamp: lastUserTime) }
+        if focusConfiguration.colormap == .pointer { installActiveColormap() }
+    }
+
     private func raiseTransientFamily(_ managed: ManagedWindow) {
         var ancestors: [ManagedWindow] = []
         var current = managed.transientFor
@@ -2079,23 +2353,16 @@ final class WindowManager {
             ancestors.append(leader)
             current = leader.transientFor
         }
-        for leader in ancestors.reversed() where isVisible(leader) && !leader.minimized {
-            XRaiseWindow(display, leader.frame)
-        }
-        XRaiseWindow(display, managed.frame)
-        raiseTransientWindows(of: managed.client)
+        let tree = ancestors.reversed().filter { isVisible($0) && !$0.minimized }
+            + [managed]
+            + transientTree(of: managed).dropFirst()
+        restack(tree, relativeTo: nil, below: false)
+        moveWindowsToStackEnd(tree.map(\.client))
     }
 
     private func raiseTransientWindows(of client: Window) {
-        var pending = [client]
-        var visited: Set<Window> = [client]
-        while let parent = pending.popLast() {
-            for child in windows.values where child.transientFor == parent && isVisible(child) && !child.minimized {
-                guard visited.insert(child.client).inserted else { continue }
-                XRaiseWindow(display, child.frame)
-                pending.append(child.client)
-            }
-        }
+        guard let managed = windows[client] else { return }
+        restack(transientTree(of: managed), relativeTo: managed, below: false)
     }
 
     private func handleKeyPress(_ event: XKeyEvent) {
@@ -2105,7 +2372,7 @@ final class WindowManager {
             handleConfigurationKey(event)
             return
         }
-        guard let binding = configuration.keyBindings.first(where: {
+        guard let binding =         configuration.keyBindings.first(where: {
             $0.modifiers == modifiers
                 && UInt32(XKeysymToKeycode(display, XStringToKeysym($0.key))) == event.keycode
                 && matchingContext($0.contexts, managed: activeClient.flatMap { windows[$0] }, window: event.window)
@@ -2185,10 +2452,41 @@ final class WindowManager {
         managed: ManagedWindow?,
         window: Window
     ) -> Bool {
-        if window == root { return contexts.contains(.root) }
+        if window == root {
+            if contexts.contains(.root) { return true }
+            guard let managed else { return false }
+            return managed.minimized
+                ? contexts.contains(.icon)
+                : contexts.contains(.window)
+        }
         guard let managed else { return false }
-        return contexts.contains(window == managed.frame ? .frame : .window)
-            || contexts.contains(.client)
+        if window == managed.client {
+            return contexts.contains(.window) || contexts.contains(.client)
+        }
+        guard window == managed.frame else { return false }
+        return contexts.contains(.window) || contexts.contains(.frame)
+            || contexts.contains(.title) || contexts.contains(.system)
+            || contexts.contains(.minimize) || contexts.contains(.maximize)
+            || contexts.contains(.resize)
+    }
+
+    private func frameContext(for event: XButtonEvent, managed: ManagedWindow) -> MwmContext {
+        let x = Int(event.x)
+        let y = Int(event.y)
+        if let control = managed.layout.control(at: x, y: y), managed.policy.shows(control) {
+            switch control {
+            case .minimize: return .minimize
+            case .maximize: return .maximize
+            case .close: return .system
+            }
+        }
+        let metrics = managed.policy.metrics
+        if y >= metrics.border, y < metrics.border + metrics.titleHeight { return .title }
+        if x < metrics.border || x >= managed.layout.frameWidth - metrics.border
+            || y < metrics.border || y >= managed.layout.frameHeight - metrics.border {
+            return .resize
+        }
+        return .frame
     }
 
     private func execute(_ action: MwmAction, for managed: ManagedWindow?, timestamp: Time) {
@@ -2208,7 +2506,11 @@ final class WindowManager {
                 report("unknown workspace in f.goto_workspace: \(name)")
             }
         case .lower:
-            if let managed { XLowerWindow(display, managed.frame) }
+            if let managed {
+                XLowerWindow(display, managed.frame)
+                windowOrder.removeAll { $0 == managed.client }
+                windowOrder.insert(managed.client, at: 0)
+            }
         case .raise:
             if let managed { raiseTransientFamily(managed) }
         case .raiseLower:
@@ -2260,7 +2562,13 @@ final class WindowManager {
         case .focusKey:
             if let managed { activate(managed, timestamp: timestamp) }
         case .postWindowMenu:
-            openMenu(named: "DefaultWindowMenu", for: managed, at: nil)
+            openMenu(
+                named: managed?.clientResources.clientWindowMenu ?? resources.windowMenu,
+                for: managed,
+                at: nil
+            )
+        case .postRootMenu:
+            openMenu(named: resources.rootMenu, for: nil, at: nil)
         case .menu(let name):
             openMenu(named: name, for: managed, at: nil)
         case .quit, .restart:
@@ -2277,6 +2585,8 @@ final class WindowManager {
             if let managed { beginInteractiveConfiguration(managed, resize: false) }
         case .resize:
             if let managed { beginInteractiveConfiguration(managed, resize: true) }
+        case .nop:
+            break
         case .separator, .title:
             report("configuration action is not yet executed: \(action)")
         case .unknown(let name, _):
@@ -2287,13 +2597,42 @@ final class WindowManager {
                 target: UInt64(truncatingIfNeeded: managed?.client ?? 0),
                 timestamp: timestamp
             )
+        case .packIcons:
+            packIcons()
+        case .passKeys:
+            passKeyboardEventTo(timestamp: timestamp)
+        case .screen(let name):
+            warpToScreen(name)
+        case .sendMessage(let number):
+            if let managed {
+                sendMotifMessage(number, to: managed.client)
+            } else {
+                report("f.send_msg requires a client context")
+            }
+        case .setBehavior:
+            focusConfiguration.keyboard =
+                focusConfiguration.keyboard == .explicit ? .pointer : .explicit
+            report("keyboard focus policy switched to \(focusConfiguration.keyboard.rawValue)")
+        case .invokeCommand(let name):
+            guard let command = clientCommandRegistry.commands.values.first(where: {
+                $0.name == name || $0.label == name
+            }) else {
+                report("f.invoke_command: unknown command \(name)")
+                return
+            }
+            invokeClientCommand(
+                command.id,
+                target: UInt64(truncatingIfNeeded: managed?.client ?? 0),
+                timestamp: timestamp
+            )
         }
     }
 
     private func cycleFocus(backward: Bool, timestamp: Time, transientOnly: Bool = false) {
+        let treeLeader = activeClient.flatMap { windows[$0].map { transientLeader(of: $0) } }
         let candidates = windowOrder.compactMap { windows[$0] }.filter {
-            isVisible($0) && !$0.minimized
-                && (!transientOnly || transientLeader(of: $0).client == activeClient)
+            isVisible($0)
+                && (!transientOnly || (treeLeader != nil && transientLeader(of: $0).client == treeLeader?.client))
         }
         guard !candidates.isEmpty else { return }
         let current = candidates.firstIndex { $0.client == activeClient }
@@ -2304,6 +2643,16 @@ final class WindowManager {
             next = backward ? candidates.count - 1 : 0
         }
         activate(candidates[next], timestamp: timestamp)
+    }
+
+    private func handleFocusOut(_ event: XFocusChangeEvent) {
+        guard resources.enforceKeyFocus,
+              focusConfiguration.keyboard == .explicit,
+              let activeClient,
+              let managed = windows[activeClient],
+              event.window == managed.client,
+              event.detail != 4 else { return }
+        XSetInputFocus(display, managed.client, 1, lastUserTime)
     }
 
     private func handlePointerEnter(_ event: XCrossingEvent) {
@@ -2318,7 +2667,9 @@ final class WindowManager {
         focusDelayWork?.cancel()
         let work = DispatchWorkItem { [weak self, weak managed] in
             guard let self, let managed else { return }
-            self.activate(managed)
+            let autoRaise = self.focusConfiguration.autoRaise
+                || managed.clientResources.clientFocusAutoRaise
+            self.activate(managed, raise: autoRaise)
         }
         focusDelayWork = work
         if focusConfiguration.autoRaiseDelayMilliseconds == 0 {
@@ -2396,7 +2747,7 @@ final class WindowManager {
         return configuration.buttonBindings.first {
             $0.button == Int(event.button)
                 && $0.modifiers == modifiers
-                && $0.onRelease == false
+                && $0.kind == .press
                 && $0.contexts.contains(context)
         }
     }
@@ -2589,6 +2940,68 @@ final class WindowManager {
                 Int32(buffer.count)
             )
         }
+    }
+
+    private func packIcons() {
+        let width = Int(XDisplayWidth(display, screen))
+        let height = Int(XDisplayHeight(display, screen))
+        let columns = max(1, width / 80)
+        for (offset, managed) in windows.values.filter(\.minimized).sorted(by: {
+            $0.client < $1.client
+        }).enumerated() {
+            let column = offset % columns
+            let row = offset / columns
+            let x = max(8, column * 80 + 4)
+            let y = max(8, height - 80 - row * 82)
+            if let icon = managed.icon {
+                XMoveWindow(display, icon.window, Int32(x), Int32(y))
+            }
+        }
+        for box in iconBoxes.values {
+            box.render()
+            XRaiseWindow(display, box.window)
+        }
+    }
+
+    private func passKeyboardEventTo(timestamp: Time) {
+        XAllowEvents(display, 3, timestamp == 0 ? lastUserTime : timestamp)
+    }
+
+    private func warpToScreen(_ name: String) {
+        let target: Int32?
+        if let numeric = Int32(name) {
+            target = numeric
+        } else {
+            target = resources.screenNames.first(where: { $0.value == name })
+                .map { Int32($0.key) }
+        }
+        guard let target, target >= 0, target < XScreenCount(display) else {
+            report("unknown screen \(name)")
+            return
+        }
+        let targetRoot = XRootWindow(display, target)
+        XWarpPointer(
+            display,
+            0,
+            targetRoot,
+            0,
+            0,
+            0,
+            0,
+            Int32(XDisplayWidth(display, target) / 2),
+            Int32(XDisplayHeight(display, target) / 2)
+        )
+    }
+
+    private func sendMotifMessage(_ number: UInt32, to client: Window) {
+        var event = XEvent()
+        event.xclient.type = XEventKind.clientMessage
+        event.xclient.display = display
+        event.xclient.window = client
+        event.xclient.message_type = XInternAtom(display, "_MOTIF_WM_MESSAGES", 0)
+        event.xclient.format = 32
+        event.xclient.data.l = (Int(number), 0, 0, 0, 0)
+        XSendEvent(display, client, 0, 0, &event)
     }
 
     private func handleSelectionRequest(_ request: XSelectionRequestEvent) {
@@ -3020,14 +3433,19 @@ final class WindowManager {
             setWMState(managed.client, state: 0)
             XRemoveFromSaveSet(display, managed.client)
             let rect = currentFrameRect(managed)
-            let metrics = managed.policy.metrics
+            let layout = managed.layout
+            let offset = gravityOffset(
+                managed.windowGravity, layout: layout, borderWidth: managed.originalBorderWidth
+            )
+            let x = rect.x + layout.clientX - (resources.positionIsFrame ? offset.x : 0)
+            let y = rect.y + layout.clientY - (resources.positionIsFrame ? offset.y : 0)
             XSetWindowBorderWidth(display, managed.client, UInt32(managed.originalBorderWidth))
             XReparentWindow(
                 display,
                 managed.client,
                 root,
-                Int32(rect.x + metrics.border),
-                Int32(rect.y + metrics.border + metrics.titleHeight)
+                Int32(x),
+                Int32(y)
             )
         }
         XDestroyWindow(display, managed.frame)

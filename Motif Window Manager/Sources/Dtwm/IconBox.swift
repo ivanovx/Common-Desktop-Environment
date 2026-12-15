@@ -18,7 +18,7 @@ final class IconBox {
     private let titleHeight = 28
     private var entries: [Entry] = []
 
-    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, workspace: Int) {
+    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, screen: Int32, workspace: Int) {
         self.display = display
         self.visual = visual
         var attributes = XSetWindowAttributes()
@@ -27,7 +27,7 @@ final class IconBox {
             display,
             root,
             24,
-            Int32(XDisplayHeight(display, 0) - 290),
+            Int32(XDisplayHeight(display, screen) - 290),
             UInt32(width),
             272,
             0,

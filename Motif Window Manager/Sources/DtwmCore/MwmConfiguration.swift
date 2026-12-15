@@ -1,5 +1,21 @@
 import Foundation
 
+public enum MwmConfigurationError: Error, LocalizedError {
+    case includeNotFound(String)
+    case includeCycle(String)
+    case includeDepthExceeded(String)
+    case unterminatedBlock(Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .includeNotFound(let path): return "cannot read .mwmrc include: \(path)"
+        case .includeCycle(let path): return "cyclic .mwmrc include: \(path)"
+        case .includeDepthExceeded(let path): return ".mwmrc include nesting is too deep at: \(path)"
+        case .unterminatedBlock(let line): return "line \(line): unterminated .mwmrc block"
+        }
+    }
+}
+
 public struct MwmContext: OptionSet, Hashable, Sendable {
     public let rawValue: Int
 
@@ -12,6 +28,10 @@ public struct MwmContext: OptionSet, Hashable, Sendable {
     public static let title = Self(rawValue: 1 << 4)
     public static let client = Self(rawValue: 1 << 5)
     public static let button = Self(rawValue: 1 << 6)
+    public static let system = Self(rawValue: 1 << 7)
+    public static let minimize = Self(rawValue: 1 << 8)
+    public static let maximize = Self(rawValue: 1 << 9)
+    public static let resize = Self(rawValue: 1 << 10)
 }
 
 public enum MwmAction: Hashable, Sendable {
@@ -31,9 +51,11 @@ public enum MwmAction: Hashable, Sendable {
     case nextColormap
     case nextKey(Bool)
     case nextWorkspace
+    case nop
     case normalize
     case normalizeAndRaise
     case postWindowMenu
+    case postRootMenu
     case previousColormap
     case previousKey(Bool)
     case previousWorkspace
@@ -50,6 +72,12 @@ public enum MwmAction: Hashable, Sendable {
     case title
     case unknown(String, String?)
     case clientCommand(UInt32)
+    case packIcons
+    case passKeys
+    case screen(String)
+    case sendMessage(UInt32)
+    case setBehavior
+    case invokeCommand(String)
 }
 
 public struct MwmKeyBinding: Hashable, Sendable {
@@ -59,12 +87,51 @@ public struct MwmKeyBinding: Hashable, Sendable {
     public let action: MwmAction
 }
 
+public enum MwmButtonEvent: Hashable, Sendable {
+    case press
+    case release
+    case click
+    case doubleClick
+}
+
 public struct MwmButtonBinding: Hashable, Sendable {
     public let button: Int
     public let modifiers: UInt32
     public let contexts: MwmContext
-    public let onRelease: Bool
+    public let kind: MwmButtonEvent
     public let action: MwmAction
+
+    public var onRelease: Bool { kind == .release || kind == .click }
+
+    public init(
+        button: Int,
+        modifiers: UInt32,
+        contexts: MwmContext,
+        kind: MwmButtonEvent = .press,
+        action: MwmAction
+    ) {
+        self.button = button
+        self.modifiers = modifiers
+        self.contexts = contexts
+        self.kind = kind
+        self.action = action
+    }
+
+    public init(
+        button: Int,
+        modifiers: UInt32,
+        contexts: MwmContext,
+        onRelease: Bool,
+        action: MwmAction
+    ) {
+        self.init(
+            button: button,
+            modifiers: modifiers,
+            contexts: contexts,
+            kind: onRelease ? .release : .press,
+            action: action
+        )
+    }
 }
 
 public struct MwmMenuItem: Hashable, Sendable {
@@ -92,191 +159,356 @@ public struct MwmMenu: Hashable, Sendable {
 }
 
 public struct MwmConfiguration: Sendable {
+    public static let defaultKeyBindingsName = "DefaultKeyBindings"
+    public static let defaultButtonBindingsName = "DefaultButtonBindings"
+
     public let menus: [String: MwmMenu]
+    /// Active key bindings (see `selecting`).
     public let keyBindings: [MwmKeyBinding]
+    /// Active button bindings (see `selecting`).
     public let buttonBindings: [MwmButtonBinding]
+    public let keyBindingSets: [String: [MwmKeyBinding]]
+    public let buttonBindingSets: [String: [MwmButtonBinding]]
+    /// Lines that were rejected while parsing, as "line N: reason".
+    public let diagnostics: [String]
 
     public init(
         menus: [String: MwmMenu],
         keyBindings: [MwmKeyBinding],
-        buttonBindings: [MwmButtonBinding]
+        buttonBindings: [MwmButtonBinding],
+        keyBindingSets: [String: [MwmKeyBinding]]? = nil,
+        buttonBindingSets: [String: [MwmButtonBinding]]? = nil,
+        diagnostics: [String] = []
     ) {
         self.menus = menus
         self.keyBindings = keyBindings
         self.buttonBindings = buttonBindings
+        self.keyBindingSets = keyBindingSets ?? [Self.defaultKeyBindingsName: keyBindings]
+        self.buttonBindingSets = buttonBindingSets ?? [Self.defaultButtonBindingsName: buttonBindings]
+        self.diagnostics = diagnostics
     }
 
+    private static let builtinText = """
+    Menu DefaultRootMenu
+    {
+        "Root Menu" f.title
+        "New Window" f.exec "xterm &"
+        "Shuffle Up" f.circle_up
+        "Shuffle Down" f.circle_down
+        "Refresh" f.refresh
+        no-label f.separator
+        "Restart" f.restart
+        "Quit" f.quit_mwm
+    }
+    Menu DefaultWindowMenu
+    {
+        Restore _R Alt<Key>F5 f.restore
+        Move _M Alt<Key>F7 f.move
+        Size _S Alt<Key>F8 f.resize
+        Minimize _n Alt<Key>F9 f.minimize
+        Maximize _x Alt<Key>F10 f.maximize
+        Lower _L Alt<Key>F3 f.lower
+        no-label f.separator
+        Close _C Alt<Key>F4 f.kill
+    }
+    Keys DefaultKeyBindings
+    {
+        Alt<Key>Tab root|icon|window f.next_key
+        Alt Shift<Key>Tab root|icon|window f.prev_key
+        Alt<Key>F11 window f.prev_cmap
+        Alt<Key>F12 window f.next_cmap
+    }
+    Buttons DefaultButtonBindings
+    {
+        <Btn1Down> frame f.raise
+        <Btn3Down> root f.menu DefaultRootMenu
+        <Btn3Down> frame f.post_wmenu
+    }
+    """
+
     public static var builtin: MwmConfiguration {
-        let rootMenu = MwmMenu(
-            name: "DefaultRootMenu",
-            items: [
-                MwmMenuItem(label: "New Window", mnemonic: nil, accelerator: nil, action: .exec("xterm &")),
-                MwmMenuItem(label: "Shuffle Up", mnemonic: nil, accelerator: nil, action: .circleUp),
-                MwmMenuItem(label: "Shuffle Down", mnemonic: nil, accelerator: nil, action: .circleDown),
-                MwmMenuItem(label: "Refresh", mnemonic: nil, accelerator: nil, action: .refresh),
-                MwmMenuItem(label: "", mnemonic: nil, accelerator: nil, action: .separator),
-                MwmMenuItem(label: "Restart", mnemonic: nil, accelerator: nil, action: .restart),
-                MwmMenuItem(label: "Quit", mnemonic: nil, accelerator: nil, action: .quit),
-            ]
-        )
-        let windowMenu = MwmMenu(
-            name: "DefaultWindowMenu",
-            items: [
-                MwmMenuItem(label: "Restore", mnemonic: "R", accelerator: "Alt<Key>F5", action: .restore),
-                MwmMenuItem(label: "Move", mnemonic: "M", accelerator: "Alt<Key>F7", action: .move),
-                MwmMenuItem(label: "Size", mnemonic: "S", accelerator: "Alt<Key>F8", action: .resize),
-                MwmMenuItem(label: "Minimize", mnemonic: "n", accelerator: "Alt<Key>F9", action: .minimize),
-                MwmMenuItem(label: "Maximize", mnemonic: "x", accelerator: "Alt<Key>F10", action: .maximize),
-                MwmMenuItem(label: "Lower", mnemonic: "L", accelerator: "Alt<Key>F3", action: .lower),
-                MwmMenuItem(label: "", mnemonic: nil, accelerator: nil, action: .separator),
-                MwmMenuItem(label: "Close", mnemonic: "C", accelerator: "Alt<Key>F4", action: .kill),
-            ]
-        )
-        return MwmConfiguration(
-            menus: [rootMenu.name: rootMenu, windowMenu.name: windowMenu],
-            keyBindings: [
-                MwmKeyBinding(key: "Tab", modifiers: 1 << 3, contexts: [.root, .icon, .window], action: .nextKey(false)),
-                MwmKeyBinding(key: "Tab", modifiers: (1 << 3) | 1, contexts: [.root, .icon, .window], action: .previousKey(false)),
-                MwmKeyBinding(key: "F3", modifiers: 1 << 3, contexts: .window, action: .lower),
-                MwmKeyBinding(key: "F4", modifiers: 1 << 3, contexts: .window, action: .kill),
-                MwmKeyBinding(key: "F5", modifiers: 1 << 3, contexts: .window, action: .restore),
-                MwmKeyBinding(key: "F7", modifiers: 1 << 3, contexts: .window, action: .move),
-                MwmKeyBinding(key: "F8", modifiers: 1 << 3, contexts: .window, action: .resize),
-                MwmKeyBinding(key: "F9", modifiers: 1 << 3, contexts: .window, action: .minimize),
-                MwmKeyBinding(key: "F10", modifiers: 1 << 3, contexts: .window, action: .maximize),
-                MwmKeyBinding(key: "F11", modifiers: 1 << 3, contexts: .window, action: .previousColormap),
-                MwmKeyBinding(key: "F12", modifiers: 1 << 3, contexts: .window, action: .nextColormap),
-            ],
-            buttonBindings: [
-                MwmButtonBinding(button: 1, modifiers: 0, contexts: .frame, onRelease: false, action: .raise),
-                MwmButtonBinding(button: 3, modifiers: 0, contexts: .root, onRelease: false, action: .menu("DefaultRootMenu")),
-                MwmButtonBinding(button: 3, modifiers: 0, contexts: .frame, onRelease: false, action: .postWindowMenu),
-            ]
-        )
+        (try? parse(builtinText)) ?? MwmConfiguration(menus: [:], keyBindings: [], buttonBindings: [])
     }
 
     public static func load(userFile: URL? = nil, systemFile: URL? = nil) throws -> MwmConfiguration {
         var configuration = builtin
         for file in [systemFile, userFile].compactMap({ $0 }) {
             guard FileManager.default.fileExists(atPath: file.path) else { continue }
-            let parsed = try parse(String(contentsOf: file, encoding: .utf8))
+            let parsed = try parse(
+                String(contentsOf: file, encoding: .utf8),
+                baseDirectory: file.deletingLastPathComponent()
+            )
             configuration = configuration.merging(parsed)
         }
         return configuration
     }
 
-    public static func parse(_ text: String) throws -> MwmConfiguration {
-        let text = preprocessIncludes(text)
-        var menus: [String: MwmMenu] = [:]
-        var keys: [MwmKeyBinding] = []
-        var buttons: [MwmButtonBinding] = []
-        let lines = text.split(whereSeparator: \.isNewline).map {
-            String($0).trimmingCharacters(in: .whitespaces)
-        }
-        var index = 0
-        while index < lines.count {
-            let line = stripComment(lines[index])
-            guard !line.isEmpty else { index += 1; continue }
-            let tokens = tokenize(line)
-            guard let section = tokens.first?.lowercased() else { index += 1; continue }
-            if ["menu", "keys", "buttons"].contains(section), tokens.count >= 2 {
-                let name = tokens[1]
-                index += 1
-                var body: [[String]] = []
-                var depth = tokens.dropFirst(2).contains("{") ? 1 : 0
-                while index < lines.count {
-                    let bodyLine = stripComment(lines[index])
-                    let bodyTokens = tokenize(bodyLine)
-                    if depth == 0, bodyTokens.contains("{") {
-                        depth = 1
-                        index += 1
-                        continue
-                    }
-                    depth += bodyTokens.filter { $0 == "{" }.count
-                    depth -= bodyTokens.filter { $0 == "}" }.count
-                    if bodyTokens != ["{"] && bodyTokens != ["}"] && !bodyTokens.isEmpty {
-                        body.append(bodyTokens.filter { $0 != "{" && $0 != "}" })
-                    }
-                    index += 1
-                    if depth <= 0 { break }
+    /// Returns the configuration with the named binding sets active. The accelerators of
+    /// `windowMenu` are added as window/icon key bindings unless a binding already uses the key.
+    public func selecting(
+        keyBindings keyName: String = MwmConfiguration.defaultKeyBindingsName,
+        buttonBindings buttonName: String = MwmConfiguration.defaultButtonBindingsName,
+        windowMenu: String? = nil
+    ) -> MwmConfiguration {
+        var keys = keyBindingSets[keyName]
+            ?? keyBindingSets[Self.defaultKeyBindingsName] ?? []
+        if let menu = windowMenu.flatMap({ menus[$0] }) {
+            for item in menu.items {
+                guard let accelerator = item.accelerator,
+                      let chord = Self.parseKeyChord(accelerator) else { continue }
+                let taken = keys.contains {
+                    $0.key == chord.name && $0.modifiers == chord.modifiers
                 }
-                switch section {
-                case "menu":
-                    menus[name] = MwmMenu(name: name, items: parseMenuItems(body))
-                case "keys":
-                    keys.append(contentsOf: parseKeys(body))
-                case "buttons":
-                    buttons.append(contentsOf: parseButtons(body))
-                default:
-                    break
+                if !taken {
+                    keys.append(MwmKeyBinding(
+                        key: chord.name,
+                        modifiers: chord.modifiers,
+                        contexts: [.window, .icon],
+                        action: item.action
+                    ))
                 }
-            } else {
-                index += 1
             }
         }
-        return MwmConfiguration(menus: menus, keyBindings: keys, buttonBindings: buttons)
-    }
-
-    private func merging(_ other: MwmConfiguration) -> MwmConfiguration {
-        var resultMenus = menus
-        for (name, menu) in other.menus { resultMenus[name] = menu }
+        let buttons = buttonBindingSets[buttonName]
+            ?? buttonBindingSets[Self.defaultButtonBindingsName] ?? []
         return MwmConfiguration(
-            menus: resultMenus,
-            keyBindings: other.keyBindings.isEmpty ? keyBindings : other.keyBindings,
-            buttonBindings: other.buttonBindings.isEmpty ? buttonBindings : other.buttonBindings
+            menus: menus,
+            keyBindings: keys,
+            buttonBindings: buttons,
+            keyBindingSets: keyBindingSets,
+            buttonBindingSets: buttonBindingSets,
+            diagnostics: diagnostics
         )
     }
 
-    private static func parseMenuItems(_ lines: [[String]]) -> [MwmMenuItem] {
-        lines.compactMap { tokens in
-            guard let functionIndex = tokens.firstIndex(where: { $0.lowercased().hasPrefix("f.") }) else {
-                return nil
+    private func merging(_ other: MwmConfiguration) -> MwmConfiguration {
+        let mergedMenus = menus.merging(other.menus) { _, new in new }
+        let mergedKeys = keyBindingSets.merging(other.keyBindingSets) { _, new in new }
+        let mergedButtons = buttonBindingSets.merging(other.buttonBindingSets) { _, new in new }
+        return MwmConfiguration(
+            menus: mergedMenus,
+            keyBindings: mergedKeys[Self.defaultKeyBindingsName] ?? [],
+            buttonBindings: mergedButtons[Self.defaultButtonBindingsName] ?? [],
+            keyBindingSets: mergedKeys,
+            buttonBindingSets: mergedButtons,
+            diagnostics: diagnostics + other.diagnostics
+        )
+    }
+
+    // MARK: - Parsing
+
+    private struct Token {
+        let text: String
+        let quoted: Bool
+        let start: String.Index
+    }
+
+    private struct Line {
+        let number: Int
+        let text: String
+    }
+
+    public static func parse(_ text: String, baseDirectory: URL? = nil) throws -> MwmConfiguration {
+        let expanded = try expandIncludes(
+            text,
+            baseDirectory: baseDirectory,
+            includeStack: [],
+            depth: 0
+        )
+        let lines = logicalLines(expanded)
+        var menus: [String: MwmMenu] = [:]
+        var keySets: [String: [MwmKeyBinding]] = [:]
+        var buttonSets: [String: [MwmButtonBinding]] = [:]
+        var diagnostics: [String] = []
+
+        var index = 0
+        while index < lines.count {
+            let header = lines[index]
+            index += 1
+            var headerTokens = tokenize(header.text)
+            guard let keyword = headerTokens.first?.text.lowercased() else { continue }
+            var opened = false
+            if headerTokens.last?.text == "{", !headerTokens.last!.quoted {
+                opened = true
+                headerTokens.removeLast()
             }
-            let preamble = Array(tokens[..<functionIndex])
-            let actionTokens = Array(tokens[functionIndex...])
-            let action = parseAction(actionTokens)
-            let label = preamble.first ?? ""
-            return MwmMenuItem(
-                label: label == "no-label" ? "" : label,
-                mnemonic: preamble.count >= 2 ? preamble[1].replacingOccurrences(of: "_", with: "") : nil,
-                accelerator: preamble.lastIndex(where: { $0.contains("<Key>") }).map { preamble[$0] },
-                action: action
-            )
+            if !opened, index < lines.count, lines[index].text == "{" {
+                opened = true
+                index += 1
+            }
+            guard opened else {
+                diagnostics.append("line \(header.number): expected '{' after \(keyword)")
+                continue
+            }
+            var body: [Line] = []
+            var depth = 1
+            var closed = false
+            while index < lines.count {
+                let line = lines[index]
+                index += 1
+                if line.text == "}" {
+                    depth -= 1
+                    if depth == 0 {
+                        closed = true
+                        break
+                    }
+                } else if line.text.hasSuffix("{") {
+                    depth += 1
+                }
+                body.append(line)
+            }
+            guard closed else { throw MwmConfigurationError.unterminatedBlock(header.number) }
+            let name = headerTokens.count >= 2 ? headerTokens[1].text : ""
+            switch keyword {
+            case "menu" where !name.isEmpty:
+                menus[name] = MwmMenu(
+                    name: name,
+                    items: body.compactMap { parseMenuItem($0, diagnostics: &diagnostics) }
+                )
+            case "keys" where !name.isEmpty:
+                keySets[name] = body.compactMap { parseKeyBinding($0, diagnostics: &diagnostics) }
+            case "buttons" where !name.isEmpty:
+                buttonSets[name] = body.compactMap { parseButtonBinding($0, diagnostics: &diagnostics) }
+            default:
+                // CDE blocks (Controls, Set, ...) are handled by the dtwm layer.
+                break
+            }
         }
+        return MwmConfiguration(
+            menus: menus,
+            keyBindings: keySets[defaultKeyBindingsName] ?? [],
+            buttonBindings: buttonSets[defaultButtonBindingsName] ?? [],
+            keyBindingSets: keySets,
+            buttonBindingSets: buttonSets,
+            diagnostics: diagnostics
+        )
     }
 
-    private static func parseKeys(_ lines: [[String]]) -> [MwmKeyBinding] {
-        lines.compactMap { tokens in
-            guard tokens.count >= 3,
-                  let actionIndex = tokens.firstIndex(where: { $0.lowercased().hasPrefix("f.") }),
-                  let key = parseKeyChord(tokens[0]) else { return nil }
-            return MwmKeyBinding(
-                key: key.name,
-                modifiers: key.modifiers,
-                contexts: parseContexts(tokens[1]),
-                action: parseAction(Array(tokens[actionIndex...]))
-            )
-        }
+    private static func isFunctionToken(_ token: Token) -> Bool {
+        guard !token.quoted else { return false }
+        return token.text.lowercased().hasPrefix("f.") || token.text.hasPrefix("!")
     }
 
-    private static func parseButtons(_ lines: [[String]]) -> [MwmButtonBinding] {
-        lines.compactMap { tokens in
-            guard tokens.count >= 3,
-                  let actionIndex = tokens.firstIndex(where: { $0.lowercased().hasPrefix("f.") }),
-                  let chord = parseButtonChord(tokens[0]) else { return nil }
-            return MwmButtonBinding(
-                button: chord.button,
-                modifiers: chord.modifiers,
-                contexts: parseContexts(tokens[1]),
-                onRelease: chord.onRelease,
-                action: parseAction(Array(tokens[actionIndex...]))
-            )
+    private static func parseFunction(
+        _ tokens: [Token],
+        at index: Int,
+        in line: String
+    ) -> MwmAction {
+        var name = tokens[index].text.lowercased()
+        let rest = Array(tokens[(index + 1)...])
+        var argumentStart: String.Index?
+        var inline: String?
+        if name.hasPrefix("!") {
+            inline = String(tokens[index].text.dropFirst())
+            name = "f.exec"
+            argumentStart = rest.first?.start
+        } else {
+            argumentStart = rest.first?.start
         }
+        var argument: String?
+        if name == "f.exec" {
+            if let inline, !inline.isEmpty {
+                let tail = argumentStart.map { String(line[$0...]).trimmingCharacters(in: .whitespaces) }
+                argument = [inline, tail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+            } else if rest.count == 1, rest[0].quoted {
+                argument = rest[0].text
+            } else if let start = argumentStart {
+                argument = String(line[start...]).trimmingCharacters(in: .whitespaces)
+            }
+        } else if !rest.isEmpty {
+            argument = rest.map(\.text).joined(separator: " ")
+        }
+        return action(name: name, argument: argument)
+    }
+
+    private static func parseMenuItem(_ line: Line, diagnostics: inout [String]) -> MwmMenuItem? {
+        let tokens = tokenize(line.text)
+        guard let functionIndex = tokens.firstIndex(where: isFunctionToken) else {
+            diagnostics.append("line \(line.number): menu item has no function")
+            return nil
+        }
+        var label = ""
+        var mnemonic: String?
+        var acceleratorParts: [String] = []
+        for (offset, token) in tokens[..<functionIndex].enumerated() {
+            if offset == 0 {
+                label = token.text == "no-label" && !token.quoted ? "" : token.text
+            } else if !token.quoted, token.text.hasPrefix("_"), token.text.count == 2 {
+                mnemonic = String(token.text.dropFirst())
+            } else {
+                acceleratorParts.append(token.text)
+            }
+        }
+        let accelerator = acceleratorParts.joined(separator: " ")
+        return MwmMenuItem(
+            label: label,
+            mnemonic: mnemonic,
+            accelerator: parseKeyChord(accelerator) == nil ? nil : accelerator,
+            action: parseFunction(tokens, at: functionIndex, in: line.text)
+        )
+    }
+
+    /// Splits "mods<Event>detail contexts function" into the chord, contexts and function index.
+    private static func splitBinding(
+        _ line: Line,
+        diagnostics: inout [String]
+    ) -> (tokens: [Token], chord: String, contexts: MwmContext, function: Int)? {
+        let tokens = tokenize(line.text)
+        guard let chordIndex = tokens.firstIndex(where: { $0.text.contains("<") }),
+              let functionIndex = tokens.firstIndex(where: isFunctionToken),
+              functionIndex > chordIndex else {
+            diagnostics.append("line \(line.number): malformed binding")
+            return nil
+        }
+        let chord = tokens[...chordIndex].map(\.text).joined(separator: " ")
+        let contextText = tokens[(chordIndex + 1)..<functionIndex].map(\.text).joined()
+        guard let contexts = parseContexts(contextText) else {
+            diagnostics.append("line \(line.number): unknown context '\(contextText)'")
+            return nil
+        }
+        return (tokens, chord, contexts, functionIndex)
+    }
+
+    private static func parseKeyBinding(_ line: Line, diagnostics: inout [String]) -> MwmKeyBinding? {
+        guard let parts = splitBinding(line, diagnostics: &diagnostics) else { return nil }
+        guard let key = parseKeyChord(parts.chord) else {
+            diagnostics.append("line \(line.number): invalid key specification '\(parts.chord)'")
+            return nil
+        }
+        return MwmKeyBinding(
+            key: key.name,
+            modifiers: key.modifiers,
+            contexts: parts.contexts,
+            action: parseFunction(parts.tokens, at: parts.function, in: line.text)
+        )
+    }
+
+    private static func parseButtonBinding(
+        _ line: Line,
+        diagnostics: inout [String]
+    ) -> MwmButtonBinding? {
+        guard let parts = splitBinding(line, diagnostics: &diagnostics) else { return nil }
+        guard let chord = parseButtonChord(parts.chord) else {
+            diagnostics.append("line \(line.number): invalid button specification '\(parts.chord)'")
+            return nil
+        }
+        return MwmButtonBinding(
+            button: chord.button,
+            modifiers: chord.modifiers,
+            contexts: parts.contexts,
+            kind: chord.kind,
+            action: parseFunction(parts.tokens, at: parts.function, in: line.text)
+        )
     }
 
     public static func parseAction(_ tokens: [String]) -> MwmAction {
         guard let name = tokens.first?.lowercased() else { return .unknown("", nil) }
         let argument = tokens.count > 1 ? tokens.dropFirst().joined(separator: " ") : nil
+        return action(name: name, argument: argument)
+    }
+
+    private static func action(name: String, argument: String?) -> MwmAction {
+        let flags = argument?.lowercased() ?? ""
         switch name {
         case "f.beep": return .beep
         case "f.circle_down": return .circleDown
@@ -292,14 +524,21 @@ public struct MwmConfiguration: Sendable {
         case "f.minimize": return .minimize
         case "f.move": return .move
         case "f.next_cmap": return .nextColormap
-        case "f.next_key": return .nextKey(argument?.lowercased().contains("transient") == true)
+        case "f.next_key": return .nextKey(flags.contains("transient"))
         case "f.next_workspace": return .nextWorkspace
-        case "f.nop": return .unknown(name, argument)
+        case "f.nop": return .nop
         case "f.normalize": return .normalize
         case "f.normalize_and_raise": return .normalizeAndRaise
         case "f.post_wmenu": return .postWindowMenu
+        case "f.post_rmenu": return .postRootMenu
+        case "f.pack_icons": return .packIcons
+        case "f.pass_keys": return .passKeys
+        case "f.screen": return .screen(argument ?? "")
+        case "f.send_msg": return .sendMessage(UInt32(argument ?? "0") ?? 0)
+        case "f.set_behavior": return .setBehavior
+        case "f.invoke_command": return .invokeCommand(argument ?? "")
         case "f.prev_cmap": return .previousColormap
-        case "f.prev_key": return .previousKey(argument?.lowercased().contains("transient") == true)
+        case "f.prev_key": return .previousKey(flags.contains("transient"))
         case "f.prev_workspace": return .previousWorkspace
         case "f.quit_mwm": return .quit
         case "f.raise": return .raise
@@ -316,112 +555,187 @@ public struct MwmConfiguration: Sendable {
         }
     }
 
-    private static func parseContexts(_ text: String) -> MwmContext {
+    private static func parseContexts(_ text: String) -> MwmContext? {
         var result: MwmContext = []
-        for name in text.lowercased().split(separator: "|") {
+        let frameParts: MwmContext = [.frame, .title, .system, .minimize, .maximize, .resize]
+        let names = text.lowercased().split(separator: "|", omittingEmptySubsequences: false)
+        guard !names.isEmpty, names.allSatisfy({ !$0.isEmpty }) else { return nil }
+        for name in names {
             switch name {
             case "root": result.insert(.root)
             case "icon": result.insert(.icon)
-            case "window": result.insert([.window, .frame, .client])
+            case "window": result.formUnion(frameParts.union([.window, .client]))
             case "frame": result.insert(.frame)
-            case "title": result.insert(.title)
-            case "app", "client": result.insert(.client)
-            default: break
+            case "title": result.formUnion([.title, .system, .minimize, .maximize])
+            case "app": result.insert(.client)
+            case "border": result.insert(.resize)
+            default: return nil
             }
         }
-        return result
+        return result.isEmpty ? nil : result
     }
 
-    private static func parseKeyChord(_ text: String) -> (name: String, modifiers: UInt32)? {
-        let marker = "<Key>"
-        guard let range = text.range(of: marker, options: .caseInsensitive),
-              !text[range.upperBound...].isEmpty else { return nil }
-        return (String(text[range.upperBound...]), parseModifiers(String(text[..<range.lowerBound])))
-    }
+    private static let modifierMasks: [String: UInt32] = [
+        "none": 0, "shift": 1, "lock": 1 << 1, "ctrl": 1 << 2, "alt": 1 << 3,
+        "meta": 1 << 3, "mod1": 1 << 3, "mod2": 1 << 4, "mod3": 1 << 5,
+        "mod4": 1 << 6, "mod5": 1 << 7,
+    ]
 
-    private static func parseButtonChord(_ text: String) -> (button: Int, modifiers: UInt32, onRelease: Bool)? {
-        let lower = text.lowercased()
-        guard let buttonRange = lower.range(of: #"<btn([1-5])"#, options: .regularExpression) else {
-            return nil
-        }
-        guard let buttonCharacter = lower[buttonRange].dropFirst(4).first,
-              let button = Int(String(buttonCharacter)) else { return nil }
-        let modifierText = String(text[..<buttonRange.lowerBound])
-        return (button, parseModifiers(modifierText), lower.contains("up"))
-    }
-
-    private static func parseModifiers(_ text: String) -> UInt32 {
+    private static func parseModifiers(_ text: String) -> UInt32? {
         var modifiers: UInt32 = 0
-        let lower = text.lowercased()
-        if lower.contains("shift") { modifiers |= 1 }
-        if lower.contains("ctrl") || lower.contains("control") { modifiers |= 1 << 2 }
-        if lower.contains("alt") || lower.contains("mod1") || lower.contains("meta") { modifiers |= 1 << 3 }
-        if lower.contains("mod4") || lower.contains("super") { modifiers |= 1 << 6 }
+        for name in text.lowercased().split(whereSeparator: { $0.isWhitespace }) {
+            guard let mask = modifierMasks[String(name)] else { return nil }
+            modifiers |= mask
+        }
         return modifiers
     }
 
-    private static func stripComment(_ line: String) -> String {
-        var quoted = false
-        var escaped = false
-        for (index, character) in line.enumerated() {
-            if escaped { escaped = false; continue }
-            if character == "\\" { escaped = true; continue }
-            if character == "\"" { quoted.toggle(); continue }
-            if character == "!" && !quoted {
-                return String(line.prefix(index)).trimmingCharacters(in: .whitespaces)
-            }
-        }
-        return line
+    private static func parseKeyChord(_ text: String) -> (name: String, modifiers: UInt32)? {
+        guard let range = text.range(of: "<Key>", options: .caseInsensitive),
+              !text[range.upperBound...].isEmpty,
+              let modifiers = parseModifiers(String(text[..<range.lowerBound])) else { return nil }
+        return (String(text[range.upperBound...]).trimmingCharacters(in: .whitespaces), modifiers)
     }
 
-    private static func tokenize(_ line: String) -> [String] {
-        var tokens: [String] = []
-        var token = ""
+    private static func parseButtonChord(
+        _ text: String
+    ) -> (button: Int, modifiers: UInt32, kind: MwmButtonEvent)? {
+        guard let open = text.firstIndex(of: "<"), let close = text.firstIndex(of: ">"),
+              open < close,
+              let modifiers = parseModifiers(String(text[..<open])) else { return nil }
+        let event = text[text.index(after: open)..<close].lowercased()
+        guard event.hasPrefix("btn"), let button = Int(String(event.dropFirst(3).prefix(1))),
+              (1...5).contains(button) else { return nil }
+        let kind: MwmButtonEvent
+        switch event.dropFirst(4) {
+        case "down": kind = .press
+        case "up": kind = .release
+        case "click": kind = .click
+        case "click2": kind = .doubleClick
+        default: return nil
+        }
+        return (button, modifiers, kind)
+    }
+
+    /// Joins backslash continuations and drops blank and comment lines (`!` or `#` at line start).
+    private static func logicalLines(_ text: String) -> [Line] {
+        var result: [Line] = []
+        var pending = ""
+        var pendingNumber = 0
+        for (offset, physical) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            var line = String(physical).replacingOccurrences(of: "\r", with: "")
+            if pending.isEmpty { pendingNumber = offset + 1 }
+            if line.hasSuffix("\\") {
+                line.removeLast()
+                pending += line
+                continue
+            }
+            line = pending + line
+            pending = ""
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || trimmed.hasPrefix("!") || trimmed.hasPrefix("#") { continue }
+            result.append(Line(number: pendingNumber, text: trimmed))
+        }
+        let trailing = pending.trimmingCharacters(in: .whitespaces)
+        if !trailing.isEmpty { result.append(Line(number: pendingNumber, text: trailing)) }
+        return result
+    }
+
+    private static func tokenize(_ line: String) -> [Token] {
+        var tokens: [Token] = []
+        var text = ""
+        var start: String.Index?
         var quoted = false
+        var inQuotes = false
         var escaped = false
         func flush() {
-            if !token.isEmpty {
-                tokens.append(token)
-                token.removeAll(keepingCapacity: true)
+            if let start {
+                tokens.append(Token(text: text, quoted: quoted, start: start))
             }
+            text = ""
+            start = nil
+            quoted = false
         }
-        for character in line {
+        var index = line.startIndex
+        while index < line.endIndex {
+            let character = line[index]
+            defer { index = line.index(after: index) }
             if escaped {
-                token.append(character)
+                text.append(character)
                 escaped = false
             } else if character == "\\" {
+                if start == nil { start = index }
                 escaped = true
             } else if character == "\"" {
-                if quoted { flush() }
-                quoted.toggle()
-            } else if character == "{" || character == "}" {
-                flush()
-                tokens.append(String(character))
-            } else if character.isWhitespace && !quoted {
+                if inQuotes {
+                    inQuotes = false
+                    flush()
+                } else {
+                    flush()
+                    inQuotes = true
+                    quoted = true
+                    start = index
+                }
+            } else if character.isWhitespace && !inQuotes {
                 flush()
             } else {
-                token.append(character)
+                if start == nil { start = index }
+                text.append(character)
             }
         }
         flush()
         return tokens
     }
 
-    private static func preprocessIncludes(_ text: String) -> String {
-        text.split(whereSeparator: \.isNewline).map(String.init).map { line in
+    private static func expandIncludes(
+        _ text: String,
+        baseDirectory: URL?,
+        includeStack: Set<URL>,
+        depth: Int
+    ) throws -> String {
+        var result: [String] = []
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw)
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("include") else { return line }
-            let path = trimmed.dropFirst("include".count)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-            guard !path.isEmpty,
-                  let included = try? String(
-                    contentsOf: URL(fileURLWithPath: path),
-                    encoding: .utf8
-                  ) else {
-                return line
+            guard trimmed.lowercased().hasPrefix("include ") else {
+                result.append(line)
+                continue
             }
-            return preprocessIncludes(included)
-        }.joined(separator: "\n")
+            let rawPath = trimmed.dropFirst("include".count)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let path = rawPath.hasPrefix("\"") && rawPath.hasSuffix("\"") && rawPath.count >= 2
+                ? String(rawPath.dropFirst().dropLast())
+                : rawPath
+            guard !path.isEmpty else {
+                result.append(line)
+                continue
+            }
+            let expandedPath = path.hasPrefix("~")
+                ? FileManager.default.homeDirectoryForCurrentUser.path + path.dropFirst()
+                : path
+            let unresolvedURL = URL(fileURLWithPath: expandedPath, relativeTo: baseDirectory)
+            let url = unresolvedURL.standardizedFileURL
+            guard !includeStack.contains(url) else {
+                throw MwmConfigurationError.includeCycle(url.path)
+            }
+            guard depth < 32 else {
+                throw MwmConfigurationError.includeDepthExceeded(url.path)
+            }
+            let included: String
+            do {
+                included = try String(contentsOf: url, encoding: .utf8)
+            } catch {
+                throw MwmConfigurationError.includeNotFound(url.path)
+            }
+            var nestedStack = includeStack
+            nestedStack.insert(url)
+            result.append(try expandIncludes(
+                included,
+                baseDirectory: url.deletingLastPathComponent(),
+                includeStack: nestedStack,
+                depth: depth + 1
+            ))
+        }
+        return result.joined(separator: "\n")
     }
 }
