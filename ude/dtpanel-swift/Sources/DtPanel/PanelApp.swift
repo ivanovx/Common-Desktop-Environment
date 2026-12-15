@@ -27,6 +27,8 @@ private struct Popup {
 private struct DesktopClient {
     var window: Window
     var title: String
+    var isActive: Bool
+    var isMinimized: Bool
 }
 
 private struct StartMenuPopup {
@@ -145,7 +147,7 @@ final class PanelApp {
         let x = 0
         let y = canvas.screenHeight - windowHeight
         let win = canvas.makeWindow(x: x, y: y, width: windowWidth, height: windowHeight,
-                                    overrideRedirect: true, eventMask: mask)
+                                    overrideRedirect: false, eventMask: mask)
         canvas.attach(window: win, width: windowWidth, height: windowHeight)
 
         XStoreName(canvas.display, win, config.panel.name)
@@ -270,6 +272,8 @@ final class PanelApp {
         let dockTypes = [Int(canvas.atom("_NET_WM_WINDOW_TYPE_DOCK")),
                          Int(canvas.atom("_NET_WM_WINDOW_TYPE_DESKTOP"))]
         let skipTaskbar = Int(canvas.atom("_NET_WM_STATE_SKIP_TASKBAR"))
+        let hidden = Int(canvas.atom("_NET_WM_STATE_HIDDEN"))
+        let activeWindow = canvas.longs(of: canvas.root, "_NET_ACTIVE_WINDOW")?.first
         var found: [DesktopClient] = []
 
         for id in ids {
@@ -280,12 +284,14 @@ final class PanelApp {
             if let windowDesktop = canvas.longs(of: window, "_NET_WM_DESKTOP")?.first,
                windowDesktop != 0xFFFF_FFFF, windowDesktop != desktop { continue }
 
-            let title = canvas.stringList(of: window, "_NET_WM_NAME")?.first
+            let title = canvas.stringList(of: window, "_NET_WM_VISIBLE_NAME")?.first
+                ?? canvas.stringList(of: window, "_NET_WM_NAME")?.first
                 ?? canvas.stringList(of: window, "WM_NAME")?.first
                 ?? ""
             guard !title.isEmpty else { continue }
             XSelectInput(canvas.display, window, XConst.propertyChangeMask)
-            found.append(DesktopClient(window: window, title: title))
+            found.append(DesktopClient(window: window, title: title,
+                                       isActive: activeWindow == id, isMinimized: states.contains(hidden)))
         }
         clients = found
     }
@@ -387,7 +393,12 @@ final class PanelApp {
         switch item.kind {
         case .activeWindow(let i):
             if was == item.kind, clients.indices.contains(i) {
-                canvas.activateWindow(clients[i].window)
+                if clients[i].isActive && !clients[i].isMinimized {
+                    _ = XIconifyWindow(canvas.display, clients[i].window, canvas.screen)
+                    XFlush(canvas.display)
+                } else {
+                    canvas.activateWindow(clients[i].window)
+                }
             }
         case .workspace(let i):
             if let wm = cdeWmWindow, i < cdeWorkspaces.count,
@@ -905,7 +916,8 @@ final class PanelApp {
         let snap = state.snapshot()
         let bg = Palette.background
         let full = Rect(x: 0, y: 0, width: windowWidth, height: windowHeight)
-        canvas.fill(full, bg)
+        canvas.verticalGradient(full, top: Palette.barTop, middle: bg, bottom: Palette.barBottom)
+        canvas.line(0, 0, windowWidth - 1, 0, RGB(0x5A8DEE))
 
         for item in layout.items { draw(item, snap) }
 
@@ -942,19 +954,29 @@ final class PanelApp {
                 (r.maxX - 2, r.maxY - curve), (r.maxX - curve / 2, r.maxY - 4),
                 (r.maxX - curve, r.maxY - 2), (r.x + 1, r.maxY - 2)
             ]
-            canvas.polygon(points, Palette.launch)
+            let launchColor = pressed == item.kind ? RGB(0x256715) : Palette.launch
+            canvas.polygon(points, launchColor)
+            canvas.verticalGradient(Rect(x: r.x + 2, y: r.y + 3, width: max(1, r.width - curve - 2), height: max(1, r.height - 6)),
+                                   top: pressed == item.kind ? RGB(0x256715) : RGB(0x56B437),
+                                   bottom: pressed == item.kind ? RGB(0x256715) : RGB(0x2E7D1B))
             canvas.line(r.x + 1, r.y + 2, r.maxX - curve, r.y + 2, Palette.launch.lighter)
             canvas.line(r.x + 1, r.y + 2, r.x + 1, r.maxY - 2, Palette.launch.lighter)
             canvas.line(r.x + 1, r.maxY - 2, r.maxX - curve, r.maxY - 2, Palette.launch.darker)
             canvas.line(r.maxX - curve / 2, r.y + 4, r.maxX - 2, r.y + curve, Palette.launch.lighter)
             canvas.line(r.maxX - 2, r.y + curve, r.maxX - 2, r.maxY - curve, Palette.launch.darker)
             canvas.line(r.maxX - 2, r.maxY - curve, r.maxX - curve / 2, r.maxY - 4, Palette.launch.darker)
-            canvas.centeredText("Launch", in: r, RGB(0xFFFFFF))
+            let baseline = r.y + (r.height + canvas.fontHeight) / 2 - 2
+            let labelWidth = canvas.textWidth("Launch")
+            let lx = r.x + max(20, (r.width - labelWidth) / 2)
+            canvas.text("Launch", x: lx + 1, baseline: baseline + 1, RGB(0x17440C))
+            canvas.text("Launch", x: lx, baseline: baseline, RGB(0xFFFFFF))
 
         case .activeWindow(let index):
             guard clients.indices.contains(index) else { return }
-            canvas.fill(r, bg)
-            canvas.bevel(r, base: bg, raised: pressed != item.kind, thickness: 2)
+            canvas.verticalGradient(r, top: clients[index].isActive ? Palette.taskActiveTop : Palette.taskTop,
+                                    bottom: clients[index].isActive ? Palette.taskActiveBottom : Palette.taskBottom)
+            canvas.bevel(r, base: clients[index].isActive ? Palette.taskActiveTop : RGB(0x1B4399),
+                         raised: !clients[index].isActive && pressed != item.kind, thickness: 1)
             let title = clients[index].title
             let maxWidth = max(r.width - 12, 0)
             var fitted = title
@@ -967,12 +989,18 @@ final class PanelApp {
                 }
                 fitted += "..."
             }
-            canvas.centeredText(fitted, in: r, Palette.text)
+            if clients[index].isActive {
+                canvas.line(r.x + 1, r.y + 1, r.maxX - 2, r.y + 1, RGB(0x0F265C))
+                canvas.line(r.x + 1, r.y + 1, r.x + 1, r.maxY - 2, RGB(0x0F265C))
+                canvas.line(r.x + 1, r.maxY - 2, r.maxX - 2, r.maxY - 2, RGB(0x4A80E8))
+                canvas.line(r.maxX - 2, r.y + 1, r.maxX - 2, r.maxY - 2, RGB(0x4A80E8))
+            }
+            canvas.centeredText(fitted, in: r, RGB(0xFFFFFF))
 
         case .clock:
-            canvas.fill(r, bg)
-            canvas.bevel(r, base: bg, raised: true, thickness: 2)
-            canvas.centeredText(DateFormatting.format(snap.now, "%H:%M"), in: r, Palette.text)
+            canvas.verticalGradient(r, top: Palette.trayTop, bottom: Palette.trayBottom)
+            canvas.line(r.x, r.y, r.x, r.maxY - 1, RGB(0x15519A))
+            canvas.centeredText(DateFormatting.format(snap.now, "%H:%M"), in: r, RGB(0xE8F6FF))
 
         case .subpanelArrow:
             let isOpen = popup?.owner == item.kind

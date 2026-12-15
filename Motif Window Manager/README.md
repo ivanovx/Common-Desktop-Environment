@@ -63,6 +63,8 @@ compatibility. Runtime parity with the original window manager is unverified.
 - Graceful shutdown on `SIGINT`, `SIGTERM`, `SIGHUP`, and `SIGQUIT`, routed
   through the X11 event loop so managed clients are reparented and the local
   session snapshot is saved.
+- `f.quit_mwm` and `f.restart` use the same orderly release path; restart relaunches
+  the original command line after all managed screens have shut down.
 - Explicit and pointer focus policies, keyboard/pointer colormap policy,
   auto-raise, focus priority, transient modal focus, and focus traversal.
 - Basic workspace icon boxes with Cairo grid rendering, click-to-restore

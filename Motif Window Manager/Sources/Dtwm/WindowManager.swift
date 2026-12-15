@@ -1,6 +1,11 @@
 import CX11
 import DtwmCore
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
 
 private enum XEventKind {
     static let keyPress: Int32 = 2
@@ -197,6 +202,10 @@ final class WindowManager {
     private var drag: DragOperation?
     private var pendingButtonAction: PendingButtonAction?
     private var lastButtonClick: ButtonClickRecord?
+    private var lastButtonEvent: XButtonEvent?
+    private var replayedButtonEvent = false
+    private var cachedAttributesWindow: Window = 0
+    private var cachedWindowAttributes = XWindowAttributes()
     private var pressedControl: (client: Window, control: FrameControl)?
     private var popupMenu: PopupMenu?
     private var popupTarget: ManagedWindow?
@@ -214,6 +223,7 @@ final class WindowManager {
     private var workspaceForIconBox: [Window: Int] = [:]
     private let sessionStore: SessionStore
     private let applicationName: String?
+    private let applicationIdentity: String
     private var commandLineResourceDatabase = ResourceDatabase()
     private var restoredSessionWindows: [WindowSessionState] = []
     private var selectionOwners: Set<Atom> = []
@@ -305,18 +315,25 @@ final class WindowManager {
         multiScreen: Bool = false,
         commandLineResources: String = "",
         applicationName: String? = nil,
+        applicationIdentity: String? = nil,
         synchronous: Bool = false
     ) throws {
         self.applicationName = applicationName
+        let inferredIdentity = URL(fileURLWithPath: CommandLine.arguments.first ?? "dtwm").lastPathComponent
+        self.applicationIdentity = applicationIdentity ?? (inferredIdentity == "mwm" ? "mwm" : "dtwm")
         commandLineResourceDatabase = ResourceDatabase(commandLineResources)
         let environment = ProcessInfo.processInfo.environment
         var preliminaryResources = MwmResources()
-        let preliminaryDatabase = Self.openedResourceDatabase(displayName: displayName)
+        let preliminaryDatabase = Self.openedResourceDatabase(
+            displayName: displayName,
+            applicationIdentity: self.applicationIdentity
+        )
         preliminaryResources.merge(
             preliminaryDatabase,
             screen: Int(screenNumber ?? 0),
             screenName: screenName,
-            applicationName: applicationName
+            applicationName: applicationName,
+            applicationIdentity: self.applicationIdentity
         )
         preliminaryResources.merge(environment: environment)
         if !commandLineResources.isEmpty {
@@ -324,7 +341,8 @@ final class WindowManager {
                 ResourceDatabase(commandLineResources),
                 screen: Int(screenNumber ?? 0),
                 screenName: screenName,
-                applicationName: applicationName
+                applicationName: applicationName,
+                applicationIdentity: self.applicationIdentity
             )
         }
         let userFile = (preliminaryResources.configFile
@@ -442,21 +460,37 @@ final class WindowManager {
         netWmStrut = XInternAtom(display, "_NET_WM_STRUT", 0)
         netWmStrutPartial = XInternAtom(display, "_NET_WM_STRUT_PARTIAL", 0)
         netWorkarea = XInternAtom(display, "_NET_WORKAREA", 0)
-        resourceDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""
-        resources.merge(resourceDatabase)
+        resourceDatabase = preliminaryDatabase
+        resources.merge(
+            ResourceDatabase(resourceDatabase),
+            applicationName: applicationName,
+            applicationIdentity: self.applicationIdentity
+        )
         resources.merge(environment: ProcessInfo.processInfo.environment)
         resources.merge(
             ResourceDatabase(resourceDatabase),
             screen: Int(screen),
-            screenName: screenName ?? resources.screenNames[Int(screen)]
+            screenName: screenName ?? resources.screenNames[Int(screen)],
+            applicationName: applicationName,
+            applicationIdentity: self.applicationIdentity
         )
         if !commandLineResources.isEmpty {
             resources.merge(
                 ResourceDatabase(commandLineResources),
                 screen: Int(screen),
                 screenName: screenName ?? resources.screenNames[Int(screen)],
-                applicationName: applicationName
+                applicationName: applicationName,
+                applicationIdentity: self.applicationIdentity
             )
+        }
+        if resources.dtLite {
+            let binDirectory = ProcessInfo.processInfo.environment["DT_BIN"] ?? "/usr/dt/bin"
+            if FileManager.default.fileExists(atPath: binDirectory) {
+                let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+                let updatedPath = ([binDirectory] + path.split(separator: ":").map(String.init))
+                    .joined(separator: ":")
+                _ = updatedPath.withCString { setenv("PATH", $0, 1) }
+            }
         }
         iconBitmapCache = IconBitmapCache(
             display: display,
@@ -492,11 +526,8 @@ final class WindowManager {
     }
 
     func run() throws {
-        while !shouldQuit {
-            var event = XEvent()
-            XNextEvent(display, &event)
-            process(event)
-        }
+        X11EventLoop(display: display, dispatch: process)
+            .run(while: { !self.shouldQuit })
         shutdown()
     }
 
@@ -532,15 +563,43 @@ final class WindowManager {
     }
 
     private func installXErrorHandler() {
+        let wmName = applicationIdentity
         _ = XSetErrorHandler { display, error in
             guard let display, let error else { return 0 }
             let code = error.pointee.error_code
             if code == 3 || code == 9 { return 0 }
             var message = [CChar](repeating: 0, count: 256)
             XGetErrorText(display, Int32(code), &message, Int32(message.count))
-            let text = String(cString: message)
-            FileHandle.standardError.write(Data("dtwm: X11 error \(code): \(text)\n".utf8))
+            var requestName = [CChar](repeating: 0, count: 256)
+            let requestKey = String(Int(error.pointee.request_code))
+            requestKey.withCString {
+                XGetErrorDatabaseText(display, "XRequest", $0, " ", &requestName, Int32(requestName.count))
+            }
+            let description = String(cString: message)
+            let request = String(cString: requestName).trimmingCharacters(in: .whitespaces)
+            let serial = XNextRequest(display) - 1
+            let report = """
+            \(wmName): X error occurred during window management operation
+              Description = '\(description)'
+              MajorCode = \(error.pointee.request_code) (\(request))
+              MinorCode = \(error.pointee.minor_code)
+              ResourceID = \(error.pointee.resourceid)
+              ErrorSerial = \(error.pointee.serial)
+              CurrentSerial = \(serial)
+
+            """
+            FileHandle.standardError.write(Data(report.utf8))
             return 0
+        }
+        _ = XSetIOErrorHandler { display in
+            let displayName: String
+            if let display, let value = XDisplayString(display) {
+                displayName = String(cString: value)
+            } else {
+                displayName = "(unknown)"
+            }
+            FileHandle.standardError.write(Data("\(wmName): I/O error on display: \(displayName)\n".utf8))
+            _exit(1)
         }
     }
 
@@ -554,7 +613,7 @@ final class WindowManager {
             }
         }
         writeCardinal(Int(root), to: root, property: netSupportingWmCheck)
-        writeUtf8("dtwm-swift", to: root, property: netWmName)
+        writeUtf8("\(applicationIdentity)-swift", to: root, property: netWmName)
     }
 
     private func claimRootWindow() throws {
@@ -644,8 +703,7 @@ final class WindowManager {
         guard let children else { return }
         for index in 0..<Int(count) {
             let client = children[index]
-            var attributes = XWindowAttributes()
-            guard XGetWindowAttributes(display, client, &attributes) != 0,
+            guard let attributes = windowAttributes(for: client),
                   attributes.map_state == 2 else { continue }
             if isDesktopWindow(client) {
                 registerDesktopWindow(client)
@@ -657,6 +715,13 @@ final class WindowManager {
     }
 
     private func process(_ event: XEvent) {
+        // WmMain.c invalidates WmGetWindowAttributes' cache once per event.
+        cachedAttributesWindow = 0
+        if event.type == XEventKind.buttonPress || event.type == XEventKind.buttonRelease {
+            let button = event.xbutton
+            replayedButtonEvent = lastButtonEvent.map { sameButtonEvent($0, button) } ?? false
+            if !replayedButtonEvent { lastButtonEvent = button }
+        }
         switch event.type {
         case XEventKind.keyPress:
             handleKeyPress(event.xkey)
@@ -748,8 +813,7 @@ final class WindowManager {
             activate(managed)
             return
         }
-        var attributes = XWindowAttributes()
-        guard XGetWindowAttributes(display, request.window, &attributes) != 0 else { return }
+        guard let attributes = windowAttributes(for: request.window) else { return }
         if isDesktopWindow(request.window) {
             registerDesktopWindow(request.window)
             XMapWindow(display, request.window)
@@ -920,16 +984,19 @@ final class WindowManager {
         )
         draw(managed)
         if mask & XConfigureMask.stackMode != 0 {
-            switch Int32(request.detail) {
-            case 0, 2:
-                raiseTransientFamily(managed)
-            case 1, 3:
-                XLowerWindow(display, managed.frame)
-            case 4:
-                raiseTransientFamily(managed)
-            default:
-                break
+            // ConfigureRequest sibling IDs refer to client windows. The X
+            // hierarchy contains manager-owned frames instead, so translate
+            // the sibling before applying the requested stack mode.
+            var changes = XWindowChanges()
+            var configureMask = UInt32(1 << 6) // CWStackMode
+            changes.stack_mode = request.detail
+            if mask & (1 << 5) != 0, request.above != 0 {
+                changes.sibling = clientForFrame[request.above].flatMap { windows[$0]?.frame }
+                    ?? windows[request.above]?.frame
+                    ?? request.above
+                configureMask |= UInt32(1 << 5) // CWSibling
             }
+            XConfigureWindow(display, managed.frame, configureMask, &changes)
         }
     }
 
@@ -941,6 +1008,11 @@ final class WindowManager {
     private func handleButtonPress(_ event: XButtonEvent) {
         lastUserTime = event.time
         if drag?.interactivePlacement == true { return }
+        if replayedButtonEvent, resources.rootButtonClick, event.window == root,
+           let binding = configuredButtonBinding(for: event, context: .root),
+           case .postRootMenu = binding.action {
+            return
+        }
         if modalGrabWindows.contains(event.window) {
             let client = clientForFrame[event.window] ?? event.window
             if let requested = windows[client] {
@@ -1400,9 +1472,22 @@ final class WindowManager {
         )
     }
 
-    private func currentFrameRect(_ managed: ManagedWindow) -> FrameRect {
+    private func windowAttributes(for window: Window) -> XWindowAttributes? {
+        if cachedAttributesWindow == window {
+            return cachedWindowAttributes
+        }
         var attributes = XWindowAttributes()
-        guard XGetWindowAttributes(display, managed.frame, &attributes) != 0 else {
+        guard XGetWindowAttributes(display, window, &attributes) != 0 else {
+            cachedAttributesWindow = 0
+            return nil
+        }
+        cachedWindowAttributes = attributes
+        cachedAttributesWindow = window
+        return attributes
+    }
+
+    private func currentFrameRect(_ managed: ManagedWindow) -> FrameRect {
+        guard let attributes = windowAttributes(for: managed.frame) else {
             return FrameRect(x: 0, y: 0, width: managed.layout.frameWidth, height: managed.layout.frameHeight)
         }
         var rootX: Int32 = 0
@@ -2525,14 +2610,17 @@ final class WindowManager {
             instance: instance,
             className: className,
             screen: Int(screen),
-            screenName: resources.screenNames[Int(screen)]
+            screenName: resources.screenNames[Int(screen)],
+            applicationName: applicationName,
+            applicationIdentity: applicationIdentity
         )
         clientResources.merge(
             commandLineResourceDatabase,
             screen: Int(screen),
             screenName: resources.screenNames[Int(screen)],
             client: (instance, className),
-            applicationName: applicationName
+            applicationName: applicationName,
+            applicationIdentity: applicationIdentity
         )
         return clientResources
     }
@@ -4166,7 +4254,10 @@ final class WindowManager {
         showFeedback(for: managed, geometry: initial)
     }
 
-    private static func openedResourceDatabase(displayName: String?) -> String {
+    private static func openedResourceDatabase(
+        displayName: String?,
+        applicationIdentity: String
+    ) -> String {
         let display = displayName == nil
             ? XOpenDisplay(nil)
             : displayName!.withCString { XOpenDisplay($0) }
@@ -4181,11 +4272,13 @@ final class WindowManager {
             databases.append(contents)
         }
 
+        let applicationClass = applicationIdentity == "mwm" ? "Mwm" : "Dtwm"
         if let applicationResourceDirectory = environment["XAPPLRESDIR"] {
             appendFile(URL(fileURLWithPath: applicationResourceDirectory)
-                .appendingPathComponent("Mwm").path)
+                .appendingPathComponent(applicationClass).path)
         }
-        for path in ["/usr/share/X11/app-defaults/Mwm", "/usr/lib/X11/app-defaults/Mwm"] {
+        for directory in ["/usr/share/X11/app-defaults", "/usr/lib/X11/app-defaults"] {
+            let path = URL(fileURLWithPath: directory).appendingPathComponent(applicationClass).path
             appendFile(path)
         }
         if serverDatabase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -4198,7 +4291,17 @@ final class WindowManager {
     }
 
     private func report(_ message: String) {
-        FileHandle.standardError.write(Data("dtwm: \(message)\n".utf8))
+        FileHandle.standardError.write(Data("\(applicationIdentity): \(message)\n".utf8))
+    }
+
+    private func sameButtonEvent(_ left: XButtonEvent, _ right: XButtonEvent) -> Bool {
+        left.type == right.type && left.send_event == right.send_event
+            && left.window == right.window && left.root == right.root
+            && left.subwindow == right.subwindow && left.time == right.time
+            && left.x == right.x && left.y == right.y
+            && left.x_root == right.x_root && left.y_root == right.y_root
+            && left.state == right.state && left.button == right.button
+            && left.same_screen == right.same_screen
     }
 
     private func unmanage(_ managed: ManagedWindow, destroyed: Bool) {

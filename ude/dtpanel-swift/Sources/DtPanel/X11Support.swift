@@ -57,10 +57,18 @@ struct RGB: Hashable {
 
 /// Неутрална сива палитра с CDE зелено за Launch.
 enum Palette {
-    static let background = RGB(0xB8B8B8)
+    static let background = RGB(0x245EDC)
     static let activeWorkspace = RGB(0x7D8580)
-    static let launch = RGB(0x368A43)
-    static let text = RGB(0x000000)
+    static let launch = RGB(0x3E9B27)
+    static let text = RGB(0xFFFFFF)
+    static let barTop = RGB(0x3168D5)
+    static let barBottom = RGB(0x1941A5)
+    static let taskTop = RGB(0x3C78E6)
+    static let taskBottom = RGB(0x2B5FC7)
+    static let taskActiveTop = RGB(0x183C8C)
+    static let taskActiveBottom = RGB(0x214FA8)
+    static let trayTop = RGB(0x1290E8)
+    static let trayBottom = RGB(0x0E73C2)
     static let clockFace = RGB(0xE7E7E7)
     static let busyIdle = RGB(0x3C9A50)
     static let busyActive = RGB(0xE0A020)

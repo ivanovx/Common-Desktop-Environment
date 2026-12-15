@@ -101,6 +101,23 @@ final class XCanvas {
         XFillRectangle(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height))
     }
 
+    func verticalGradient(_ r: Rect, top: RGB, middle: RGB? = nil, bottom: RGB) {
+        guard r.height > 0 else { return }
+        let mid = middle ?? top
+        for row in 0..<r.height {
+            let t = Double(row) / Double(max(r.height - 1, 1))
+            let a = t < 0.5 ? top : mid
+            let b = t < 0.5 ? mid : bottom
+            let local = t < 0.5 ? t * 2 : (t - 0.5) * 2
+            func channel(_ shift: UInt32) -> UInt32 {
+                let av = Double((a.value >> shift) & 0xFF), bv = Double((b.value >> shift) & 0xFF)
+                return UInt32(av + (bv - av) * local)
+            }
+            let color = RGB(channel(16) << 16 | channel(8) << 8 | channel(0))
+            fill(Rect(x: r.x, y: r.y + row, width: r.width, height: 1), color)
+        }
+    }
+
     func line(_ x1: Int, _ y1: Int, _ x2: Int, _ y2: Int, _ c: RGB) {
         guard let gc = gc else { return }
         setFG(c)

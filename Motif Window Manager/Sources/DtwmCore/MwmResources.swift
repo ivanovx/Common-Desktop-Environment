@@ -148,9 +148,12 @@ public struct MwmResources: Sendable {
         screen: Int? = nil,
         screenName: String? = nil,
         client: (instance: String, className: String)? = nil,
-        applicationName: String? = nil
+        applicationName: String? = nil,
+        applicationIdentity: String? = nil
     ) {
-        for (application, applicationClass) in [("mwm", "Mwm"), ("dtwm", "Dtwm")] {
+        let applications = [("mwm", "Mwm"), ("dtwm", "Dtwm")]
+            .filter { applicationIdentity == nil || $0.0 == applicationIdentity }
+        for (application, applicationClass) in applications {
             var names = [application]
             var classes = [applicationClass]
             if let applicationName, applicationName != application {
@@ -228,10 +231,19 @@ public struct MwmResources: Sendable {
         instance: String,
         className: String,
         screen: Int? = nil,
-        screenName: String? = nil
+        screenName: String? = nil,
+        applicationName: String? = nil,
+        applicationIdentity: String? = nil
     ) -> MwmResources {
         var result = self
-        result.merge(database, screen: screen, screenName: screenName, client: (instance, className))
+        result.merge(
+            database,
+            screen: screen,
+            screenName: screenName,
+            client: (instance, className),
+            applicationName: applicationName,
+            applicationIdentity: applicationIdentity
+        )
         return result
     }
 

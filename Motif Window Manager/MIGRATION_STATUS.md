@@ -26,19 +26,19 @@
 
 | C модул | Swift покритие | Статус |
 | --- | --- | --- |
-| `WmMain.c` | `Sources/Dtwm/main.swift` | Частично: multi-screen name/options, `-name`, `-xrm`, Xt resource aliases и synchronous mode са добавени; Xt app-context event dispatch няма |
+| `WmMain.c` | `Sources/Dtwm/main.swift`, `WindowManager.swift`, `X11EventLoop.swift` | Пренесен към Swift: locale startup, identity, CLI/resource параметри, multi-screen startup, signal/quit/restart и собствен X11 event loop с маршрутизация към menu/workspace/client/window handlers; Xt app-context и widget dispatch са заменени от Swift/Xlib event loop, тъй като приложението няма Xt widgets |
 | `WmManage.c`, `WmWinConf.c`, `WmWinInfo.c`, `WmWinList.c`, `WmWinState.c` | `WindowManager.swift`, `DtwmCore` | Частично: базов lifecycle/geometry/state |
-| `WmResource.c`, `WmResCvt.c`, `WmResParse.c` | `MwmResources.swift`, `ResourceDatabase.swift`, `MwmConfiguration.swift` | Частично: `-xrm`/application-name matching и запазване на appearance pixmap/font/save-under resource стойности са добавени; конверторите към Motif/Xt типове и част от mwmrc семантиките липсват |
+| `WmResource.c`, `WmResCvt.c`, `WmResParse.c` | `MwmResources.swift`, `ResourceDatabase.swift`, `MwmConfiguration.swift` | Частично: `-xrm`/application-name matching, app-default/RESOURCE_MANAGER/XENVIRONMENT слоеве и запазване на appearance pixmap/font/save-under стойности са добавени; конверторите към Motif/Xt типове и част от mwmrc семантиките липсват |
 | `WmCDecor.c`, `WmIDecor.c`, `WmGraphics.c`, `WmImage.c` | `FrameRenderer.swift`, `IconWindow.swift`, `IconBitmapCache.swift` | Частично: renderer-ът и форматите не са parity-complete |
 | `WmMenu.c`, `WmFunction.c`, `WmCmd.c` | `PopupMenu.swift`, `MwmConfiguration.swift`, `ClientCommandRegistry.swift` | Частично: липсват действия и Xt/client-command edge case-ове |
 | `WmEvent.c`, `WmCEvent.c`, `WmProperty.c`, `WmProtocol.c` | `WindowManager.swift`, `CdeWorkspaceBridge.swift` | Частично: покрити са основни X11/ICCCM/EWMH/CDE събития |
 | `WmCPlace.c`, `WmIPlace.c`, `WmKeyFocus.c`, `WmColormap.c` | `WindowPlacement.swift`, `IconPlacementGrid.swift`, `FocusPolicy.swift`, `WindowManager.swift` | Частично: интерактивно първоначално позициониране с pointer/keyboard grabs, стрелки и Space за resize; grid inverse lookup, близка свободна икона и resource-aware pack; modal focus блокира cycling. Остават пълните C sizing режими, transient focus edge case-ове и colormap parity |
 | `WmIconBox.c`, `WmFeedback.c` | `IconBox.swift`, `FeedbackWindow.swift` | Частично |
 | `WmWsm.c`, `WmWsmLib/*.c` | `CdeWorkspaceBridge.swift` | WSM properties/actions са частични; двоичният WSM wire protocol не е пренесен |
-| `WmSignal.c` | `SignalCoordinator` в `main.swift`, shutdown в `WindowManager.swift` | Частично: SIGINT/SIGTERM/SIGHUP/SIGQUIT излизат през X event loop с session save и reparent; SIGCHLD/fatal-signal handling не са пренесени |
+| `WmSignal.c` | `SignalCoordinator` в `main.swift`, shutdown в `WindowManager.swift` | Частично: SIGINT/SIGTERM/SIGHUP/SIGQUIT и SIGCHLD reaping са пренесени; POSIX fatal-signal cleanup/re-raise и оригиналната WSM conditional semantics не са |
 | `WmXSMP.c` | `SessionState.swift` | Само локални snapshot-и; XSMP клиентска сесия не е мигрирана |
-| `WmError.c` | X error closure в `WindowManager.swift` | Частично: няма еквивалент на Xt handlers и error database formatting |
-| `version.c` | `--version` в `main.swift` | Частично пренесена версия като CLI текст |
+| `WmError.c` | X error/IO error closures в `WindowManager.swift` | Частично: X error database request names и serial/resource diagnostics са добавени; Xt handlers и оригиналната managed-window error flag/context семантика не са |
+| `version.c` | `--version` в `main.swift` | Статичният release идентификатор `Motif mwm 2.3.4 Release.` е пренесен; идентификационният ELF string marker не е |
 
 Остава работа по целия XSMP lifecycle, оставащата POSIX signal handling логика,
 WSM wire protocol,

@@ -18,7 +18,7 @@ private struct Options {
     var commandLineResources: [String] = []
     var synchronous = false
 
-    static func parse(_ arguments: [String]) throws -> Options {
+    static func parse(_ arguments: [String], applicationIdentity: String) throws -> Options {
         var options = Options()
         var index = 0
         while index < arguments.count {
@@ -80,7 +80,7 @@ private struct Options {
                     throw CLIError.message("\(option) requires a value")
                 }
                 let resource = option == "-bg" || option == "-background" ? "background" : "foreground"
-                options.commandLineResources.append("mwm*\(resource): \(arguments[index])")
+                options.commandLineResources.append("\(applicationIdentity)*\(resource): \(arguments[index])")
             case "-synchronous":
                 options.synchronous = true
             case "-iconic", "-rv", "-reverse", "+rv":
@@ -117,17 +117,25 @@ private func displayScreenCount(_ name: String?) -> Int32 {
 }
 
 do {
-    let options = try Options.parse(Array(CommandLine.arguments.dropFirst()))
+    StartupLocale.configure()
+    let executableName = URL(fileURLWithPath: CommandLine.arguments.first ?? "dtwm").lastPathComponent
+    let applicationIdentity = executableName == "mwm" ? "mwm" : "dtwm"
+    let options = try Options.parse(
+        Array(CommandLine.arguments.dropFirst()),
+        applicationIdentity: applicationIdentity
+    )
     if options.showHelp {
         print("""
-        mwm - Swift/Cairo Motif window manager
+        \(applicationIdentity) - Swift/Cairo Motif window manager
 
-        Usage: mwm [-display NAME] [-name INSTANCE] [-multiscreen | -screens NAME ...]
+        Usage: \(applicationIdentity) [-display NAME] [-name INSTANCE] [-multiscreen | -screens NAME ...]
                    [--screens N ...] [-xrm RESOURCE] [-bg COLOR] [-fg COLOR]
                    [-synchronous] [-version]
         """)
     } else if options.showVersion {
-        print("Motif mwm 2.3.4 Release (Swift port)")
+        // Keep the string from clients/mwm/version.c for scripts and
+        // diagnostics that identify the historical mwm release.
+        print("Motif mwm 2.3.4 Release.")
     } else {
         guard XInitThreads() != 0 else {
             throw CLIError.message("cannot initialize Xlib thread support")
@@ -150,6 +158,7 @@ do {
                 },
                 commandLineResources: options.commandLineResources.joined(separator: "\n"),
                 applicationName: options.instanceName,
+                applicationIdentity: applicationIdentity,
                 synchronous: options.synchronous
             )
             try manager.prepare()
@@ -172,6 +181,7 @@ do {
                     multiScreen: true,
                     commandLineResources: options.commandLineResources.joined(separator: "\n"),
                     applicationName: options.instanceName,
+                    applicationIdentity: applicationIdentity,
                     synchronous: options.synchronous
                 )
                 try manager.prepare()
@@ -207,12 +217,25 @@ do {
         }
     }
 } catch {
-    FileHandle.standardError.write(Data("dtwm: \(error)\n".utf8))
+    let executableName = URL(fileURLWithPath: CommandLine.arguments.first ?? "dtwm").lastPathComponent
+    FileHandle.standardError.write(Data("\(executableName): \(error)\n".utf8))
     exit(1)
+}
+
+private enum StartupLocale {
+    static func configure() {
+        // Equivalent to setlocale(LC_ALL, "") plus Xt's default language
+        // procedure. Force the environment lookup before any CDE resources
+        // or translated menu strings are loaded.
+        _ = "".withCString { setlocale(LC_ALL, $0) }
+        _ = "".withCString { setlocale(LC_MESSAGES, $0) }
+        _ = Locale.current.identifier
+    }
 }
 
 private final class SignalCoordinator {
     private let sources: [DispatchSourceSignal]
+    private let childSource: DispatchSourceSignal
 
     init(managers: [WindowManager]) {
         let signals = [SIGINT, SIGTERM, SIGHUP, SIGQUIT]
@@ -230,6 +253,18 @@ private final class SignalCoordinator {
             source.resume()
             return source
         }
+        // WmSignal.c reaps inherited children on SIGCHLD. Keep this separate
+        // from the termination signals so each process exit is collected
+        // without blocking the X11 event loop.
+        childSource = DispatchSource.makeSignalSource(
+            signal: SIGCHLD,
+            queue: DispatchQueue.global(qos: .utility)
+        )
+        childSource.setEventHandler {
+            var status: Int32 = 0
+            while waitpid(-1, &status, WNOHANG) > 0 {}
+        }
+        childSource.resume()
     }
 }
 
@@ -268,7 +303,6 @@ private final class ProcessControl {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = Array(CommandLine.arguments.dropFirst())
-        process.environment = ProcessInfo.processInfo.environment
         try process.run()
     }
 }
