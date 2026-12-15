@@ -1,0 +1,5 @@
+module CXpm [system] {
+    header "shim.h"
+    link "Xpm"
+    export *
+}

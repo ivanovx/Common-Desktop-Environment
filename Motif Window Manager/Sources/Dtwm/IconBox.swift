@@ -21,11 +21,22 @@ final class IconBox {
     private let columns = 3
     private let width = 352
     private let titleHeight = 28
+    private let visibleRows = 3
+    private let title: String
+    private var firstVisibleRow = 0
     private var entries: [Entry] = []
 
-    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, screen: Int32, workspace: Int) {
+    init(
+        display: OpaquePointer,
+        root: Window,
+        visual: UnsafeMutablePointer<Visual>,
+        screen: Int32,
+        workspace: Int,
+        title: String
+    ) {
         self.display = display
         self.visual = visual
+        self.title = title
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = 1
         window = XCreateWindow(
@@ -43,7 +54,7 @@ final class IconBox {
             &attributes
         )
         XSelectInput(display, window, 1 << 2 | 1 << 15 | 1 << 17)
-        XStoreName(display, window, "Icons - Workspace \(workspace + 1)")
+        XStoreName(display, window, "\(title) - Workspace \(workspace + 1)")
     }
 
     func add(
@@ -74,16 +85,41 @@ final class IconBox {
 
     func remove(client: Window) {
         entries.removeAll { $0.client == client }
+        firstVisibleRow = min(firstVisibleRow, maximumFirstRow)
         render()
     }
 
     func client(at pointY: Int, x: Int) -> Window? {
-        guard pointY >= titleHeight, x >= 0, x < width else { return nil }
-        let row = (pointY - titleHeight) / cellHeight
-        let column = min(columns - 1, x / cellWidth)
+        guard pointY >= titleHeight, pointY < titleHeight + visibleRows * cellHeight,
+              x >= 4, x < 4 + columns * cellWidth else { return nil }
+        let row = (pointY - titleHeight) / cellHeight + firstVisibleRow
+        let column = (x - 4) / cellWidth
         let index = row * columns + column
         guard entries.indices.contains(index) else { return nil }
         return entries[index].client
+    }
+
+    private var maximumFirstRow: Int {
+        max(0, (entries.count + columns - 1) / columns - visibleRows)
+    }
+
+    func handleScroll(button: UInt32, x: Int, y: Int) -> Bool {
+        let delta: Int
+        if button == 4 {
+            delta = -1
+        } else if button == 5 {
+            delta = 1
+        } else if button == 1, x >= 4 + columns * cellWidth, y >= titleHeight {
+            delta = y < titleHeight + visibleRows * cellHeight / 2 ? -1 : 1
+        } else {
+            return false
+        }
+        let next = min(maximumFirstRow, max(0, firstVisibleRow + delta))
+        if next != firstVisibleRow {
+            firstVisibleRow = next
+            render()
+        }
+        return true
     }
 
     func show() {
@@ -96,8 +132,7 @@ final class IconBox {
     func close() { XDestroyWindow(display, window) }
 
     func render() {
-        let rows = max(3, (entries.count + columns - 1) / columns)
-        let height = titleHeight + rows * cellHeight
+        let height = titleHeight + visibleRows * cellHeight
         XResizeWindow(display, window, UInt32(width), UInt32(height + 4))
         guard let surface = cairo_xlib_surface_create(
             display,
@@ -121,14 +156,15 @@ final class IconBox {
         cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
         cairo_set_font_size(context, 12)
         cairo_set_source_rgb(context, 1, 1, 1)
-        "Icons".withCString {
+        title.withCString {
             cairo_move_to(context, 10, 19)
             cairo_show_text(context, $0)
         }
 
         for (index, entry) in entries.enumerated() {
             let column = index % columns
-            let row = index / columns
+            let row = index / columns - firstVisibleRow
+            guard row >= 0, row < visibleRows else { continue }
             let x = Double(4 + column * cellWidth)
             let y = Double(titleHeight + row * cellHeight)
             cairo_set_source_rgb(context, 0.81, 0.82, 0.88)
@@ -154,9 +190,24 @@ final class IconBox {
             }
             cairo_restore(context)
         }
+        if maximumFirstRow > 0 {
+            let barX = Double(4 + columns * cellWidth)
+            let barHeight = Double(visibleRows * cellHeight)
+            let totalRows = maximumFirstRow + visibleRows
+            let thumbHeight = max(16, barHeight * Double(visibleRows) / Double(totalRows))
+            let thumbY = Double(titleHeight)
+                + (barHeight - thumbHeight) * Double(firstVisibleRow) / Double(maximumFirstRow)
+            cairo_set_source_rgb(context, 0.45, 0.46, 0.54)
+            cairo_rectangle(context, barX, Double(titleHeight), Double(width) - barX, barHeight)
+            cairo_fill(context)
+            cairo_set_source_rgb(context, 0.8, 0.81, 0.88)
+            cairo_rectangle(context, barX + 1, thumbY, Double(width) - barX - 2, thumbHeight)
+            cairo_fill(context)
+        }
         cairo_surface_flush(surface)
         for (index, entry) in entries.enumerated() {
-            drawIcon(entry, index: index)
+            let row = index / columns - firstVisibleRow
+            if row >= 0 && row < visibleRows { drawIcon(entry, index: index) }
         }
         cairo_surface_mark_dirty(surface)
     }
@@ -179,7 +230,7 @@ final class IconBox {
               Int(sourceHeight) >= entry.minimumSize.height else { return }
 
         let column = index % columns
-        let row = index / columns
+        let row = index / columns - firstVisibleRow
         let cellX = 4 + column * cellWidth
         let cellY = titleHeight + row * cellHeight
         let copyWidth = min(sourceWidth, UInt32(min(44, entry.maximumSize.width)))

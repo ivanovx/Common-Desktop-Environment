@@ -18,8 +18,13 @@ let package = Package(
             pkgConfig: "cairo",
             providers: [.apt(["libcairo2-dev"]), .brew(["cairo"])]
         ),
+        .systemLibrary(
+            name: "CXpm",
+            pkgConfig: "xpm",
+            providers: [.apt(["libxpm-dev"]), .brew(["libxpm"])]
+        ),
         .target(name: "DtwmCore"),
-        .executableTarget(name: "Dtwm", dependencies: ["DtwmCore", "CX11", "CCairo"]),
+        .executableTarget(name: "Dtwm", dependencies: ["DtwmCore", "CX11", "CCairo", "CXpm"]),
         .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore"]),
     ]
 )

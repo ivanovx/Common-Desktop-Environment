@@ -6,7 +6,7 @@ which remain available for reference.
 
 ## Build and test
 
-Requires Swift 6, X11 development headers, Cairo with Xlib support, and
+Requires Swift 6, X11 and Xpm development headers, Cairo with Xlib support, and
 `pkg-config`.
 
 ```sh
@@ -54,7 +54,7 @@ compatibility. Runtime parity with the original window manager is unverified.
 - Explicit and pointer focus policies, keyboard/pointer colormap policy,
   auto-raise, focus priority, transient modal focus, and focus traversal.
 - Basic workspace icon boxes with Cairo grid rendering, click-to-restore
-  behavior, title updates, and client pixmap or named XBM images.
+  behavior, title updates, and client pixmap or named XBM/XPM images.
 - WSM workspace occupancy/presence hints, multi-workspace clients, CDE
   `_DT_WM_REQUEST` actions, `_DT_WORKSPACE_HINTS`, session snapshots, and
   restart restoration from client IDs, commands, geometry, and state.

@@ -1,4 +1,5 @@
 import CX11
+import CXpm
 import Foundation
 
 final class IconBitmapCache {
@@ -7,18 +8,21 @@ final class IconBitmapCache {
         let mask: Pixmap
         let width: UInt32
         let height: UInt32
+        let allocatedPixels: [UInt]
     }
 
     private let display: OpaquePointer
     private let root: Window
+    private let screen: Int32
     private let bitmapDirectories: [String]
     private let bitmapPathTemplates: [String]
     private var entries: [String: Entry] = [:]
     private var namesToPaths: [String: String] = [:]
 
-    init(display: OpaquePointer, root: Window, bitmapDirectory: String?) {
+    init(display: OpaquePointer, root: Window, screen: Int32, bitmapDirectory: String?) {
         self.display = display
         self.root = root
+        self.screen = screen
         var directories: [String] = []
         if let bitmapDirectory {
             if !bitmapDirectory.isEmpty { directories.append(bitmapDirectory) }
@@ -37,6 +41,13 @@ final class IconBitmapCache {
         for entry in entries.values {
             XFreePixmap(display, entry.bitmap)
             if entry.mask != 0 { XFreePixmap(display, entry.mask) }
+            if !entry.allocatedPixels.isEmpty {
+                var pixels = entry.allocatedPixels
+                pixels.withUnsafeMutableBufferPointer { buffer in
+                    guard let base = buffer.baseAddress else { return }
+                    XFreeColors(display, XDefaultColormap(display, screen), base, Int32(buffer.count), 0)
+                }
+            }
         }
     }
 
@@ -52,33 +63,64 @@ final class IconBitmapCache {
                 return (entry.bitmap, entry.mask, entry.width, entry.height)
             }
             guard FileManager.default.fileExists(atPath: path) else { continue }
-            var bitmap: Pixmap = 0
-            let mask: Pixmap = 0
-            var width: UInt32 = 0
-            var height: UInt32 = 0
-            var hotX: Int32 = 0
-            var hotY: Int32 = 0
-            let status = path.withCString {
-                XReadBitmapFile(
-                    display, root, $0, &width, &height, &bitmap, &hotX, &hotY
-                )
-            }
-            guard status == 0 else {
-                if bitmap != 0 { XFreePixmap(display, bitmap) }
-                continue
-            }
-            entries[canonicalPath] = Entry(bitmap: bitmap, mask: mask, width: width, height: height)
+            guard let entry = readImage(at: path) else { continue }
+            entries[canonicalPath] = entry
             namesToPaths[iconName] = canonicalPath
-            return (bitmap, mask, width, height)
+            return (entry.bitmap, entry.mask, entry.width, entry.height)
         }
         return nil
     }
 
+    private func readImage(at path: String) -> Entry? {
+        var bitmap: Pixmap = 0
+        var width: UInt32 = 0
+        var height: UInt32 = 0
+        var hotX: Int32 = 0
+        var hotY: Int32 = 0
+        let bitmapStatus = path.withCString {
+            XReadBitmapFile(display, root, $0, &width, &height, &bitmap, &hotX, &hotY)
+        }
+        if bitmapStatus == 0 {
+            return Entry(bitmap: bitmap, mask: 0, width: width, height: height, allocatedPixels: [])
+        }
+        if bitmap != 0 { XFreePixmap(display, bitmap) }
+
+        var attributes = XpmAttributes()
+        attributes.valuemask = UInt(XpmVisual | XpmColormap | XpmDepth | XpmReturnAllocPixels)
+        attributes.visual = XDefaultVisual(display, screen)
+        attributes.colormap = XDefaultColormap(display, screen)
+        attributes.depth = UInt32(XDefaultDepth(display, screen))
+        var pixmap: Pixmap = 0
+        var mask: Pixmap = 0
+        let status = path.withCString {
+            XpmReadFileToPixmap(display, root, $0, &pixmap, &mask, &attributes)
+        }
+        defer { XpmFreeAttributes(&attributes) }
+        guard status >= 0, pixmap != 0 else {
+            if pixmap != 0 { XFreePixmap(display, pixmap) }
+            if mask != 0 { XFreePixmap(display, mask) }
+            return nil
+        }
+        if status != 0 {
+            FileHandle.standardError.write(Data("dtwm: approximate colors used for icon \(path)\n".utf8))
+        }
+        let pixels: [UInt]
+        if let allocated = attributes.alloc_pixels, attributes.nalloc_pixels > 0 {
+            pixels = Array(UnsafeBufferPointer(start: allocated, count: Int(attributes.nalloc_pixels)))
+        } else {
+            pixels = []
+        }
+        return Entry(
+            bitmap: pixmap, mask: mask, width: attributes.width, height: attributes.height,
+            allocatedPixels: pixels
+        )
+    }
+
     private func candidatePaths(for name: String) -> [String] {
         if name.hasPrefix("~/") {
-            return [FileManager.default.homeDirectoryForCurrentUser.path + name.dropFirst()]
+            return imageVariants(FileManager.default.homeDirectoryForCurrentUser.path + name.dropFirst())
         }
-        if name.hasPrefix("/") { return [name] }
+        if name.hasPrefix("/") { return imageVariants(name) }
         var candidates = bitmapDirectories.map { ($0 as NSString).appendingPathComponent(name) }
         let environment = ProcessInfo.processInfo.environment
         let locale = ["LC_ALL", "LC_CTYPE", "LANG"].compactMap { environment[$0] }
@@ -122,6 +164,11 @@ final class IconBitmapCache {
         }
         candidates.append(name)
         var seen: Set<String> = []
-        return candidates.filter { seen.insert($0).inserted }
+        return candidates.flatMap(imageVariants).filter { seen.insert($0).inserted }
+    }
+
+    private func imageVariants(_ path: String) -> [String] {
+        guard (path as NSString).pathExtension.isEmpty else { return [path] }
+        return [path, path + ".xpm", path + ".xbm"]
     }
 }

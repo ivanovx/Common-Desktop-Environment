@@ -188,6 +188,7 @@ final class WindowManager {
     private var clientForFrame: [Window: Window] = [:]
     private var clientForIcon: [Window: Window] = [:]
     private var activeClient: Window?
+    private var pointerColormapClient: Window?
     private var drag: DragOperation?
     private var pendingButtonAction: PendingButtonAction?
     private var lastButtonClick: ButtonClickRecord?
@@ -413,6 +414,7 @@ final class WindowManager {
         iconBitmapCache = IconBitmapCache(
             display: display,
             root: root,
+            screen: screen,
             bitmapDirectory: resources.bitmapDirectory
         )
         for diagnostic in configuration.diagnostics {
@@ -595,15 +597,18 @@ final class WindowManager {
             }
         case XEventKind.buttonPress:
             if !handlePopupButtonPress(event.xbutton) {
-                if let box = iconBoxes.values.first(where: { $0.window == event.xbutton.window }),
-                   let client = box.client(at: Int(event.xbutton.y), x: Int(event.xbutton.x)),
-                   let managed = windows[client] {
-                    if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
-                        execute(binding.action, for: managed, timestamp: event.xbutton.time)
-                    } else if !beginConfiguredButtonAction(
-                        event.xbutton, context: .icon, managed: managed
-                    ) {
-                        activate(managed, timestamp: event.xbutton.time)
+                if let box = iconBoxes.values.first(where: { $0.window == event.xbutton.window }) {
+                    if !box.handleScroll(
+                        button: event.xbutton.button, x: Int(event.xbutton.x), y: Int(event.xbutton.y)
+                    ), let client = box.client(at: Int(event.xbutton.y), x: Int(event.xbutton.x)),
+                       let managed = windows[client] {
+                        if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
+                            execute(binding.action, for: managed, timestamp: event.xbutton.time)
+                        } else if !beginConfiguredButtonAction(
+                            event.xbutton, context: .icon, managed: managed
+                        ) {
+                            activate(managed, timestamp: event.xbutton.time)
+                        }
                     }
                 } else if let client = clientForIcon[event.xbutton.window], let managed = windows[client] {
                     if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
@@ -1546,6 +1551,10 @@ final class WindowManager {
                 background: member.clientResources.iconImageBackground
             )
         }
+        if let pointerColormapClient, tree.contains(where: { $0.client == pointerColormapClient }) {
+            self.pointerColormapClient = nil
+            if focusConfiguration.colormap == .pointer { installActiveColormap() }
+        }
         if resources.lowerOnIconify { XLowerWindow(display, leader.frame) }
         showIcon(for: leader)
         guard containsActiveWindow else { return }
@@ -2106,7 +2115,7 @@ final class WindowManager {
         updateColormapSubscriptions(for: managed, new: updated)
         managed.colormapWindows = updated
         managed.colormapIndex = min(managed.colormapIndex, managed.colormapWindows.count - 1)
-        if activeClient == managed.client {
+        if colormapFocusClient == managed.client {
             installActiveColormap()
         }
     }
@@ -2153,15 +2162,20 @@ final class WindowManager {
     }
 
     private func handleColormapNotify(_ event: XColormapEvent) {
-        guard let activeClient, let managed = windows[activeClient],
+        guard let colormapFocusClient, let managed = windows[colormapFocusClient],
               managed.colormapWindows.contains(event.window) || event.window == managed.client else {
             return
         }
         installActiveColormap()
     }
 
+    private var colormapFocusClient: Window? {
+        focusConfiguration.colormap == .pointer ? pointerColormapClient : activeClient
+    }
+
     private func installActiveColormap() {
-        guard let activeClient, let managed = windows[activeClient], !managed.minimized else {
+        guard let colormapFocusClient, let managed = windows[colormapFocusClient],
+              !managed.minimized, isVisible(managed) else {
             XInstallColormap(display, XDefaultColormap(display, screen))
             return
         }
@@ -2186,9 +2200,7 @@ final class WindowManager {
         guard !managed.colormapWindows.isEmpty else { return }
         let count = managed.colormapWindows.count
         managed.colormapIndex = (managed.colormapIndex + (backward ? count - 1 : 1)) % count
-        if activeClient != managed.client {
-            activate(managed)
-        } else {
+        if colormapFocusClient == managed.client {
             installActiveColormap()
         }
     }
@@ -2202,7 +2214,8 @@ final class WindowManager {
                     root: root,
                     visual: visual,
                     screen: screen,
-                    workspace: workspace
+                    workspace: workspace,
+                    title: resources.iconBoxTitle
                 )
                 iconBoxes[workspace] = created
                 workspaceForIconBox[created.window] = workspace
@@ -2568,9 +2581,14 @@ final class WindowManager {
             display, root, &rootReturn, &child, &rootX, &rootY, &childX, &childY, &mask
         ) != 0 else { return }
         let client = clientForFrame[child] ?? clientForIcon[child] ?? child
-        guard let managed = windows[client] else { return }
-        if focusConfiguration.keyboard == .pointer { activate(managed, timestamp: lastUserTime) }
-        if focusConfiguration.colormap == .pointer { installActiveColormap() }
+        let managed = windows[client]
+        if focusConfiguration.colormap == .pointer {
+            pointerColormapClient = managed?.client
+            installActiveColormap()
+        }
+        if focusConfiguration.keyboard == .pointer, let managed {
+            activate(managed, timestamp: lastUserTime)
+        }
     }
 
     private func raiseTransientFamily(_ managed: ManagedWindow) {
@@ -2860,9 +2878,13 @@ final class WindowManager {
             saveSession()
             _exit(action == .quit ? 0 : 1)
         case .nextColormap:
-            if let managed { cycleColormap(for: managed, backward: false) }
+            if let target = managed ?? colormapFocusClient.flatMap({ windows[$0] }) {
+                cycleColormap(for: target, backward: false)
+            }
         case .previousColormap:
-            if let managed { cycleColormap(for: managed, backward: true) }
+            if let target = managed ?? colormapFocusClient.flatMap({ windows[$0] }) {
+                cycleColormap(for: target, backward: true)
+            }
         case .focusColor:
             installActiveColormap()
         case .move:
@@ -2946,7 +2968,7 @@ final class WindowManager {
               let client = windows[event.window] != nil ? event.window : clientForFrame[event.window],
               let managed = windows[client] else { return }
         if focusConfiguration.colormap == .pointer {
-            activeClient = managed.client
+            pointerColormapClient = managed.client
             installActiveColormap()
         }
         guard focusConfiguration.keyboard == .pointer else { return }
@@ -2970,6 +2992,11 @@ final class WindowManager {
 
     private func handlePointerLeave(_ event: XCrossingEvent) {
         guard event.mode == 0 else { return }
+        if focusConfiguration.colormap == .pointer, event.detail != 2,
+           pointerColormapClient == (clientForFrame[event.window] ?? event.window) {
+            pointerColormapClient = nil
+            installActiveColormap()
+        }
         focusDelayWork?.cancel()
         focusDelayWork = nil
     }
@@ -3902,6 +3929,8 @@ final class WindowManager {
         }
         updateColormapSubscriptions(for: managed, new: [])
         let wasActive = activeClient == managed.client
+        let hadPointerColormap = pointerColormapClient == managed.client
+        if hadPointerColormap { pointerColormapClient = nil }
         windows.removeValue(forKey: managed.client)
         let anyModifier = UInt32(1 << 15)
         for window in [managed.frame, managed.client] where modalGrabWindows.remove(window) != nil {
@@ -3950,6 +3979,9 @@ final class WindowManager {
         }) {
             activate(next)
         } else if wasActive {
+            installActiveColormap()
+        }
+        if hadPointerColormap, focusConfiguration.colormap == .pointer {
             installActiveColormap()
         }
         saveSession()
