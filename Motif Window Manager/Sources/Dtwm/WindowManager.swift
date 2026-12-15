@@ -732,15 +732,27 @@ final class WindowManager {
         guard XQueryTree(display, root, &rootReturn, &parentReturn, &children, &count) != 0 else { return }
         defer { if let children { XFree(children) } }
         guard let children else { return }
+        var clientIconWindows: Set<Window> = []
+        for index in 0..<Int(count) {
+            let candidate = children[index]
+            guard let hints = XGetWMHints(display, candidate) else { continue }
+            defer { XFree(hints) }
+            if Int(hints.pointee.flags) & (1 << 3) != 0, hints.pointee.icon_window != 0 {
+                clientIconWindows.insert(hints.pointee.icon_window)
+            }
+        }
         for index in 0..<Int(count) {
             let client = children[index]
+            guard !clientIconWindows.contains(client) else { continue }
             guard let attributes = windowAttributes(for: client),
-                  attributes.map_state == 2 else { continue }
+                  attributes.override_redirect == 0 else { continue }
             if isDesktopWindow(client) {
                 registerDesktopWindow(client)
                 continue
             }
-            guard attributes.override_redirect == 0 else { continue }
+            let existingWMState = readLongs(from: client, property: wmState, type: wmState, limit: 2).first
+            let hasRestartIconicState = existingWMState == 3
+            guard attributes.map_state != 0 || hasRestartIconicState else { continue }
             manage(client, attributes: attributes, activateAfterManagement: false)
         }
     }
@@ -931,6 +943,9 @@ final class WindowManager {
         loadSizeHints(for: managed)
         loadColormapWindows(for: managed)
         loadWMHints(for: managed)
+        if readLongs(from: client, property: wmState, type: wmState, limit: 2).first == 3 {
+            managed.minimized = true
+        }
         restoreSessionState(for: managed)
         loadWorkspaceHints(for: managed)
         let constrained = managed.sizeConstraints.constrain(width: clientWidth, height: clientHeight)

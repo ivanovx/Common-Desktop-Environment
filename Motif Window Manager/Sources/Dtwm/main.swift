@@ -229,7 +229,7 @@ private enum StartupLocale {
         // or translated menu strings are loaded.
         _ = "".withCString { setlocale(LC_ALL, $0) }
         _ = "".withCString { setlocale(LC_MESSAGES, $0) }
-        _ = Locale.current.identifier
+        configureXtLanguage()
     }
 }
 

@@ -26,8 +26,8 @@
 
 | C модул | Swift покритие | Статус |
 | --- | --- | --- |
-| `WmMain.c` | `Sources/Dtwm/main.swift`, `WindowManager.swift`, `X11EventLoop.swift` | Пренесен към Swift: locale startup, identity, CLI/resource параметри, multi-screen startup, signal/quit/restart и собствен X11 event loop с маршрутизация към menu/workspace/client/window handlers; Xt app-context и widget dispatch са заменени от Swift/Xlib event loop, тъй като приложението няма Xt widgets |
-| `WmManage.c`, `WmWinConf.c`, `WmWinInfo.c`, `WmWinList.c`, `WmWinState.c` | `WindowManager.swift`, `DtwmCore` | Частично: lifecycle, size-hints recalculation, ConfigureRequest sibling/stacking, WM state transitions, per-event attributes cache и отделни `_NET_CLIENT_LIST`/`_NET_CLIENT_LIST_STACKING` са покрити; остава parity на C transient/withdraw/modal/stack list edge cases и extended Motif/WSM states |
+| `WmMain.c` | `Sources/Dtwm/main.swift`, `WindowManager.swift`, `X11EventLoop.swift`, `XtLocaleBridge.swift` | Locale startup използва реалния `XtSetLanguageProc` през Swift/C interop; останалите startup и event функции са Swift/Xlib, като Xt app-context/widget dispatch е заменен от native Swift event loop |
+| `WmManage.c`, `WmWinConf.c`, `WmWinInfo.c`, `WmWinList.c`, `WmWinState.c` | `WindowManager.swift`, `DtwmCore` | Частично: startup adoption филтрира client icon windows и приема mapped/unviewable и restart-iconic клиенти; lifecycle, size-hints recalculation, ConfigureRequest sibling/stacking, WM state transitions, per-event attributes cache и EWMH client/stacking lists са покрити; остава parity на transient/withdraw/modal edge cases и extended Motif/WSM states |
 | `WmResource.c`, `WmResCvt.c`, `WmResParse.c` | `MwmResources.swift`, `ResourceDatabase.swift`, `MwmConfiguration.swift` | Частично: `-xrm`/application-name matching, app-default/RESOURCE_MANAGER/XENVIRONMENT слоеве и запазване на appearance pixmap/font/save-under стойности са добавени; конверторите към Motif/Xt типове и част от mwmrc семантиките липсват |
 | `WmCDecor.c`, `WmIDecor.c`, `WmGraphics.c`, `WmImage.c` | `FrameRenderer.swift`, `IconWindow.swift`, `IconBitmapCache.swift` | Частично: renderer-ът и форматите не са parity-complete |
 | `WmMenu.c`, `WmFunction.c`, `WmCmd.c` | `PopupMenu.swift`, `MwmConfiguration.swift`, `ClientCommandRegistry.swift` | Частично: липсват действия и Xt/client-command edge case-ове |
@@ -48,8 +48,14 @@ WSM wire protocol,
 
 ## Build и граници на проекта
 
+SwiftPM и CMake са ограничени до Linux; пакетните providers и инструкциите за
+системните X11/Xt/Motif/SM/ICE/Cairo/Xpm зависимости са Linux package-и.
+
 `Package.swift` изгражда Swift executable продукти `mwm`/`dtwm` и `DtwmCore`;
-X11, Cairo и Xpm са системни C модули за interop. `CMakeLists.txt` продължава да
+X11 (`CX11`), Xt (`CXT`), Motif (`CXm`), XSMP (`CSM`), ICE (`CICE`), Cairo и Xpm
+са системни C модули за interop. Наличието на библиотеките позволява Swift/C
+interop, но само по себе си не означава, че CDE session/WSM поведението е пренесено.
+`CMakeLists.txt` продължава да
 изгражда оригиналния C executable `mwm` и `Wsm`. Следователно репозиторият не е
 мигриран изцяло към Swift и все още предлага отделен C build.
 

@@ -4,10 +4,19 @@ Swift + Cairo reimplementation of the CDE Motif window manager. This package is
 kept in the Motif Window Manager directory alongside the original C sources,
 which remain available for reference.
 
-## Build and test
+## Linux build and test
 
-Requires Swift 6, X11 and Xpm development headers, Cairo with Xlib support, and
+Requires Swift 6, X11, Xt, Motif (`libXm`), X Session Management (`libSM`), ICE
+(`libICE`) and Xpm development headers, Cairo with Xlib support, and
 `pkg-config`.
+
+Debian/Ubuntu packages:
+
+```sh
+sudo apt install libx11-dev libxt-dev libmotif-dev libsm-dev libice-dev libxpm-dev libcairo2-dev pkg-config
+```
+
+The Swift package and the legacy CMake build are Linux-only.
 
 ```sh
 swift test

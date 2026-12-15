@@ -1,0 +1,5 @@
+module CSM [system] {
+    header "shim.h"
+    link "SM"
+    export *
+}

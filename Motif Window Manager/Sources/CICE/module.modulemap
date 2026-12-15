@@ -1,0 +1,5 @@
+module CICE [system] {
+    header "shim.h"
+    link "ICE"
+    export *
+}

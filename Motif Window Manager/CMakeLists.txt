@@ -2,6 +2,10 @@ cmake_minimum_required(VERSION 3.25)
 
 project(mwm LANGUAGES C)
 
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "The Motif Window Manager project supports Linux only")
+endif()
+
 
 add_library(CommonFlags INTERFACE)
 
