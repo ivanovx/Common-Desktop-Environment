@@ -16,6 +16,10 @@ public enum JDSTheme {
     public static let workspaceActive: UInt32 = 0x3F6183
     public static let workspaceInactive: UInt32 = 0xB7BABD
 
+    public static let clockFace: UInt32 = 0x15191B
+    public static let clockSegment: UInt32 = 0xE2ECE8
+    public static let clockSegmentOff: UInt32 = 0x303A3C
+
     public static let launch: UInt32 = 0x3E9B27
     public static let launchTop: UInt32 = 0x56B437
     public static let launchBottom: UInt32 = 0x2E7D1B

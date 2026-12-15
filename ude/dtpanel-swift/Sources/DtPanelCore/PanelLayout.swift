@@ -140,18 +140,19 @@ public struct PanelLayout: Equatable, Sendable {
         return PanelLayout(width: x, height: barHeight, items: items)
     }
 
-    /// JDS-style bottom panel: Launch, local date/clock, CDE launch controls,
-    /// active-window buttons and a compact workspace switcher.
+    /// JDS-style bottom panel: Launch, CDE controls, active-window buttons,
+    /// workspace switcher and an LCD clock at the far right.
     public static func dock(_ config: FpConfiguration, metrics m: PanelMetrics,
                             workspaceCount: Int, displayWidth: Int,
                             activeWindowCount: Int) -> PanelLayout {
         let width = max(displayWidth, 1)
         let panelHeight = 26
         let startWidth = min(90, max(76, width / 12))
-        let clockWidth = min(136, max(108, width / 7))
+        let clockWidth = min(112, max(100, width / 9))
         let workspaceCount = max(1, workspaceCount)
         let workspaceWidth = min(width / 3, max(74, workspaceCount * 22 + 8))
-        let workspaceX = max(startWidth + clockWidth, width - workspaceWidth)
+        let clockX = max(startWidth, width - clockWidth)
+        let workspaceX = max(startWidth, clockX - workspaceWidth)
 
         let candidates: [(box: Int, index: Int)] = config.boxes.enumerated().flatMap { boxEntry in
             let boxIndex = boxEntry.offset
@@ -166,14 +167,12 @@ public struct PanelLayout: Equatable, Sendable {
             }
         }
         let controlSlotWidth = min(max(m.iconSize + 8, 24), 32)
-        let availableControlWidth = max(workspaceX - startWidth - clockWidth - 190, 0)
+        let availableControlWidth = max(workspaceX - startWidth - 190, 0)
         let visibleControlCount = min(candidates.count, availableControlWidth / controlSlotWidth)
-        let controlsStart = startWidth + clockWidth
+        let controlsStart = startWidth
         var items: [LayoutItem] = [
             .init(kind: .startButton,
                   rect: Rect(x: 0, y: 0, width: startWidth, height: panelHeight)),
-            .init(kind: .clock,
-                  rect: Rect(x: startWidth, y: 0, width: clockWidth, height: panelHeight)),
         ]
 
         for slot in 0..<visibleControlCount {
@@ -208,12 +207,17 @@ public struct PanelLayout: Equatable, Sendable {
         let workspaceButtonWidth = max(14, min(22, (workspaceWidth - 8) / workspaceCount))
         for index in 0..<workspaceCount {
             let x = workspaceX + 4 + index * workspaceButtonWidth
-            guard x + workspaceButtonWidth <= width - 3 else { break }
+            guard x + workspaceButtonWidth <= clockX - 3 else { break }
             items.append(.init(
                 kind: .workspace(index: index),
                 rect: Rect(x: x, y: 3, width: workspaceButtonWidth, height: panelHeight - 6)
             ))
         }
+
+        items.append(.init(
+            kind: .clock,
+            rect: Rect(x: clockX, y: 0, width: min(clockWidth, width - clockX), height: panelHeight)
+        ))
 
         return PanelLayout(width: width, height: panelHeight, items: items)
     }

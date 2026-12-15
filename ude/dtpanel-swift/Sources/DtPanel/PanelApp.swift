@@ -1030,12 +1030,7 @@ final class PanelApp {
                                  ? RGB(JDSTheme.panelTextLight) : Palette.text)
 
         case .clock:
-            canvas.line(r.x + 2, r.y + 5, r.x + 2, r.maxY - 6, RGB(JDSTheme.panelBorder))
-            canvas.centeredText(
-                DateFormatting.format(snap.now, "%a %b %e, %I:%M %p"),
-                in: Rect(x: r.x + 5, y: r.y, width: max(1, r.width - 7), height: r.height),
-                Palette.text
-            )
+            drawLCDClock(r, snap.now)
 
         case .subpanelArrow:
             let isOpen = popup?.owner == item.kind
@@ -1135,6 +1130,50 @@ final class PanelApp {
         }
         hand(angles.hour, radius * 0.5, width: 2)
         hand(angles.minute, radius * 0.8, width: 1)
+    }
+
+    private func drawLCDClock(_ r: Rect, _ now: Date) {
+        let face = Rect(x: r.x + 3, y: 2, width: max(1, r.width - 6), height: r.height - 4)
+        canvas.fill(face, RGB(JDSTheme.clockFace))
+        canvas.bevel(face, base: RGB(JDSTheme.panelBorder), raised: false, thickness: 1)
+
+        let value = DateFormatting.format(now, "%H:%M:%S")
+        let digitWidth = 12
+        let digitHeight = 18
+        let colonWidth = 5
+        let textWidth = value.reduce(0) { $0 + ($1 == ":" ? colonWidth : digitWidth) + 1 } - 1
+        var x = face.x + max(2, (face.width - textWidth) / 2)
+        let y = face.y + max(1, (face.height - digitHeight) / 2)
+        let masks: [Character: UInt8] = [
+            "0": 0b0111111, "1": 0b0000110, "2": 0b1011011, "3": 0b1001111,
+            "4": 0b1100110, "5": 0b1101101, "6": 0b1111101, "7": 0b0000111,
+            "8": 0b1111111, "9": 0b1101111,
+        ]
+
+        for character in value {
+            if character == ":" {
+                let dot = RGB(JDSTheme.clockSegment)
+                canvas.fill(Rect(x: x + 1, y: y + 5, width: 2, height: 2), dot)
+                canvas.fill(Rect(x: x + 1, y: y + 12, width: 2, height: 2), dot)
+                x += colonWidth + 1
+                continue
+            }
+
+            let mask = masks[character] ?? 0
+            let segments: [(UInt8, Rect)] = [
+                (0b0000001, Rect(x: x + 2, y: y, width: 8, height: 2)),
+                (0b0000010, Rect(x: x + 9, y: y + 2, width: 2, height: 6)),
+                (0b0000100, Rect(x: x + 9, y: y + 10, width: 2, height: 6)),
+                (0b0001000, Rect(x: x + 2, y: y + 16, width: 8, height: 2)),
+                (0b0010000, Rect(x: x + 1, y: y + 10, width: 2, height: 6)),
+                (0b0100000, Rect(x: x + 1, y: y + 2, width: 2, height: 6)),
+                (0b1000000, Rect(x: x + 2, y: y + 8, width: 8, height: 2)),
+            ]
+            for (bit, segment) in segments {
+                canvas.fill(segment, RGB(mask & bit == bit ? JDSTheme.clockSegment : JDSTheme.clockSegmentOff))
+            }
+            x += digitWidth + 1
+        }
     }
 
     private func drawDate(_ r: Rect, _ now: Date, format: String?) {
