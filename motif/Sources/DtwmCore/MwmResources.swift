@@ -99,6 +99,12 @@ public struct MwmResources: Sendable {
     public var bottomShadowColor: String?
     public var activeTopShadowColor: String?
     public var activeBottomShadowColor: String?
+    public var backgroundPixmap: String?
+    public var activeBackgroundPixmap: String?
+    public var topShadowPixmap: String?
+    public var bottomShadowPixmap: String?
+    public var activeTopShadowPixmap: String?
+    public var activeBottomShadowPixmap: String?
 
     public var backdropDirectories: String?
     public var blinkOnExec = false
@@ -456,6 +462,12 @@ public struct MwmResources: Sendable {
         case "bottomshadowcolor": bottomShadowColor = value
         case "activetopshadowcolor": activeTopShadowColor = value
         case "activebottomshadowcolor": activeBottomShadowColor = value
+        case "backgroundpixmap": backgroundPixmap = value
+        case "activebackgroundpixmap": activeBackgroundPixmap = value
+        case "topshadowpixmap": topShadowPixmap = value
+        case "bottomshadowpixmap": bottomShadowPixmap = value
+        case "activetopshadowpixmap": activeTopShadowPixmap = value
+        case "activebottomshadowpixmap": activeBottomShadowPixmap = value
         default:
             if Self.resourceNames.contains(where: { $0.lowercased() == name }) {
                 additionalResources[name] = value
