@@ -30,6 +30,23 @@ private enum XEventKind {
     static let clientMessage: Int32 = 33
 }
 
+// WmSignal.c performs this cleanup from its fatal POSIX signal handler.
+// Keep only the primary display here: the handler must be a C-compatible
+// function and cannot capture a WindowManager instance.
+private var fatalSignalDisplay: OpaquePointer?
+
+private func restoreXFocusAndReraise(_ signalNumber: Int32) {
+    if let display = fatalSignalDisplay {
+        XSetInputFocus(display, 1, 1, 0) // PointerRoot / RevertToPointerRoot / CurrentTime
+        XSync(display, 0)
+        XCloseDisplay(display)
+        fatalSignalDisplay = nil
+    }
+    _ = signal(signalNumber, SIG_DFL)
+    _ = raise(signalNumber)
+    _exit(128 + signalNumber)
+}
+
 private enum XEventMask {
     static let buttonPress = 1 << 2
     static let buttonRelease = 1 << 3
@@ -194,6 +211,7 @@ final class WindowManager {
     private var iconPlaces: [Window: Int] = [:]
     private var windows: [Window: ManagedWindow] = [:]
     private var windowOrder: [Window] = []
+    private var clientListOrder: [Window] = []
     private var desktopWindows: Set<Window> = []
     private var clientForFrame: [Window: Window] = [:]
     private var clientForIcon: [Window: Window] = [:]
@@ -238,6 +256,7 @@ final class WindowManager {
     private let wmState: Atom
     private let netSupported: Atom
     private let netClientList: Atom
+    private let netClientListStacking: Atom
     private let netActiveWindow: Atom
     private let netWmName: Atom
     private let utf8String: Atom
@@ -397,6 +416,7 @@ final class WindowManager {
         wmState = XInternAtom(display, "WM_STATE", 0)
         netSupported = XInternAtom(display, "_NET_SUPPORTED", 0)
         netClientList = XInternAtom(display, "_NET_CLIENT_LIST", 0)
+        netClientListStacking = XInternAtom(display, "_NET_CLIENT_LIST_STACKING", 0)
         netActiveWindow = XInternAtom(display, "_NET_ACTIVE_WINDOW", 0)
         netWmName = XInternAtom(display, "_NET_WM_NAME", 0)
         utf8String = XInternAtom(display, "UTF8_STRING", 0)
@@ -556,6 +576,7 @@ final class WindowManager {
         selectionOwners.removeAll()
         XDeleteProperty(display, root, netSupported)
         XDeleteProperty(display, root, netClientList)
+        XDeleteProperty(display, root, netClientListStacking)
         XDeleteProperty(display, root, netActiveWindow)
         XDeleteProperty(display, root, netSupportingWmCheck)
         XSelectInput(display, root, 0)
@@ -564,6 +585,15 @@ final class WindowManager {
 
     private func installXErrorHandler() {
         let wmName = applicationIdentity
+        if fatalSignalDisplay == nil {
+            fatalSignalDisplay = display
+            for signalNumber in [SIGILL, SIGFPE, SIGBUS, SIGSEGV] {
+                _ = signal(signalNumber, restoreXFocusAndReraise)
+            }
+            #if canImport(Glibc)
+            _ = signal(SIGSYS, restoreXFocusAndReraise)
+            #endif
+        }
         _ = XSetErrorHandler { display, error in
             guard let display, let error else { return 0 }
             let code = error.pointee.error_code
@@ -639,6 +669,7 @@ final class WindowManager {
         let names = [
             "_NET_SUPPORTED",
             "_NET_CLIENT_LIST",
+            "_NET_CLIENT_LIST_STACKING",
             "_NET_ACTIVE_WINDOW",
             "_NET_WM_STATE",
             "_NET_WM_STATE_MAXIMIZED_VERT",
@@ -907,6 +938,7 @@ final class WindowManager {
         managed.clientHeight = constrained.height
         windows[client] = managed
         windowOrder.append(client)
+        clientListOrder.append(client)
         clientForFrame[frame] = client
         installModalGrab()
         applyGeometry(managed, frame: FrameRect(x: Int(framePosition.x), y: Int(framePosition.y),
@@ -997,6 +1029,7 @@ final class WindowManager {
                 configureMask |= UInt32(1 << 5) // CWSibling
             }
             XConfigureWindow(display, managed.frame, configureMask, &changes)
+            publishClientStackingList()
         }
     }
 
@@ -1274,6 +1307,26 @@ final class WindowManager {
             }
         } else if event.atom == wmNormalHints {
             loadSizeHints(for: managed)
+            let constrained = managed.sizeConstraints.constrain(
+                width: managed.clientWidth,
+                height: managed.clientHeight
+            )
+            if constrained.width != managed.clientWidth || constrained.height != managed.clientHeight {
+                managed.clientWidth = constrained.width
+                managed.clientHeight = constrained.height
+                if managed.restoreGeometry != nil {
+                    resizeMaximized(managed)
+                } else {
+                    let frame = currentFrameRect(managed)
+                    applyGeometry(managed, frame: FrameRect(
+                        x: frame.x,
+                        y: frame.y,
+                        width: managed.layout.frameWidth,
+                        height: managed.layout.frameHeight
+                    ))
+                }
+                draw(managed)
+            }
         } else if event.atom == wmHints {
             loadWMHints(for: managed)
         } else if event.atom == dtWorkspaceHints {
@@ -1807,6 +1860,7 @@ final class WindowManager {
                 Int32(buffer.count)
             )
         }
+        publishClientStackingList()
     }
 
     private func publishAllowedActions(_ managed: ManagedWindow) {
@@ -1902,12 +1956,39 @@ final class WindowManager {
     }
 
     private func publishClientList() {
-        let clients = (Array(windows.keys) + Array(desktopWindows)).sorted()
+        let clients = clientListOrder.filter { windows[$0] != nil } + desktopWindows.sorted()
+        writeWindowList(clients, property: netClientList)
+        publishClientStackingList()
+    }
+
+    private func publishClientStackingList() {
+        var rootReturn: Window = 0
+        var parentReturn: Window = 0
+        var children: UnsafeMutablePointer<Window>?
+        var count: UInt32 = 0
+        var stacking: [Window] = []
+        if XQueryTree(display, root, &rootReturn, &parentReturn, &children, &count) != 0 {
+            if let children {
+                defer { XFree(children) }
+                for index in 0..<Int(count) {
+                    let child = children[index]
+                    if let client = clientForFrame[child], windows[client] != nil {
+                        stacking.append(client)
+                    } else if desktopWindows.contains(child) {
+                        stacking.append(child)
+                    }
+                }
+            }
+        }
+        writeWindowList(stacking, property: netClientListStacking)
+    }
+
+    private func writeWindowList(_ clients: [Window], property: Atom) {
         clients.withUnsafeBufferPointer { buffer in
             _ = XChangeProperty(
                 display,
                 root,
-                netClientList,
+                property,
                 Atom(33),
                 32,
                 0,
@@ -2774,7 +2855,7 @@ final class WindowManager {
                 XRestackWindows(display, base, Int32(buffer.count))
             }
         }
-
+        publishClientStackingList()
     }
 
     private func moveWindowsToStackEnd(_ clients: [Window]) {
@@ -3090,6 +3171,7 @@ final class WindowManager {
                 XLowerWindow(display, managed.frame)
                 windowOrder.removeAll { $0 == managed.client }
                 windowOrder.insert(managed.client, at: 0)
+                publishClientStackingList()
             }
         case .raise:
             if let managed { raiseTransientFamily(managed) }
@@ -3110,6 +3192,7 @@ final class WindowManager {
                     } else {
                         raiseTransientFamily(managed)
                     }
+                    publishClientStackingList()
                 }
             }
         case .kill:
@@ -4329,6 +4412,7 @@ final class WindowManager {
             XUngrabButton(display, 0, anyModifier, window)
         }
         windowOrder.removeAll { $0 == managed.client }
+        clientListOrder.removeAll { $0 == managed.client }
         if let icon = managed.icon {
             clientForIcon.removeValue(forKey: icon.window)
             icon.close()
