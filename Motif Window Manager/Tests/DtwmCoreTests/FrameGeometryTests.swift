@@ -72,3 +72,44 @@ final class WorkspaceStateTests: XCTestCase {
         XCTAssertEqual(WorkspaceState(count: 0).count, 1)
     }
 }
+
+final class WindowLifecycleTests: XCTestCase {
+    func testNormalIconicWithdrawRestoreTransitions() {
+        var lifecycle = WindowLifecycle(state: .withdrawn)
+        XCTAssertTrue(lifecycle.manage(initialState: .normal))
+        XCTAssertEqual(lifecycle.state, .normal)
+        XCTAssertTrue(lifecycle.minimize())
+        XCTAssertEqual(lifecycle.state, .iconic)
+        XCTAssertTrue(lifecycle.restore())
+        XCTAssertEqual(lifecycle.state, .normal)
+        XCTAssertTrue(lifecycle.withdraw())
+        XCTAssertEqual(lifecycle.state, .withdrawn)
+    }
+
+    func testRestartAdoptionCanBeginIconic() {
+        var lifecycle = WindowLifecycle(state: .withdrawn)
+        XCTAssertTrue(lifecycle.manage(initialState: .iconic))
+        XCTAssertTrue(lifecycle.isManaged)
+        XCTAssertTrue(lifecycle.isIconic)
+    }
+
+    func testIllegalAndRepeatedTransitionsAreRejected() {
+        var lifecycle = WindowLifecycle(state: .withdrawn)
+        XCTAssertFalse(lifecycle.minimize())
+        XCTAssertFalse(lifecycle.restore())
+        XCTAssertTrue(lifecycle.mapRequested())
+        XCTAssertFalse(lifecycle.mapRequested())
+        XCTAssertTrue(lifecycle.destroy())
+        XCTAssertFalse(lifecycle.restore())
+        XCTAssertFalse(lifecycle.withdraw())
+        XCTAssertFalse(lifecycle.destroy())
+    }
+
+    func testDestroyIsTerminalFromIconicState() {
+        var lifecycle = WindowLifecycle(state: .iconic)
+        XCTAssertTrue(lifecycle.destroy())
+        XCTAssertTrue(lifecycle.isTerminal)
+        XCTAssertFalse(lifecycle.isManaged)
+        XCTAssertFalse(lifecycle.minimize())
+    }
+}

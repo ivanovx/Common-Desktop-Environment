@@ -142,7 +142,20 @@ private final class ManagedWindow {
     var pixmapWidth = 0
     var pixmapHeight = 0
     var active = false
-    var minimized = false
+    var lifecycle = WindowLifecycle(state: .withdrawn)
+    var minimized: Bool {
+        get { lifecycle.isIconic }
+        set {
+            if newValue {
+                if lifecycle.state == .withdrawn { _ = lifecycle.manage(initialState: .iconic) }
+                else { _ = lifecycle.minimize() }
+            } else if lifecycle.state == .withdrawn {
+                _ = lifecycle.manage(initialState: .normal)
+            } else {
+                _ = lifecycle.restore()
+            }
+        }
+    }
     var workspace: Int?
     var occupiedWorkspaces: Set<Int>?
     var transientFor: Window?
@@ -948,6 +961,9 @@ final class WindowManager {
         }
         restoreSessionState(for: managed)
         loadWorkspaceHints(for: managed)
+        if managed.lifecycle.state == .withdrawn {
+            _ = managed.lifecycle.manage(initialState: .normal)
+        }
         let constrained = managed.sizeConstraints.constrain(width: clientWidth, height: clientHeight)
         managed.clientWidth = constrained.width
         managed.clientHeight = constrained.height
@@ -4403,6 +4419,7 @@ final class WindowManager {
     }
 
     private func unmanage(_ managed: ManagedWindow, destroyed: Bool) {
+        guard managed.lifecycle.isManaged else { return }
         if drag?.client == managed.client {
             let wasInteractivePlacement = drag?.interactivePlacement == true
             drag = nil
@@ -4476,5 +4493,7 @@ final class WindowManager {
             installActiveColormap()
         }
         if !isShuttingDown { saveSession() }
+        if destroyed { _ = managed.lifecycle.destroy() }
+        else { _ = managed.lifecycle.withdraw() }
     }
 }

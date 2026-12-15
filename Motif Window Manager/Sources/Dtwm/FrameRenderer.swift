@@ -71,20 +71,28 @@ final class FrameRenderer {
         let bottom = active ? palette.activeBottom : palette.inactiveBottom
 
         cairo_set_operator(context, CAIRO_OPERATOR_SOURCE)
-        setSource(context, palette.border)
-        cairo_rectangle(context, 0, 0, w, h)
-        cairo_fill(context)
-        roundedRectangle(context, x: 0.5, y: 0.5, width: w - 1, height: h - 1, radius: 5)
-        cairo_fill(context)
+        if policy.hasBorder {
+            setSource(context, palette.border)
+            cairo_rectangle(context, 0, 0, w, h)
+            cairo_fill(context)
+            roundedRectangle(context, x: 0.5, y: 0.5, width: w - 1, height: h - 1, radius: 5)
+            cairo_fill(context)
+        } else {
+            setSource(context, body)
+            cairo_rectangle(context, 0, 0, w, h)
+            cairo_fill(context)
+        }
 
         cairo_set_operator(context, CAIRO_OPERATOR_OVER)
-        setSource(context, palette.highlight)
-        cairo_set_line_width(context, 1)
-        cairo_move_to(context, 2, h - 3)
-        cairo_line_to(context, 2, 5)
-        cairo_curve_to(context, 2, 3, 3, 2, 5, 2)
-        cairo_line_to(context, w - 5, 2)
-        cairo_stroke(context)
+        if policy.hasBorder {
+            setSource(context, palette.highlight)
+            cairo_set_line_width(context, 1)
+            cairo_move_to(context, 2, h - 3)
+            cairo_line_to(context, 2, 5)
+            cairo_curve_to(context, 2, 3, 3, 2, 5, 2)
+            cairo_line_to(context, w - 5, 2)
+            cairo_stroke(context)
+        }
 
         setSource(context, body)
         cairo_rectangle(context, border, border + titleHeight, w - border * 2, h - titleHeight - border * 2)
@@ -112,12 +120,14 @@ final class FrameRenderer {
             }
         }
 
-        setSource(context, palette.shadow)
-        cairo_set_line_width(context, 1)
-        cairo_move_to(context, border, h - 2)
-        cairo_line_to(context, w - border, h - 2)
-        cairo_line_to(context, w - 2, h - border)
-        cairo_stroke(context)
+        if policy.hasBorder {
+            setSource(context, palette.shadow)
+            cairo_set_line_width(context, 1)
+            cairo_move_to(context, border, h - 2)
+            cairo_line_to(context, w - border, h - 2)
+            cairo_line_to(context, w - 2, h - border)
+            cairo_stroke(context)
+        }
     }
 
     private func drawTitle(
@@ -200,9 +210,15 @@ final class FrameRenderer {
     private func palette(overriding resources: MwmResources, active: Bool) -> WindowPalette {
         return WindowPalette(
             activeTop: resolveColor(resources.activeAppearanceBackground, fallback: palette.activeTop),
-            activeBottom: resolveColor(resources.activeAppearanceBackground, fallback: palette.activeBottom),
+            activeBottom: resolveColor(
+                resources.activeBottomShadowColor ?? resources.activeAppearanceBackground,
+                fallback: palette.activeBottom
+            ),
             inactiveTop: resolveColor(resources.appearanceBackground, fallback: palette.inactiveTop),
-            inactiveBottom: resolveColor(resources.appearanceBackground, fallback: palette.inactiveBottom),
+            inactiveBottom: resolveColor(
+                resources.bottomShadowColor ?? resources.appearanceBackground,
+                fallback: palette.inactiveBottom
+            ),
             border: palette.border,
             highlight: resolveColor(
                 active ? resources.activeTopShadowColor : resources.topShadowColor,

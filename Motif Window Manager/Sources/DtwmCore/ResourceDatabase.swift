@@ -103,7 +103,17 @@ public struct ResourceDatabase: Sendable {
             nextTight = true
             sawBinding = false
         }
+        var escaping = false
         for character in specification {
+            if escaping {
+                current.append(character)
+                escaping = false
+                continue
+            }
+            if character == "\\" {
+                escaping = true
+                continue
+            }
             switch character {
             case ".":
                 flush()
@@ -119,6 +129,7 @@ public struct ResourceDatabase: Sendable {
                 current.append(character)
             }
         }
+        if escaping { current.append("\\") }
         flush()
         guard !components.isEmpty, !components.contains("") else { return nil }
         return Entry(components: components, tight: tight, value: value)
@@ -148,13 +159,28 @@ public struct ResourceDatabase: Sendable {
             let line = rawLine.replacingOccurrences(of: "\r", with: "")
             let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
             guard !trimmed.isEmpty, trimmed.first != "!", trimmed.first != "#",
-                  let colon = trimmed.firstIndex(of: ":") else { continue }
+                  let colon = firstUnescapedColon(in: trimmed) else { continue }
             let specification = String(trimmed[..<colon]).replacingOccurrences(of: "\u{0}", with: "")
             let rawValue = trimmed[trimmed.index(after: colon)...]
                 .drop(while: { $0 == " " || $0 == "\t" })
             result.append((specification, unescape(String(rawValue))))
         }
         return result
+    }
+
+    private static func firstUnescapedColon(in text: Substring) -> String.Index? {
+        var escaping = false
+        for index in text.indices {
+            let character = text[index]
+            if escaping {
+                escaping = false
+            } else if character == "\\" {
+                escaping = true
+            } else if character == ":" {
+                return index
+            }
+        }
+        return nil
     }
 
     private static func unescape(_ value: String) -> String {
