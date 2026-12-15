@@ -5,11 +5,13 @@ import DtwmCore
 final class FrameRenderer {
     private let display: OpaquePointer
     private let visual: UnsafeMutablePointer<Visual>
+    private let colormap: Colormap
     private let palette: WindowPalette
 
-    init(display: OpaquePointer, visual: UnsafeMutablePointer<Visual>) {
+    init(display: OpaquePointer, visual: UnsafeMutablePointer<Visual>, screen: Int32) {
         self.display = display
         self.visual = visual
+        colormap = XDefaultColormap(display, screen)
         palette = WindowPalette()
     }
 
@@ -20,6 +22,7 @@ final class FrameRenderer {
         height: Int,
         active: Bool,
         policy: MotifWindowPolicy,
+        resources: MwmResources,
         pressedControl: FrameControl? = nil
     ) {
         guard width > 0, height > 0 else { return }
@@ -38,6 +41,7 @@ final class FrameRenderer {
             height: height,
             active: active,
             policy: policy,
+            palette: palette(overriding: resources),
             pressedControl: pressedControl
         )
         cairo_surface_flush(surface)
@@ -50,6 +54,7 @@ final class FrameRenderer {
         height: Int,
         active: Bool,
         policy: MotifWindowPolicy,
+        palette: WindowPalette,
         pressedControl: FrameControl?
     ) {
         let metrics = policy.metrics
@@ -95,9 +100,10 @@ final class FrameRenderer {
             cairo_line_to(context, w - border - 3, border + 1)
             cairo_stroke(context)
 
-            drawTitle(context, title, width: width, metrics: metrics)
+            drawTitle(context, title, width: width, metrics: metrics, palette: palette)
             for control in FrameControl.allCases where policy.shows(control) {
-                drawControl(context, control, width: width, metrics: metrics, pressed: control == pressedControl)
+                drawControl(context, control, width: width, metrics: metrics,
+                            palette: palette, pressed: control == pressedControl)
             }
         }
 
@@ -109,7 +115,13 @@ final class FrameRenderer {
         cairo_stroke(context)
     }
 
-    private func drawTitle(_ context: OpaquePointer, _ title: String, width: Int, metrics: FrameMetrics) {
+    private func drawTitle(
+        _ context: OpaquePointer,
+        _ title: String,
+        width: Int,
+        metrics: FrameMetrics,
+        palette: WindowPalette
+    ) {
         let titleHeight = metrics.titleHeight
         cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
         cairo_set_font_size(context, 12)
@@ -135,6 +147,7 @@ final class FrameRenderer {
         _ control: FrameControl,
         width: Int,
         metrics: FrameMetrics,
+        palette: WindowPalette,
         pressed: Bool
     ) {
         let titleHeight = metrics.titleHeight
@@ -177,6 +190,37 @@ final class FrameRenderer {
 
     private func setSource(_ context: OpaquePointer, _ color: RGBColor) {
         cairo_set_source_rgb(context, color.red, color.green, color.blue)
+    }
+
+    private func palette(overriding resources: MwmResources) -> WindowPalette {
+        let inactive = resolveColor(resources.appearanceBackground, fallback: palette.inactiveTop)
+        let active = resolveColor(resources.activeAppearanceBackground, fallback: palette.activeTop)
+        return WindowPalette(
+            activeTop: active,
+            activeBottom: active,
+            inactiveTop: inactive,
+            inactiveBottom: inactive,
+            border: palette.border,
+            highlight: resolveColor(resources.activeTopShadowColor, fallback: palette.highlight),
+            shadow: resolveColor(resources.activeBottomShadowColor, fallback: palette.shadow),
+            titleText: resolveColor(
+                resources.activeAppearanceForeground ?? resources.appearanceForeground,
+                fallback: palette.titleText
+            )
+        )
+    }
+
+    private func resolveColor(_ name: String?, fallback: RGBColor) -> RGBColor {
+        guard let name, !name.isEmpty else { return fallback }
+        var color = XColor()
+        guard name.withCString({ XParseColor(display, colormap, $0, &color) }) != 0 else {
+            return fallback
+        }
+        return RGBColor(
+            red: Double(color.red) / Double(UInt16.max),
+            green: Double(color.green) / Double(UInt16.max),
+            blue: Double(color.blue) / Double(UInt16.max)
+        )
     }
 
     private func roundedRectangle(

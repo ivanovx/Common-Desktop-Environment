@@ -83,6 +83,14 @@ public struct MwmResources: Sendable {
     public var clientIconImage: String?
     public var clientFocusAutoRaise = false
     public var clientWindowMenu: String?
+    public var appearanceBackground: String?
+    public var appearanceForeground: String?
+    public var activeAppearanceBackground: String?
+    public var activeAppearanceForeground: String?
+    public var topShadowColor: String?
+    public var bottomShadowColor: String?
+    public var activeTopShadowColor: String?
+    public var activeBottomShadowColor: String?
 
     public var backdropDirectories: String?
     public var blinkOnExec = false
@@ -205,7 +213,8 @@ public struct MwmResources: Sendable {
         "rootButtonClick", "secondariesOnTop", "sessionVersion", "sessionClientDB", "showNames",
         "useFrontPanel", "useWindowOutline", "dtLite", "absentMapBehavior", "ignoreWMSaveHints",
         "initialWorkspace", "matteWidth", "usePPosition", "workspaceCount", "workspaceList",
-        "helpDirectory",
+        "helpDirectory", "background", "foreground", "activeBackground", "activeForeground",
+        "topShadowColor", "bottomShadowColor", "activeTopShadowColor", "activeBottomShadowColor",
     ]
 
     private mutating func apply(name: String, value rawValue: String) {
@@ -335,6 +344,14 @@ public struct MwmResources: Sendable {
         case "workspacelist":
             workspaceList = value.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
         case "helpdirectory": helpDirectory = Self.expandPath(value)
+        case "background": appearanceBackground = value
+        case "foreground": appearanceForeground = value
+        case "activebackground": activeAppearanceBackground = value
+        case "activeforeground": activeAppearanceForeground = value
+        case "topshadowcolor": topShadowColor = value
+        case "bottomshadowcolor": bottomShadowColor = value
+        case "activetopshadowcolor": activeTopShadowColor = value
+        case "activebottomshadowcolor": activeBottomShadowColor = value
         default:
             break
         }

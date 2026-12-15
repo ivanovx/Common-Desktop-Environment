@@ -81,6 +81,7 @@ private struct DragOperation {
     let startRootX: Int
     let startRootY: Int
     let initial: FrameRect
+    var latest: FrameRect
 }
 
 private final class ManagedWindow {
@@ -173,6 +174,7 @@ final class WindowManager {
     private var focusConfiguration = FocusConfiguration()
     private var resources = MwmResources()
     private var resourceDatabase = ""
+    private var modalGrabWindows: Set<Window> = []
     private var focusPriority: UInt64 = 0
     private var focusDelayWork: DispatchWorkItem?
     private var iconBoxes: [Int: IconBox] = [:]
@@ -296,7 +298,7 @@ final class WindowManager {
         }
         self.visual = visual
         depth = XDefaultDepth(display, screen)
-        renderer = FrameRenderer(display: display, visual: visual)
+        renderer = FrameRenderer(display: display, visual: visual, screen: screen)
         feedback = FeedbackWindow(display: display, visual: visual)
         wmProtocols = XInternAtom(display, "WM_PROTOCOLS", 0)
         wmDeleteWindow = XInternAtom(display, "WM_DELETE_WINDOW", 0)
@@ -803,6 +805,15 @@ final class WindowManager {
 
     private func handleButtonPress(_ event: XButtonEvent) {
         lastUserTime = event.time
+        if modalGrabWindows.contains(event.window) {
+            if let modal = windowOrder.reversed().compactMap({ windows[$0] }).first(where: {
+                $0.policy.inputMode != .modeless && !$0.minimized && isVisible($0)
+            }) {
+                activate(modal, timestamp: event.time)
+            }
+            XAllowEvents(display, 0, event.time)
+            return
+        }
         if event.window == root,
            let binding = configuredButtonBinding(for: event, context: .root) {
             execute(binding.action, for: nil, timestamp: event.time)
@@ -864,15 +875,17 @@ final class WindowManager {
                 mode: mode,
                 startRootX: Int(event.x_root),
                 startRootY: Int(event.y_root),
-                initial: geometry
+                initial: geometry,
+                latest: geometry
             )
             showFeedback(for: managed, geometry: geometry)
         }
     }
 
     private func handleButtonRelease(_ event: XButtonEvent) {
-        if drag != nil {
-            drag = nil
+        if let drag {
+            if let managed = windows[drag.client] { commitDragGeometry(drag, managed: managed) }
+            self.drag = nil
             feedback.hide()
             XUngrabPointer(display, 0)
             repairPointerFocus()
@@ -911,10 +924,11 @@ final class WindowManager {
                 width: drag.initial.width,
                 height: drag.initial.height
             )
-            applyGeometry(
-                managed,
-                frame: position
-            )
+            if resources.moveOpaque {
+                applyGeometry(managed, frame: position)
+            }
+            drag.latest = position
+            self.drag = drag
             showFeedback(for: managed, geometry: position)
         case .resize(let edges):
             let metrics = managed.policy.metrics
@@ -930,15 +944,20 @@ final class WindowManager {
                 width: newFrame.width - metrics.border * 2,
                 height: newFrame.height - metrics.titleHeight - metrics.border * 2
             )
-            managed.clientWidth = constrained.width
-            managed.clientHeight = constrained.height
-            let width = managed.layout.frameWidth
-            let height = managed.layout.frameHeight
+            let width = constrained.width + metrics.border * 2
+            let height = constrained.height + metrics.titleHeight + metrics.border * 2
             let x = edges.left ? drag.initial.maxX - width : newFrame.x
             let y = edges.top ? drag.initial.maxY - height : newFrame.y
-            applyGeometry(managed, frame: FrameRect(x: x, y: y, width: width, height: height))
-            draw(managed)
-            showFeedback(for: managed, geometry: FrameRect(x: x, y: y, width: width, height: height))
+            let target = FrameRect(x: x, y: y, width: width, height: height)
+            if resources.moveOpaque {
+                managed.clientWidth = constrained.width
+                managed.clientHeight = constrained.height
+                applyGeometry(managed, frame: target)
+                draw(managed)
+            }
+            drag.latest = target
+            self.drag = drag
+            showFeedback(for: managed, geometry: target)
         }
     }
 
@@ -977,7 +996,8 @@ final class WindowManager {
                 iconBoxes[managed.workspace ?? workspaces.current]?.add(
                     client: managed.client,
                     title: managed.title,
-                    pixmap: managed.iconPixmap
+                    pixmap: managed.iconPixmap,
+                    mask: managed.iconMask
                 )
             }
         } else if event.atom == wmNormalHints {
@@ -1260,6 +1280,7 @@ final class WindowManager {
             height: layout.frameHeight,
             active: managed.active,
             policy: managed.policy,
+            resources: managed.clientResources,
             pressedControl: pressed
         )
         present(managed)
@@ -2008,7 +2029,12 @@ final class WindowManager {
                 workspaceForIconBox[created.window] = workspace
                 return created
             }()
-            box.add(client: managed.client, title: managed.title, pixmap: managed.iconPixmap)
+            box.add(
+                client: managed.client,
+                title: managed.title,
+                pixmap: managed.iconPixmap,
+                mask: managed.iconMask
+            )
             if workspace == workspaces.current { box.show() }
             return
         }
@@ -2271,11 +2297,11 @@ final class WindowManager {
     }
 
     private func installModalGrab(for managed: ManagedWindow) {
-        XUngrabButton(display, 0, 0, root)
-        for candidate in windows.values {
-            XUngrabButton(display, 0, 0, candidate.frame)
-            XUngrabButton(display, 0, 0, candidate.client)
+        let anyModifier = UInt32(1 << 15)
+        for window in modalGrabWindows {
+            XUngrabButton(display, 0, anyModifier, window)
         }
+        modalGrabWindows.removeAll()
         guard managed.policy.inputMode != .modeless else {
             return
         }
@@ -2286,10 +2312,13 @@ final class WindowManager {
             allowed = Set(transientTree(of: managed).map(\.client))
         }
         for candidate in windows.values where !allowed.contains(candidate.client) {
-            XGrabButton(
-                display, 0, 0, candidate.frame, 0,
-                1 << 2 | 1 << 6, 1, 1, 0, 0
-            )
+            for window in [candidate.frame, candidate.client] {
+                XGrabButton(
+                    display, 0, anyModifier, window, 0,
+                    UInt32(XEventMask.buttonPress), 1, 1, 0, 0
+                )
+                modalGrabWindows.insert(window)
+            }
         }
     }
 
@@ -2384,13 +2413,14 @@ final class WindowManager {
         guard let drag, let managed = windows[drag.client] else { return }
         let key = XKeycodeToKeysym(display, KeyCode(truncatingIfNeeded: event.keycode), 0)
         if key == XStringToKeysym("Escape") {
-            applyGeometry(managed, frame: drag.initial)
+            restoreDragGeometry(drag, managed: managed)
             self.drag = nil
             feedback.hide()
             XUngrabPointer(display, event.time)
             return
         }
         if key == XStringToKeysym("Return") {
+            commitDragGeometry(drag, managed: managed)
             self.drag = nil
             feedback.hide()
             XUngrabPointer(display, event.time)
@@ -2406,7 +2436,7 @@ final class WindowManager {
         if key == XStringToKeysym("Up") { y = -amount }
         if key == XStringToKeysym("Down") { y = amount }
         guard x != 0 || y != 0 else { return }
-        let current = currentFrameRect(managed)
+        let current = resources.moveOpaque ? currentFrameRect(managed) : drag.latest
         switch drag.mode {
         case .move:
             let newRect = FrameRect(
@@ -2415,7 +2445,9 @@ final class WindowManager {
                 width: current.width,
                 height: current.height
             )
-            applyGeometry(managed, frame: newRect)
+            if resources.moveOpaque { applyGeometry(managed, frame: newRect) }
+            drag.latest = newRect
+            self.drag = drag
             showFeedback(for: managed, geometry: newRect)
         case .resize(let edges):
             let metrics = managed.policy.metrics
@@ -2439,12 +2471,39 @@ final class WindowManager {
                 width: constrained.width + metrics.border * 2,
                 height: constrained.height + metrics.titleHeight + metrics.border * 2
             )
-            managed.clientWidth = constrained.width
-            managed.clientHeight = constrained.height
-            applyGeometry(managed, frame: final)
-            draw(managed)
+            if resources.moveOpaque {
+                managed.clientWidth = constrained.width
+                managed.clientHeight = constrained.height
+                applyGeometry(managed, frame: final)
+                draw(managed)
+            }
+            drag.latest = final
+            self.drag = drag
             showFeedback(for: managed, geometry: final)
         }
+    }
+
+    private func commitDragGeometry(_ operation: DragOperation, managed: ManagedWindow) {
+        guard !resources.moveOpaque else { return }
+        let metrics = managed.policy.metrics
+        managed.clientWidth = max(1, operation.latest.width - metrics.border * 2)
+        managed.clientHeight = max(
+            1,
+            operation.latest.height - metrics.titleHeight - metrics.border * 2
+        )
+        applyGeometry(managed, frame: operation.latest)
+        draw(managed)
+    }
+
+    private func restoreDragGeometry(_ operation: DragOperation, managed: ManagedWindow) {
+        let metrics = managed.policy.metrics
+        managed.clientWidth = max(1, operation.initial.width - metrics.border * 2)
+        managed.clientHeight = max(
+            1,
+            operation.initial.height - metrics.titleHeight - metrics.border * 2
+        )
+        applyGeometry(managed, frame: operation.initial)
+        draw(managed)
     }
 
     private func matchingContext(
@@ -3388,7 +3447,8 @@ final class WindowManager {
                 : .move,
             startRootX: Int(rootX),
             startRootY: Int(rootY),
-            initial: geometry
+            initial: geometry,
+            latest: geometry
         )
         showFeedback(for: managed, geometry: geometry)
     }
@@ -3415,6 +3475,11 @@ final class WindowManager {
         }
         let wasActive = activeClient == managed.client
         windows.removeValue(forKey: managed.client)
+        let anyModifier = UInt32(1 << 15)
+        for window in [managed.frame, managed.client] where modalGrabWindows.remove(window) != nil {
+            if destroyed && window == managed.client { continue }
+            XUngrabButton(display, 0, anyModifier, window)
+        }
         windowOrder.removeAll { $0 == managed.client }
         if let icon = managed.icon {
             clientForIcon.removeValue(forKey: icon.window)

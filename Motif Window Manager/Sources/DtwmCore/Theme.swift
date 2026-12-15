@@ -8,6 +8,12 @@ public struct RGBColor: Equatable, Sendable {
         green = Double((hex >> 8) & 0xFF) / 255
         blue = Double(hex & 0xFF) / 255
     }
+
+    public init(red: Double, green: Double, blue: Double) {
+        self.red = min(max(red, 0), 1)
+        self.green = min(max(green, 0), 1)
+        self.blue = min(max(blue, 0), 1)
+    }
 }
 
 public struct WindowPalette: Sendable {

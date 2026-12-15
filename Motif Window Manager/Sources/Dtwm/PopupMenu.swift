@@ -102,12 +102,14 @@ final class PopupMenu {
     }
 
     func item(at y: Int) -> MwmMenuItem? {
+        guard y >= 2 else { return nil }
         let index = (y - 2) / itemHeight
         guard menu.items.indices.contains(index) else { return nil }
         return menu.items[index]
     }
 
     func itemIndex(at y: Int) -> Int? {
+        guard y >= 2 else { return nil }
         let index = (y - 2) / itemHeight
         return menu.items.indices.contains(index) ? index : nil
     }
@@ -117,10 +119,13 @@ final class PopupMenu {
     }
 
     private func displayShortcut(_ accelerator: String) -> String {
-        accelerator
-            .replacingOccurrences(of: "<Key>", with: "+")
-            .replacingOccurrences(of: "Shift", with: "Shift+")
-            .replacingOccurrences(of: "Alt", with: "Alt+")
-            .replacingOccurrences(of: "Ctrl", with: "Ctrl+")
+        guard let range = accelerator.range(of: "<Key>", options: .caseInsensitive) else {
+            return accelerator
+        }
+        let modifiers = accelerator[..<range.lowerBound]
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: "+")
+        let key = accelerator[range.upperBound...].trimmingCharacters(in: .whitespaces)
+        return modifiers.isEmpty ? key : "\(modifiers)+\(key)"
     }
 }

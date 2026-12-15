@@ -6,6 +6,7 @@ final class IconBox {
         let client: Window
         let title: String
         let pixmap: Pixmap
+        let mask: Pixmap
     }
 
     let window: Window
@@ -41,11 +42,11 @@ final class IconBox {
         XStoreName(display, window, "Icons - Workspace \(workspace + 1)")
     }
 
-    func add(client: Window, title: String, pixmap: Pixmap) {
+    func add(client: Window, title: String, pixmap: Pixmap, mask: Pixmap = 0) {
         if let index = entries.firstIndex(where: { $0.client == client }) {
-            entries[index] = Entry(client: client, title: title, pixmap: pixmap)
+            entries[index] = Entry(client: client, title: title, pixmap: pixmap, mask: mask)
         } else {
-            entries.append(Entry(client: client, title: title, pixmap: pixmap))
+            entries.append(Entry(client: client, title: title, pixmap: pixmap, mask: mask))
         }
         render()
     }
@@ -56,7 +57,7 @@ final class IconBox {
     }
 
     func client(at pointY: Int, x: Int) -> Window? {
-        guard pointY >= titleHeight, x >= 0 else { return nil }
+        guard pointY >= titleHeight, x >= 0, x < width else { return nil }
         let row = (pointY - titleHeight) / cellHeight
         let column = min(columns - 1, x / cellWidth)
         let index = row * columns + column
@@ -133,5 +134,55 @@ final class IconBox {
             cairo_restore(context)
         }
         cairo_surface_flush(surface)
+        for (index, entry) in entries.enumerated() {
+            drawIcon(entry, index: index)
+        }
+        cairo_surface_mark_dirty(surface)
+    }
+
+    private func drawIcon(_ entry: Entry, index: Int) {
+        guard entry.pixmap != 0 else { return }
+        var sourceRoot: Window = 0
+        var sourceX: Int32 = 0
+        var sourceY: Int32 = 0
+        var sourceWidth: UInt32 = 0
+        var sourceHeight: UInt32 = 0
+        var border: UInt32 = 0
+        var depth: UInt32 = 0
+        guard XGetGeometry(
+            display, entry.pixmap, &sourceRoot, &sourceX, &sourceY,
+            &sourceWidth, &sourceHeight, &border, &depth
+        ) != 0, let gc = XCreateGC(display, window, 0, nil) else { return }
+        defer { XFreeGC(display, gc) }
+
+        let column = index % columns
+        let row = index / columns
+        let cellX = 4 + column * cellWidth
+        let cellY = titleHeight + row * cellHeight
+        let copyWidth = min(sourceWidth, 44)
+        let copyHeight = min(sourceHeight, 38)
+        let srcX = Int32((sourceWidth - copyWidth) / 2)
+        let srcY = Int32((sourceHeight - copyHeight) / 2)
+        let destX = Int32(cellX + 56 - Int(copyWidth) / 2)
+        let destY = Int32(cellY + 26 - Int(copyHeight) / 2)
+        if entry.mask != 0 {
+            XSetClipMask(display, gc, entry.mask)
+            XSetClipOrigin(display, gc, destX - srcX, destY - srcY)
+        }
+        if depth == 1 {
+            var attributes = XWindowAttributes()
+            guard XGetWindowAttributes(display, window, &attributes) != 0,
+                  let screen = attributes.screen else { return }
+            XSetForeground(display, gc, XBlackPixelOfScreen(screen))
+            XSetBackground(display, gc, XWhitePixelOfScreen(screen))
+            XCopyPlane(display, entry.pixmap, window, gc, srcX, srcY,
+                       copyWidth, copyHeight, destX, destY, 1)
+        } else {
+            var attributes = XWindowAttributes()
+            guard XGetWindowAttributes(display, window, &attributes) != 0,
+                  depth == UInt32(attributes.depth) else { return }
+            XCopyArea(display, entry.pixmap, window, gc, srcX, srcY,
+                      copyWidth, copyHeight, destX, destY)
+        }
     }
 }
