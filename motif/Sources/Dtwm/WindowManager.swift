@@ -248,6 +248,7 @@ final class WindowManager {
     private var instantTitleTarget: Window?
     private var versionDialog: VersionDialog?
     private var frontPanel: FrontPanel?
+    private let desktopActionController = FrontPanelController()
     private var clientCommandMenus: [String: MwmMenu] = [:]
     private var focusConfiguration = FocusConfiguration()
     private var resources = MwmResources()
@@ -3597,6 +3598,16 @@ final class WindowManager {
                 target: UInt64(truncatingIfNeeded: managed?.client ?? 0),
                 timestamp: timestamp
             )
+        case .toggleFrontPanel:
+            frontPanel?.toggleVisibility()
+        case .desktopAction(let specification):
+            guard let command = desktopActionController.command(
+                forDesktopAction: specification
+            ) else {
+                report("f.action requires a CDE action name")
+                return
+            }
+            launch(command)
         case .cci:
             break
         }

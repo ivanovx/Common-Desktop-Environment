@@ -1,0 +1,5 @@
+module DtsessionICE [system] {
+    header "shim.h"
+    link "ICE"
+    export *
+}

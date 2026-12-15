@@ -56,6 +56,7 @@ final class FrontPanel {
     private var popupButtons: [Button] = []
     private var popupWidth = 0
     private var popupHeight = 0
+    private var isVisible = false
     private var dropSource: Window = 0
     private var dropTarget: ControlSpec?
     private var dropAccepted = false
@@ -105,7 +106,19 @@ final class FrontPanel {
         currentWorkspace = current
         updateClock()
         XMapRaised(display, window)
+        isVisible = true
         render()
+    }
+
+    func toggleVisibility() {
+        if isVisible {
+            XUnmapWindow(display, window)
+            isVisible = false
+        } else {
+            XMapRaised(display, window)
+            isVisible = true
+            render()
+        }
     }
 
     func update(workspaces: [String], current: Int) {

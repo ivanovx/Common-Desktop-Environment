@@ -88,6 +88,8 @@ public enum MwmAction: Hashable, Sendable {
     case sendMessage(UInt32)
     case setBehavior
     case invokeCommand(String)
+    case desktopAction(String)
+    case toggleFrontPanel
     case cci(modifier: String, entries: [String])
 }
 
@@ -439,7 +441,11 @@ public struct MwmConfiguration: Sendable {
             argumentStart = rest.first?.start
         }
         var argument: String?
-        if name == "f.exec" {
+        if name == "f.action" {
+            if let start = argumentStart {
+                argument = String(line[start...]).trimmingCharacters(in: .whitespaces)
+            }
+        } else if name == "f.exec" {
             if let inline, !inline.isEmpty {
                 let tail = argumentStart.map { String(line[$0...]).trimmingCharacters(in: .whitespaces) }
                 argument = [inline, tail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
@@ -588,8 +594,10 @@ public struct MwmConfiguration: Sendable {
         case "f.circle_up": return .circleUp
         case "f.cci": return parseCCI(argument) ?? .unknown(name, argument)
         case "f.exec": return .exec(argument ?? "")
+        case "f.action": return .desktopAction(argument ?? "")
         case "f.focus_color": return .focusColor
         case "f.focus_key": return .focusKey
+        case "f.toggle_frontpanel": return .toggleFrontPanel
         case "f.rename": return .rename
         case "f.version": return .version
         case "f.workspace_presence": return .workspacePresence
@@ -701,7 +709,10 @@ public struct MwmConfiguration: Sendable {
             case "root": result.insert(.root)
             case "icon": result.insert(.icon)
             case "window": result.formUnion(frameParts.union([.window, .client]))
-            case "frame": result.formUnion([.title, .system, .minimize, .maximize, .resize])
+            // In the C parser, `frame` is a distinct subcontext of a managed
+            // window. Include it alongside the title and frame controls so a
+            // binding applies to clicks on the frame itself as well.
+            case "frame": result.formUnion(frameParts)
             case "title": result.insert(.title)
             case "app": result.insert(.client)
             case "border": result.insert(.resize)
@@ -764,8 +775,11 @@ public struct MwmConfiguration: Sendable {
         for (offset, physical) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
             var line = String(physical).replacingOccurrences(of: "\r", with: "")
             if pending.isEmpty { pendingNumber = offset + 1 }
-            if line.hasSuffix("\\") {
-                line.removeLast()
+            line = removingInlineComment(from: line)
+            let continuation = line.trimmingCharacters(in: .whitespaces).hasSuffix("\\")
+            if continuation {
+                let lastNonWhitespace = line.lastIndex(where: { !$0.isWhitespace })!
+                line.remove(at: lastNonWhitespace)
                 pending += line
                 continue
             }
@@ -778,6 +792,26 @@ public struct MwmConfiguration: Sendable {
         let trailing = pending.trimmingCharacters(in: .whitespaces)
         if !trailing.isEmpty { result.append(Line(number: pendingNumber, text: trailing)) }
         return result
+    }
+
+    /// `#` comments are accepted as an extension without treating the `!command`
+    /// execution form used by Motif menus as a comment.
+    private static func removingInlineComment(from line: String) -> String {
+        var quoted = false
+        var escaped = false
+        for index in line.indices {
+            let character = line[index]
+            if escaped {
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "\"" {
+                quoted.toggle()
+            } else if !quoted && character == "#" {
+                return String(line[..<index])
+            }
+        }
+        return line
     }
 
     private static func tokenize(_ line: String) -> [Token] {

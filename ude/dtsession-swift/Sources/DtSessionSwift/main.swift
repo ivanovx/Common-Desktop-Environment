@@ -1,5 +1,6 @@
 import Dispatch
 import DtsessionX11Bridge
+import DtsessionXSMPBridge
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -169,10 +170,15 @@ final class SessionSupervisor {
     private let exitLock = NSLock()
     private let childExitGroup = DispatchGroup()
     private let wmEventQueue = DispatchQueue(label: "dtsession-swift.x11")
+    private let shutdownCondition = NSCondition()
     private var isStopping = false
+    private var isFinishing = false
+    private var shutdownSaveCompleted = false
+    private var shutdownSaveCancelled = false
     private var windowManagerStatus: Int32?
     private var wmBridge: OpaquePointer?
     private var wmEventSource: DispatchSourceRead?
+    private var xsmpServer: XSMPSessionServer?
     private let sessionScripts = SessionScriptRunner()
 
     func run(windowManager: [String], panel: [String]?, readyTimeout: Int) throws -> Int32 {
@@ -193,6 +199,37 @@ final class SessionSupervisor {
             bridge = nil
         }
         wmBridge = bridge
+
+        let xsmp: XSMPSessionServer
+        do {
+            xsmp = try XSMPSessionServer { [weak self] event, client, value, first, second, third, fourth in
+                self?.handleXSMPEvent(event, client: client, value: value,
+                                      first: first, second: second,
+                                      third: third, fourth: fourth)
+            }
+        } catch {
+            if let bridge { dtsession_wm_bridge_close(bridge); wmBridge = nil }
+            throw error
+        }
+        xsmpServer = xsmp
+        sessionScripts.setSessionManager(xsmp.networkIDs)
+        _ = setenv("SESSION_MANAGER", xsmp.networkIDs, 1)
+        if let bridge {
+            let published = xsmp.networkIDs.withCString {
+                dtsession_wm_bridge_set_session_manager(bridge, $0)
+            }
+            if published == 0 {
+                fputs("dtsession-swift: could not publish SESSION_MANAGER on the X root window\n", stderr)
+            }
+        }
+        defer {
+            wmEventSource?.cancel()
+            wmEventQueue.sync {}
+            wmEventSource = nil
+            xsmpServer?.close()
+            xsmpServer = nil
+            if let wmBridge { dtsession_wm_bridge_close(wmBridge); self.wmBridge = nil }
+        }
         let wm = try launch(name: "window manager", command: wmCommand)
 
         var wmReady = false
@@ -215,10 +252,6 @@ final class SessionSupervisor {
 
         sessionScripts.run("sessionetc")
         childExitGroup.wait()
-        wmEventSource?.cancel()
-        wmEventQueue.sync {}
-        wmEventSource = nil
-        if let wmBridge { dtsession_wm_bridge_close(wmBridge); self.wmBridge = nil }
         return windowManagerStatus ?? 0
     }
 
@@ -274,7 +307,11 @@ final class SessionSupervisor {
         let arguments = Array(command.dropFirst())
         process.executableURL = URL(fileURLWithPath: resolved)
         process.arguments = arguments
-        process.environment = ProcessInfo.processInfo.environment
+        var environment = ProcessInfo.processInfo.environment
+        if let sessionManager = xsmpServer?.networkIDs {
+            environment["SESSION_MANAGER"] = sessionManager
+        }
+        process.environment = environment
         exitLock.lock()
         if isStopping {
             exitLock.unlock()
@@ -320,8 +357,75 @@ final class SessionSupervisor {
     }
 
     private func finishSession() {
+        exitLock.lock()
+        guard !isStopping, !isFinishing else { exitLock.unlock(); return }
+        isFinishing = true
+        exitLock.unlock()
+
+        if let xsmpServer, xsmpServer.connectedClientCount > 0 {
+            shutdownCondition.lock()
+            shutdownSaveCompleted = false
+            shutdownSaveCancelled = false
+            shutdownCondition.unlock()
+            if xsmpServer.startSave(shutdown: true, interactStyle: 2, fast: false) {
+                shutdownCondition.lock()
+                let deadline = Date().addingTimeInterval(15)
+                while !shutdownSaveCompleted && !shutdownSaveCancelled {
+                    if !shutdownCondition.wait(until: deadline) { break }
+                }
+                let cancelled = shutdownSaveCancelled
+                let completed = shutdownSaveCompleted
+                shutdownCondition.unlock()
+                if cancelled {
+                    exitLock.lock()
+                    isFinishing = false
+                    exitLock.unlock()
+                    return
+                }
+                if !completed { xsmpServer.tellClientsToExit() }
+            } else {
+                xsmpServer.tellClientsToExit()
+            }
+        }
         sessionScripts.runExitOnce()
         stopAll()
+    }
+
+    private func handleXSMPEvent(_ event: Int32, client: UnsafeMutableRawPointer?,
+                                 value: String?, first: Int32, second: Int32,
+                                 third: Int32, fourth: Int32) {
+        switch event {
+        case Int32(DTSESSION_XSMP_REGISTERED):
+            print("dtsession-swift: XSMP client registered: \(value ?? "(no client ID)")")
+        case Int32(DTSESSION_XSMP_SAVE_REQUEST):
+            print("dtsession-swift: XSMP save request (type=\(first), shutdown=\(second != 0), interaction=\(third), fast=\((fourth & 1) != 0), global=\((fourth & 2) != 0))")
+        case Int32(DTSESSION_XSMP_SAVE_DONE):
+            if client == nil {
+                print("dtsession-swift: XSMP save phase completed (success=\(first != 0))")
+                shutdownCondition.lock()
+                shutdownSaveCompleted = true
+                shutdownCondition.broadcast()
+                shutdownCondition.unlock()
+            }
+        case Int32(DTSESSION_XSMP_PHASE2_REQUEST):
+            print("dtsession-swift: XSMP client requested save phase two")
+        case Int32(DTSESSION_XSMP_INTERACT_REQUEST):
+            print("dtsession-swift: granted XSMP interaction request (dialog type=\(first))")
+        case Int32(DTSESSION_XSMP_INTERACT_DONE):
+            if first != 0 { print("dtsession-swift: XSMP client cancelled shutdown") }
+        case Int32(DTSESSION_XSMP_CLOSED):
+            print("dtsession-swift: XSMP client disconnected")
+        case Int32(DTSESSION_XSMP_PROPERTIES_CHANGED):
+            print("dtsession-swift: XSMP client properties changed")
+        case Int32(DTSESSION_XSMP_SHUTDOWN_CANCELLED):
+            print("dtsession-swift: XSMP shutdown was cancelled")
+            shutdownCondition.lock()
+            shutdownSaveCancelled = true
+            shutdownCondition.broadcast()
+            shutdownCondition.unlock()
+        default:
+            break
+        }
     }
 }
 
@@ -329,6 +433,13 @@ private final class SessionScriptRunner {
     private let lock = NSLock()
     private var didRunExit = false
     private var runningScripts: [Process] = []
+    private var sessionManager: String?
+
+    func setSessionManager(_ value: String) {
+        lock.lock()
+        sessionManager = value
+        lock.unlock()
+    }
 
     func runExitOnce() {
         lock.lock()
@@ -352,7 +463,12 @@ private final class SessionScriptRunner {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = [name]
-        process.environment = ProcessInfo.processInfo.environment
+        var environment = ProcessInfo.processInfo.environment
+        lock.lock()
+        let manager = sessionManager
+        lock.unlock()
+        if let manager { environment["SESSION_MANAGER"] = manager }
+        process.environment = environment
         do {
             try process.run()
             lock.lock()

@@ -13,6 +13,20 @@ let package = Package(
             providers: [.apt(["libx11-dev"])]
         ),
         .target(name: "DtsessionX11Bridge", dependencies: ["DtsessionX11"]),
-        .executableTarget(name: "DtSessionSwift", dependencies: ["DtsessionX11Bridge"]),
+        .systemLibrary(
+            name: "DtsessionSM",
+            pkgConfig: "sm",
+            providers: [.apt(["libsm-dev"])]
+        ),
+        .systemLibrary(
+            name: "DtsessionICE",
+            pkgConfig: "ice",
+            providers: [.apt(["libice-dev"])]
+        ),
+        .target(name: "DtsessionXSMPBridge", dependencies: ["DtsessionSM", "DtsessionICE"]),
+        .executableTarget(
+            name: "DtSessionSwift",
+            dependencies: ["DtsessionX11Bridge", "DtsessionXSMPBridge"]
+        ),
     ]
 )

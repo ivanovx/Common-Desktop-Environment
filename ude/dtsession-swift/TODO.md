@@ -19,12 +19,19 @@ implementation remains available under `ude/dtsession` for comparison).
 - [x] Honor `Dtsession*waitWmTimeout` and fall back when the configured WM
   executable is missing.
 - [x] Build and staged install as `dtsession-swift` beside C `dtsession`.
+- [x] Start an XSMP/ICE listener before launching session clients; publish
+  `SESSION_MANAGER` in child environments and the root-window property.
+- [x] Add per-transport MIT-MAGIC-COOKIE authentication and remove this
+  manager's temporary ICE authority entries on exit.
+- [x] Accept XSMP connections and handle client registration, reconnect-ID
+  uniqueness among live clients, disconnection, properties, and interaction
+  grants through a Swift-owned event loop.
+- [x] Coordinate global SaveYourself and Phase2 requests, track completion and
+  failure, send SaveComplete/Die, and propagate shutdown cancellation.
 
 ## Required before it can replace C `dtsession`
 
-- [ ] XSMP server over ICE: authentication, client registration, disconnection,
-  save-yourself coordination, interaction negotiation, and shutdown callbacks.
-- [ ] Read/write the CDE XSMP session database and preserve restart, clone,
+- [ ] Persist client properties in the CDE XSMP session database and preserve restart, clone,
   discard, working-directory, environment, client-ID, and workspace properties.
 - [ ] Restore XSMP clients and legacy proxy clients in the correct startup order.
 - [ ] Save and restore desktop resources, preferences, screen saver, audio, and
@@ -38,3 +45,7 @@ implementation remains available under `ude/dtsession` for comparison).
   `dtwm` when the selected manager exists but fails during startup.
 - [ ] Add lifecycle and session-format tests, then exercise mixed C/Swift client
   sessions under Xvfb/Xephyr before relying on Swift session restore and logout.
+
+The XSMP server code has not been built or exercised against XSMP clients yet;
+the checked items above describe implemented paths that still need runtime
+verification.

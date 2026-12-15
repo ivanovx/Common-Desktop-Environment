@@ -17,6 +17,14 @@ final class FrontPanelController {
         actions.label(for: action)
     }
 
+    /// Resolves the historical `f.action name [arguments...]` form through the
+    /// same `.dt` action database used by Front Panel controls.
+    func command(forDesktopAction specification: String) -> String? {
+        let words = Self.shellWords(specification)
+        guard let name = words.first else { return nil }
+        return actions.shellCommand(for: PanelAction(name: name, arguments: Array(words.dropFirst())))
+    }
+
     /// Returns an executable shell command when the configured click policy is met.
     /// The default CDE policy is double click; a rejected first click leaves state intact.
     func pushCommand(for control: ControlSpec, identity: String, at time: Date = Date()) -> String? {
@@ -45,5 +53,38 @@ final class FrontPanelController {
         }
         lastActivation = (identity, time)
         return false
+    }
+
+    private static func shellWords(_ text: String) -> [String] {
+        var words: [String] = []
+        var word = ""
+        var quote: Character?
+        var escaped = false
+        var started = false
+        for character in text {
+            if escaped {
+                word.append(character)
+                escaped = false
+                started = true
+            } else if character == "\\" && quote != "'" {
+                escaped = true
+                started = true
+            } else if let activeQuote = quote {
+                if character == activeQuote { quote = nil }
+                else { word.append(character) }
+                started = true
+            } else if character == "'" || character == "\"" {
+                quote = character
+                started = true
+            } else if character.isWhitespace {
+                if started { words.append(word); word = ""; started = false }
+            } else {
+                word.append(character)
+                started = true
+            }
+        }
+        if escaped { word.append("\\") }
+        if started { words.append(word) }
+        return words
     }
 }

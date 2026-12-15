@@ -15,6 +15,8 @@ struct DtsessionWMBridge {
     Atom wm_ready;
     Atom wm_exit_session;
     Atom wm_lock_display;
+    Atom session_manager;
+    char *session_manager_value;
 };
 
 DtsessionWMBridge *dtsession_wm_bridge_open(const char *display_name) {
@@ -32,6 +34,7 @@ DtsessionWMBridge *dtsession_wm_bridge_open(const char *display_name) {
     bridge->wm_ready = XInternAtom(display, "_DT_WM_READY", False);
     bridge->wm_exit_session = XInternAtom(display, "_DT_WM_EXIT_SESSION", False);
     bridge->wm_lock_display = XInternAtom(display, "_DT_WM_LOCK_DISPLAY", False);
+    bridge->session_manager = XInternAtom(display, "SESSION_MANAGER", False);
 
     /* CDE property layout is two 32-bit CARDINALs: flags, session-manager XID. */
     unsigned long info[2] = {0, bridge->session_window};
@@ -39,6 +42,40 @@ DtsessionWMBridge *dtsession_wm_bridge_open(const char *display_name) {
                     32, PropModeReplace, (unsigned char *)info, 2);
     XFlush(display);
     return bridge;
+}
+
+int dtsession_wm_bridge_set_session_manager(DtsessionWMBridge *bridge, const char *network_ids) {
+    if (!bridge || !network_ids || !*network_ids) return 0;
+    char *copy = strdup(network_ids);
+    if (!copy) return 0;
+    XChangeProperty(bridge->display, bridge->root, bridge->session_manager, XA_STRING,
+                    8, PropModeReplace, (const unsigned char *)network_ids,
+                    (int)strlen(network_ids));
+    XFlush(bridge->display);
+    free(bridge->session_manager_value);
+    bridge->session_manager_value = copy;
+    return 1;
+}
+
+void dtsession_wm_bridge_clear_session_manager(DtsessionWMBridge *bridge) {
+    if (!bridge) return;
+    Atom type = None;
+    int format = 0;
+    unsigned long count = 0, remaining = 0;
+    unsigned char *data = NULL;
+    if (bridge->session_manager_value &&
+        XGetWindowProperty(bridge->display, bridge->root, bridge->session_manager,
+                           0, 4096, False, XA_STRING, &type, &format, &count,
+                           &remaining, &data) == Success && type == XA_STRING &&
+        format == 8 && remaining == 0 && data &&
+        strlen(bridge->session_manager_value) == count &&
+        memcmp(data, bridge->session_manager_value, count) == 0) {
+        XDeleteProperty(bridge->display, bridge->root, bridge->session_manager);
+    }
+    if (data) XFree(data);
+    free(bridge->session_manager_value);
+    bridge->session_manager_value = NULL;
+    XFlush(bridge->display);
 }
 
 int dtsession_wm_bridge_fd(DtsessionWMBridge *bridge) {
@@ -105,8 +142,10 @@ void dtsession_wm_bridge_close(DtsessionWMBridge *bridge) {
                 XDeleteProperty(bridge->display, bridge->root, bridge->window_info);
         }
         if (data) XFree(data);
+        dtsession_wm_bridge_clear_session_manager(bridge);
         XDestroyWindow(bridge->display, bridge->session_window);
         XCloseDisplay(bridge->display);
     }
+    free(bridge->session_manager_value);
     free(bridge);
 }
