@@ -89,12 +89,12 @@ public enum PAMConfigurationParser {
 
     private static func parseAction(_ value: String) -> PAMControlAction? {
         switch value.lowercased() {
-        case "ok": .ok
-        case "done": .done
-        case "bad": .bad
-        case "die": .die
-        case "ignore": .ignore
-        case "reset": .reset
+        case "ok": return .ok
+        case "done": return .done
+        case "bad": return .bad
+        case "die": return .die
+        case "ignore": return .ignore
+        case "reset": return .reset
         default:
             guard let jump = Int(value), jump >= 0 else { return nil }
             return .jump(jump)

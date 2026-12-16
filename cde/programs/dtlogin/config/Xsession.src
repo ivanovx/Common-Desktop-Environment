@@ -278,6 +278,9 @@ XCOMM ##########################################################################
       dtstart_hello[0]="$SDT_ALT_HELLO"
   else
       DTSESSION_ARGS=""
+      if [ -z "$DTSESSION_IMPLEMENTATION" ]; then
+          DTSESSION_IMPLEMENTATION=swift
+      fi
       if [ $# -ge 2 ]; then
           if [ "$1" = "-session" ]; then
               DTSESSION_ARGS="$1 $2"
