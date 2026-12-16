@@ -1283,6 +1283,15 @@ final class WindowManager {
         if event.button == 1,
            managed.policy.canClose,
            managed.layout.control(at: Int(event.x), y: Int(event.y)) == .close {
+            if pendingButtonAction?.requiresUngrab == true {
+                XUngrabPointer(display, event.time)
+            }
+            pendingButtonAction = nil
+            lastButtonClick = nil
+            guard XGrabPointer(
+                display, event.window, 0, UInt32(XEventMask.buttonRelease),
+                1, 1, 0, 0, event.time
+            ) == 0 else { return }
             pressedControl = (client, .close)
             draw(managed, pressed: .close)
             return
@@ -1351,6 +1360,18 @@ final class WindowManager {
             XUngrabPointer(display, 0)
             if drag.interactivePlacement { XUngrabKeyboard(display, 0) }
             repairPointerFocus()
+            return
+        }
+        // Complete the close control before generic release/click bindings.
+        // This keeps stale or user-defined `system` bindings from changing
+        // the meaning of the X button on release.
+        if let pressedControl, pressedControl.control == .close {
+            self.pressedControl = nil
+            XUngrabPointer(display, event.time)
+            guard let managed = windows[pressedControl.client] else { return }
+            draw(managed)
+            guard managed.layout.control(at: Int(event.x), y: Int(event.y)) == .close else { return }
+            requestClose(managed)
             return
         }
         if let pending = pendingButtonAction, pending.button == Int(event.button) {
