@@ -4485,7 +4485,7 @@ final class WindowManager {
                 [
                     targets, multiple, timestampAtom,
                 ] + wsmTransport.supportedTargets.filter {
-                    $0 != targets && $0 != multiple && $0 != timestamp
+                    $0 != targets && $0 != multiple && $0 != timestampAtom
                 } + [
                     motifWmDefineCommand, motifWmIncludeCommand,
                     motifWmRemoveCommand, motifWmEnableCommand,
