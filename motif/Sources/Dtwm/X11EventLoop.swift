@@ -8,14 +8,15 @@ import Glibc
 /// non-widget Xlib windows. WindowManager's dispatcher routes each event to
 /// menu, workspace, client, and feedback-window handlers.
 final class X11EventLoop {
+    private let maximumEventsPerBatch = 128
     private let display: OpaquePointer
     private let dispatch: (XEvent) -> Void
-    private let sessionFileDescriptor: Int32?
-    private let processSessionMessages: () -> Void
+    private var sessionFileDescriptor: Int32?
+    private let processSessionMessages: () -> Bool
 
     init(display: OpaquePointer, sessionFileDescriptor: Int32? = nil,
          dispatch: @escaping (XEvent) -> Void,
-         processSessionMessages: @escaping () -> Void = {}) {
+         processSessionMessages: @escaping () -> Bool = { true }) {
         self.display = display
         self.dispatch = dispatch
         self.sessionFileDescriptor = sessionFileDescriptor
@@ -35,14 +36,20 @@ final class X11EventLoop {
                     ))
                 }
                 _ = poll(&descriptors, nfds_t(descriptors.count), 100)
-                if descriptors.count > 1, descriptors[1].revents & Int16(POLLIN) != 0 {
-                    processSessionMessages()
+                if descriptors.count > 1,
+                   descriptors[1].revents & Int16(POLLIN | POLLERR | POLLHUP | POLLNVAL) != 0 {
+                    // A dead XSMP connection reports HUP forever. Remove its
+                    // descriptor from poll as soon as libICE reports EOF, or
+                    // the WM can spin and starve X events and its panel timer.
+                    if !processSessionMessages() { sessionFileDescriptor = nil }
                 }
             }
-            while XPending(display) > 0 {
+            var handledEvents = 0
+            while handledEvents < maximumEventsPerBatch && XPending(display) > 0 {
                 var event = XEvent()
                 XNextEvent(display, &event)
                 dispatch(event)
+                handledEvents += 1
             }
             if Date() >= nextTimer {
                 onTimer()

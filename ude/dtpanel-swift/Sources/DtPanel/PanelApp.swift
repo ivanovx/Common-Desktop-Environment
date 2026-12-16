@@ -125,17 +125,22 @@ final class PanelApp {
         let started = Date()
         let fd = XConnectionNumber(canvas.display)
         while running {
-            while XPending(canvas.display) > 0 {
+            // Never let an X event storm starve the async clock update,
+            // redraw, or input from the rest of the desktop.
+            var handledEvents = 0
+            while handledEvents < 128 && XPending(canvas.display) > 0 {
                 var ev = XEvent()
                 XNextEvent(canvas.display, &ev)
                 handle(&ev)
+                handledEvents += 1
             }
             if state.takeDirty() { needsRedraw = true }
             if needsRedraw { redraw() }
             if let limit = options.screenshotAfter, Date().timeIntervalSince(started) > limit { running = false }
 
             var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            _ = poll(&pfd, 1, animations.isEmpty ? 200 : 40)
+            let timeout = XPending(canvas.display) > 0 ? 0 : (animations.isEmpty ? 200 : 40)
+            _ = poll(&pfd, 1, Int32(timeout))
             if !animations.isEmpty { needsRedraw = true }
         }
         for t in tasks { t.cancel() }
@@ -350,7 +355,6 @@ final class PanelApp {
                     XMoveResizeWindow(canvas.display, canvas.window, 0, expectedY,
                                       UInt32(windowWidth), UInt32(windowHeight))
                 }
-                XRaiseWindow(canvas.display, canvas.window)
             }
 
         case XConst.mapNotify:
@@ -1294,7 +1298,7 @@ final class PanelApp {
         canvas.fill(face, Palette.background)
         canvas.bevel(face, base: RGB(0xA6A9A5), raised: false, thickness: 1)
 
-        let value = DateFormatting.format(now, "%H:%M:%S")
+        let value = DateFormatting.format(now, "%H:%M")
         let digitWidth = 14
         let colonWidth = 6
         let textWidth = value.reduce(0) { $0 + ($1 == ":" ? colonWidth : digitWidth) + 1 } - 1

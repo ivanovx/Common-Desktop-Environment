@@ -32,19 +32,12 @@ private enum XEventKind {
     static let clientMessage: Int32 = 33
 }
 
-// WmSignal.c performs this cleanup from its fatal POSIX signal handler.
-// Keep only the primary display here: the handler must be a C-compatible
-// function and cannot capture a WindowManager instance.
-private var fatalSignalDisplay: OpaquePointer?
 private var xErrorHandlerApplicationName = "dtwm"
 
-private func restoreXFocusAndReraise(_ signalNumber: Int32) {
-    if let display = fatalSignalDisplay {
-        XSetInputFocus(display, 1, 1, 0) // PointerRoot / RevertToPointerRoot / CurrentTime
-        XSync(display, 0)
-        XCloseDisplay(display)
-        fatalSignalDisplay = nil
-    }
+private func reraiseFatalSignal(_ signalNumber: Int32) {
+    // Calling Xlib from a synchronous crash handler can deadlock if the crash
+    // interrupted Xlib while its display lock was held. Let process exit
+    // release the WM selection and input grabs instead.
     _ = signal(signalNumber, SIG_DFL)
     _ = raise(signalNumber)
     _exit(128 + signalNumber)
@@ -647,7 +640,15 @@ final class WindowManager {
             display: display,
             sessionFileDescriptor: sessionInterop?.fileDescriptor,
             dispatch: process,
-            processSessionMessages: { [weak self] in _ = self?.sessionInterop?.processMessages() }
+            processSessionMessages: { [weak self] in
+                guard let self, let interop = self.sessionInterop else { return false }
+                guard interop.processMessages() else {
+                    interop.close()
+                    self.sessionInterop = nil
+                    return false
+                }
+                return true
+            }
         )
             .run(while: { !self.shouldQuit }, onTimer: { self.frontPanel?.tick() })
         shutdown()
@@ -689,15 +690,12 @@ final class WindowManager {
 
     private func installXErrorHandler() {
         xErrorHandlerApplicationName = applicationIdentity
-        if fatalSignalDisplay == nil {
-            fatalSignalDisplay = display
-            for signalNumber in [SIGILL, SIGFPE, SIGBUS, SIGSEGV] {
-                _ = signal(signalNumber, restoreXFocusAndReraise)
-            }
-            #if canImport(Glibc)
-            _ = signal(SIGSYS, restoreXFocusAndReraise)
-            #endif
+        for signalNumber in [SIGILL, SIGFPE, SIGBUS, SIGSEGV] {
+            _ = signal(signalNumber, reraiseFatalSignal)
         }
+        #if canImport(Glibc)
+        _ = signal(SIGSYS, reraiseFatalSignal)
+        #endif
         _ = XSetErrorHandler { display, error in
             guard let display, let error else { return 0 }
             let code = error.pointee.error_code
@@ -3654,13 +3652,13 @@ final class WindowManager {
                 }
             }
             if let occupied = managed.occupiedWorkspaces {
-                managed.occupiedWorkspaces = Set(occupied.map { workspace in
+                let remapped = Set(occupied.map { workspace in
                     if workspace == index { return destination }
                     return workspace > index ? workspace - 1 : workspace
                 })
-                if let workspace = managed.workspace,
-                   !managed.occupiedWorkspaces!.contains(workspace) {
-                    managed.workspace = managed.occupiedWorkspaces!.min() ?? destination
+                managed.occupiedWorkspaces = remapped
+                if let workspace = managed.workspace, !remapped.contains(workspace) {
+                    managed.workspace = remapped.min() ?? destination
                 }
             }
         }

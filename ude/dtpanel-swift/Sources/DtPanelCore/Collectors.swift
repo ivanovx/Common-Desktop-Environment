@@ -36,13 +36,15 @@ public actor ClockCollector {
         return now
     }
 
-    /// Поток от дати (по подразбиране веднъж в секунда).
-    public nonisolated func updates(interval: Duration = .seconds(1)) -> AsyncStream<Date> {
+    /// Поток от стойности на часовника. Обновява се веднъж в минута, за да
+    /// съответства на LCD панела без секунди и да не прерисува панела излишно.
+    public nonisolated func updates() -> AsyncStream<Date> {
         AsyncStream { continuation in
             let task = Task {
                 while !Task.isCancelled {
                     continuation.yield(await self.tick())
-                    try? await Task.sleep(for: interval)
+                    let second = Calendar.current.component(.second, from: Date())
+                    try? await Task.sleep(for: .seconds(max(1, 60 - second)))
                 }
                 continuation.finish()
             }

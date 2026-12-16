@@ -34,39 +34,10 @@ public final class ToolTalkBroker {
     private var listener: Int32 = -1
 
     public init(socketPath: String) throws {
-        guard socketPath.utf8.count < 104 else { throw ToolTalkError.invalidSocketPath }
         self.socketPath = socketPath
         let parent = URL(fileURLWithPath: socketPath).deletingLastPathComponent()
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: socketPath) {
-            throw ToolTalkError.connectionFailed("socket path already exists: \(socketPath)")
-        }
-        let fd = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
-        guard fd >= 0 else { throw ToolTalkError.connectionFailed(String(cString: strerror(errno))) }
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        withUnsafeMutableBytes(of: &address.sun_path) { bytes in
-            bytes.initializeMemory(as: UInt8.self, repeating: 0)
-            socketPath.utf8.copyBytes(to: bytes.bindMemory(to: UInt8.self))
-        }
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Glibc.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        guard bound == 0 else {
-            let message = String(cString: strerror(errno))
-            _ = close(fd)
-            throw ToolTalkError.connectionFailed("cannot bind \(socketPath): \(message)")
-        }
-        guard listen(fd, 64) == 0 else {
-            let message = String(cString: strerror(errno))
-            _ = close(fd)
-            _ = unlink(socketPath)
-            throw ToolTalkError.connectionFailed("cannot listen on \(socketPath): \(message)")
-        }
-        listener = fd
-        _ = chmod(socketPath, mode_t(0o600))
+        listener = try UnixSocket.makeListener(path: socketPath)
     }
 
     deinit {
@@ -83,7 +54,7 @@ public final class ToolTalkBroker {
                 if errno == EINTR { continue }
                 throw ToolTalkError.connectionFailed(String(cString: strerror(errno)))
             }
-            Thread.detachNewThread { [weak self] in self?.serve(client) }
+            Thread.detachNewThread { [self] in serve(client) }
         }
     }
 

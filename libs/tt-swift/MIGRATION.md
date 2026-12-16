@@ -10,13 +10,23 @@ with this package yet.
 | Area | Swift status | Compatibility still required |
 | --- | --- | --- |
 | Message, pattern, and status model | Initial native model in `Sources/ToolTalkSwift` | Match all `Tt_message`, `Tt_pattern`, scope, state, and status semantics |
-| Session broker | Initial per-session Unix socket router; build/install target is `ttsession-swift` | Legacy ToolTalk XDR/transport, session discovery (`_SUN_TT_SESSION`), authorization, process tree, signal behavior, TT_START, queueing, timeouts, tracing |
+| Session broker | `ToolTalkRPCProtocol.swift` defines the legacy RPC IDs, XDR scalar/opaque and standard RPC strings, CDE `_Tt_string` with its nullable signed length and raw-byte form, legacy bstrings, ONC RPC v2 call/reply framing, record markers, and `/tmp/.TT…` socket naming. `ToolTalkRPCArguments.swift` ports procid and FD-channel argument layout and CDE's base-64 process-key generator. `ToolTalkRPCClient` and `ToolTalkRPCServer` provide persistent AF_UNIX RPC connections, `NULLPROC`, session verification, and `ALLOC_PROCID_KEY`; the server can validate configured binary ICEAUTH cookies or AUTH_SYS UIDs, and procedure errors distinguish unavailable procedures, invalid XDR arguments, and server failures. | Remaining operational procedure payloads/dispatch, `JOIN_SESSION`/`SET_FD_CHANNEL` state and signaling, ICEAUTH file/cookie lifecycle and default policy, end-to-end session discovery, process tree, TT_START, queueing, timeouts, tracing |
 | `libtt` client API | Not migrated | Export and implement the complete `cde/include/Tt/tt_c.h` C ABI, preserving handles, errors, memory ownership, callbacks, and wire protocol |
 | `tttk` / Desktop Services | Not migrated | Port `cde/include/Tt/tttk.h` APIs, file notices, actions, help, DnD, and media/document message sets |
 | Type database and compiler | Not migrated | Parse and emit the existing XDR format; preserve ptype/otype matching and startup definitions |
 | Object database | Not migrated | Port `rpc.ttdbserverd`, object metadata, locking, recovery, and `mini_isam` storage compatibility |
 | Administrative tools | Not migrated | Port `ttauth`, `tttrace`, `tttar`, `dbck`, and shell helpers |
 | CDE clients | Not migrated | Integrate Swift ToolTalk clients into `dtsession`, `dtwm`, `dtfile`, `dtpad`, panel/actions, and keep legacy C clients working during transition |
+
+The exact C API replacement gate is tracked in [C_API_COVERAGE.md](C_API_COVERAGE.md):
+it currently inventories all 221 exported declarations from `tt_c.h` as pending.
+
+The legacy socket contract is documented in
+`cde/lib/tt/lib/mp/mp_rpc_interface.h` and implemented by `clnt_vc` over the
+session's AF_UNIX endpoint. The compatibility target is the ONC RPC v2/XDR
+wire format, including its record-marking fragments. The existing JSON broker
+is only an interim Swift prototype and is not wire-compatible with legacy
+`libtt` clients.
 
 ## Initial Swift broker wire protocol
 

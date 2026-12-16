@@ -6,6 +6,48 @@ import Darwin
 #endif
 
 enum UnixSocket {
+    static func makeListener(path: String, backlog: Int32 = 64) throws -> Int32 {
+        guard path.utf8.count < 104 else { throw ToolTalkError.invalidSocketPath }
+        if FileManager.default.fileExists(atPath: path) {
+            throw ToolTalkError.connectionFailed("socket path already exists: \(path)")
+        }
+        let fd = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+        guard fd >= 0 else { throw ToolTalkError.connectionFailed(String(cString: strerror(errno))) }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { bytes in
+            bytes.initializeMemory(as: UInt8.self, repeating: 0)
+            path.utf8.copyBytes(to: bytes.bindMemory(to: UInt8.self))
+        }
+        let bound: Int32
+        #if canImport(Glibc)
+        bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Glibc.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        #else
+        bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        #endif
+        guard bound == 0 else {
+            let message = String(cString: strerror(errno))
+            _ = close(fd)
+            throw ToolTalkError.connectionFailed("cannot bind \(path): \(message)")
+        }
+        guard listen(fd, backlog) == 0 else {
+            let message = String(cString: strerror(errno))
+            _ = close(fd)
+            _ = unlink(path)
+            throw ToolTalkError.connectionFailed("cannot listen on \(path): \(message)")
+        }
+        _ = chmod(path, mode_t(0o600))
+        return fd
+    }
+
     static func connect(path: String) throws -> Int32 {
         guard path.utf8.count < 104 else { throw ToolTalkError.invalidSocketPath }
         let fd = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
@@ -16,11 +58,20 @@ enum UnixSocket {
             bytes.initializeMemory(as: UInt8.self, repeating: 0)
             path.utf8.copyBytes(to: bytes.bindMemory(to: UInt8.self))
         }
-        let result = withUnsafePointer(to: &address) {
+        let result: Int32
+        #if canImport(Glibc)
+        result = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 Glibc.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
+        #else
+        result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        #endif
         guard result == 0 else {
             let message = String(cString: strerror(errno))
             _ = close(fd)
@@ -30,11 +81,16 @@ enum UnixSocket {
     }
 
     static func writeAll(_ fd: Int32, _ data: Data) throws {
+        #if os(Linux)
+        let noSignalFlag = Int32(MSG_NOSIGNAL)
+        #else
+        let noSignalFlag: Int32 = 0
+        #endif
         try data.withUnsafeBytes { rawBuffer in
             guard let base = rawBuffer.baseAddress else { return }
             var offset = 0
             while offset < rawBuffer.count {
-                let count = send(fd, base.advanced(by: offset), rawBuffer.count - offset, Int32(MSG_NOSIGNAL))
+                let count = send(fd, base.advanced(by: offset), rawBuffer.count - offset, noSignalFlag)
                 if count < 0 && errno == EINTR { continue }
                 guard count > 0 else { throw ToolTalkError.connectionFailed(String(cString: strerror(errno))) }
                 offset += count
@@ -55,6 +111,21 @@ enum UnixSocket {
             }
         }
         return result
+    }
+
+    static func readRPCRecord(_ fd: Int32, maximumSize: Int = 16 * 1024 * 1024) throws -> Data {
+        var record = Data()
+        while true {
+            let markerData = try readExactly(fd, count: 4)
+            let marker = markerData.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
+            let isFinal = marker & 0x8000_0000 != 0
+            let fragmentSize = Int(marker & 0x7fff_ffff)
+            guard fragmentSize > 0, fragmentSize <= maximumSize - record.count else {
+                throw ToolTalkXDRFailure.invalidRecord
+            }
+            record.append(try readExactly(fd, count: fragmentSize))
+            if isFinal { return record }
+        }
     }
 
     static func send(_ packet: ToolTalkPacket, on fd: Int32) throws {
