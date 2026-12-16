@@ -6,6 +6,13 @@ import Darwin
 #endif
 
 enum UnixSocket {
+    static func setSendTimeout(_ fd: Int32, milliseconds: Int = 2000) {
+        var timeout = timeval(tv_sec: milliseconds / 1000,
+                              tv_usec: (milliseconds % 1000) * 1000)
+        _ = setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout,
+                       socklen_t(MemoryLayout<timeval>.size))
+    }
+
     static func makeListener(path: String, backlog: Int32 = 64) throws -> Int32 {
         guard path.utf8.count < 104 else { throw ToolTalkError.invalidSocketPath }
         if FileManager.default.fileExists(atPath: path) {

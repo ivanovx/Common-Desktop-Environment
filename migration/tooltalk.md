@@ -15,8 +15,16 @@ default, докато не бъдат изпълнени критериите з
 - начален legacy RPC/XDR слой върху постоянен `AF_UNIX` socket: ONC RPC v2
   framing, основни XDR типове, CDE низове, socket именуване, `NULLPROC`,
   проверка на сесията и заделяне на process key;
-- ограничена поддръжка на AUTH_NONE/AUTH_SYS и проверка на конфигурирани
-  ICEAUTH cookies.
+- Swift state dispatcher за process/session, file/context membership, FD
+  channel, properties, ptype declarations, pattern storage и базови procedure
+  results;
+- `.TTauthority` reader/writer за ICEAUTH entries с lock files, 0600
+  permissions, per-session cookie create/revoke;
+- `ttsession-swift` now starts both the legacy RPC socket and the Swift JSON
+  socket, authenticates the RPC endpoint with ICEAUTH, and publishes
+  `_SUN_TT_SESSION` and `TT_SESSION` on the X11 root window;
+- bounded server-side send waits so a peer that stops reading cannot hold a
+  delivery thread forever.
 
 Тези компоненти не покриват целия wire protocol или публичния API. JSON
 транспортът е само Swift-to-Swift и не е съвместим с legacy `libtt`.
@@ -25,16 +33,17 @@ default, докато не бъдат изпълнени критериите з
 
 ### P0 — завършване на legacy RPC/XDR и сесийния брокер
 
-- Дефиниране и декодиране на аргументите/резултатите за **всички** процедури в
-  `cde/lib/tt/lib/mp/mp_rpc_interface.h`; в момента сървърът има общ handler,
-  а повечето процедури нямат реална Swift dispatch логика.
+- Довършване и проверка на точния encode/decode/result contract за всички
+  процедури в `cde/lib/tt/lib/mp/mp_rpc_interface.h`; nested `_Tt_message`,
+  `_Tt_pattern`, context и otype database обектите още се пазят като opaque и
+  нямат пълна версия на Swift XDR codec.
 - Запазване на точния ред, signedness, nullable стойности, opaque данни,
   масиви, XDR padding, RPC статуси, грешки и multi-fragment record поведение.
 - Пълна state машина за сесия, процеси и канали: присъединяване/напускане,
   `JOIN_SESSION`, `SET_FD_CHANNEL`, `ALLOC_PROCID_KEY`, удостоверяване,
   heartbeat/прекъсване, повторно свързване и освобождаване на ресурси.
-- Реален lifecycle на ICEAUTH: файл, права, заключване, четене/запис,
-  генериране и отмяна на cookie и съвместима политика по подразбиране.
+- Проверка на ICEAUTH interoperability срещу libICE/C клиентите, включително
+  конкурентно обновяване и гарантирано revoke при аварийно спиране.
 - Маршрутизиране по шаблони с всички правила за scope, operation, class,
   address, file, disposition, state и session; множество получатели и точна
   семантика на accept/reject/abstain.
@@ -43,9 +52,9 @@ default, докато не бъдат изпълнени критериите з
   при един клиент.
 - Съвместимо стартиране на получатели (`TT_START`), ptype резолюция и предаване
   на чакащото съобщение след стартиране.
-- Да се запазят очакваните session endpoint discovery и CDE X11 root property
-  интеграции, ако legacy приложенията ги използват; транспортът на самата
-  шина остава Unix socket.
+- Да се довърши endpoint discovery за process-tree sessions и да се провери
+  CDE X11 root property integration с legacy `libtt`; локалният RPC endpoint
+  вече е Unix socket.
 
 ### P0 — пълният `libtt` API
 

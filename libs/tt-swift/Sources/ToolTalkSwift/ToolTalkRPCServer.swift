@@ -77,6 +77,7 @@ public final class ToolTalkRPCServer {
                 if errno == EINTR { continue }
                 throw ToolTalkError.connectionFailed(String(cString: strerror(errno)))
             }
+            UnixSocket.setSendTimeout(client)
             Thread.detachNewThread { [self] in serve(client) }
         }
     }

@@ -18,7 +18,7 @@ public enum ToolTalkRPCArguments: Sendable {
     case context(ToolTalkProcID, Data)
     case objectAndClearSignal(Data, Int32)
     case otype(base: String?, derived: String?, first: Int32, second: Int32)
-    case types(String?)
+    case types(Data?)
 }
 
 public struct ToolTalkRPCValueResult: Equatable, Sendable {
@@ -122,7 +122,7 @@ public enum ToolTalkRPCCodec {
             let proc = try readProcID(&r)
             value = .context(proc, r.remainingData)
         case .loadTypes:
-            value = .types(try r.readToolTalkString())
+            value = .types(try r.readToolTalkBytes())
         }
         // Most schemas have no unconsumed bytes. Opaque legacy object codecs
         // intentionally own their complete remainder.
