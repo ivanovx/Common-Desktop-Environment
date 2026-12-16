@@ -184,6 +184,9 @@ final class SessionSupervisor {
     private var shutdownSaveCompleted = false
     private var shutdownSaveCancelled = false
     private var windowManagerStatus: Int32?
+    private var windowManagerCommand: [String]?
+    private var windowManagerReadyTimeout = 15
+    private var windowManagerRestartAttempts = 0
     private var wmBridge: OpaquePointer?
     private var wmEventSource: DispatchSourceRead?
     private var xsmpServer: XSMPSessionServer?
@@ -199,6 +202,8 @@ final class SessionSupervisor {
         if panel != nil, ["dtwm", "dtwm-swift", "mwm", "mwm-swift"].contains(wmName) {
             wmCommand += ["-xrm", "Dtwm*useFrontPanel: False"]
         }
+        windowManagerCommand = wmCommand
+        windowManagerReadyTimeout = readyTimeout
         let displayName = ProcessInfo.processInfo.environment["DISPLAY"]
         let bridge: OpaquePointer?
         if let displayName {
@@ -395,7 +400,10 @@ final class SessionSupervisor {
             if name == "window manager" { self.windowManagerStatus = child.terminationStatus }
             self.exitLock.unlock()
             print("dtsession-swift: \(name) exited (\(child.terminationStatus))")
-            if endsSessionOnExit { self.finishSession() }
+            let restarted = name == "window manager"
+                && child.terminationStatus != 0
+                && self.restartWindowManager(after: child.terminationStatus)
+            if endsSessionOnExit && !restarted { self.finishSession() }
             self.childExitGroup.leave()
         }
         do {
@@ -409,6 +417,48 @@ final class SessionSupervisor {
             childExitGroup.leave()
             exitLock.unlock()
             throw SessionError.missingExecutable("\(resolved): \(error)")
+        }
+    }
+
+    /// A crashed WM must not be interpreted as the user's request to log out.
+    /// Try a small, bounded number of restarts so dtsession does not create an
+    /// endless crash loop. An orderly WM exit (status 0) still ends the session.
+    private func restartWindowManager(after status: Int32) -> Bool {
+        exitLock.lock()
+        guard !isStopping, !isFinishing,
+              windowManagerRestartAttempts < 2,
+              let command = windowManagerCommand else {
+            exitLock.unlock()
+            return false
+        }
+        windowManagerRestartAttempts += 1
+        let attempt = windowManagerRestartAttempts
+        exitLock.unlock()
+
+        fputs("dtsession-swift: window manager exited with status \(status); restart attempt \(attempt)/2\n", stderr)
+        if wmBridge != nil {
+            // The read source and the readiness wait share one X connection.
+            // Pause the source so it cannot consume the replacement WM's
+            // _DT_WM_READY message before the synchronous handshake sees it.
+            wmEventSource?.cancel()
+            wmEventQueue.sync {}
+            wmEventSource = nil
+        }
+        do {
+            let replacement = try launch(name: "window manager", command: command)
+            if let wmBridge {
+                if waitForWindowManagerReady(wmBridge, process: replacement,
+                                             timeout: windowManagerReadyTimeout) {
+                    monitorWindowManagerEvents(wmBridge)
+                } else {
+                    fputs("dtsession-swift: restarted window manager did not report readiness\n", stderr)
+                    if replacement.isRunning { replacement.terminate() }
+                }
+            }
+            return true
+        } catch {
+            fputs("dtsession-swift: could not restart window manager: \(error)\n", stderr)
+            return false
         }
     }
 
