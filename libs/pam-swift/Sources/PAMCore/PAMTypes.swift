@@ -79,9 +79,13 @@ public enum PAMModuleType: String, CaseIterable, Sendable {
     case auth, account, password, session
 }
 
-public enum PAMControl: String, Sendable {
-    case required, sufficient, optional
-    case requisite
+public enum PAMControlAction: Equatable, Sendable {
+    case ok, done, bad, die, ignore, reset, jump(Int)
+}
+
+public enum PAMControl: Equatable, Sendable {
+    case required, sufficient, optional, requisite
+    case extended([Int32: PAMControlAction], default: PAMControlAction)
 }
 
 public enum PAMOperation: Sendable {

@@ -59,11 +59,17 @@ $ sudo make install
 ```
 
 The build requires Swift 5.9 or newer and the Swift packages in the sibling
-`ude/` directory plus the Swift window-manager package in `../motif`. The
-standard build installs the Swift `dtfile`, `dtfile_copy`, `dtpad`, and
-`dtpanel` executables in place of their originals, and installs `dtwm-swift`
-and `mwm-swift` beside their C counterparts. Run `make` before `make install`; staged installs with
-`DESTDIR` are supported. On Linux, Swift's static runtime libraries are required
+`ude/` directory, `../programs/dticon-swift`, `../libs/tt-swift`,
+`../libs/pam-swift`, and `../motif`. The normal top-level `make` builds these
+Swift products along with the CDE programs: `dtfile`, `dtfile_copy`, `dtpad`,
+`dtpanel`, `dticon-swift`, `dtwm-swift`, `mwm-swift`, `dtsession-swift`,
+`ttsession-swift`, and `libpam-swift.so`. `make install` installs them too.
+The `ttsession-swift` and `libpam-swift.so` products use separate names and
+paths; the original ToolTalk and PAM implementations remain installed for
+side-by-side testing. Run `./autogen.sh` after changing Autotools inputs, then
+`./configure` and `make`; `make install` can also build missing Swift products
+before installing. Staged installs with `DESTDIR` are supported. On Linux,
+Swift's static runtime libraries are required
 at build time so the installed executables do not depend on the builder's
 private Swift toolchain. The legacy C window managers remain available as
 `dtwm` and `mwm`; the Swift ports are installed beside them as `dtwm-swift`

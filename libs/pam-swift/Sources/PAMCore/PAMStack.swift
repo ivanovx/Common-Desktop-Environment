@@ -18,7 +18,10 @@ public struct PAMStack {
         var firstRequiredFailure: PAMStatus?
         var hadSuccess = false
 
-        for entry in stackEntries {
+        var index = 0
+        while index < stackEntries.count {
+            let entry = stackEntries[index]
+            index += 1
             let status: PAMStatus
             do {
                 status = try resolver.module(for: entry).invoke(operation, flags: flags,
@@ -27,6 +30,26 @@ public struct PAMStack {
                 status = error
             } catch {
                 status = .openError
+            }
+
+            if case .extended(let actions, let fallback) = entry.control {
+                switch actions[status.rawValue] ?? fallback {
+                case .ok: if status == .success { hadSuccess = true }
+                          else if firstRequiredFailure == nil { firstRequiredFailure = status }
+                case .done:
+                    if status == .success {
+                        if firstRequiredFailure == nil { return .success }
+                    } else if firstRequiredFailure == nil { firstRequiredFailure = status }
+                case .bad: if firstRequiredFailure == nil { firstRequiredFailure = status }
+                case .die: return status
+                case .ignore: break
+                case .reset:
+                    firstOptionalFailure = nil
+                    firstRequiredFailure = nil
+                    hadSuccess = false
+                case .jump(let count): index = min(stackEntries.count, index + count)
+                }
+                continue
             }
 
             switch status {
@@ -39,10 +62,14 @@ public struct PAMStack {
                 if entry.control == .sufficient && sufficientStopsStack
                     && firstRequiredFailure == nil { return .success }
             default:
-                if entry.control == .requisite { return status }
-                if entry.control == .required {
+                switch entry.control {
+                case .requisite: return status
+                case .required:
                     if firstRequiredFailure == nil { firstRequiredFailure = status }
-                } else if firstOptionalFailure == nil { firstOptionalFailure = status }
+                case .sufficient, .optional:
+                    if firstOptionalFailure == nil { firstOptionalFailure = status }
+                case .extended: break // Evaluated above for every PAM return code.
+                }
             }
         }
 

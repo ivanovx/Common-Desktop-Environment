@@ -22,9 +22,10 @@ retrieval, and fallback message text so existing CDE modules can link against
 the Swift framework.
 
 This is an opt-in migration/testing path, not yet a drop-in replacement for
-every Linux PAM stack. It currently parses the classic CDE/Solaris
-`service type control module args...` syntax and supports the four classic
-controls. Linux `pam.d` bracket controls and `include`/`substack` directives,
+every Linux PAM stack. It parses the classic CDE/Solaris
+`service type control module args...` syntax and Linux `pam.d` bracket
+controls (`ok`, `done`, `bad`, `die`, `ignore`, `reset`, and numeric jumps).
+Linux `include`/`substack` directives,
 the legacy CDE `pam_unix` provider, and DCE providers are not implemented.
 System Linux PAM modules are not drop-in providers for this framework. Use a
 dedicated classic-format service configuration and a compatible provider, and
