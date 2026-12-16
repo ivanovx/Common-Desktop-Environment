@@ -11,7 +11,7 @@ private let pamRTLDLocal = RTLD_LOCAL
 #endif
 
 private typealias PAMModuleFunction = @convention(c) (
-    OpaquePointer, Int32, Int32, UnsafePointer<UnsafePointer<CChar>?>?
+    OpaquePointer, Int32, Int32, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?
 ) -> Int32
 
 private func pamDuplicateCString(_ value: String) -> UnsafeMutablePointer<CChar>? {
@@ -179,10 +179,9 @@ private final class PAMCDEModule: PAMModule {
         }
         guard let raw = symbol.withCString({ dlsym(library, $0) }) else { return .symbolError }
         let function = unsafeBitCast(raw, to: PAMModuleFunction.self)
-        let argv = arguments.map(pamDuplicateCString)
+        var argv = arguments.map(pamDuplicateCString)
         defer { for pointer in argv { if let pointer { free(pointer) } } }
-        let immutable = argv.map { pointer -> UnsafePointer<CChar>? in pointer.map(UnsafePointer.init) }
-        let result = immutable.withUnsafeBufferPointer {
+        let result = argv.withUnsafeMutableBufferPointer {
             function(handle, flags, Int32(arguments.count), $0.baseAddress)
         }
         return PAMStatus(rawValue: result) ?? .serviceError
@@ -272,11 +271,18 @@ private func startConversation(_ source: UnsafePointer<pam_conv>?) -> PAMConvers
             pam_message(msg_style: message.style.rawValue, msg: pamDuplicateCString(message.text))
         }
         defer { for index in nativeMessages.indices { if let p = nativeMessages[index].msg { free(p) } } }
-        var pointers = nativeMessages.indices.map { index in
-            UnsafeMutablePointer<pam_message>.allocate(capacity: 1)
+        var pointers: [UnsafeMutablePointer<pam_message>?] = nativeMessages.map { message in
+            let pointer = UnsafeMutablePointer<pam_message>.allocate(capacity: 1)
+            pointer.initialize(to: message)
+            return pointer
         }
-        for index in pointers.indices { pointers[index].initialize(to: nativeMessages[index]) }
-        defer { for pointer in pointers { pointer.deinitialize(count: 1); pointer.deallocate() } }
+        defer {
+            for pointer in pointers {
+                guard let pointer else { continue }
+                pointer.deinitialize(count: 1)
+                pointer.deallocate()
+            }
+        }
         var response: UnsafeMutablePointer<pam_response>?
         let code = pointers.withUnsafeMutableBufferPointer { buffer in
             callback(Int32(messages.count), buffer.baseAddress, &response, appData)
@@ -288,7 +294,8 @@ private func startConversation(_ source: UnsafePointer<pam_conv>?) -> PAMConvers
         }
         guard code == PAMStatus.success.rawValue else { return nil }
         return messages.indices.map { index in
-            PAMResponse(text: response[index].resp.map(String.init(cString:)), status: response[index].resp_retcode)
+            PAMResponse(text: response[index].resp.map { String(cString: UnsafePointer($0)) },
+                        status: response[index].resp_retcode)
         }
     }
 }
@@ -304,15 +311,21 @@ private func invokeLegacyConversation(_ state: PAMCDEContext, _ messages: [PAMMe
         pam_message(msg_style: message.style.rawValue, msg: pamDuplicateCString(message.text))
     }
     defer { for message in nativeMessages { if let p = message.msg { free(p) } } }
-    let pointers = nativeMessages.map { message -> UnsafeMutablePointer<pam_message> in
+    var pointers: [UnsafeMutablePointer<pam_message>?] = nativeMessages.map { message in
         let pointer = UnsafeMutablePointer<pam_message>.allocate(capacity: 1)
         pointer.initialize(to: message)
         return pointer
     }
-    defer { for pointer in pointers { pointer.deinitialize(count: 1); pointer.deallocate() } }
+    defer {
+        for pointer in pointers {
+            guard let pointer else { continue }
+            pointer.deinitialize(count: 1)
+            pointer.deallocate()
+        }
+    }
 
     var response: UnsafeMutablePointer<pam_response>?
-    let result = pointers.withUnsafeBufferPointer { buffer in
+    let result = pointers.withUnsafeMutableBufferPointer { buffer in
         callback(Int32(messages.count), buffer.baseAddress, &response, appData)
     }
     guard let response else { throw PAMStatus(rawValue: result) ?? .conversationError }
@@ -324,7 +337,7 @@ private func invokeLegacyConversation(_ state: PAMCDEContext, _ messages: [PAMMe
         throw PAMStatus(rawValue: result) ?? .conversationError
     }
     return messages.indices.map { index in
-        PAMResponse(text: response[index].resp.map(String.init(cString:)),
+        PAMResponse(text: response[index].resp.map { String(cString: UnsafePointer($0)) },
                     status: response[index].resp_retcode)
     }
 }
