@@ -251,4 +251,14 @@ public extension RGBAImage {
         let f = Double(size) / Double(max(width, height))
         return scaledNearest(toWidth: max(1, Int(Double(width) * f)), height: max(1, Int(Double(height) * f)))
     }
+
+    /// Преоразмерява нагоре или надолу, за да запълни максимално квадрат, без да деформира иконата.
+    func resized(toFit size: Int) -> RGBAImage {
+        guard size > 0, width > 0, height > 0 else { return self }
+        let scale = Double(size) / Double(max(width, height))
+        return scaledNearest(
+            toWidth: max(1, Int((Double(width) * scale).rounded())),
+            height: max(1, Int((Double(height) * scale).rounded()))
+        )
+    }
 }

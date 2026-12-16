@@ -153,7 +153,8 @@ public struct PanelLayout: Equatable, Sendable {
         let startWidth = min(90, max(76, width / 12))
         let clockWidth = min(158, max(146, width / 7))
         let workspaceCount = max(1, workspaceCount)
-        let workspaceWidth = min(width / 3, max(74, workspaceCount * 22 + 8))
+        let workspaceColumns = max(1, (workspaceCount + 1) / 2)
+        let workspaceWidth = min(width / 3, max(52, workspaceColumns * 22 + 8))
         let clockX = max(startWidth, width - clockWidth)
         let workspaceX = max(startWidth, clockX - workspaceWidth)
 
@@ -168,19 +169,20 @@ public struct PanelLayout: Equatable, Sendable {
             }
         }
         let controlSlotWidth = 24
-        let launcherIconsWidth = 2 * controlSlotWidth
+        let launcherButtonWidth = 44
+        let launcherIconsWidth = 2 * launcherButtonWidth
         let launcherEnd = startWidth + launcherIconsWidth
         let availableControlWidth = max(workspaceX - launcherEnd - 184, 0)
         let visibleControlCount = min(candidates.count, availableControlWidth / controlSlotWidth)
         let controlsStart = launcherEnd
         var items: [LayoutItem] = [
             .init(kind: .startButton,
-                  rect: Rect(x: 0, y: 23, width: startWidth, height: 21)),
+                  rect: Rect(x: 0, y: 0, width: startWidth, height: panelHeight)),
             .init(kind: .fileManager,
-                  rect: Rect(x: startWidth, y: 23, width: controlSlotWidth, height: 21)),
+                  rect: Rect(x: startWidth, y: 0, width: launcherButtonWidth, height: panelHeight)),
             .init(kind: .textEditor,
-                  rect: Rect(x: startWidth + controlSlotWidth, y: 23,
-                             width: controlSlotWidth, height: 21)),
+                  rect: Rect(x: startWidth + launcherButtonWidth, y: 0,
+                             width: launcherButtonWidth, height: panelHeight)),
         ]
 
         for slot in 0..<visibleControlCount {
@@ -188,12 +190,12 @@ public struct PanelLayout: Equatable, Sendable {
             let x = controlsStart + slot * controlSlotWidth
             items.append(.init(
                 kind: .control(box: candidate.box, index: candidate.index),
-                rect: Rect(x: x, y: 23, width: controlSlotWidth, height: 21)
+                rect: Rect(x: x, y: 0, width: controlSlotWidth, height: panelHeight)
             ))
             if config.boxes[candidate.box].controls[candidate.index].subpanel != nil {
                 items.append(.init(
                     kind: .subpanelArrow(box: candidate.box, index: candidate.index),
-                    rect: Rect(x: x + controlSlotWidth - 10, y: 23, width: 10, height: 10)
+                    rect: Rect(x: x + controlSlotWidth - 10, y: 2, width: 10, height: 10)
                 ))
             }
         }
@@ -236,13 +238,16 @@ public struct PanelLayout: Equatable, Sendable {
             }
         }
 
-        let workspaceButtonWidth = max(14, min(22, (workspaceWidth - 8) / workspaceCount))
+        let workspaceButtonWidth = max(14, min(22, (workspaceWidth - 8) / workspaceColumns))
         for index in 0..<workspaceCount {
-            let x = workspaceX + 4 + index * workspaceButtonWidth
+            let column = index % workspaceColumns
+            let row = index / workspaceColumns
+            let x = workspaceX + 4 + column * workspaceButtonWidth
             guard x + workspaceButtonWidth <= clockX - 3 else { break }
             items.append(.init(
                 kind: .workspace(index: index),
-                rect: Rect(x: x, y: 23, width: workspaceButtonWidth, height: 21)
+                rect: Rect(x: x, y: row == 0 ? 0 : 23,
+                           width: workspaceButtonWidth, height: 22)
             ))
         }
 

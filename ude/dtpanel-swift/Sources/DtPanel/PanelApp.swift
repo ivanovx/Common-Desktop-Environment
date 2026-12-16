@@ -1022,24 +1022,24 @@ final class PanelApp {
 
     // MARK: - Рисуване
 
-    private var effectiveResolution: PanelResolution {
-        switch metrics.iconSize {
-        case 48: return .high
-        case 32: return .medium
-        default: return .low
-        }
-    }
-
-    private func image(named name: String) -> RGBAImage? {
-        let key = "\(name)|\(metrics.iconSize)"
+    private func image(named name: String, size: Int? = nil) -> RGBAImage? {
+        let targetSize = size ?? metrics.iconSize
+        let key = "\(name)|\(targetSize)"
         if let cached = iconCache[key] { return cached }
-        let img = locator.load(name, resolution: effectiveResolution)?.fitted(into: metrics.iconSize)
+        let resolution: PanelResolution
+        switch targetSize {
+        case 48...: resolution = .high
+        case 28...: resolution = .medium
+        default: resolution = .low
+        }
+        let img = locator.load(name, resolution: resolution)?.resized(toFit: targetSize)
         iconCache[key] = img
         return img
     }
 
-    private func drawIcon(named name: String?, in r: Rect, on c: XCanvas, fallbackLabel: String) {
-        if let name = name, let img = image(named: name) {
+    private func drawIcon(named name: String?, in r: Rect, on c: XCanvas, fallbackLabel: String,
+                          imageSize: Int? = nil) {
+        if let name = name, let img = image(named: name, size: imageSize) {
             c.draw(img, at: r.x + (r.width - img.width) / 2, r.y + (r.height - img.height) / 2,
                    over: Palette.background)
         } else {
@@ -1115,9 +1115,12 @@ final class PanelApp {
             canvas.bevel(r, base: bg, raised: pressed != item.kind, thickness: 1)
             let iconName = item.kind == .fileManager ? "Fphome" : "Dtpenpd"
             let label = item.kind == .fileManager ? "File Manager" : "Text Editor"
-            let iconRect = Rect(x: r.x + (r.width - 18) / 2, y: r.y + 1,
-                                width: 18, height: 18)
-            drawIcon(named: iconName, in: iconRect, on: canvas, fallbackLabel: label)
+            let iconSize = min(42, min(r.width - 2, r.height - 2))
+            let iconRect = Rect(x: r.x + (r.width - iconSize) / 2,
+                                y: r.y + (r.height - iconSize) / 2,
+                                width: iconSize, height: iconSize)
+            drawIcon(named: iconName, in: iconRect, on: canvas,
+                     fallbackLabel: label, imageSize: iconSize)
 
         case .activeWindow(let index):
             guard clients.indices.contains(index) else { return }
@@ -1169,7 +1172,8 @@ final class PanelApp {
             let base = active ? Palette.activeWorkspace : RGB(JDSTheme.workspaceInactive)
             canvas.fill(r, base)
             canvas.bevel(r, base: base, raised: !active, thickness: 2)
-            let label = i < workspaceNames.count ? workspaceNames[i] : "\(i + 1)"
+            let name = i < workspaceNames.count ? workspaceNames[i] : "\(i + 1)"
+            let label = r.width < 40 || canvas.textWidth(name) > r.width - 4 ? "\(i + 1)" : name
             canvas.centeredText(label, in: r, active ? RGB(0xFFFFFF) : Palette.text)
 
         case .control(let b, let i):
@@ -1263,7 +1267,7 @@ final class PanelApp {
 
     private func drawLCDClock(_ r: Rect, _ now: Date) {
         let face = Rect(x: r.x + 3, y: 1, width: max(1, r.width - 6), height: r.height - 2)
-        canvas.fill(face, RGB(JDSTheme.clockFace))
+        canvas.fill(face, Palette.background)
         canvas.bevel(face, base: RGB(0xA6A9A5), raised: false, thickness: 1)
 
         let value = DateFormatting.format(now, "%H:%M:%S")
