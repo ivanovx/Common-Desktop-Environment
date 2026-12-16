@@ -40,8 +40,8 @@ public final class ToolTalkRPCServer {
         try self.init(socketPath: ToolTalkLegacySocketAddress.path(sessionID: sessionID),
                       sessionID: sessionID, program: program,
                       verificationSessionID: verificationSessionID,
-                      authentication: authentication,
-                      version: version, handler: handler)
+                      version: version, authentication: authentication,
+                      handler: handler)
     }
 
     deinit {

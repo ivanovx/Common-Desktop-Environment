@@ -15,9 +15,11 @@ enum UnixSocket {
         guard fd >= 0 else { throw ToolTalkError.connectionFailed(String(cString: strerror(errno))) }
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
+        let pathBytes = Array(path.utf8)
         withUnsafeMutableBytes(of: &address.sun_path) { bytes in
             bytes.initializeMemory(as: UInt8.self, repeating: 0)
-            path.utf8.copyBytes(to: bytes.bindMemory(to: UInt8.self))
+            let destination = bytes.bindMemory(to: UInt8.self)
+            for (index, byte) in pathBytes.enumerated() { destination[index] = byte }
         }
         let bound: Int32
         #if canImport(Glibc)
@@ -54,9 +56,11 @@ enum UnixSocket {
         guard fd >= 0 else { throw ToolTalkError.connectionFailed(String(cString: strerror(errno))) }
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
+        let pathBytes = Array(path.utf8)
         withUnsafeMutableBytes(of: &address.sun_path) { bytes in
             bytes.initializeMemory(as: UInt8.self, repeating: 0)
-            path.utf8.copyBytes(to: bytes.bindMemory(to: UInt8.self))
+            let destination = bytes.bindMemory(to: UInt8.self)
+            for (index, byte) in pathBytes.enumerated() { destination[index] = byte }
         }
         let result: Int32
         #if canImport(Glibc)
@@ -90,7 +94,11 @@ enum UnixSocket {
             guard let base = rawBuffer.baseAddress else { return }
             var offset = 0
             while offset < rawBuffer.count {
-                let count = send(fd, base.advanced(by: offset), rawBuffer.count - offset, noSignalFlag)
+                #if canImport(Glibc)
+                let count = Glibc.send(fd, base.advanced(by: offset), rawBuffer.count - offset, noSignalFlag)
+                #else
+                let count = Darwin.send(fd, base.advanced(by: offset), rawBuffer.count - offset, noSignalFlag)
+                #endif
                 if count < 0 && errno == EINTR { continue }
                 guard count > 0 else { throw ToolTalkError.connectionFailed(String(cString: strerror(errno))) }
                 offset += count
