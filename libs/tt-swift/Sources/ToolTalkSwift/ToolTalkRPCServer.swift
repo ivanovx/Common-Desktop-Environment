@@ -9,6 +9,7 @@ import Darwin
 /// supplied as XDR by the ToolTalk service layer.
 public final class ToolTalkRPCServer {
     public typealias Handler = (ToolTalkRPCCall, Data) throws -> Data
+    public typealias TypedHandler = (ToolTalkRPCProcedure, ToolTalkRPCArguments) throws -> ToolTalkRPCValueResult
 
     public let socketPath: String
     public let program: UInt32
@@ -42,6 +43,25 @@ public final class ToolTalkRPCServer {
                       verificationSessionID: verificationSessionID,
                       version: version, authentication: authentication,
                       handler: handler)
+    }
+
+    /// Typed entry point for implementations that dispatch actual ToolTalk
+    /// procedure models. The raw-handler initializer remains for transport
+    /// adapters and compatibility during incremental service migration.
+    public convenience init(socketPath: String, sessionID: String, program: UInt32,
+                            verificationSessionID: String? = nil, version: UInt32 = 4,
+                            authentication: ToolTalkRPCServerAuthentication = .none,
+                            typedHandler: @escaping TypedHandler) throws {
+        try self.init(socketPath: socketPath, sessionID: sessionID, program: program,
+                      verificationSessionID: verificationSessionID, version: version,
+                      authentication: authentication) { call, payload in
+            guard let procedure = ToolTalkRPCProcedure(rawValue: call.procedure) else {
+                throw ToolTalkXDRFailure.invalidValue("unknown procedure")
+            }
+            let arguments = try ToolTalkRPCCodec.decodeArguments(procedure: procedure, data: payload)
+            let result = try typedHandler(procedure, arguments)
+            return ToolTalkRPCCodec.encode(result, layout: ToolTalkRPCCodec.resultLayout(for: procedure))
+        }
     }
 
     deinit {
@@ -136,6 +156,14 @@ public final class ToolTalkRPCServer {
             )
         }
         do {
+            guard let procedure = ToolTalkRPCProcedure(rawValue: call.procedure) else {
+                return ToolTalkRPCRecord.acceptedErrorReply(transactionID: call.transactionID,
+                                                            status: .procedureUnavailable)
+            }
+            // Validate every argument envelope before allowing any service
+            // handler to run, so malformed lengths/trailing data map to
+            // GARBAGE_ARGS rather than reaching application logic.
+            _ = try ToolTalkRPCCodec.decodeArguments(procedure: procedure, data: procedureArguments)
             return ToolTalkRPCRecord.successReply(
                 transactionID: call.transactionID,
                 payload: try handler(call, procedureArguments)

@@ -234,6 +234,7 @@ final class WindowManager {
     private var clientForFrame: [Window: Window] = [:]
     private var clientForIcon: [Window: Window] = [:]
     private var activeClient: Window?
+    private var saveYourselfCloseDeadlines: [Window: Date] = [:]
     private var pointerColormapClient: Window?
     private var drag: DragOperation?
     private var pendingButtonAction: PendingButtonAction?
@@ -595,7 +596,8 @@ final class WindowManager {
         updateWorkarea()
         frontPanel?.update(
             workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
-            current: workspaces.current
+            current: workspaces.current,
+            windows: frontPanelTasks()
         )
         installConfiguredKeyBindings()
         installConfiguredButtonBindings()
@@ -667,6 +669,7 @@ final class WindowManager {
         .run(while: { !self.shouldQuit }, onTimer: {
             self.frontPanel?.tick()
             self.wsmTransport.expireRequests()
+            self.expireSaveYourselfCloses()
             if self.sessionSavePending { self.saveSession() }
         })
         shutdown()
@@ -1472,10 +1475,22 @@ final class WindowManager {
             return
         }
         guard let managed = windows[event.window] else { return }
+        if event.atom == wmCommand, saveYourselfCloseDeadlines.removeValue(forKey: managed.client) != nil {
+            // Legacy MWM terminates the client after it updates WM_COMMAND in
+            // response to WM_SAVE_YOURSELF.
+            XKillClient(display, managed.client)
+            XFlush(display)
+            return
+        }
         if event.atom == Atom(39) || event.atom == netWmName {
             managed.title = readTitle(managed.client)
             draw(managed)
             managed.icon?.update(title: managed.title)
+            frontPanel?.update(
+                workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+                current: workspaces.current,
+                windows: frontPanelTasks()
+            )
             if managed.minimized {
                 iconBoxes[managed.workspace ?? workspaces.current]?.add(
                     client: managed.client,
@@ -1928,6 +1943,11 @@ final class WindowManager {
                 1
             )
         }
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current,
+            windows: frontPanelTasks()
+        )
     }
 
     private func activateModal(_ managed: ManagedWindow, timestamp: Time) {
@@ -2003,6 +2023,11 @@ final class WindowManager {
             if focusConfiguration.colormap == .pointer { installActiveColormap() }
         }
         installModalGrab()
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current,
+            windows: frontPanelTasks()
+        )
         if resources.lowerOnIconify { XLowerWindow(display, leader.frame) }
         showIcon(for: leader)
         guard containsActiveWindow else { return }
@@ -2078,6 +2103,11 @@ final class WindowManager {
             )
         }
         publishClientStackingList()
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current,
+            windows: frontPanelTasks()
+        )
     }
 
     private func publishAllowedActions(_ managed: ManagedWindow) {
@@ -2122,11 +2152,36 @@ final class WindowManager {
 
     private func requestClose(_ managed: ManagedWindow) {
         guard managed.policy.canClose else { return }
-        guard supportsProtocol(wmDeleteWindow, client: managed.client) else {
-            report("window \(managed.title) does not advertise WM_DELETE_WINDOW; close was not sent")
+        if supportsProtocol(wmDeleteWindow, client: managed.client) {
+            // CDE/MWM f.kill is a client close request. It must not be
+            // translated into a workspace-manager/session exit.
+            sendProtocol(wmDeleteWindow, to: managed.client, timestamp: lastUserTime)
             return
         }
-        sendProtocol(wmDeleteWindow, to: managed.client, timestamp: lastUserTime)
+
+        // Match legacy MWM F_Kill: clients with WM_SAVE_YOURSELF get a
+        // bounded chance to update WM_COMMAND; clients with neither protocol
+        // are terminated through their own X connection.
+        if supportsProtocol(wmSaveYourself, client: managed.client) {
+            let timeout = max(1, resources.quitTimeout)
+            saveYourselfCloseDeadlines[managed.client] = Date().addingTimeInterval(Double(timeout) / 1_000)
+            sendProtocol(wmSaveYourself, to: managed.client, timestamp: lastUserTime)
+            return
+        }
+        XKillClient(display, managed.client)
+        XFlush(display)
+    }
+
+    private func expireSaveYourselfCloses() {
+        let now = Date()
+        let expired = saveYourselfCloseDeadlines.compactMap { client, deadline in
+            deadline <= now ? client : nil
+        }
+        for client in expired {
+            saveYourselfCloseDeadlines.removeValue(forKey: client)
+            if windows[client] != nil { XKillClient(display, client) }
+        }
+        if !expired.isEmpty { XFlush(display) }
     }
 
     private func supportsProtocol(_ protocolAtom: Atom, client: Window) -> Bool {
@@ -2176,6 +2231,11 @@ final class WindowManager {
         let clients = clientListOrder.filter { windows[$0] != nil } + desktopWindows.sorted()
         writeWindowList(clients, property: netClientList)
         publishClientStackingList()
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current,
+            windows: frontPanelTasks()
+        )
     }
 
     private func publishClientStackingList() {
@@ -2327,8 +2387,19 @@ final class WindowManager {
         }
         frontPanel?.update(
             workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
-            current: workspaces.current
+            current: workspaces.current,
+            windows: frontPanelTasks()
         )
+    }
+
+    private func frontPanelTasks() -> [FrontPanel.WindowTask] {
+        clientListOrder.compactMap { client in
+            guard let managed = windows[client], managed.transientFor == nil else { return nil }
+            return FrontPanel.WindowTask(
+                window: client, title: managed.minimized ? "· \(managed.title)" : managed.title,
+                active: managed.active, minimized: managed.minimized
+            )
+        }
     }
 
     private func setupFrontPanel() {
@@ -2380,6 +2451,8 @@ final class WindowManager {
             execute(.version, for: nil, timestamp: event.time)
         case .workspace(let index):
             selectWorkspace(index)
+        case .window(let client):
+            if let managed = windows[client] { activate(managed, timestamp: event.time) }
         case .clock:
             break
         case .launch(let command):
@@ -2402,7 +2475,8 @@ final class WindowManager {
         writeCardinal(workspaces.current, to: root, property: netCurrentDesktop)
         frontPanel?.update(
             workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
-            current: workspaces.current
+            current: workspaces.current,
+            windows: frontPanelTasks()
         )
         cdeBridge?.publishCurrent(index)
         for managed in windows.values {
@@ -4997,6 +5071,7 @@ final class WindowManager {
         let hadPointerColormap = pointerColormapClient == managed.client
         if hadPointerColormap { pointerColormapClient = nil }
         windows.removeValue(forKey: managed.client)
+        saveYourselfCloseDeadlines.removeValue(forKey: managed.client)
         let anyModifier = UInt32(1 << 15)
         for window in [managed.frame, managed.client] where modalGrabWindows.remove(window) != nil {
             if destroyed && window == managed.client { continue }

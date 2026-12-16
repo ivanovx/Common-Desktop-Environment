@@ -10,6 +10,7 @@ final class FrontPanel {
         case version
         case clock
         case workspace(Int)
+        case window(Window)
         case launch(String)
         case subpanel([ControlSpec])
         case none
@@ -17,7 +18,9 @@ final class FrontPanel {
 
     private struct Button {
         let x: Int
+        let y: Int
         let width: Int
+        let height: Int
         let title: String
         let control: Control
         let active: Bool
@@ -25,10 +28,27 @@ final class FrontPanel {
         let subpanel: [ControlSpec]?
         let controlSpec: ControlSpec?
         let identity: String
+
+        init(x: Int, width: Int, title: String, control: Control, active: Bool,
+             iconPath: String? = nil, subpanel: [ControlSpec]? = nil,
+             controlSpec: ControlSpec? = nil, identity: String,
+             y: Int = 7, height: Int = 32) {
+            self.x = x; self.y = y; self.width = width; self.height = height
+            self.title = title; self.control = control; self.active = active
+            self.iconPath = iconPath; self.subpanel = subpanel
+            self.controlSpec = controlSpec; self.identity = identity
+        }
+    }
+
+    struct WindowTask {
+        let window: Window
+        let title: String
+        let active: Bool
+        let minimized: Bool
     }
 
     let window: Window
-    let height = 46
+    let height = 45
     private let display: OpaquePointer
     private let root: Window
     private let visual: UnsafeMutablePointer<Visual>
@@ -36,6 +56,7 @@ final class FrontPanel {
     private let clockFormatter: DateFormatter
     private var workspaceNames: [String] = []
     private var currentWorkspace = 0
+    private var windowTasks: [WindowTask] = []
     private var buttons: [Button] = []
     private var clockText = ""
     private let controller: FrontPanelController
@@ -117,19 +138,17 @@ final class FrontPanel {
     }
 
     func toggleVisibility() {
-        if isVisible {
-            XUnmapWindow(display, window)
-            isVisible = false
-        } else {
-            XMapRaised(display, window)
-            isVisible = true
-            render()
-        }
+        // This desktop keeps its front panel fixed and visible. Legacy action
+        // bindings may request a toggle, but they cannot hide the panel.
+        XMapRaised(display, window)
+        isVisible = true
+        render()
     }
 
-    func update(workspaces: [String], current: Int) {
+    func update(workspaces: [String], current: Int, windows: [WindowTask] = []) {
         workspaceNames = workspaces
         currentWorkspace = current
+        windowTasks = windows
         render()
     }
 
@@ -141,7 +160,9 @@ final class FrontPanel {
 
     func control(at x: Int, y: Int) -> Control? {
         guard y >= 0, y < height else { return nil }
-        guard let button = buttons.first(where: { x >= $0.x && x < $0.x + $0.width }) else {
+        guard let button = buttons.first(where: {
+            x >= $0.x && x < $0.x + $0.width && y >= $0.y && y < $0.y + $0.height
+        }) else {
             return nil
         }
         if let subpanel = button.subpanel, x >= button.x + button.width - 16 {
@@ -337,14 +358,15 @@ final class FrontPanel {
                    iconPath: nil, subpanel: nil, controlSpec: nil, identity: "about"),
         ]
         let clockWidth = 110
+        let clockX = availableWidth - clockWidth - 8
         var x = 172
-        let workspaceEnd = max(174, availableWidth - clockWidth - 14)
+        let launcherEnd = min(420, availableWidth / 3)
         for box in controller.configuration?.boxes ?? [] where !box.spec.delete {
             for node in box.controls where !node.control.delete {
                 guard node.control.pushAction != nil || node.control.dropAction != nil
                     || node.subpanel != nil else { continue }
                 let width = 76
-                guard x + width <= workspaceEnd else { break }
+                guard x + width <= launcherEnd else { break }
                 let title = node.control.label
                     ?? node.control.pushAction.flatMap { controller.label(for: $0) }
                     ?? node.control.name
@@ -361,19 +383,42 @@ final class FrontPanel {
                 x += width + 4
             }
         }
+        let workspaceWidths = workspaceNames.map { min(76, max(48, $0.count * 7 + 20)) }
+        let workspaceGap = 2
+        let workspaceTotal = workspaceWidths.reduce(0, +)
+            + max(0, workspaceWidths.count - 1) * workspaceGap
+        let workspaceStart = clockX - workspaceTotal - 6
+        let taskStart = min(x + 4, workspaceStart)
+        let taskAreaWidth = max(0, workspaceStart - taskStart)
+        let taskColumns = min((windowTasks.count + 1) / 2, max(0, taskAreaWidth / 42))
+        let visibleTasks = Array(windowTasks.prefix(taskColumns * 2))
+        let taskButtonWidth = taskColumns > 0 ? taskAreaWidth / taskColumns - 2 : 0
+        for (index, task) in visibleTasks.enumerated() {
+            let column = index / 2
+            let row = index % 2
+            let maximumTitleLength = max(4, taskButtonWidth / 7)
+            let title = task.title.count > maximumTitleLength
+                ? String(task.title.prefix(maximumTitleLength - 1)) + "…"
+                : task.title
+            result.append(Button(
+                x: taskStart + column * (taskButtonWidth + 2), width: max(1, taskButtonWidth),
+                title: title, control: .window(task.window), active: task.active,
+                identity: "window:\(task.window)", y: 2 + row * 21, height: 20
+            ))
+        }
+        var workspaceX = workspaceStart
         for index in workspaceNames.indices {
             let title = workspaceNames[index]
-            let width = min(126, max(64, title.count * 8 + 22))
-            guard x + width <= workspaceEnd else { break }
+            let width = workspaceWidths[index]
             result.append(Button(
-                x: x, width: width, title: title,
+                x: workspaceX, width: width, title: title,
                 control: .workspace(index), active: index == currentWorkspace,
                 iconPath: nil, subpanel: nil, controlSpec: nil, identity: "workspace:\(index)"
             ))
-            x += width + 4
+            workspaceX += width + workspaceGap
         }
         result.append(Button(
-            x: max(x + 4, availableWidth - clockWidth - 8), width: clockWidth,
+            x: clockX, width: clockWidth,
             title: clockText, control: .clock, active: false,
             iconPath: nil, subpanel: nil, controlSpec: nil, identity: "clock"
         ))
@@ -382,9 +427,9 @@ final class FrontPanel {
 
     private func draw(_ button: Button, in context: OpaquePointer) {
         let x = Double(button.x)
-        let y = 7.0
+        let y = Double(button.y)
         let width = Double(button.width)
-        let height = 32.0
+        let height = Double(button.height)
         let top = button.active ? RGBColor(hex: 0x637D98) : RGBColor(hex: 0xF0F1F2)
         let bottom = button.active ? RGBColor(hex: 0x405A75) : RGBColor(hex: 0xC5C8CB)
         let gradient = cairo_pattern_create_linear(0, y, 0, y + height)
@@ -409,13 +454,14 @@ final class FrontPanel {
             button.active ? 1 : 0.17
         )
         button.title.withCString {
-            cairo_move_to(context, x + max(button.iconPath == nil ? 6 : 28, (width - extents.width) / 2), 27)
+            cairo_move_to(context, x + max(button.iconPath == nil ? 6 : 28, (width - extents.width) / 2),
+                          y + height * 0.63)
             cairo_show_text(context, $0)
         }
         if button.subpanel != nil {
-            cairo_move_to(context, x + width - 12, 17)
-            cairo_line_to(context, x + width - 5, 17)
-            cairo_line_to(context, x + width - 8.5, 23)
+            cairo_move_to(context, x + width - 12, y + height * 0.32)
+            cairo_line_to(context, x + width - 5, y + height * 0.32)
+            cairo_line_to(context, x + width - 8.5, y + height * 0.58)
             cairo_close_path(context)
             cairo_fill(context)
         }

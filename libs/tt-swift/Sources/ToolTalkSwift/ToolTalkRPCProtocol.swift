@@ -172,7 +172,7 @@ public struct ToolTalkXDRReader {
     public init(data: Data) { bytes = Array(data) }
 
     public mutating func readUInt32() throws -> UInt32 {
-        guard offset <= bytes.count - 4 else { throw ToolTalkXDRFailure.truncated }
+        guard offset <= bytes.count, bytes.count - offset >= 4 else { throw ToolTalkXDRFailure.truncated }
         let value = (UInt32(bytes[offset]) << 24)
             | (UInt32(bytes[offset + 1]) << 16)
             | (UInt32(bytes[offset + 2]) << 8)
@@ -191,7 +191,7 @@ public struct ToolTalkXDRReader {
 
     public mutating func readBool() throws -> Bool {
         let value = try readUInt32()
-        guard value <= 1 else { throw ToolTalkError.protocolError("invalid XDR boolean") }
+        guard value <= 1 else { throw ToolTalkXDRFailure.invalidValue("invalid XDR boolean") }
         return value == 1
     }
 
@@ -203,6 +203,11 @@ public struct ToolTalkXDRReader {
         offset += count
         let padding = (4 - (count & 3)) & 3
         guard offset <= bytes.count, padding <= bytes.count - offset else { throw ToolTalkXDRFailure.truncated }
+        // RFC 4506 requires zero bytes in XDR padding. Reject noncanonical
+        // padding so malformed records cannot be accepted differently by peers.
+        if padding > 0, bytes[offset..<(offset + padding)].contains(where: { $0 != 0 }) {
+            throw ToolTalkXDRFailure.invalidValue("non-zero XDR padding")
+        }
         offset += padding
         return value
     }
@@ -224,7 +229,7 @@ public struct ToolTalkXDRReader {
     public mutating func readToolTalkString(maximumLength: UInt32 = 1024 * 1024) throws -> String? {
         guard let bytes = try readToolTalkBytes(maximumLength: maximumLength) else { return nil }
         guard let value = String(data: bytes, encoding: .utf8) else {
-            throw ToolTalkError.protocolError("ToolTalk string is not UTF-8")
+            throw ToolTalkXDRFailure.invalidValue("ToolTalk string is not UTF-8")
         }
         return value
     }

@@ -128,7 +128,11 @@ enum UnixSocket {
             let marker = markerData.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
             let isFinal = marker & 0x8000_0000 != 0
             let fragmentSize = Int(marker & 0x7fff_ffff)
-            guard fragmentSize > 0, fragmentSize <= maximumSize - record.count else {
+            // RFC 5531 record markers can legally describe an empty fragment;
+            // the next marker still advances the stream, and the total size
+            // limit prevents an unbounded allocation.
+            guard record.count <= maximumSize,
+                  fragmentSize <= maximumSize - record.count else {
                 throw ToolTalkXDRFailure.invalidRecord
             }
             record.append(try readExactly(fd, count: fragmentSize))
