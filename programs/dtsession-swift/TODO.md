@@ -38,20 +38,33 @@ implementation remains available under `ude/dtsession` for comparison).
 
 ## Required before it can replace C `dtsession`
 
+- [ ] Move XSMP/ICE callback handling, authentication-file updates, client and
+  property storage, and save-phase state out of
+  `Sources/DtsessionXSMPBridge/DtsessionXSMPBridge.c` into Swift using the
+  system libSM/libICE APIs. Keep a C shim only for ABI operations that Swift
+  cannot express directly.
+- [ ] Move `_DT_SM_WINDOW_INFO`, `SESSION_MANAGER`, `_DT_WM_READY`, WM protocol
+  event handling, and X display lifecycle out of
+  `Sources/DtsessionX11Bridge/DtsessionX11Bridge.c` into Swift/Xlib.
 - [ ] Restore legacy proxy clients, remote clients, non-primary screens, and
   workspace placement from the CDE session database.
-- [ ] Save and restore desktop resources, preferences, screen saver, audio, and
-  keyboard state using CDE-compatible formats.
+- [ ] Save and restore desktop resources, preferences, screen saver, audio,
+  keyboard state, and workspace placement using CDE-compatible formats.
 - [ ] Implement the CDE session dialog, confirmation flows, logout/restart,
   session selection, and user-visible failure reporting.
-- [ ] Port screen locking, authentication/PAM integration, and lock recovery.
-- [ ] Port system/user startup files, `dtsmcmd`, compatibility sessions, and
-  first-login `sys.session` processing.
+- [ ] Port screen locking, PAM authentication, lock recovery, and failure-safe
+  handling when lock startup fails.
+- [ ] Port system/user startup files, `dtsmcmd`, compatibility sessions,
+  first-login `sys.session` processing, and named-session restore.
 - [ ] Handle multiple X screens, X errors, display loss, and fallback to C
-  `dtwm` when the selected manager exists but fails during startup.
+  `dtwm` when the selected manager exists but fails during startup or never
+  completes the readiness handshake.
+- [ ] Match the C session database's locking, stale-record cleanup, client
+  ordering, restart-style hints, and exact Xrm escaping semantics.
 - [ ] Add lifecycle and session-format tests, then exercise mixed C/Swift client
   sessions under Xvfb/Xephyr before relying on Swift session restore and logout.
 
 The XSMP server code has not been built or exercised against XSMP clients yet;
 the checked items above describe implemented paths that still need runtime
-verification.
+verification. This package still contains two C bridge targets, so it is not a
+complete C-to-Swift migration.

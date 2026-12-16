@@ -19,7 +19,7 @@ This package currently implements the session process-supervision slice:
   duplicate in-window panel when the configured WM is `dtwm` or `dtwm-swift`;
 - handles the WM's `_DT_WM_EXIT_SESSION` request and runs the user's
   `sessionetc` / `sessionexit` scripts;
-- starts a Swift-owned XSMP/ICE server, installs per-transport
+- manages the XSMP/ICE server lifecycle from Swift, installs per-transport
   `MIT-MAGIC-COOKIE-1` entries in the ICE authority file, publishes
   `SESSION_MANAGER` to children and the X root window, accepts clients, keeps
   their XSMP properties in memory, writes restartable clients to the CDE Xrm
@@ -35,6 +35,9 @@ It is **not yet a complete dtsession replacement**. Legacy proxy clients,
 remote and multi-screen restores, and CDE lock and
 logout UI, screen saver control, PAM/authentication, CDE resource restore and
 legacy `dtsmcmd` startup-file semantics still need Swift implementations.
+The protocol callback handling and X11 WM handshake are still implemented in
+the package's `DtsessionXSMPBridge.c` and `DtsessionX11Bridge.c` files; see
+[`TODO.md`](TODO.md) for the remaining C-to-Swift work.
 
 ## Build and use
 

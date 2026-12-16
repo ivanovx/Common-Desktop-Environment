@@ -8,13 +8,13 @@ SUBDIRS = backdrops icons dsdm dtmail dtpad dtfile dtwm dtlogin		\
         dtpdm dtsr dtpdmd dtinfo types tttypes util dtopen localized	\
         dthelp dtdocbook
 
-swift_srcdir = $(abs_top_srcdir)/../ude
 swift_wm_srcdir = $(abs_top_srcdir)/../motif
 swift_programs_srcdir = $(abs_top_srcdir)/../programs
 swift_icon_srcdir = $(abs_top_srcdir)/../programs/dticon-swift
 swift_pam_srcdir = $(abs_top_srcdir)/../libs/pam-swift
 swift_tooltalk_srcdir = $(abs_top_srcdir)/../libs/tt-swift
 swift_terminal_srcdir = $(abs_top_srcdir)/../programs/dtterm-swift
+swift_session_srcdir = $(swift_programs_srcdir)/dtsession-swift
 swift_builddir = $(abs_top_builddir)/swift-build
 global_icon_categories = actions categories devices emblems emotes mimetypes places status
 global_svg_icons = $(foreach category,$(global_icon_categories),$(wildcard $(swift_icon_srcdir)/icons/$(category)/*.svg))
@@ -24,9 +24,9 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_programs_srcdir)/dtpad-swift/Package.resolved $(swift_programs_srcdir)/dtpad-swift/Sources/*/* \
 	$(swift_programs_srcdir)/dtpanel-swift/Package.swift \
 	$(swift_programs_srcdir)/dtpanel-swift/Package.resolved $(swift_programs_srcdir)/dtpanel-swift/Sources/*/* \
-	$(swift_srcdir)/dtsession-swift/Package.swift \
-	$(swift_srcdir)/dtsession-swift/Package.resolved $(swift_srcdir)/dtsession-swift/Sources/*/* \
-	$(swift_srcdir)/dtsession-swift/Sources/*/*/* \
+	$(swift_session_srcdir)/Package.swift \
+	$(swift_session_srcdir)/Package.resolved $(swift_session_srcdir)/Sources/*/* \
+	$(swift_session_srcdir)/Sources/*/*/* \
 	$(swift_programs_srcdir)/dtpanel-swift/Sources/*/*/* \
 	$(swift_wm_srcdir)/Sources/DtwmCore/Theme.swift \
 	$(swift_programs_srcdir)/dtpanel-swift/Package.swift \
@@ -61,7 +61,7 @@ $(swift_builddir)/.built: $(swift_sources)
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_programs_srcdir)/dtpanel-swift" --scratch-path "$(swift_builddir)/dtpanel"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_icon_srcdir)" --scratch-path "$(swift_builddir)/dticon"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_pam_srcdir)" --scratch-path "$(swift_builddir)/pam"
-	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_srcdir)/dtsession-swift" --scratch-path "$(swift_builddir)/dtsession"
+	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_session_srcdir)" --scratch-path "$(swift_builddir)/dtsession"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_tooltalk_srcdir)" --scratch-path "$(swift_builddir)/tooltalk"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_terminal_srcdir)" --scratch-path "$(swift_builddir)/dtterm"
 	$(SWIFT) build -c release --product mwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"
