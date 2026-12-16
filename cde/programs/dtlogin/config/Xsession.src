@@ -463,9 +463,9 @@ StartFirst()
   if [ ! -z "$first" ]; then
     Log "starting $first"
     if [ "$2" = "eval" ]; then
-      eval `eval "PATH=$DT_BINPATH:$PATH $first"`
+      eval "$(PATH="$DT_BINPATH:$PATH" eval "$first")"
     else
-      eval "PATH=$DT_BINPATH:$PATH $first"
+      PATH="$DT_BINPATH:$PATH" eval "$first"
     fi
   fi
 }
