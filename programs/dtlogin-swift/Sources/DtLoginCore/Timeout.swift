@@ -1,0 +1,63 @@
+// Замества sigsetjmp/siglongjmp + alarm() от reset.c и server.c.
+//
+// В C блокиращо извикване (XOpenDisplay, XSync...) се прекъсваше със SIGALRM и
+// siglongjmp извън Xlib. Swift няма siglongjmp, затова операцията тече в
+// работна нишка, а извикващият чака най-много `seconds`.
+//
+// ВНИМАНИЕ: нишката не може да се прекрати. При изтекло време тя остава
+// блокирана, докато операцията не приключи сама; ако върне резултат след това,
+// `onLateResult` се вика, за да се освободи (напр. да се затвори връзката).
+// Правилното дългосрочно решение е libxcb с poll() върху дескриптора,
+// което не се нуждае нито от сигнали, нито от изоставени нишки.
+
+import Dispatch
+
+public enum TimedResult<T> {
+    case completed(T)
+    case timedOut
+}
+
+private final class TimeoutBox<T>: @unchecked Sendable {
+    private let lock = DispatchQueue(label: "dtlogin.timeout")
+    private var value: T?
+    private var abandoned = false
+    let done = DispatchSemaphore(value: 0)
+
+    /// Вика се от работната нишка.
+    func finish(_ v: T, late: (T) -> Void) {
+        var isLate = false
+        lock.sync {
+            if abandoned { isLate = true } else { value = v }
+        }
+        if isLate { late(v) } else { done.signal() }
+    }
+
+    func take() -> T? { lock.sync { value } }
+
+    /// Отказва се от резултата; ако междувременно е пристигнал, връща го.
+    func abandon() -> T? {
+        lock.sync {
+            if let v = value { return v }
+            abandoned = true
+            return nil
+        }
+    }
+}
+
+/// seconds <= 0 значи без ограничение (като alarm(0)): body се изпълнява директно.
+public func runWithTimeout<T>(
+    seconds: Double,
+    onLateResult: @escaping (T) -> Void = { _ in },
+    _ body: @escaping () -> T
+) -> TimedResult<T> {
+    guard seconds > 0 else { return .completed(body()) }
+
+    let box = TimeoutBox<T>()
+    DispatchQueue.global().async {
+        box.finish(body(), late: onLateResult)
+    }
+    let wait = DispatchTime.now() + .milliseconds(Int(seconds * 1000))
+    if box.done.wait(timeout: wait) == .success, let v = box.take() { return .completed(v) }
+    if let v = box.abandon() { return .completed(v) }
+    return .timedOut
+}

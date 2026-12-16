@@ -40,7 +40,7 @@ final class FrontPanel {
         }
     }
 
-    struct WindowTask {
+    struct WindowTask: Equatable {
         let window: Window
         let title: String
         let active: Bool
@@ -146,6 +146,9 @@ final class FrontPanel {
     }
 
     func update(workspaces: [String], current: Int, windows: [WindowTask] = []) {
+        guard workspaceNames != workspaces || currentWorkspace != current || windowTasks != windows else {
+            return
+        }
         workspaceNames = workspaces
         currentWorkspace = current
         windowTasks = windows
@@ -390,18 +393,25 @@ final class FrontPanel {
         let workspaceStart = clockX - workspaceTotal - 6
         let taskStart = min(x + 4, workspaceStart)
         let taskAreaWidth = max(0, workspaceStart - taskStart)
-        let taskColumns = min((windowTasks.count + 1) / 2, max(0, taskAreaWidth / 42))
-        let visibleTasks = Array(windowTasks.prefix(taskColumns * 2))
-        let taskButtonWidth = taskColumns > 0 ? taskAreaWidth / taskColumns - 2 : 0
-        for (index, task) in visibleTasks.enumerated() {
+        // Keep every managed top-level window reachable from the panel. The
+        // old cap silently dropped tasks once the task area filled up, which
+        // made open windows impossible to restore from the panel.
+        let taskColumns = (windowTasks.count + 1) / 2
+        let taskGap = taskColumns > 1 ? min(2, taskAreaWidth / (taskColumns - 1)) : 0
+        let taskButtonWidth = taskColumns > 0
+            ? max(1, (taskAreaWidth - taskGap * (taskColumns - 1)) / taskColumns)
+            : 0
+        for (index, task) in windowTasks.enumerated() {
             let column = index / 2
             let row = index % 2
-            let maximumTitleLength = max(4, taskButtonWidth / 7)
+            let maximumTitleLength = max(1, taskButtonWidth / 7)
             let title = task.title.count > maximumTitleLength
-                ? String(task.title.prefix(maximumTitleLength - 1)) + "…"
+                ? (maximumTitleLength > 1
+                    ? String(task.title.prefix(maximumTitleLength - 1)) + "…"
+                    : String(task.title.prefix(1)))
                 : task.title
             result.append(Button(
-                x: taskStart + column * (taskButtonWidth + 2), width: max(1, taskButtonWidth),
+                x: taskStart + column * (taskButtonWidth + taskGap), width: taskButtonWidth,
                 title: title, control: .window(task.window), active: task.active,
                 identity: "window:\(task.window)", y: 2 + row * 21, height: 20
             ))
