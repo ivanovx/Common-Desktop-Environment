@@ -1,4 +1,4 @@
-import DtPanelCore
+import MotifTheme
 
 public struct RGBColor: Equatable, Sendable {
     public let red: Double
@@ -29,14 +29,14 @@ public struct WindowPalette: Sendable {
     public let titleText: RGBColor
 
     public init(
-        activeTop: RGBColor = RGBColor(hex: JDSTheme.taskActiveTop),
-        activeBottom: RGBColor = RGBColor(hex: JDSTheme.taskActiveBottom),
-        inactiveTop: RGBColor = RGBColor(hex: JDSTheme.taskTop),
-        inactiveBottom: RGBColor = RGBColor(hex: JDSTheme.taskBottom),
-        border: RGBColor = RGBColor(hex: JDSTheme.panelBorder),
-        highlight: RGBColor = RGBColor(hex: JDSTheme.panelTextLight),
-        shadow: RGBColor = RGBColor(hex: JDSTheme.panelBorder),
-        titleText: RGBColor = RGBColor(hex: 0xFFFFFF)
+        activeTop: RGBColor = RGBColor(hex: MotifTheme.activeTitleTop),
+        activeBottom: RGBColor = RGBColor(hex: MotifTheme.activeTitleBottom),
+        inactiveTop: RGBColor = RGBColor(hex: MotifTheme.inactiveTitleTop),
+        inactiveBottom: RGBColor = RGBColor(hex: MotifTheme.inactiveTitleBottom),
+        border: RGBColor = RGBColor(hex: MotifTheme.controlBorder),
+        highlight: RGBColor = RGBColor(hex: MotifTheme.controlHighlight),
+        shadow: RGBColor = RGBColor(hex: MotifTheme.controlBorder),
+        titleText: RGBColor = RGBColor(hex: MotifTheme.titleText)
     ) {
         self.activeTop = activeTop
         self.activeBottom = activeBottom

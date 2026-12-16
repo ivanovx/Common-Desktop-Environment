@@ -1,0 +1,8 @@
+module DtTermPango [system] {
+    header "shim.h"
+    link "pangocairo"
+    link "pango-1.0"
+    link "cairo"
+    link "X11"
+    export *
+}

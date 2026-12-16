@@ -13,9 +13,10 @@ let package = Package(
         .executable(name: "dtwm", targets: ["Dtwm"]),
         .executable(name: "dtwm-swift", targets: ["Dtwm"]),
         .library(name: "DtwmCore", targets: ["DtwmCore"]),
+        .library(name: "MotifTheme", targets: ["MotifTheme"]),
     ],
     dependencies: [
-        .package(path: "../ude/dtpanel-swift"),
+        .package(path: "../programs/dtpanel-swift"),
     ],
     targets: [
         .systemLibrary(
@@ -55,8 +56,9 @@ let package = Package(
         ),
         .target(
             name: "DtwmCore",
-            dependencies: [.product(name: "DtPanelCore", package: "dtpanel-swift")]
+            dependencies: ["MotifTheme", .product(name: "DtPanelCore", package: "dtpanel-swift")]
         ),
+        .target(name: "MotifTheme"),
         .executableTarget(
             name: "Dtwm",
             dependencies: [

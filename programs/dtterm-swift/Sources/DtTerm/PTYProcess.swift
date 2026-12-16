@@ -1,0 +1,88 @@
+import DtTermSystem
+import Foundation
+import Glibc
+
+final class PTYProcess {
+    let master: Int32
+    let pid: pid_t
+    private var pendingInput: [UInt8] = []
+    var pendingWriteEvents: Int16 { pendingInput.isEmpty ? 0 : Int16(POLLOUT) }
+
+    init(command: [String], columns: Int, rows: Int, loginShell: Bool = false) throws {
+        var masterFD: Int32 = -1
+        var slaveFD: Int32 = -1
+        var size = winsize(ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: columns), ws_xpixel: 0, ws_ypixel: 0)
+        guard openpty(&masterFD, &slaveFD, nil, nil, &size) == 0 else { throw POSIXError(.EIO) }
+        let child = fork()
+        guard child >= 0 else { _ = close(masterFD); _ = close(slaveFD); throw POSIXError(.EAGAIN) }
+        if child == 0 {
+            _ = close(masterFD)
+            _ = setsid()
+            _ = ioctl(slaveFD, UInt(TIOCSCTTY), 0)
+            _ = dup2(slaveFD, STDIN_FILENO); _ = dup2(slaveFD, STDOUT_FILENO); _ = dup2(slaveFD, STDERR_FILENO)
+            if slaveFD > STDERR_FILENO { _ = close(slaveFD) }
+            _ = setenv("TERM", "dtterm", 1)
+            _ = setenv("COLORTERM", "truecolor", 1)
+            let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/sh"
+            if command.isEmpty {
+                let argumentZero = loginShell ? "-" + URL(fileURLWithPath: shell).lastPathComponent : shell
+                let shellArg0 = strdup(argumentZero)!
+                let interactive = loginShell ? nil : strdup("-i")
+                var argv: [UnsafeMutablePointer<CChar>?] = [shellArg0, interactive, nil]
+                argv.withUnsafeMutableBufferPointer { args in _ = execv(shellArg0, args.baseAddress) }
+                free(shellArg0)
+                if let interactive { free(interactive) }
+            } else {
+                let argv = command.map { strdup($0) } + [nil]
+                command[0].withCString { executable in
+                    argv.withUnsafeBufferPointer { args in _ = execvp(executable, args.baseAddress) }
+                }
+            }
+            _exit(127)
+        }
+        _ = close(slaveFD)
+        let oldFlags = fcntl(masterFD, F_GETFL)
+        _ = fcntl(masterFD, F_SETFL, oldFlags | O_NONBLOCK)
+        master = masterFD; pid = child
+    }
+
+    func write(_ bytes: [UInt8]) {
+        pendingInput.append(contentsOf: bytes)
+        flushPendingInput()
+    }
+
+    func flushPendingInput() {
+        while !pendingInput.isEmpty {
+            let amount = pendingInput.withUnsafeBytes { raw in
+                Glibc.write(master, raw.baseAddress, raw.count)
+            }
+            if amount > 0 { pendingInput.removeFirst(amount) }
+            else if amount < 0 && errno == EINTR { continue }
+            else { break }
+        }
+    }
+
+    func resize(columns: Int, rows: Int) {
+        var size = winsize(ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: columns), ws_xpixel: 0, ws_ypixel: 0)
+        _ = ioctl(master, UInt(TIOCSWINSZ), &size)
+    }
+
+    func readAvailable() -> [UInt8] {
+        var result: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: 16_384)
+        while true {
+            let count = chunk.withUnsafeMutableBytes { Glibc.read(master, $0.baseAddress, $0.count) }
+            if count > 0 { result.append(contentsOf: chunk.prefix(count)); continue }
+            if count < 0 && errno == EINTR { continue }
+            break
+        }
+        return result
+    }
+
+    func terminate() {
+        _ = close(master)
+        _ = kill(pid, SIGHUP)
+    }
+
+    deinit { _ = close(master) }
+}

@@ -1,0 +1,6 @@
+module DtTermSystem [system] {
+    header "shim.h"
+    link "X11"
+    link "util"
+    export *
+}
