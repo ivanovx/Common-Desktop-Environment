@@ -35,7 +35,10 @@ final class X11EventLoop {
                         fd: sessionFileDescriptor, events: Int16(POLLIN), revents: 0
                     ))
                 }
-                _ = poll(&descriptors, nfds_t(descriptors.count), 100)
+                let timerDelay = max(0, nextTimer.timeIntervalSinceNow)
+                let timerMilliseconds = min(1_000.0, (timerDelay * 1_000).rounded(.up))
+                let pollTimeout = Int32(timerMilliseconds)
+                _ = poll(&descriptors, nfds_t(descriptors.count), pollTimeout)
                 if descriptors.count > 1,
                    descriptors[1].revents & Int16(POLLIN | POLLERR | POLLHUP | POLLNVAL) != 0 {
                     // A dead XSMP connection reports HUP forever. Remove its

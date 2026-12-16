@@ -48,7 +48,7 @@ final class IconBox {
             272,
             0,
             0,
-            2,
+            X11WindowClass.inputOutput,
             visual,
             1 << 9,
             &attributes

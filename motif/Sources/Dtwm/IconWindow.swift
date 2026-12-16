@@ -54,7 +54,7 @@ final class IconWindow {
             74,
             0,
             0,
-            2,
+            X11WindowClass.inputOutput,
             visual,
             1 << 9,
             &attributes

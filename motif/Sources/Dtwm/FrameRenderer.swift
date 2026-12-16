@@ -7,14 +7,25 @@ final class FrameRenderer {
     private let visual: UnsafeMutablePointer<Visual>
     private let colormap: Colormap
     private let screen: Int32
+    private let depth: UInt32
     private let palette: WindowPalette
+    private var tileGC: GC?
 
     init(display: OpaquePointer, visual: UnsafeMutablePointer<Visual>, screen: Int32) {
         self.display = display
         self.visual = visual
         self.screen = screen
         colormap = XDefaultColormap(display, screen)
+        depth = UInt32(XDefaultDepth(display, screen))
         palette = WindowPalette()
+        // Frame pixmaps all use the screen's default depth, so one GC can be reused.
+        tileGC = XCreateGC(display, XRootWindow(display, screen), 0, nil)
+    }
+
+    func close() {
+        guard let tileGC else { return }
+        XFreeGC(display, tileGC)
+        self.tileGC = nil
     }
 
     func render(
@@ -55,7 +66,7 @@ final class FrameRenderer {
             named: active
                 ? (resources.activeBackgroundPixmap ?? resources.backgroundPixmap)
                 : resources.backgroundPixmap
-        )?.pixmap
+        )
         let metrics = policy.metrics
         let bodyX = metrics.border
         let bodyY = metrics.border + metrics.titleHeight
@@ -64,7 +75,10 @@ final class FrameRenderer {
         if let bodyPixmap, bodyWidth > 0, bodyHeight > 0 {
             cairo_surface_flush(surface)
             if tilePixmap(
-                bodyPixmap,
+                bodyPixmap.pixmap,
+                sourceWidth: bodyPixmap.width,
+                sourceHeight: bodyPixmap.height,
+                sourceDepth: bodyPixmap.depth,
                 into: pixmap,
                 x: bodyX,
                 y: bodyY,
@@ -76,22 +90,30 @@ final class FrameRenderer {
                 )
             }
         }
-        let topShadowPixmap = bitmapCache?.bitmap(named: resources.topShadowPixmap)?.pixmap
-        let bottomShadowPixmap = bitmapCache?.bitmap(named: resources.bottomShadowPixmap)?.pixmap
+        let topShadowPixmap = bitmapCache?.bitmap(named: resources.topShadowPixmap)
+        let bottomShadowPixmap = bitmapCache?.bitmap(named: resources.bottomShadowPixmap)
         let shadowWidth = max(1, metrics.border)
         if policy.hasBorder, let topShadowPixmap {
             cairo_surface_flush(surface)
-            _ = tilePixmap(topShadowPixmap, into: pixmap, x: 0, y: 0,
+            _ = tilePixmap(topShadowPixmap.pixmap, sourceWidth: topShadowPixmap.width,
+                           sourceHeight: topShadowPixmap.height, sourceDepth: topShadowPixmap.depth,
+                           into: pixmap, x: 0, y: 0,
                            width: width, height: shadowWidth)
-            _ = tilePixmap(topShadowPixmap, into: pixmap, x: 0, y: shadowWidth,
+            _ = tilePixmap(topShadowPixmap.pixmap, sourceWidth: topShadowPixmap.width,
+                           sourceHeight: topShadowPixmap.height, sourceDepth: topShadowPixmap.depth,
+                           into: pixmap, x: 0, y: shadowWidth,
                            width: shadowWidth, height: max(0, height - shadowWidth * 2))
         }
         if policy.hasBorder, let bottomShadowPixmap {
             cairo_surface_flush(surface)
-            _ = tilePixmap(bottomShadowPixmap, into: pixmap,
+            _ = tilePixmap(bottomShadowPixmap.pixmap, sourceWidth: bottomShadowPixmap.width,
+                           sourceHeight: bottomShadowPixmap.height, sourceDepth: bottomShadowPixmap.depth,
+                           into: pixmap,
                            x: 0, y: max(0, height - shadowWidth),
                            width: width, height: shadowWidth)
-            _ = tilePixmap(bottomShadowPixmap, into: pixmap,
+            _ = tilePixmap(bottomShadowPixmap.pixmap, sourceWidth: bottomShadowPixmap.width,
+                           sourceHeight: bottomShadowPixmap.height, sourceDepth: bottomShadowPixmap.depth,
+                           into: pixmap,
                            x: max(0, width - shadowWidth), y: shadowWidth,
                            width: shadowWidth, height: max(0, height - shadowWidth * 2))
         }
@@ -300,28 +322,19 @@ final class FrameRenderer {
 
     private func tilePixmap(
         _ source: Pixmap,
+        sourceWidth: UInt32,
+        sourceHeight: UInt32,
+        sourceDepth: UInt32,
         into destination: Pixmap,
         x: Int,
         y: Int,
         width: Int,
         height: Int
     ) -> Bool {
-        var sourceRoot: Window = 0
-        var sourceX: Int32 = 0
-        var sourceY: Int32 = 0
-        var sourceWidth: UInt32 = 0
-        var sourceHeight: UInt32 = 0
-        var borderWidth: UInt32 = 0
-        var sourceDepth: UInt32 = 0
         guard width > 0, height > 0,
-        XGetGeometry(
-            display, source, &sourceRoot, &sourceX, &sourceY,
-            &sourceWidth, &sourceHeight, &borderWidth, &sourceDepth
-        ) != 0,
-        sourceDepth == 1 || sourceDepth == UInt32(XDefaultDepth(display, screen)),
+        sourceDepth == 1 || sourceDepth == depth,
         sourceWidth > 0, sourceHeight > 0,
-        let gc = XCreateGC(display, destination, 0, nil) else { return false }
-        defer { XFreeGC(display, gc) }
+        let gc = tileGC else { return false }
         if sourceDepth == 1 {
             XSetForeground(display, gc, XBlackPixel(display, screen))
             XSetBackground(display, gc, XWhitePixel(display, screen))

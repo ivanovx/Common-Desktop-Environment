@@ -8,6 +8,7 @@ final class IconBitmapCache {
         let mask: Pixmap
         let width: UInt32
         let height: UInt32
+        let depth: UInt32
         let allocatedPixels: [UInt]
     }
 
@@ -51,22 +52,24 @@ final class IconBitmapCache {
         }
     }
 
-    func bitmap(named iconName: String?) -> (pixmap: Pixmap, mask: Pixmap, width: UInt32, height: UInt32)? {
+    func bitmap(named iconName: String?) -> (
+        pixmap: Pixmap, mask: Pixmap, width: UInt32, height: UInt32, depth: UInt32
+    )? {
         guard let iconName else { return nil }
         if let path = namesToPaths[iconName], let entry = entries[path] {
-            return (entry.bitmap, entry.mask, entry.width, entry.height)
+            return (entry.bitmap, entry.mask, entry.width, entry.height, entry.depth)
         }
         for path in candidatePaths(for: iconName) {
             let canonicalPath = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
             if let entry = entries[canonicalPath] {
                 namesToPaths[iconName] = canonicalPath
-                return (entry.bitmap, entry.mask, entry.width, entry.height)
+                return (entry.bitmap, entry.mask, entry.width, entry.height, entry.depth)
             }
             guard FileManager.default.fileExists(atPath: path) else { continue }
             guard let entry = readImage(at: path) else { continue }
             entries[canonicalPath] = entry
             namesToPaths[iconName] = canonicalPath
-            return (entry.bitmap, entry.mask, entry.width, entry.height)
+            return (entry.bitmap, entry.mask, entry.width, entry.height, entry.depth)
         }
         return nil
     }
@@ -81,7 +84,10 @@ final class IconBitmapCache {
             XReadBitmapFile(display, root, $0, &width, &height, &bitmap, &hotX, &hotY)
         }
         if bitmapStatus == 0 {
-            return Entry(bitmap: bitmap, mask: 0, width: width, height: height, allocatedPixels: [])
+            return Entry(
+                bitmap: bitmap, mask: 0, width: width, height: height, depth: 1,
+                allocatedPixels: []
+            )
         }
         if bitmap != 0 { XFreePixmap(display, bitmap) }
 
@@ -112,6 +118,7 @@ final class IconBitmapCache {
         }
         return Entry(
             bitmap: pixmap, mask: mask, width: attributes.width, height: attributes.height,
+            depth: UInt32(XDefaultDepth(display, screen)),
             allocatedPixels: pixels
         )
     }

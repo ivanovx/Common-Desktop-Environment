@@ -33,6 +33,7 @@ final class FrontPanel {
     private let root: Window
     private let visual: UnsafeMutablePointer<Visual>
     private let screen: Int32
+    private let clockFormatter: DateFormatter
     private var workspaceNames: [String] = []
     private var currentWorkspace = 0
     private var buttons: [Button] = []
@@ -66,6 +67,11 @@ final class FrontPanel {
         self.root = root
         self.visual = visual
         self.screen = screen
+        let clockFormatter = DateFormatter()
+        clockFormatter.locale = Locale.current
+        clockFormatter.timeStyle = .short
+        clockFormatter.dateStyle = .none
+        self.clockFormatter = clockFormatter
         let loader = FpLoader()
         controller = FrontPanelController(loader: loader)
         iconLocator = IconLocator(directories: loader.iconDirectories())
@@ -74,7 +80,7 @@ final class FrontPanel {
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = 1
         window = XCreateWindow(
-            display, root, 0, Int32(y), UInt32(width), UInt32(height), 0, 0, 2,
+            display, root, 0, Int32(y), UInt32(width), UInt32(height), 0, 0, X11WindowClass.inputOutput,
             visual, 1 << 9, &attributes
         )
         bitmapCache = IconBitmapCache(display: display, root: root, screen: screen, bitmapDirectory: nil)
@@ -265,7 +271,7 @@ final class FrontPanel {
         let y = max(0, screenHeight - height - popupHeight)
         popupWindow = XCreateWindow(
             display, root, Int32(x), Int32(y), UInt32(popupWidth), UInt32(popupHeight),
-            1, 0, 2, visual, 1 << 9, &attributes
+            1, 0, X11WindowClass.inputOutput, visual, 1 << 9, &attributes
         )
         XSelectInput(display, popupWindow, (1 << 2) | (1 << 15) | (1 << 17))
         XMapRaised(display, popupWindow)
@@ -563,10 +569,6 @@ final class FrontPanel {
     }
 
     private func updateClock() {
-        let formatter = DateFormatter()
-        formatter.locale = Locale.current
-        formatter.timeStyle = .short
-        formatter.dateStyle = .none
-        clockText = formatter.string(from: Date())
+        clockText = clockFormatter.string(from: Date())
     }
 }

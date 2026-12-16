@@ -22,7 +22,7 @@ final class VersionDialog {
             var attributes = XSetWindowAttributes()
             attributes.override_redirect = 1
             window = XCreateWindow(
-                display, root, 0, 0, UInt32(width), UInt32(height), 0, 0, 2,
+                display, root, 0, 0, UInt32(width), UInt32(height), 0, 0, X11WindowClass.inputOutput,
                 visual, 1 << 9, &attributes
             )
             XSelectInput(display, window, (1 << 2) | (1 << 15))

@@ -32,7 +32,7 @@ final class FeedbackWindow {
                 UInt32(self.height),
                 0,
                 0,
-                2,
+                X11WindowClass.inputOutput,
                 visual,
                 1 << 9,
                 &attributes

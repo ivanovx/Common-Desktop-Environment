@@ -359,6 +359,7 @@ final class WindowManager {
     private var lastUserTime: Time = 0
     private var shouldQuit = false
     private var isShuttingDown = false
+    private var sessionSavePending = false
     var onWsmRequest: ((WSMProtocol.Request) -> WSMProtocol.Reply?)?
 
     init(
@@ -577,6 +578,7 @@ final class WindowManager {
         frontPanel = nil
         iconBitmapCache = nil
         feedback.close()
+        renderer.close()
         XCloseDisplay(display)
     }
 
@@ -665,6 +667,7 @@ final class WindowManager {
         .run(while: { !self.shouldQuit }, onTimer: {
             self.frontPanel?.tick()
             self.wsmTransport.expireRequests()
+            if self.sessionSavePending { self.saveSession() }
         })
         shutdown()
     }
@@ -714,6 +717,7 @@ final class WindowManager {
         XDeleteProperty(display, root, netSupportingWmCheck)
         XSelectInput(display, root, 0)
         XSync(display, 0)
+        renderer.close()
     }
 
     private func installXErrorHandler() {
@@ -908,6 +912,7 @@ final class WindowManager {
         case XEventKind.configureRequest:
             handleConfigureRequest(event.xconfigurerequest)
         case XEventKind.expose:
+            if event.xexpose.count != 0 { break }
             if frontPanel?.render(event.xexpose.window) == true {
                 break
             } else if versionDialog?.window == event.xexpose.window {
@@ -4695,6 +4700,7 @@ final class WindowManager {
 
     @discardableResult
     private func saveSession() -> Bool {
+        sessionSavePending = false
         let states = windows.values.compactMap { managed -> WindowSessionState? in
             let geometry = currentFrameRect(managed)
             let identifier = readStringProperty(smClientId, from: managed.client)
@@ -5045,7 +5051,7 @@ final class WindowManager {
         if hadPointerColormap, focusConfiguration.colormap == .pointer {
             installActiveColormap()
         }
-        if !isShuttingDown { saveSession() }
+        if !isShuttingDown { sessionSavePending = true }
         if destroyed { _ = managed.lifecycle.destroy() }
         else { _ = managed.lifecycle.withdraw() }
     }

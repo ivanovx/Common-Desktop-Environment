@@ -27,7 +27,7 @@ final class PopupMenu {
             UInt32(menu.items.count * itemHeight + 4),
             0,
             0,
-            2,
+            X11WindowClass.inputOutput,
             visual,
             1 << 9,
             &attributes
