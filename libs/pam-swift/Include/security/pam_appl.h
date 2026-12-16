@@ -46,6 +46,11 @@ struct pam_conv {
 #define PAM_PROMPT_ECHO_ON 2
 #define PAM_ERROR_MSG 3
 #define PAM_TEXT_INFO 4
+#define PAM_MAX_NUM_ATTR 10
+#define PAM_MAX_ATTR_SIZE 80
+#define PAM_MAX_NUM_MSG 32
+#define PAM_MAX_MSG_SIZE 512
+#define PAM_MAX_RESP_SIZE 512
 #define PAM_SERVICE 1
 #define PAM_USER 2
 #define PAM_TTY 3

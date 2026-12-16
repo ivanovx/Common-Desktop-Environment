@@ -44,10 +44,10 @@ private final class App {
         screen=XDefaultScreen(d)
         guard let defaultVisual = XDefaultVisual(d,screen) else { XCloseDisplay(d); return nil }
         visual=defaultVisual
-        let root=XRootWindow(d,screen); window=XCreateSimpleWindow(d,root,70,50,960,680,1,
-              UInt(XBlackPixel(d,screen)),UInt(XWhitePixel(d,screen)))
+        let root=XRootWindow(d,screen); let newWindow=XCreateSimpleWindow(d,root,70,50,960,680,1,
+              UInt(XBlackPixel(d,screen)),UInt(XWhitePixel(d,screen))); window=newWindow
         let title="dticon-swift — CDE Icon Editor"
-        _ = title.withCString { XStoreName(d,window,$0) }
+        _ = title.withCString { XStoreName(d,newWindow,$0) }
         XSelectInput(d,window,ExposureMask | StructureNotifyMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask)
         XMapWindow(d,window)
         let env=ProcessInfo.processInfo.environment

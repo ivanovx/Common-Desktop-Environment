@@ -16,7 +16,10 @@ To link `dtlogin` against it for testing, install once, then reconfigure CDE
 with `--with-pam-library=swift` and rebuild. The default remains system PAM.
 The Swift bridge exposes the PAM calls used by CDE `dtlogin` and dynamically
 loads provider modules through the CDE PAM module ABI. Providers must be built
-for that ABI and resolve their PAM calls against `libpam-swift`.
+for that ABI and resolve their PAM calls against `libpam-swift`. It also exports
+the CDE module helpers for prompts, response cleanup, authentication-token
+retrieval, and fallback message text so existing CDE modules can link against
+the Swift framework.
 
 This is an opt-in migration/testing path, not yet a drop-in replacement for
 every Linux PAM stack. It currently parses the classic CDE/Solaris

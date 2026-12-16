@@ -15,6 +15,8 @@ dtsession_CFLAGS = -DCDE_INSTALLATION_TOP=\"$(CDE_INSTALLATION_TOP)\" \
           -DCDE_CONFIGURATION_TOP=\"$(CDE_CONFIGURATION_TOP)\" \
 	  -Ddtsession
 
+dtsession_CFLAGS += $(PAM_CPPFLAGS)
+
 dtsession_SOURCES = SmMain.c SmHelp.c SmGlobals.c SmCommun.c		\
 	SmError.c SmProperty.c SmProtocol.c SmSave.c SmScreen.c		\
 	SmRestore.c SmUI.c SmWindow.c SmLock.c SrvPalette.c		\

@@ -14,6 +14,10 @@ private typealias PAMModuleFunction = @convention(c) (
     OpaquePointer, Int32, Int32, UnsafePointer<UnsafePointer<CChar>?>?
 ) -> Int32
 
+private func pamDuplicateCString(_ value: String) -> UnsafeMutablePointer<CChar>? {
+    value.withCString { strdup($0) }
+}
+
 private final class PAMNativeValue {
     let pointer: UnsafeMutableRawPointer
     let size: Int
@@ -42,7 +46,7 @@ private final class PAMCDEContext: PAMModuleResolving {
     let handle: OpaquePointer
     var service: String
     let transaction: PAMTransaction
-    let config: [PAMConfigEntry]
+    var config: [PAMConfigEntry]
     var values: [Int32: PAMNativeValue] = [:]
     var modules: [String: UnsafeMutableRawPointer] = [:]
     let lock = NSRecursiveLock()
@@ -57,25 +61,38 @@ private final class PAMCDEContext: PAMModuleResolving {
         guard let item = PAMItem(rawValue: type), item != .conversation else { return PAMStatus.symbolError.rawValue }
         if item == .service && value == nil { return PAMStatus.symbolError.rawValue }
         lock.lock(); defer { lock.unlock() }
-        values.removeValue(forKey: type)
         guard let value else {
-            do { try transaction.set(item, string: nil); return PAMStatus.success.rawValue }
+            do {
+                try transaction.set(item, string: nil)
+                values.removeValue(forKey: type)
+                return PAMStatus.success.rawValue
+            }
             catch let status as PAMStatus { return status.rawValue }
             catch { return PAMStatus.systemError.rawValue }
         }
         let text = String(cString: value)
-        let buffer = strdup(text)
+        var nextConfig: [PAMConfigEntry]?
+        if item == .service {
+            do { nextConfig = try readConfiguration(service: text) }
+            catch let status as PAMStatus { return status.rawValue }
+            catch { return PAMStatus.serviceError.rawValue }
+        }
+        let buffer = pamDuplicateCString(text)
         guard let buffer else { return PAMStatus.bufferError.rawValue }
         let isSecret = item == .authToken || item == .oldAuthToken
-        values[type] = PAMNativeValue(pointer: UnsafeMutableRawPointer(buffer), size: text.utf8.count + 1,
-                                      sensitive: isSecret, release: { free($0) })
+        let nativeValue = PAMNativeValue(pointer: UnsafeMutableRawPointer(buffer), size: text.utf8.count + 1,
+                                         sensitive: isSecret, release: { free($0) })
         do {
             try transaction.set(item, string: text)
-            if item == .service { service = text }
+            values[type] = nativeValue
+            if item == .service, let nextConfig {
+                service = text
+                config = nextConfig
+            }
             return PAMStatus.success.rawValue
         }
-        catch let status as PAMStatus { values.removeValue(forKey: type); return status.rawValue }
-        catch { values.removeValue(forKey: type); return PAMStatus.systemError.rawValue }
+        catch let status as PAMStatus { return status.rawValue }
+        catch { return PAMStatus.systemError.rawValue }
     }
 
     func setConversation(_ source: UnsafeRawPointer?) -> Int32 {
@@ -110,7 +127,8 @@ private final class PAMCDEContext: PAMModuleResolving {
         lock.lock(); defer { lock.unlock() }
         if modules[path] == nil {
             try validateModule(at: path)
-            guard let loaded = dlopen(path, pamRTLDNow | pamRTLDLocal) else { throw PAMStatus.openError }
+            let loadedModule = path.withCString { dlopen($0, pamRTLDNow | pamRTLDLocal) }
+            guard let loaded = loadedModule else { throw PAMStatus.openError }
             modules[path] = loaded
         }
         guard let loaded = modules[path] else { throw PAMStatus.openError }
@@ -125,20 +143,21 @@ private final class PAMCDEContext: PAMModuleResolving {
 
     private func resolveModulePath(_ module: String) throws -> String {
         if module.hasPrefix("/") { return module }
-        let roots = ["/usr/lib/security", "/usr/lib64/security", "/lib/security",
+        var roots = ["/usr/lib/security", "/usr/lib64/security", "/lib/security",
                      "/lib/x86_64-linux-gnu/security", "/usr/lib/x86_64-linux-gnu/security",
                      "/usr/dt/lib/security", "/usr/local/dt/lib/security"]
+        if let installationTop = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"],
+           !installationTop.isEmpty {
+            roots.insert(URL(fileURLWithPath: installationTop)
+                .appendingPathComponent("lib/security").path, at: 0)
+        }
         if let match = roots.map({ URL(fileURLWithPath: $0).appendingPathComponent(module).path })
             .first(where: FileManager.default.fileExists(atPath:)) { return match }
         throw PAMStatus.openError
     }
 
     private func validateModule(at path: String) throws {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-              let owner = attrs[.ownerAccountID] as? NSNumber,
-              let permissions = attrs[.posixPermissions] as? NSNumber else { throw PAMStatus.openError }
-        let mode = permissions.intValue
-        guard owner.uint32Value == 0, mode & 0o022 == 0 else { throw PAMStatus.permissionDenied }
+        try requireTrustedRootPath(path)
     }
 }
 
@@ -158,9 +177,9 @@ private final class PAMCDEModule: PAMModule {
         case .closeSession: symbol = "pam_sm_close_session"
         case .preliminaryPasswordChange, .updatePassword: symbol = "pam_sm_chauthtok"
         }
-        guard let raw = dlsym(library, symbol) else { return .symbolError }
+        guard let raw = symbol.withCString({ dlsym(library, $0) }) else { return .symbolError }
         let function = unsafeBitCast(raw, to: PAMModuleFunction.self)
-        var argv = arguments.map { strdup($0) }
+        let argv = arguments.map(pamDuplicateCString)
         defer { for pointer in argv { if let pointer { free(pointer) } } }
         let immutable = argv.map { pointer -> UnsafePointer<CChar>? in pointer.map(UnsafePointer.init) }
         let result = immutable.withUnsafeBufferPointer {
@@ -172,8 +191,8 @@ private final class PAMCDEModule: PAMModule {
 
 private let pamContextsLock = NSRecursiveLock()
 private var pamContexts: [UInt: PAMCDEContext] = [:]
-private let pamErrorPointers: [UnsafeMutablePointer<CChar>] = PAMStatus.allCases.map { strdup($0.message)! }
-private let pamUnknownErrorPointer = strdup("Unknown error")!
+private let pamErrorPointers: [UnsafeMutablePointer<CChar>] = PAMStatus.allCases.map { pamDuplicateCString($0.message)! }
+private let pamUnknownErrorPointer = pamDuplicateCString("Unknown error")!
 
 private func context(_ handle: OpaquePointer?) -> PAMCDEContext? {
     guard let handle else { return nil }
@@ -181,7 +200,27 @@ private func context(_ handle: OpaquePointer?) -> PAMCDEContext? {
     return pamContexts[UInt(bitPattern: UnsafeRawPointer(handle))]
 }
 
+private func requireTrustedRootPath(_ path: String) throws {
+    var current = URL(fileURLWithPath: path).standardizedFileURL.path
+    while true {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: current),
+              let owner = attrs[.ownerAccountID] as? NSNumber,
+              let permissions = attrs[.posixPermissions] as? NSNumber else {
+            throw PAMStatus.openError
+        }
+        guard owner.uint32Value == 0, permissions.intValue & 0o022 == 0 else {
+            throw PAMStatus.permissionDenied
+        }
+        if current == "/" { return }
+        current = URL(fileURLWithPath: current).deletingLastPathComponent().path
+    }
+}
+
 private func readConfiguration(service: String) throws -> [PAMConfigEntry] {
+    let allowedServiceCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
+    guard !service.isEmpty, service.unicodeScalars.allSatisfy(allowedServiceCharacters.contains) else {
+        throw PAMStatus.serviceError
+    }
     let environment = ProcessInfo.processInfo.environment
     let privileged = getuid() != geteuid() || getgid() != getegid()
     var configPaths: [(String, Bool)] = []
@@ -190,18 +229,29 @@ private func readConfiguration(service: String) throws -> [PAMConfigEntry] {
     }
     configPaths += [("/etc/pam.conf", true), ("/usr/dt/lib/security/pam.conf", true),
                     ("/usr/local/dt/lib/security/pam.conf", true)]
-    for (path, requireRoot) in configPaths where FileManager.default.fileExists(atPath: path) {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-              let owner = attrs[.ownerAccountID] as? NSNumber,
-              let permissions = attrs[.posixPermissions] as? NSNumber else { throw PAMStatus.openError }
-        if requireRoot && (owner.uint32Value != 0 || permissions.intValue & 0o022 != 0) {
-            throw PAMStatus.permissionDenied
-        }
-        let text = try String(contentsOfFile: path, encoding: .utf8)
-        return try PAMConfigurationParser.parse(text)
+    if let installationTop = environment["CDE_INSTALLATION_TOP"], !installationTop.isEmpty {
+        configPaths.append((URL(fileURLWithPath: installationTop)
+            .appendingPathComponent("lib/security/pam.conf").path, true))
     }
-    let perService = "/etc/pam.d/\(service)"
-    if FileManager.default.fileExists(atPath: perService) {
+    for (path, requireRoot) in configPaths where FileManager.default.fileExists(atPath: path) {
+        if requireRoot { try requireTrustedRootPath(path) }
+        let text = try String(contentsOfFile: path, encoding: .utf8)
+        let entries = try PAMConfigurationParser.parse(text)
+        if entries.contains(where: { $0.service == service || $0.service == "other" }) {
+            return entries
+        }
+    }
+    var serviceDirectories = ["/etc/pam.d", "/usr/dt/etc/pam.d", "/usr/local/dt/etc/pam.d"]
+    if let installationTop = environment["CDE_INSTALLATION_TOP"], !installationTop.isEmpty {
+        serviceDirectories.insert(URL(fileURLWithPath: installationTop)
+            .appendingPathComponent("etc/pam.d").path, at: 0)
+    }
+    for directory in serviceDirectories {
+        let perService = URL(fileURLWithPath: directory).appendingPathComponent(service).path
+        guard FileManager.default.fileExists(atPath: perService) else { continue }
+        if privileged || directory.hasPrefix("/etc/") || directory.hasPrefix("/usr/") {
+            try requireTrustedRootPath(perService)
+        }
         let text = try String(contentsOfFile: perService, encoding: .utf8)
         let normalized = text.components(separatedBy: .newlines).map { line -> String in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -219,7 +269,7 @@ private func startConversation(_ source: UnsafePointer<pam_conv>?) -> PAMConvers
     let appData = conv.appdata_ptr
     return { messages in
         var nativeMessages: [pam_message] = messages.map { message in
-            pam_message(msg_style: message.style.rawValue, msg: strdup(message.text))
+            pam_message(msg_style: message.style.rawValue, msg: pamDuplicateCString(message.text))
         }
         defer { for index in nativeMessages.indices { if let p = nativeMessages[index].msg { free(p) } } }
         var pointers = nativeMessages.indices.map { index in
@@ -231,15 +281,191 @@ private func startConversation(_ source: UnsafePointer<pam_conv>?) -> PAMConvers
         let code = pointers.withUnsafeMutableBufferPointer { buffer in
             callback(Int32(messages.count), buffer.baseAddress, &response, appData)
         }
-        guard code == PAMStatus.success.rawValue, let response else { return nil }
+        guard let response else { return nil }
         defer {
             for index in messages.indices { if let p = response[index].resp { free(p) } }
             free(response)
         }
+        guard code == PAMStatus.success.rawValue else { return nil }
         return messages.indices.map { index in
             PAMResponse(text: response[index].resp.map(String.init(cString:)), status: response[index].resp_retcode)
         }
     }
+}
+
+private func invokeLegacyConversation(_ state: PAMCDEContext, _ messages: [PAMMessage],
+                                     appData: UnsafeMutableRawPointer?) throws -> [PAMResponse] {
+    guard let convAddress = state.item(PAMItem.conversation.rawValue) else {
+        throw PAMStatus.systemError
+    }
+    let conv = convAddress.assumingMemoryBound(to: pam_conv.self).pointee
+    guard let callback = conv.conv else { throw PAMStatus.conversationError }
+    let nativeMessages = messages.map { message in
+        pam_message(msg_style: message.style.rawValue, msg: pamDuplicateCString(message.text))
+    }
+    defer { for message in nativeMessages { if let p = message.msg { free(p) } } }
+    let pointers = nativeMessages.map { message -> UnsafeMutablePointer<pam_message> in
+        let pointer = UnsafeMutablePointer<pam_message>.allocate(capacity: 1)
+        pointer.initialize(to: message)
+        return pointer
+    }
+    defer { for pointer in pointers { pointer.deinitialize(count: 1); pointer.deallocate() } }
+
+    var response: UnsafeMutablePointer<pam_response>?
+    let result = pointers.withUnsafeBufferPointer { buffer in
+        callback(Int32(messages.count), buffer.baseAddress, &response, appData)
+    }
+    guard let response else { throw PAMStatus(rawValue: result) ?? .conversationError }
+    defer {
+        for index in messages.indices { if let pointer = response[index].resp { free(pointer) } }
+        free(response)
+    }
+    guard result == PAMStatus.success.rawValue else {
+        throw PAMStatus(rawValue: result) ?? .conversationError
+    }
+    return messages.indices.map { index in
+        PAMResponse(text: response[index].resp.map(String.init(cString:)),
+                    status: response[index].resp_retcode)
+    }
+}
+
+private func legacyMessageRows(_ rows: UnsafeRawPointer?, count: Int32) throws -> [String] {
+    let maximumMessages = 32
+    let rowSize = 512
+    guard count > 0, count <= maximumMessages, let rows else { throw PAMStatus.symbolError }
+    let bytes = rows.assumingMemoryBound(to: CChar.self)
+    return (0..<Int(count)).map { index in
+        let row = UnsafeBufferPointer(start: bytes.advanced(by: index * rowSize), count: rowSize)
+        return String(decoding: row.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+}
+
+@_cdecl("__pam_display_msg")
+public func swift_pam_display_msg(_ handle: OpaquePointer?, _ style: Int32, _ count: Int32,
+                                 _ rows: UnsafeRawPointer?, _ appData: UnsafeMutableRawPointer?) -> Int32 {
+    guard let state = context(handle), let messageStyle = PAMMessageStyle(rawValue: style) else {
+        return PAMStatus.systemError.rawValue
+    }
+    do {
+        let messages = try legacyMessageRows(rows, count: count).map {
+            PAMMessage(style: messageStyle, text: $0)
+        }
+        _ = try invokeLegacyConversation(state, messages, appData: appData)
+        return PAMStatus.success.rawValue
+    } catch let status as PAMStatus { return status.rawValue }
+    catch { return PAMStatus.conversationError.rawValue }
+}
+
+@_cdecl("__pam_get_input")
+public func swift_pam_get_input(_ handle: OpaquePointer?, _ style: Int32, _ count: Int32,
+                                _ rows: UnsafeRawPointer?, _ appData: UnsafeMutableRawPointer?,
+                                _ output: UnsafeMutablePointer<UnsafeMutablePointer<pam_response>?>?) -> Int32 {
+    guard let output else { return PAMStatus.systemError.rawValue }
+    output.pointee = nil
+    guard let state = context(handle), let messageStyle = PAMMessageStyle(rawValue: style) else {
+        return PAMStatus.systemError.rawValue
+    }
+    do {
+        let messages = try legacyMessageRows(rows, count: count).map {
+            PAMMessage(style: messageStyle, text: $0)
+        }
+        let responses = try invokeLegacyConversation(state, messages, appData: appData)
+        let byteCount = responses.count * MemoryLayout<pam_response>.stride
+        guard let allocation = malloc(byteCount) else { return PAMStatus.bufferError.rawValue }
+        let response = allocation.bindMemory(to: pam_response.self, capacity: responses.count)
+        for index in responses.indices {
+            let text = responses[index].text.flatMap(pamDuplicateCString)
+            if responses[index].text != nil && text == nil {
+                for initialized in 0..<index {
+                    if let previous = response[initialized].resp { free(previous) }
+                }
+                free(allocation)
+                return PAMStatus.bufferError.rawValue
+            }
+            response.advanced(by: index).initialize(to: pam_response(resp: text,
+                                                                      resp_retcode: responses[index].status))
+        }
+        output.pointee = response
+        return PAMStatus.success.rawValue
+    } catch let status as PAMStatus { return status.rawValue }
+    catch { return PAMStatus.conversationError.rawValue }
+}
+
+@_cdecl("__pam_free_resp")
+public func swift_pam_free_resp(_ count: Int32, _ response: UnsafeMutablePointer<pam_response>?) {
+    guard let response else { return }
+    if count > 0 && count <= 32 {
+        for index in 0..<Int(count) {
+            if let text = response[index].resp {
+                var cursor = text
+                while cursor.pointee != 0 {
+                    cursor.pointee = 0
+                    cursor = cursor.advanced(by: 1)
+                }
+                free(text)
+            }
+        }
+    }
+    free(response)
+}
+
+@_cdecl("__pam_get_authtok")
+public func swift_pam_get_authtok(_ handle: OpaquePointer?, _ source: Int32, _ item: Int32,
+                                 _ length: Int32, _ prompt: UnsafePointer<CChar>?,
+                                 _ output: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
+    guard let output else { return PAMStatus.systemError.rawValue }
+    output.pointee = nil
+    guard let state = context(handle) else { return PAMStatus.systemError.rawValue }
+    guard length >= 0, length < 512 else { return PAMStatus.bufferError.rawValue }
+
+    let token: String
+    if source == 2 { // PAM_HANDLE
+        guard item == PAMItem.authToken.rawValue || item == PAMItem.oldAuthToken.rawValue else {
+            return PAMStatus.symbolError.rawValue
+        }
+        guard let pointer = state.item(item)?.assumingMemoryBound(to: CChar.self), pointer.pointee != 0 else {
+            return PAMStatus.success.rawValue
+        }
+        token = String(cString: pointer)
+    } else if source == 1 { // PAM_PROMPT
+        guard item == 0 || item == PAMItem.authToken.rawValue || item == PAMItem.oldAuthToken.rawValue else {
+            return PAMStatus.symbolError.rawValue
+        }
+        let text = prompt.map(String.init(cString:)) ?? "password: "
+        do {
+            let response = try invokeLegacyConversation(state, [
+                PAMMessage(style: .promptEchoOff, text: text)
+            ], appData: nil)[0]
+            guard response.status == 0, let value = response.text else {
+                return PAMStatus.conversationError.rawValue
+            }
+            token = String(value.prefix(Int(length)))
+            if item != 0, state.item(item) == nil {
+                let result = token.withCString { state.setString(item, $0) }
+                guard result == PAMStatus.success.rawValue else { return result }
+            }
+        } catch let status as PAMStatus { return status.rawValue }
+        catch { return PAMStatus.conversationError.rawValue }
+    } else {
+        return PAMStatus.symbolError.rawValue
+    }
+
+    guard let buffer = calloc(Int(length) + 1, MemoryLayout<CChar>.size)?.assumingMemoryBound(to: CChar.self) else {
+        return PAMStatus.bufferError.rawValue
+    }
+    token.withCString { source in
+        _ = strncpy(buffer, source, Int(length))
+    }
+    buffer[Int(length)] = 0
+    output.pointee = buffer
+    return PAMStatus.success.rawValue
+}
+
+@_cdecl("__pam_get_i18n_msg")
+public func swift_pam_get_i18n_msg(_ handle: OpaquePointer?, _ file: UnsafeMutablePointer<CChar>?,
+                                   _ set: Int32, _ message: Int32,
+                                   _ fallback: UnsafeMutablePointer<CChar>?) -> UnsafeMutablePointer<CChar>? {
+    fallback
 }
 
 @_cdecl("pam_start")
@@ -258,12 +484,12 @@ public func swift_pam_start(_ serviceName: UnsafePointer<CChar>?, _ user: Unsafe
         let initialUser = user.map(String.init(cString:))
         let state = PAMCDEContext(handle: handle, service: service, user: initialUser,
                                   conversation: startConversation(conversation), config: config)
-        let serviceCString = strdup(service)
+        let serviceCString = pamDuplicateCString(service)
         guard let serviceCString else { raw.deallocate(); return PAMStatus.bufferError.rawValue }
         state.values[PAMItem.service.rawValue] = PAMNativeValue(pointer: UnsafeMutableRawPointer(serviceCString),
                                                                 size: service.utf8.count + 1, release: { free($0) })
         if let initialUser {
-            let userCString = strdup(initialUser)
+            let userCString = pamDuplicateCString(initialUser)
             guard let userCString else {
                 state.values.removeAll(); raw.deallocate(); return PAMStatus.bufferError.rawValue
             }
@@ -320,7 +546,9 @@ public func swift_pam_get_user(_ handle: OpaquePointer?, _ output: UnsafeMutable
     guard let output else { return PAMStatus.systemError.rawValue }; output.pointee = nil
     guard let state = context(handle) else { return PAMStatus.systemError.rawValue }
     do {
-        _ = try state.transaction.getUser(prompt: prompt.map(String.init(cString:)))
+        let user = try state.transaction.getUser(prompt: prompt.map(String.init(cString:)))
+        let setStatus = user.withCString { state.setString(PAMItem.user.rawValue, $0) }
+        guard setStatus == PAMStatus.success.rawValue else { return setStatus }
         output.pointee = state.item(PAMItem.user.rawValue)?.assumingMemoryBound(to: CChar.self)
         return output.pointee == nil ? PAMStatus.systemError.rawValue : PAMStatus.success.rawValue
     } catch let status as PAMStatus { return status.rawValue }
