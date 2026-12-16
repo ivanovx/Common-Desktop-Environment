@@ -173,6 +173,7 @@ private final class ManagedWindow {
     var iconX: Int?
     var iconY: Int?
     var restoredFromSession = false
+    var lastAppliedGeometry: AppliedWindowGeometry?
 
     init(
         client: Window,
@@ -201,6 +202,14 @@ private final class ManagedWindow {
     var frameGeometry: FrameRect {
         FrameRect(x: 0, y: 0, width: layout.frameWidth, height: layout.frameHeight)
     }
+}
+
+private struct AppliedWindowGeometry: Equatable {
+    let frame: FrameRect
+    let clientX: Int
+    let clientY: Int
+    let clientWidth: Int
+    let clientHeight: Int
 }
 
 private var startupXError: UInt8 = 0
@@ -1125,36 +1134,36 @@ final class WindowManager {
             return
         }
 
-        let old = currentFrameRect(managed)
-        var x = old.x
-        var y = old.y
-        var width = managed.clientWidth
-        var height = managed.clientHeight
         let mask = Int(request.value_mask)
-        if mask & XConfigureMask.x != 0 {
-            x = resources.positionIsFrame
-                ? Int(request.x)
-                : Int(request.x) - managed.layout.clientX
+        let geometryMask = XConfigureMask.x | XConfigureMask.y
+            | XConfigureMask.width | XConfigureMask.height
+        if mask & geometryMask != 0 {
+            let old = currentFrameRect(managed)
+            var x = old.x
+            var y = old.y
+            var width = managed.clientWidth
+            var height = managed.clientHeight
+            if mask & XConfigureMask.x != 0 {
+                x = resources.positionIsFrame
+                    ? Int(request.x)
+                    : Int(request.x) - managed.layout.clientX
+            }
+            if mask & XConfigureMask.y != 0 {
+                y = resources.positionIsFrame
+                    ? Int(request.y)
+                    : Int(request.y) - managed.layout.clientY
+            }
+            if mask & XConfigureMask.width != 0 { width = Int(request.width) }
+            if mask & XConfigureMask.height != 0 { height = Int(request.height) }
+            let constrained = managed.sizeConstraints.constrain(width: width, height: height)
+            managed.clientWidth = constrained.width
+            managed.clientHeight = constrained.height
+            let layout = managed.layout
+            let requested = resources.positionOnScreen
+                ? forceOnScreen(FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight))
+                : FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)
+            if applyGeometry(managed, frame: requested) { draw(managed) }
         }
-        if mask & XConfigureMask.y != 0 {
-            y = resources.positionIsFrame
-                ? Int(request.y)
-                : Int(request.y) - managed.layout.clientY
-        }
-        if mask & XConfigureMask.width != 0 { width = Int(request.width) }
-        if mask & XConfigureMask.height != 0 { height = Int(request.height) }
-        let constrained = managed.sizeConstraints.constrain(width: width, height: height)
-        managed.clientWidth = constrained.width
-        managed.clientHeight = constrained.height
-        let layout = managed.layout
-        let requested = resources.positionOnScreen
-            ? forceOnScreen(FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight))
-            : FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)
-        applyGeometry(
-            managed,
-            frame: requested
-        )
-        draw(managed)
         if mask & XConfigureMask.stackMode != 0 {
             // ConfigureRequest sibling IDs refer to client windows. The X
             // hierarchy contains manager-owned frames instead, so translate
@@ -1162,11 +1171,14 @@ final class WindowManager {
             var changes = XWindowChanges()
             var configureMask = UInt32(1 << 6) // CWStackMode
             changes.stack_mode = request.detail
-            if mask & (1 << 5) != 0, request.above != 0 {
-                changes.sibling = clientForFrame[request.above].flatMap { windows[$0]?.frame }
+            if mask & XConfigureMask.sibling != 0, request.above != 0 {
+                let sibling = clientForFrame[request.above].flatMap { windows[$0]?.frame }
                     ?? windows[request.above]?.frame
                     ?? request.above
-                configureMask |= UInt32(1 << 5) // CWSibling
+                if sibling != managed.frame {
+                    changes.sibling = sibling
+                    configureMask |= UInt32(XConfigureMask.sibling)
+                }
             }
             XConfigureWindow(display, managed.frame, configureMask, &changes)
             publishClientStackingList()
@@ -1504,8 +1516,15 @@ final class WindowManager {
             updateWorkarea()
             return
         }
-        guard let client = clientForFrame[event.event], let managed = windows[client],
-              event.window == client, event.event == managed.frame else { return }
+        // The client selected StructureNotify on itself and its frame selected
+        // SubstructureNotify. Xlib can therefore deliver the same withdrawal
+        // through either event field. Handle both, while ignoring synthetic
+        // unmaps generated by a parent ConfigureWindow operation. unmanage()
+        // is idempotent through the lifecycle state, so the duplicate is safe.
+        guard event.from_configure == 0,
+              let managed = windows[event.window],
+              event.window == managed.client,
+              event.event == managed.client || event.event == managed.frame else { return }
         unmanage(managed, destroyed: false)
     }
 
@@ -1710,9 +1729,19 @@ final class WindowManager {
         )
     }
 
-    private func applyGeometry(_ managed: ManagedWindow, frame: FrameRect) {
+    @discardableResult
+    private func applyGeometry(_ managed: ManagedWindow, frame: FrameRect) -> Bool {
         let layout = managed.layout
         let constrainedFrame = resources.positionOnScreen ? forceOnScreen(frame) : frame
+        let application = AppliedWindowGeometry(
+            frame: constrainedFrame,
+            clientX: layout.clientX,
+            clientY: layout.clientY,
+            clientWidth: layout.clientWidth,
+            clientHeight: layout.clientHeight
+        )
+        guard managed.lastAppliedGeometry != application else { return false }
+        managed.lastAppliedGeometry = application
         XMoveResizeWindow(
             display,
             managed.frame,
@@ -1730,6 +1759,7 @@ final class WindowManager {
             UInt32(layout.clientHeight)
         )
         sendConfigureNotify(managed, frame: constrainedFrame)
+        return true
     }
 
     private func sendConfigureNotify(_ managed: ManagedWindow, frame: FrameRect) {
