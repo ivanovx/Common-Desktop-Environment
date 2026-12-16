@@ -85,6 +85,9 @@ public struct FpLoader: Sendable {
         if let data = environment["CDE_DATA_TOP"], !data.isEmpty {
             dirs.append("\(data)/appconfig/icons/C")
         }
+        if let install = environment["CDE_INSTALLATION_TOP"], !install.isEmpty {
+            dirs.append("\(install)/appconfig/icons/C")
+        }
         dirs += ["/etc/dt/appconfig/icons/C", "/usr/local/dt/appconfig/icons/C", "/usr/dt/appconfig/icons/C"]
         return dirs
     }

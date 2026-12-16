@@ -9,7 +9,7 @@ import Darwin
 #endif
 
 private enum Tool: String, CaseIterable { case pencil="Pencil", line="Line", rectangle="Rectangle", ellipse="Ellipse", fill="Flood fill", erase="Eraser", picker="Pick color", select="Select", paste="Paste", hotspot="Hot spot", polyline="Polyline", polygon="Polygon" }
-private enum PromptAction { case open, save, resize }
+private enum PromptAction { case open, save, resize, color }
 
 private final class App {
     let display: OpaquePointer
@@ -52,7 +52,7 @@ private final class App {
         XMapWindow(d,window)
         let env=ProcessInfo.processInfo.environment
         let exe=URL(fileURLWithPath:CommandLine.arguments[0]).standardizedFileURL
-        let candidates=[env["DTICON_ICON_DIR"], env["CDE_CONFIGURATION_TOP"].map{"\($0)/appconfig/icons/C"}, env["CDE_DATA_TOP"].map{"\($0)/appconfig/icons/C"}, "/usr/dt/appconfig/icons/C", "/usr/local/dt/appconfig/icons/C", exe.deletingLastPathComponent().appendingPathComponent("../share/appconfig/icons/C").standardizedFileURL.path, FileManager.default.currentDirectoryPath+"/icons"].compactMap{$0}
+        let candidates=[env["DTICON_ICON_DIR"], env["CDE_CONFIGURATION_TOP"].map{"\($0)/appconfig/icons/C"}, env["CDE_DATA_TOP"].map{"\($0)/appconfig/icons/C"}, env["CDE_INSTALLATION_TOP"].map{"\($0)/appconfig/icons/C"}, "/usr/dt/appconfig/icons/C", "/usr/local/dt/appconfig/icons/C", exe.deletingLastPathComponent().appendingPathComponent("../share/appconfig/icons/C").standardizedFileURL.path, FileManager.default.currentDirectoryPath+"/icons"].compactMap{$0}
         iconsPath=candidates.first(where:{FileManager.default.fileExists(atPath:$0)}) ?? ""
         if !iconsPath.isEmpty { message="Global SVG icons: \(iconsPath)" }
     }
@@ -87,8 +87,9 @@ private final class App {
         let actions=[("document-new-symbolic.svg","New"),("document-open-symbolic.svg","Open"),("document-save-symbolic.svg","Save"),("document-save-as-symbolic.svg","Save As"),("edit-undo-symbolic.svg","Undo"),("edit-cut-symbolic.svg","Cut"),("edit-copy-symbolic.svg","Copy"),("edit-paste-symbolic.svg","Paste"),("object-rotate-right-symbolic.svg","Rotate"),("object-flip-horizontal-symbolic.svg","Flip H"),("object-flip-vertical-symbolic.svg","Flip V"),("zoom-fit-best-symbolic.svg","Resize"),("view-grid-symbolic.svg","Grid"),("view-grid-symbolic.svg","Fill")]
         for (i,item) in actions.enumerated(){ let x=6+i*66; rect(Double(x),42,63,36,RGBA(r:226,g:227,b:229,a:255)); drawSVG(item.0,x+2,47,21); text(item.1,Double(x+25),64,size:9) }
         let left=Double(width-180); rect(left,84,180,Double(height-120),RGBA(r:206,g:207,b:209,a:255)); text("Tools",left+12,105,size:13)
-        for (i,t) in Tool.allCases.enumerated(){ let y=112+i*29; rect(left+8,Double(y),164,25,t == tool ? RGBA(r:178,g:203,b:233,a:255):RGBA(r:222,g:223,b:225,a:255)); text(t.rawValue,left+18,Double(y+17),size:10) }
-        text("Color",left+12,475,size:13); for i in 0..<8 { let p=palette(i); rect(left+12+Double((i%4)*36),Double(485+(i/4)*30),28,24,p); if color==p { rgba(RGBA(r:20,g:20,b:20,a:255)); cairo_set_line_width(c,2); cairo_rectangle(c,left+12+Double((i%4)*36),Double(485+(i/4)*30),28,24); cairo_stroke(c) } }
+        for (i,t) in Tool.allCases.enumerated(){ let y=110+i*27; rect(left+8,Double(y),164,23,t == tool ? RGBA(r:178,g:203,b:233,a:255):RGBA(r:222,g:223,b:225,a:255)); text(t.rawValue,left+18,Double(y+16),size:10) }
+        text("Color",left+12,465,size:13); for i in 0..<8 { let p=palette(i); rect(left+12+Double((i%4)*36),Double(475+(i/4)*30),28,24,p); if color==p { rgba(RGBA(r:20,g:20,b:20,a:255)); cairo_set_line_width(c,2); cairo_rectangle(c,left+12+Double((i%4)*36),Double(475+(i/4)*30),28,24); cairo_stroke(c) } }
+        rect(left+12,540,146,26,RGBA(r:222,g:223,b:225,a:255)); text("Custom color…",left+22,558,size:11)
         let scale=max(2,min(12,min(Int((Double(height-150)/Double(doc.height)).rounded(.down)),Int((Double(width-230)/Double(doc.width)).rounded(.down)))))
         let canvasW=doc.width*scale, canvasH=doc.height*scale, ox=max(15,(width-180-canvasW)/2), oy=max(95,(height-36-canvasH)/2)
         rect(Double(ox-1),Double(oy-1),Double(canvasW+2),Double(canvasH+2),RGBA(r:90,g:91,b:94,a:255))
@@ -104,9 +105,12 @@ private final class App {
     func drawSVG(_ name:String,_ x:Int,_ y:Int,_ size:Int) {
         guard !iconsPath.isEmpty,let path=findIcon(name) else { text("◆",Double(x+4),Double(y+19)); return }
         var px=iconCache[path]; if px == nil { var b=[UInt32](repeating:0,count:size*size); let ok=path.withCString{ file in b.withUnsafeMutableBufferPointer{buffer in dticon_svg_render(file,Int32(size),Int32(size),buffer.baseAddress,buffer.count)} }; if ok != 0 {px=b;iconCache[path]=b} }
-        guard let pixels=px else{return}; var bytes=pixels.withUnsafeBytes{Array($0)}
-        guard let surf=bytes.withUnsafeMutableBufferPointer({p in cairo_image_surface_create_for_data(p.baseAddress,CAIRO_FORMAT_ARGB32,Int32(size),Int32(size),Int32(size*4))}) else{return}
-        cairo_set_source_surface(c,surf,Double(x),Double(y)); cairo_paint(c); cairo_surface_destroy(surf)
+        guard let pixels=px else{return}
+        pixels.withUnsafeBytes { raw in
+            guard let data=raw.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                  let surf=cairo_image_surface_create_for_data(UnsafeMutablePointer(mutating:data),CAIRO_FORMAT_ARGB32,Int32(size),Int32(size),Int32(size*4)) else{return}
+            cairo_set_source_surface(c,surf,Double(x),Double(y)); cairo_paint(c); cairo_surface_destroy(surf)
+        }
     }
     func findIcon(_ name:String)->String? { let fm=FileManager.default; for dir in (try? fm.contentsOfDirectory(atPath:iconsPath)) ?? [] { let p="\(iconsPath)/\(dir)/\(name)"; if fm.fileExists(atPath:p){return p} }; let p="\(iconsPath)/\(name)"; return fm.fileExists(atPath:p) ? p:nil }
     func palette(_ i:Int)->RGBA { [RGBA(r:30,g:90,b:190,a:255),RGBA(r:200,g:40,b:40,a:255),RGBA(r:40,g:150,b:60,a:255),RGBA(r:245,g:190,b:30,a:255),RGBA(r:40,g:40,b:40,a:255),RGBA(r:255,g:255,b:255,a:255),RGBA(r:150,g:65,b:170,a:255),RGBA.clear][i] }
@@ -135,11 +139,12 @@ private final class App {
             draw(); return
         }
         let side=width-180
-        if x>=side && y>=112 && y<464 { let i=(y-112)/29; if i<Tool.allCases.count {tool=Tool.allCases[i];pathPoints=[];cursor=nil;draw()};return }
-        if x>=side+12 && x<side+156 && y>=485 && y<539 { let cx=(x-side-12)/36,cy=(y-485)/30;let i=cy*4+cx;if i<8{color=palette(i);draw()};return }
+        if x>=side && y>=110 && y<461 { let i=(y-110)/27; if i<Tool.allCases.count {tool=Tool.allCases[i];pathPoints=[];cursor=nil;draw()};return }
+        if x>=side+12 && x<side+156 && y>=475 && y<529 { let cx=(x-side-12)/36,cy=(y-475)/30;let i=cy*4+cx;if i<8{color=palette(i);draw()};return }
+        if x>=side+12 && x<side+160 && y>=540 && y<568 { ask("Color (#RRGGBB): ",action:.color);draw();return }
         guard let p=canvasPoint(x,y) else{return}; if prompt != nil{return}
         if tool == .polygon || tool == .polyline {
-            if e.button == Button3 { finishPath(); return }
+            if e.button == 3 { finishPath(); return }
             pathPoints.append(p);cursor=p;draw();return
         }
         switch tool {
@@ -173,8 +178,8 @@ private final class App {
     func finishPath(){
         guard pathPoints.count >= 2 else { pathPoints=[];cursor=nil;draw();return }
         checkpoint()
-        for i in 1..<pathPoints.count { let a=pathPoints[i-1],b=pathPoints[i];doc.line(a.0,a.1,b.0,b.1,color:color) }
-        if tool == .polygon, let first=pathPoints.first, let last=pathPoints.last { doc.line(last.0,last.1,first.0,first.1,color:color) }
+        if tool == .polygon { doc.polygon(pathPoints,color:color,filled:filledShapes) }
+        else { for i in 1..<pathPoints.count { let a=pathPoints[i-1],b=pathPoints[i];doc.line(a.0,a.1,b.0,b.1,color:color) } }
         pathPoints=[];cursor=nil;draw()
     }
     func handleKey(_ event:XKeyEvent) { var e=event; var buf=[CChar](repeating:0,count:64);var keysym:KeySym=0;let n=buf.withUnsafeMutableBufferPointer{XLookupString(&e,$0.baseAddress,Int32($0.count-1),&keysym,nil)};buf[min(max(0,Int(n)),buf.count-1)]=0;let ch=n>0 ? String(cString:buf):""
@@ -204,6 +209,10 @@ private final class App {
             let parts=value.split(whereSeparator:{ $0=="," || $0=="x" || $0=="X" || $0.isWhitespace }).compactMap{Int($0)}
             if parts.count>=2 { checkpoint();doc.resize(width:parts[0],height:parts[1]);selection=nil;message="Resized icon" }
             else { message="Enter width,height (1–512)" }
+        case .color:
+            let hex=value.trimmingCharacters(in:.whitespacesAndNewlines).replacingOccurrences(of:"#",with:"")
+            if hex.count==6,let rgb=UInt32(hex,radix:16) { color=RGBA(r:UInt8(rgb>>16),g:UInt8((rgb>>8)&255),b:UInt8(rgb&255),a:255);message="Selected #\(hex.uppercased())" }
+            else { message="Enter a color as #RRGGBB" }
         }
     }
     func copySelection(cut:Bool){

@@ -29,7 +29,7 @@ swift_sources = $(wildcard $(swift_srcdir)/dtfile-swift/Package.swift \
 	$(swift_wm_srcdir)/Sources/CSMBridge/* \
 	$(swift_wm_srcdir)/Sources/Dtwm/*.swift $(swift_wm_srcdir)/Sources/DtwmCore/*.swift \
 	$(swift_icon_srcdir)/Package.swift $(swift_icon_srcdir)/Sources/*/* \
-	$(swift_icon_srcdir)/Sources/*/*/* $(global_svg_icons))
+	$(swift_icon_srcdir)/Sources/*/*/*)
 
 if LINUX
 swift_link_flags = -Xswiftc -static-stdlib

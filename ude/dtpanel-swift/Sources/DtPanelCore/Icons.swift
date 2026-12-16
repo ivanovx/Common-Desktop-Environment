@@ -220,19 +220,6 @@ public struct IconLocator: Sendable {
         candidates += ["\(name).pm", "\(name).bm", "\(name).svg",
                        "\(name)-symbolic.svg", name]
         for dir in directories {
-            // Explicit mappings let the refreshed front-panel controls use
-            // the SVG theme while keeping user-provided legacy icons first.
-            if let alias = globalAliases[name] {
-                for category in (try? fm.contentsOfDirectory(atPath: dir).sorted()) ?? [] {
-                    let categoryPath = (dir as NSString).appendingPathComponent(category)
-                    var isDirectory: ObjCBool = false
-                    guard fm.fileExists(atPath: categoryPath, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
-                    for candidate in ["\(alias).svg", "\(alias)-symbolic.svg"] {
-                        let path = (categoryPath as NSString).appendingPathComponent(candidate)
-                        if fm.fileExists(atPath: path) { return path }
-                    }
-                }
-            }
             for c in candidates {
                 let p = (dir as NSString).appendingPathComponent(c)
                 var isDir: ObjCBool = false

@@ -1,14 +1,17 @@
 # dticon-swift
 
-Swift rewrite of the CDE icon editor. The original C/Motif sources beside this
-package remain available as a behavioral reference; the editor logic, canvas,
+Swift rewrite of the CDE icon editor. The original C/Motif sources in
+`cde/programs/dticon` remain available as a behavioral reference; editor logic, canvas,
 tools, undo stack, and image import/export are implemented in Swift. The small
 C bridge only asks librsvg/Cairo to rasterize SVG files.
 
 The editor opens and saves SVG, XPM/PM, and XBM/BM icons. XBM transparency uses
-the CDE companion mask convention (`<name>_m.bm`). Open and Save As accept a
-path in the prompt at the bottom of the window; keyboard shortcuts are Ctrl+N,
-Ctrl+O, Ctrl+S, and Ctrl+Z. Escape closes the editor.
+the CDE companion mask convention (`<name>_m.bm`). It includes pencil, line,
+rectangle, ellipse, polygon/polyline, flood fill, erase, color pick, custom
+hex colors, area selection and cut/copy/paste, resize, rotate/flip, grid and
+hotspot editing.
+Open and Save As accept a path in the prompt at the bottom of the window;
+keyboard shortcuts are Ctrl+N/O/S/Z/X/C/V. Escape closes the editor.
 
 SVGs under `icons/{actions,categories,devices,emblems,emotes,mimetypes,places,status}`
 are installed under `$(CDE_DATA_TOP)/appconfig/icons/C/<category>`. Swift panel

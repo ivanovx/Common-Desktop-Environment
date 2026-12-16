@@ -39,6 +39,30 @@ struct IconDocument {
         } else if filled { for y in y0...y1 { line(x0,y,x1,y,color:color) } }
         else { line(x0,y0,x1,y0,color:color); line(x1,y0,x1,y1,color:color); line(x1,y1,x0,y1,color:color); line(x0,y1,x0,y0,color:color) }
     }
+    mutating func polygon(_ points: [(Int,Int)], color: RGBA, filled: Bool) {
+        guard points.count >= 3 else { return }
+        for i in points.indices { let a=points[i], b=points[(i+1)%points.count]; line(a.0,a.1,b.0,b.1,color:color) }
+        guard filled else { return }
+        let minY=max(0,points.map(\.1).min() ?? 0), maxY=min(height-1,points.map(\.1).max() ?? -1)
+        guard minY <= maxY else { return }
+        for y in minY...maxY {
+            let scanY=Double(y)+0.5
+            var intersections=[Double]()
+            for i in points.indices {
+                let a=points[i], b=points[(i+1)%points.count]
+                let ay=Double(a.1), by=Double(b.1)
+                guard (ay <= scanY && by > scanY) || (by <= scanY && ay > scanY) else { continue }
+                intersections.append(Double(a.0)+(scanY-ay)*Double(b.0-a.0)/(by-ay))
+            }
+            intersections.sort()
+            if intersections.count >= 2 {
+                for pair in stride(from:0,to:intersections.count-1,by:2) {
+                    let left=max(0,Int(ceil(intersections[pair]))), right=min(width-1,Int(floor(intersections[pair+1])))
+                    if left <= right { for x in left...right { self[x,y]=color } }
+                }
+            }
+        }
+    }
     mutating func fill(_ x: Int, _ y: Int, with color: RGBA) {
         guard contains(x,y) else { return }; let target=self[x,y]; guard target != color else { return }
         var stack=[(x,y)]
@@ -90,7 +114,7 @@ struct IconDocument {
             if let maskText = try? String(contentsOf: maskURL, encoding: .utf8),
                let mask = try? loadXBM(maskText) {
                 for y in 0..<min(document.height, mask.height) { for x in 0..<min(document.width, mask.width) {
-                    if mask[x, y].a == 0 { document[x, y] = .clear }
+                    if mask[x, y] != .black { document[x, y] = .clear }
                 } }
             }
             return document
@@ -146,9 +170,12 @@ struct IconDocument {
         let lines=input.components(separatedBy:.newlines).compactMap { line -> String? in guard let a=line.firstIndex(of:"\""),let b=line[line.index(after:a)...].firstIndex(of:"\"") else{return nil}; return String(line[line.index(after:a)..<b]) }
         guard let header=lines.first else { throw CocoaError(.fileReadCorruptFile) }; let h=header.split(whereSeparator:{$0.isWhitespace}).compactMap{Int($0)}
         guard h.count>=4 else {throw CocoaError(.fileReadCorruptFile)}; let w=h[0], ht=h[1], colors=h[2], cpp=h[3]; guard lines.count>=1+colors+ht else{throw CocoaError(.fileReadCorruptFile)}
-        var palette=[String:RGBA](); for line in lines[1...colors] {
-            let key=String(line.prefix(cpp)), rest=String(line.dropFirst(cpp))
-            if let color=parseXPMColor(rest) { palette[key]=color }
+        var palette=[String:RGBA]()
+        if colors > 0 {
+            for line in lines[1...colors] {
+                let key=String(line.prefix(cpp)), rest=String(line.dropFirst(cpp))
+                if let color=parseXPMColor(rest) { palette[key]=color }
+            }
         }
         var d=IconDocument(width:w,height:ht); if h.count>=6 { d.hotSpot=(h[4],h[5]) }
         for y in 0..<d.height { let row=Array(lines[1+colors+y]); if row.count < d.width*cpp {continue}; for x in 0..<d.width { let k=String(row[(x*cpp)..<((x+1)*cpp)]); d[x,y]=palette[k] ?? .clear } }; return d
@@ -172,8 +199,9 @@ struct IconDocument {
             return RGBA(r:component(0),g:component(1),b:component(2),a:255)
         }
         let basic:[String:(UInt8,UInt8,UInt8)]=["black":(0,0,0),"white":(255,255,255),"red":(255,0,0),"green":(0,255,0),"blue":(0,0,255),"yellow":(255,255,0),"cyan":(0,255,255),"magenta":(255,0,255),"gray":(190,190,190),"grey":(190,190,190),"lightgray":(211,211,211),"darkgray":(169,169,169)]
-        if let rgb=basic[value.lowercased().replacingOccurrences(of:" ",with:"")] { return RGBA(r:rgb.0,g:rgb.1,b:rgb.2,a:255) }
-        return nil
+        let normalized=value.lowercased().replacingOccurrences(of:" ",with:"")
+        if let rgb=basic[normalized] { return RGBA(r:rgb.0,g:rgb.1,b:rgb.2,a:255) }
+        return X11ColorTable.values[normalized]
     }
     private func xbm(mask:Bool=false)->String {
         var s="#define icon_width \(width)\n#define icon_height \(height)\n"; if let h=hotSpot{s += "#define icon_x_hot \(h.0)\n#define icon_y_hot \(h.1)\n"}; s += "static unsigned char icon_bits[] = {\n"
@@ -181,7 +209,7 @@ struct IconDocument {
     }
     private static func loadXBM(_ s:String)throws->IconDocument {
         func val(_ name:String)->Int? { guard let r=s.range(of:"#define\\s+\\w+_\(name)\\s+([0-9]+)",options:.regularExpression) else{return nil}; return Int(s[r].split(whereSeparator:{$0.isWhitespace}).last ?? "") }
-        guard let w=val("width"),let h=val("height") else{throw CocoaError(.fileReadCorruptFile)}; let body=s.components(separatedBy:"{").dropFirst().joined(separator:"{").components(separatedBy:"}").first ?? ""; let nums=body.matches(of:/0x[0-9a-fA-F]+/).compactMap{UInt8($0.output.dropFirst(2),radix:16)}; var d=IconDocument(width:w,height:h)
+        guard let w=val("width"),let h=val("height") else{throw CocoaError(.fileReadCorruptFile)}; let body=s.components(separatedBy:"{").dropFirst().joined(separator:"{").components(separatedBy:"}").first ?? ""; let nums=body.matches(of:/0x[0-9a-fA-F]+/).compactMap{UInt8($0.output.dropFirst(2),radix:16)}; var d=IconDocument(width:w,height:h); d.pixels=Array(repeating:RGBA(r:255,g:255,b:255,a:255),count:d.width*d.height)
         for y in 0..<d.height { for x in 0..<d.width { let i=y*((d.width+7)/8)+x/8; if i<nums.count && (nums[i] & (1 << (x%8))) != 0 { d[x,y] = .black } } }; if let x=val("x_hot"),let y=val("y_hot"){d.hotSpot=(x,y)}; return d
     }
 }
@@ -194,4 +222,21 @@ struct IconFragment {
         get { x >= 0 && y >= 0 && x < width && y < height ? pixels[y * width + x] : .clear }
         set { if x >= 0 && y >= 0 && x < width && y < height { pixels[y * width + x] = newValue } }
     }
+}
+
+private enum X11ColorTable {
+    static let values: [String: RGBA] = {
+        var result: [String: RGBA] = [:]
+        for path in ["/usr/share/X11/rgb.txt", "/usr/lib/X11/rgb.txt"] {
+            guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+            for line in text.split(whereSeparator: \.isNewline) {
+                let fields = line.split(whereSeparator: \.isWhitespace)
+                guard fields.count >= 4,
+                      let red = UInt8(fields[0]), let green = UInt8(fields[1]), let blue = UInt8(fields[2]) else { continue }
+                result[fields.dropFirst(3).joined().lowercased()] = RGBA(r: red, g: green, b: blue, a: 255)
+            }
+            if !result.isEmpty { break }
+        }
+        return result
+    }()
 }
