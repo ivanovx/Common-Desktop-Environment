@@ -234,7 +234,7 @@ final class WindowManager {
     private var clientForFrame: [Window: Window] = [:]
     private var clientForIcon: [Window: Window] = [:]
     private var activeClient: Window?
-    private var saveYourselfCloseDeadlines: [Window: Date] = [:]
+    private var pendingCloseDeadlines: [Window: Date] = [:]
     private var pointerColormapClient: Window?
     private var drag: DragOperation?
     private var pendingButtonAction: PendingButtonAction?
@@ -1148,7 +1148,8 @@ final class WindowManager {
             && resources.autoKeyFocus {
             activate(managed)
         }
-        if framePosition.interactive, !managed.restoredFromSession,
+        let arrangedInGrid = !managed.minimized && tileFourWindowsIfReady()
+        if !arrangedInGrid, framePosition.interactive, !managed.restoredFromSession,
            !managed.minimized, isVisible(managed) {
             beginInteractivePlacement(managed)
         }
@@ -1275,6 +1276,17 @@ final class WindowManager {
         }
         guard let client = clientForFrame[event.window], let managed = windows[client] else { return }
         activate(managed, timestamp: event.time)
+        // The frame's close control is a window-scoped action. Give it
+        // priority over generic `system`/`frame` button bindings so a custom
+        // Btn1Down binding such as f.quit_mwm cannot turn the X button into a
+        // session or window-manager exit.
+        if event.button == 1,
+           managed.policy.canClose,
+           managed.layout.control(at: Int(event.x), y: Int(event.y)) == .close {
+            pressedControl = (client, .close)
+            draw(managed, pressed: .close)
+            return
+        }
         let context = frameContext(for: event, managed: managed)
         if let binding = configuredButtonBinding(for: event, context: context) {
             execute(binding.action, for: managed, timestamp: event.time)
@@ -1475,13 +1487,6 @@ final class WindowManager {
             return
         }
         guard let managed = windows[event.window] else { return }
-        if event.atom == wmCommand, saveYourselfCloseDeadlines.removeValue(forKey: managed.client) != nil {
-            // Legacy MWM terminates the client after it updates WM_COMMAND in
-            // response to WM_SAVE_YOURSELF.
-            XKillClient(display, managed.client)
-            XFlush(display)
-            return
-        }
         if event.atom == Atom(39) || event.atom == netWmName {
             managed.title = readTitle(managed.client)
             draw(managed)
@@ -1890,7 +1895,8 @@ final class WindowManager {
         if let workspace = leader.workspace, workspace != workspaces.current {
             selectWorkspace(workspace, activateVisible: false)
         }
-        if leader.minimized {
+        let restoredFromMinimize = leader.minimized
+        if restoredFromMinimize {
             for member in transientTree(of: leader) {
                 member.minimized = false
                 removeFromIconBox(member)
@@ -1901,10 +1907,7 @@ final class WindowManager {
                 setWMState(member.client, state: 1)
                 publishWindowState(member)
             }
-            if !resources.deiconifyKeyFocus {
-                for member in transientTree(of: leader) { draw(member) }
-                return
-            }
+            _ = tileFourWindowsIfReady()
         }
         if let activeClient, let previous = windows[activeClient], previous !== managed {
             previous.active = false
@@ -2153,35 +2156,43 @@ final class WindowManager {
     private func requestClose(_ managed: ManagedWindow) {
         guard managed.policy.canClose else { return }
         if supportsProtocol(wmDeleteWindow, client: managed.client) {
-            // CDE/MWM f.kill is a client close request. It must not be
-            // translated into a workspace-manager/session exit.
+            // Let the client perform its normal close handling. If it ignores
+            // the request, leave it alone rather than bypassing an unsaved
+            // changes prompt or terminating its X connection.
             sendProtocol(wmDeleteWindow, to: managed.client, timestamp: lastUserTime)
             return
         }
 
-        // Match legacy MWM F_Kill: clients with WM_SAVE_YOURSELF get a
-        // bounded chance to update WM_COMMAND; clients with neither protocol
-        // are terminated through their own X connection.
         if supportsProtocol(wmSaveYourself, client: managed.client) {
+            // Give legacy clients a bounded chance to save before withdrawing
+            // the selected window, without terminating their whole X client.
             let timeout = max(1, resources.quitTimeout)
-            saveYourselfCloseDeadlines[managed.client] = Date().addingTimeInterval(Double(timeout) / 1_000)
+            pendingCloseDeadlines[managed.client] = Date().addingTimeInterval(Double(timeout) / 1_000)
             sendProtocol(wmSaveYourself, to: managed.client, timestamp: lastUserTime)
             return
         }
-        XKillClient(display, managed.client)
-        XFlush(display)
+
+        // X11 has no portable per-window kill operation. For clients without
+        // either close protocol, withdraw the selected window rather than
+        // XKillClient, which can close every window on that connection.
+        withdrawForClose(managed)
     }
 
     private func expireSaveYourselfCloses() {
         let now = Date()
-        let expired = saveYourselfCloseDeadlines.compactMap { client, deadline in
+        let expired = pendingCloseDeadlines.compactMap { client, deadline in
             deadline <= now ? client : nil
         }
         for client in expired {
-            saveYourselfCloseDeadlines.removeValue(forKey: client)
-            if windows[client] != nil { XKillClient(display, client) }
+            pendingCloseDeadlines.removeValue(forKey: client)
+            if let managed = windows[client] { withdrawForClose(managed) }
         }
-        if !expired.isEmpty { XFlush(display) }
+    }
+
+    private func withdrawForClose(_ managed: ManagedWindow) {
+        guard windows[managed.client] != nil else { return }
+        XUnmapWindow(display, managed.client)
+        XFlush(display)
     }
 
     private func supportsProtocol(_ protocolAtom: Atom, client: Window) -> Bool {
@@ -2326,6 +2337,59 @@ final class WindowManager {
             width: screenWidth - left - right,
             height: screenHeight - top - bottom
         )
+    }
+
+    /// Once the current workspace has four ordinary windows, arrange them in
+    /// a 2x2 grid inside the workarea (which already excludes the bottom dock).
+    /// Respect each client's move/resize policy and ICCCM size constraints; if
+    /// any client cannot fit, leave the current layout untouched.
+    @discardableResult
+    private func tileFourWindowsIfReady() -> Bool {
+        let candidates = clientListOrder.compactMap { windows[$0] }.filter {
+            $0.transientFor == nil
+                && isVisible($0)
+                && !$0.minimized
+                && $0.restoreGeometry == nil
+                && $0.fullscreenGeometry == nil
+        }
+        guard candidates.count == 4,
+              candidates.allSatisfy({ $0.policy.canMove && $0.policy.canResize }) else {
+            return false
+        }
+
+        let area = workarea()
+        let gap = 8
+        let slotWidth = (area.width - gap) / 2
+        let slotHeight = (area.height - gap) / 2
+        guard slotWidth > 0, slotHeight > 0 else { return false }
+
+        var placements: [(window: ManagedWindow, width: Int, height: Int, frame: FrameRect)] = []
+        for (index, managed) in candidates.enumerated() {
+            let metrics = managed.policy.metrics
+            let availableWidth = slotWidth - metrics.border * 2
+            let availableHeight = slotHeight - metrics.titleHeight - metrics.border * 2
+            guard availableWidth > 0, availableHeight > 0 else { return false }
+            let size = managed.sizeConstraints.constrain(width: availableWidth, height: availableHeight)
+            guard size.width <= availableWidth, size.height <= availableHeight else { return false }
+
+            let layout = FrameLayout(clientWidth: size.width, clientHeight: size.height, metrics: metrics)
+            let column = index % 2
+            let row = index / 2
+            let slotX = area.x + column * (slotWidth + gap)
+            let slotY = area.y + row * (slotHeight + gap)
+            let x = slotX + (slotWidth - layout.frameWidth) / 2
+            let y = slotY + (slotHeight - layout.frameHeight) / 2
+            placements.append((managed, size.width, size.height,
+                               FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)))
+        }
+
+        for placement in placements {
+            placement.window.clientWidth = placement.width
+            placement.window.clientHeight = placement.height
+            _ = applyGeometry(placement.window, frame: placement.frame)
+            draw(placement.window)
+        }
+        return true
     }
 
     private func updateWorkarea() {
@@ -2504,11 +2568,11 @@ final class WindowManager {
             XMapWindow(display, managed.client)
             XMapWindow(display, managed.frame)
             managed.icon?.hide()
-        } else if isVisible(managed), managed.minimized {
-            managed.icon?.show()
         } else {
-            XUnmapWindow(display, managed.frame)
+            // Minimized windows are restored from the bottom task list. Keep
+            // legacy desktop icons and Icon Box entries out of the workspace.
             managed.icon?.hide()
+            XUnmapWindow(display, managed.frame)
         }
     }
 
@@ -2839,74 +2903,10 @@ final class WindowManager {
     }
 
     private func showIcon(for managed: ManagedWindow) {
-        if resources.useIconBox, managed.workspace != nil {
-            let workspace = managed.workspace ?? workspaces.current
-            let box = iconBoxes[workspace] ?? {
-                let created = IconBox(
-                    display: display,
-                    root: root,
-                    visual: visual,
-                    screen: screen,
-                    workspace: workspace,
-                    title: resources.iconBoxTitle
-                )
-                iconBoxes[workspace] = created
-                workspaceForIconBox[created.window] = workspace
-                return created
-            }()
-            box.add(
-                client: managed.client,
-                title: managed.title,
-                pixmap: managed.iconPixmap,
-                mask: managed.iconMask,
-                minimumSize: resources.iconImageMinimum ?? (16, 16),
-                maximumSize: resources.iconImageMaximum ?? (50, 50),
-                foreground: managed.clientResources.iconImageForeground,
-                background: managed.clientResources.iconImageBackground
-            )
-            if workspace == workspaces.current { box.show() }
-            return
-        }
-        let icon: IconWindow
-        if let existing = managed.icon {
-            icon = existing
-        } else {
-            let position: (x: Int, y: Int)
-            if !resources.iconAutoPlace, let x = managed.iconX, let y = managed.iconY {
-                position = (x, y)
-            } else {
-                let occupied = Set(iconPlaces.filter { $0.key != managed.client }.map(\.value))
-                let grid = IconPlacementGrid(
-                    resource: resources.iconPlacement,
-                    width: Int(XDisplayWidth(display, screen)),
-                    height: Int(XDisplayHeight(display, screen)),
-                    margin: resources.iconPlacementMargin,
-                    occupied: occupied
-                )
-                let place = grid.nextFreePlace()
-                iconPlaces[managed.client] = place
-                position = grid.position(for: place)
-            }
-            icon = IconWindow(
-                display: display,
-                root: root,
-                visual: visual,
-                title: managed.title,
-                x: position.x,
-                y: position.y,
-                iconPixmap: managed.iconPixmap,
-                iconMask: managed.iconMask,
-                imageMinimum: resources.iconImageMinimum ?? (16, 16),
-                imageMaximum: resources.iconImageMaximum ?? (50, 50),
-                imageForeground: managed.clientResources.iconImageForeground,
-                imageBackground: managed.clientResources.iconImageBackground,
-                imageTopShadow: managed.clientResources.iconImageTopShadowColor,
-                imageBottomShadow: managed.clientResources.iconImageBottomShadowColor
-            )
-            managed.icon = icon
-            clientForIcon[icon.window] = managed.client
-        }
-        if isVisible(managed) { icon.show() }
+        // This desktop uses the bottom task list as the single place to find
+        // minimized windows. Do not create legacy desktop icons or a separate
+        // CDE Icon Box; the task button remains available to restore the client.
+        managed.icon?.hide()
     }
 
     private func loadWMHints(for managed: ManagedWindow) {
@@ -5071,7 +5071,7 @@ final class WindowManager {
         let hadPointerColormap = pointerColormapClient == managed.client
         if hadPointerColormap { pointerColormapClient = nil }
         windows.removeValue(forKey: managed.client)
-        saveYourselfCloseDeadlines.removeValue(forKey: managed.client)
+        pendingCloseDeadlines.removeValue(forKey: managed.client)
         let anyModifier = UInt32(1 << 15)
         for window in [managed.frame, managed.client] where modalGrabWindows.remove(window) != nil {
             if destroyed && window == managed.client { continue }

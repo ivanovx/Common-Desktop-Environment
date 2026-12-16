@@ -400,8 +400,11 @@ final class SessionSupervisor {
             if name == "window manager" { self.windowManagerStatus = child.terminationStatus }
             self.exitLock.unlock()
             print("dtsession-swift: \(name) exited (\(child.terminationStatus))")
+            // A window manager exiting on its own must not be interpreted as
+            // the user's logout request. Explicit session shutdown sets
+            // isFinishing before stopping the WM, so every other WM exit can
+            // take the supervised restart path regardless of exit status.
             let restarted = name == "window manager"
-                && child.terminationStatus != 0
                 && self.restartWindowManager(after: child.terminationStatus)
             if endsSessionOnExit && !restarted { self.finishSession() }
             self.childExitGroup.leave()
@@ -420,9 +423,9 @@ final class SessionSupervisor {
         }
     }
 
-    /// A crashed WM must not be interpreted as the user's request to log out.
+    /// A WM exit must not be interpreted as the user's request to log out.
     /// Try a small, bounded number of restarts so dtsession does not create an
-    /// endless crash loop. An orderly WM exit (status 0) still ends the session.
+    /// endless crash loop. Explicit logout is identified by isFinishing.
     private func restartWindowManager(after status: Int32) -> Bool {
         exitLock.lock()
         guard !isStopping, !isFinishing,
