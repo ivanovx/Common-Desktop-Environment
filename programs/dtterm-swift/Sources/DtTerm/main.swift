@@ -158,7 +158,7 @@ sizeHints.base_width = 18; sizeHints.base_height = Int32(renderer.menuHeight)
 sizeHints.min_width = Int32(18 + renderer.cellWidth * 20)
 sizeHints.min_height = Int32(renderer.menuHeight + renderer.cellHeight * 5)
 sizeHints.width_inc = Int32(renderer.cellWidth); sizeHints.height_inc = Int32(renderer.cellHeight)
-_ = XSetWMNormalHints(display, window, &sizeHints)
+XSetWMNormalHints(display, window, &sizeHints)
 _ = XMapWindow(display, window)
 
 let inputMethod = XIMController(display: display, window: window)
