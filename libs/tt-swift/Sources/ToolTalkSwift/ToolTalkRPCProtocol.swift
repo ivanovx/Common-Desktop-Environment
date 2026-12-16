@@ -114,6 +114,12 @@ public struct ToolTalkXDRWriter {
         if padding > 0 { data.append(contentsOf: repeatElement(0, count: padding)) }
     }
 
+    /// Appends an already encoded XDR object without adding a length prefix or
+    /// padding. Used for nested ToolTalk structures that have their own codec.
+    public mutating func writeRawXDR(_ value: Data) {
+        data.append(value)
+    }
+
     public mutating func writeOpaque(_ value: Data) {
         writeUInt32(UInt32(clamping: value.count))
         writeFixedOpaque(value)

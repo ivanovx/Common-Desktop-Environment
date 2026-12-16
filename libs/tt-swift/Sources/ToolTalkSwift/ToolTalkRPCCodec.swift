@@ -148,7 +148,7 @@ public enum ToolTalkRPCCodec {
             // represented by the legacy serializer's false discriminant.
             w.writeBool(false)
         case .messageList:
-            w.data.append(result.opaqueValue ?? Data())
+            w.writeRawXDR(result.opaqueValue ?? Data())
             w.writeInt32(result.integerValue) // clear_signal follows message-list XDR
         }
         return w.data
