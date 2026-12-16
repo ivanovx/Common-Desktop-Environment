@@ -4,6 +4,7 @@ public enum MwmConfigurationError: Error, LocalizedError {
     case includeNotFound(String)
     case includeCycle(String)
     case includeDepthExceeded(String)
+    case invalidInclude(String)
     case unterminatedBlock(Int)
 
     public var errorDescription: String? {
@@ -11,6 +12,7 @@ public enum MwmConfigurationError: Error, LocalizedError {
         case .includeNotFound(let path): return "cannot read .mwmrc include: \(path)"
         case .includeCycle(let path): return "cyclic .mwmrc include: \(path)"
         case .includeDepthExceeded(let path): return ".mwmrc include nesting is too deep at: \(path)"
+        case .invalidInclude(let detail): return "invalid .mwmrc include: \(detail)"
         case .unterminatedBlock(let line): return "line \(line): unterminated .mwmrc block"
         }
     }
@@ -255,7 +257,8 @@ public struct MwmConfiguration: Sendable {
             guard FileManager.default.fileExists(atPath: file.path) else { continue }
             let parsed = try parse(
                 String(contentsOf: file, encoding: .utf8),
-                baseDirectory: file.deletingLastPathComponent()
+                baseDirectory: file.deletingLastPathComponent(),
+                sourceURL: file
             )
             configuration = configuration.merging(parsed)
         }
@@ -343,11 +346,16 @@ public struct MwmConfiguration: Sendable {
         let text: String
     }
 
-    public static func parse(_ text: String, baseDirectory: URL? = nil) throws -> MwmConfiguration {
+    public static func parse(
+        _ text: String,
+        baseDirectory: URL? = nil,
+        sourceURL: URL? = nil
+    ) throws -> MwmConfiguration {
+        let initialStack = sourceURL.map { Set([$0.standardizedFileURL]) } ?? []
         let expanded = try expandIncludes(
             text,
             baseDirectory: baseDirectory,
-            includeStack: [],
+            includeStack: initialStack,
             depth: 0
         )
         let lines = logicalLines(expanded)
@@ -867,48 +875,113 @@ public struct MwmConfiguration: Sendable {
         depth: Int
     ) throws -> String {
         var result: [String] = []
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(raw)
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.lowercased().hasPrefix("include ") else {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var index = 0
+        while index < lines.count {
+            let line = lines[index]
+            index += 1
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = trimmed.lowercased()
+            guard lower == "include" || lower.hasPrefix("include ") || lower.hasPrefix("include\t") else {
                 result.append(line)
                 continue
             }
-            let rawPath = trimmed.dropFirst("include".count)
+
+            var includePaths: [String] = []
+            let inlinePath = trimmed.dropFirst("include".count)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            let path = rawPath.hasPrefix("\"") && rawPath.hasSuffix("\"") && rawPath.count >= 2
-                ? String(rawPath.dropFirst().dropLast())
-                : rawPath
-            guard !path.isEmpty else {
-                result.append(line)
-                continue
+            if !inlinePath.isEmpty {
+                // Retain the one-file inline spelling accepted by earlier Swift
+                // configurations, as well as CDE's canonical include { ... } form.
+                if let pathToken = tokenize(inlinePath).first {
+                    includePaths.append(pathToken.text)
+                }
+            } else {
+                while index < lines.count && isConfigurationCommentOrBlank(lines[index]) { index += 1 }
+                guard index < lines.count, lines[index].trimmingCharacters(in: .whitespaces) == "{" else {
+                    throw MwmConfigurationError.invalidInclude("expected '{' after include")
+                }
+                index += 1
+                var closed = false
+                while index < lines.count {
+                    let includeLine = lines[index]
+                    index += 1
+                    let entry = includeLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if entry == "}" {
+                        closed = true
+                        break
+                    }
+                    guard !isConfigurationCommentOrBlank(includeLine) else { continue }
+                    guard let pathToken = tokenize(entry).first else { continue }
+                    includePaths.append(pathToken.text)
+                }
+                guard closed else {
+                    throw MwmConfigurationError.invalidInclude("unterminated include block")
+                }
             }
-            let expandedPath = path.hasPrefix("~")
-                ? FileManager.default.homeDirectoryForCurrentUser.path + path.dropFirst()
-                : path
-            let unresolvedURL = URL(fileURLWithPath: expandedPath, relativeTo: baseDirectory)
-            let url = unresolvedURL.standardizedFileURL
-            guard !includeStack.contains(url) else {
-                throw MwmConfigurationError.includeCycle(url.path)
+            guard !includePaths.isEmpty else {
+                throw MwmConfigurationError.invalidInclude("no files specified")
             }
-            guard depth < 32 else {
-                throw MwmConfigurationError.includeDepthExceeded(url.path)
+            for pathToken in includePaths {
+                let expandedPath = expandEnvironmentPath(pathToken)
+                let unresolvedURL = URL(fileURLWithPath: expandedPath, relativeTo: baseDirectory)
+                let url = unresolvedURL.standardizedFileURL
+                guard !includeStack.contains(url) else {
+                    throw MwmConfigurationError.includeCycle(url.path)
+                }
+                guard depth < 32 else {
+                    throw MwmConfigurationError.includeDepthExceeded(url.path)
+                }
+                let included: String
+                do {
+                    included = try String(contentsOf: url, encoding: .utf8)
+                } catch {
+                    throw MwmConfigurationError.includeNotFound(url.path)
+                }
+                var nestedStack = includeStack
+                nestedStack.insert(url)
+                result.append(try expandIncludes(
+                    included,
+                    baseDirectory: url.deletingLastPathComponent(),
+                    includeStack: nestedStack,
+                    depth: depth + 1
+                ))
             }
-            let included: String
-            do {
-                included = try String(contentsOf: url, encoding: .utf8)
-            } catch {
-                throw MwmConfigurationError.includeNotFound(url.path)
-            }
-            var nestedStack = includeStack
-            nestedStack.insert(url)
-            result.append(try expandIncludes(
-                included,
-                baseDirectory: url.deletingLastPathComponent(),
-                includeStack: nestedStack,
-                depth: depth + 1
-            ))
         }
         return result.joined(separator: "\n")
+    }
+
+    private static func isConfigurationCommentOrBlank(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed.hasPrefix("!") || trimmed.hasPrefix("#")
+    }
+
+    /// Matches the legacy _DtWmParseFilenameExpand behavior: `$NAME` is
+    /// expanded through the next `$`, `/`, or end of token; undefined names vanish.
+    private static func expandEnvironmentPath(_ path: String) -> String {
+        let tildeExpanded = path.hasPrefix("~")
+            ? FileManager.default.homeDirectoryForCurrentUser.path + path.dropFirst()
+            : path
+        let characters = Array(tildeExpanded)
+        var output = ""
+        var index = 0
+        while index < characters.count {
+            guard characters[index] == "$" else {
+                output.append(characters[index])
+                index += 1
+                continue
+            }
+            index += 1
+            let start = index
+            while index < characters.count, characters[index] != "$", characters[index] != "/" {
+                index += 1
+            }
+            if start < index {
+                output += ProcessInfo.processInfo.environment[String(characters[start..<index])] ?? ""
+            } else {
+                output.append("$")
+            }
+        }
+        return output
     }
 }

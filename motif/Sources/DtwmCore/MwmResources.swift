@@ -298,6 +298,12 @@ public struct MwmResources: Sendable {
         "topShadowColor", "bottomShadowColor", "activeTopShadowColor", "activeBottomShadowColor",
         "backgroundPixmap", "activeBackgroundPixmap", "topShadowPixmap", "bottomShadowPixmap",
         "activeTopShadowPixmap", "activeBottomShadowPixmap", "font", "saveUnder",
+        // Historical Mwm.ad resource names which are also used by the PANELIST
+        // build of dtwm. Keep them in the database even when this binary has no
+        // Swift-side consumer yet, so resource matching and -xrm precedence
+        // remain compatible and callers can inspect them through value(_:).
+        "geometry", "subpanelDecoration", "subpanelResources", "image",
+        "imageBackground", "imageForeground", "colorSetId",
     ]
 
     private static let appearanceResources = [
@@ -454,6 +460,9 @@ public struct MwmResources: Sendable {
         case "workspacelist":
             workspaceList = value.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
         case "helpdirectory": helpDirectory = Self.expandPath(value)
+        case "geometry", "subpaneldecoration", "subpanelresources", "image",
+             "imagebackground", "imageforeground", "colorsetid":
+            additionalResources[name] = value
         case "background": appearanceBackground = value
         case "foreground": appearanceForeground = value
         case "activebackground": activeAppearanceBackground = value
