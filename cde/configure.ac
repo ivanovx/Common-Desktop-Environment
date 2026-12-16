@@ -639,6 +639,12 @@ AC_ARG_WITH([pam-dir],
    fi])
 AC_SUBST(PAM_CONFDIR)
 
+dnl Keep host PAM as default. The Swift compatibility library is opt-in.
+AC_ARG_WITH([pam-library],
+  AS_HELP_STRING([--with-pam-library=system|swift],
+    [use host PAM (default) or the installed CDE Swift PAM library]),
+  [PAM_LIBRARY_CHOICE="$withval"], [PAM_LIBRARY_CHOICE=system])
+
 if test "$supports_pam" = "yes"
 then
         AC_CHECK_LIB(pam, pam_start,
@@ -646,11 +652,27 @@ then
 	      PAMLIB="-lpam";
               AC_MSG_NOTICE([PAM configuration directory: $PAM_CONFDIR])])
         AC_SUBST(PAMLIB)
+        if test "$PAM_LIBRARY_CHOICE" = "swift"; then
+          pam_swift_save_LIBS="$LIBS"
+          LIBS="-L${libdir} $LIBS"
+          AC_CHECK_LIB([pam-swift], [pam_start],
+               [SOURCE_CPP_DEFINES="${SOURCE_CPP_DEFINES} -DHAS_PAM_LIBRARY";
+                PAM_CPPFLAGS="-I${includedir}/pam-swift";
+                PAMLIB="-L${libdir} -Wl,-rpath,${libdir} -lpam-swift"],
+               [AC_MSG_ERROR([libpam-swift was not found in ${libdir}; run make install first])])
+          LIBS="$pam_swift_save_LIBS"
+        elif test "$PAM_LIBRARY_CHOICE" != "system"; then
+          AC_MSG_ERROR([--with-pam-library must be system or swift])
+        fi
+        AC_SUBST(PAM_CPPFLAGS)
 else
+        if test "$PAM_LIBRARY_CHOICE" = "swift"; then
+          AC_MSG_ERROR([Swift PAM integration is supported only when PAM is enabled for this platform])
+        fi
         AC_CHECK_LIB(pam, NOTSUPPORTED)
 fi
 
-AM_CONDITIONAL([HAS_PAM_LIBRARY], [test "x$ac_cv_lib_pam_pam_start" = "xyes"])
+AM_CONDITIONAL([HAS_PAM_LIBRARY], [test "x$ac_cv_lib_pam_pam_start" = "xyes" || test "x$PAM_LIBRARY_CHOICE" = "xswift"])
 
 dnl figure out utempter support
 

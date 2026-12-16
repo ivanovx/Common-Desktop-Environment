@@ -47,7 +47,7 @@ private final class App {
         let root=XRootWindow(d,screen); window=XCreateSimpleWindow(d,root,70,50,960,680,1,
               UInt(XBlackPixel(d,screen)),UInt(XWhitePixel(d,screen)))
         let title="dticon-swift — CDE Icon Editor"
-        title.withCString { XStoreName(d,window,$0) }
+        _ = title.withCString { XStoreName(d,window,$0) }
         XSelectInput(d,window,ExposureMask | StructureNotifyMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask)
         XMapWindow(d,window)
         let env=ProcessInfo.processInfo.environment

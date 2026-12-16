@@ -17,11 +17,10 @@ let package = Package(
             providers: [.apt(["libx11-dev"]), .brew(["libx11"])]
         ),
         .systemLibrary(name: "DtPanelCairo", path: "Sources/CCairo", pkgConfig: "cairo",
-                       providers: [.apt(["libcairo2-dev"]), .brew(["cairo"])]),
-        .systemLibrary(name: "DtPanelRsvg", path: "Sources/CRsvg", pkgConfig: "librsvg-2.0",
-                       providers: [.apt(["librsvg2-dev"]), .brew(["librsvg"])]),
-        .target(name: "DtPanelSvgBridge", dependencies: ["DtPanelCairo", "DtPanelRsvg"],
-                path: "Sources/SvgBridge", publicHeadersPath: "include"),
+                       providers: [.apt(["libcairo2-dev", "librsvg2-dev"]), .brew(["cairo", "librsvg"])]),
+        .target(name: "DtPanelSvgBridge", dependencies: ["DtPanelCairo"],
+                path: "Sources/SvgBridge", publicHeadersPath: "include",
+                linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
         // Платформено-независимо ядро: .fp парсер, модел, резолвер, колектори, икони
         .target(name: "DtPanelCore", dependencies: ["DtPanelSvgBridge"]),
         // X11 прозорец + рисуване + събития

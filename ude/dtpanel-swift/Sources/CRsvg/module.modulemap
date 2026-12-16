@@ -1,1 +1,0 @@
-module DtPanelRsvg [system] { header "shim.h" link "rsvg-2" export * }

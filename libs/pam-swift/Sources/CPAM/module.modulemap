@@ -1,0 +1,4 @@
+module CPAM [system] {
+    header "shim.h"
+    export *
+}

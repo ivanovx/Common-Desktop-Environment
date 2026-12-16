@@ -30,7 +30,7 @@ workspace протоколите. За употреба с Swift `dtwm` изкл
 ## Сглобяване и употреба
 
 ```
-sudo apt install libx11-dev      # Linux
+sudo apt install libx11-dev libcairo2-dev librsvg2-dev  # Linux
 swift build -c release
 swift test                       # тестове на ядрото
 

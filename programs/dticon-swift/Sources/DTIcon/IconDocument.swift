@@ -209,7 +209,7 @@ struct IconDocument {
     }
     private static func loadXBM(_ s:String)throws->IconDocument {
         func val(_ name:String)->Int? { guard let r=s.range(of:"#define\\s+\\w+_\(name)\\s+([0-9]+)",options:.regularExpression) else{return nil}; return Int(s[r].split(whereSeparator:{$0.isWhitespace}).last ?? "") }
-        guard let w=val("width"),let h=val("height") else{throw CocoaError(.fileReadCorruptFile)}; let body=s.components(separatedBy:"{").dropFirst().joined(separator:"{").components(separatedBy:"}").first ?? ""; let nums=body.matches(of:/0x[0-9a-fA-F]+/).compactMap{UInt8($0.output.dropFirst(2),radix:16)}; var d=IconDocument(width:w,height:h); d.pixels=Array(repeating:RGBA(r:255,g:255,b:255,a:255),count:d.width*d.height)
+        guard let w=val("width"),let h=val("height") else{throw CocoaError(.fileReadCorruptFile)}; let body=s.components(separatedBy:"{").dropFirst().joined(separator:"{").components(separatedBy:"}").first ?? ""; let nums=body.matches(of:#/0x[0-9a-fA-F]+/#).compactMap{UInt8($0.output.dropFirst(2),radix:16)}; var d=IconDocument(width:w,height:h); d.pixels=Array(repeating:RGBA(r:255,g:255,b:255,a:255),count:d.width*d.height)
         for y in 0..<d.height { for x in 0..<d.width { let i=y*((d.width+7)/8)+x/8; if i<nums.count && (nums[i] & (1 << (x%8))) != 0 { d[x,y] = .black } } }; if let x=val("x_hot"),let y=val("y_hot"){d.hotSpot=(x,y)}; return d
     }
 }

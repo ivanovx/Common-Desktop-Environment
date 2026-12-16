@@ -20,6 +20,8 @@ launchers and category entries can use the same global collection. Runtime
 lookup also honors `DTICON_ICON_DIR`, `CDE_CONFIGURATION_TOP`, and
 `CDE_DATA_TOP`.
 
-Building requires Swift 5.9 or newer, X11 development headers, Cairo, and
-librsvg development files (`libx11-dev`, `libcairo2-dev`, `librsvg2-dev` on
-Debian-family systems).
+Building requires Swift 5.9 or newer, X11 and Cairo development files, and
+librsvg for SVG rasterization (`libx11-dev`, `libcairo2-dev`, and
+`librsvg2-dev` on Debian-family systems). The bridge loads librsvg dynamically,
+so its headers are not needed by the compiler, but the package is needed at
+runtime for SVG icons.

@@ -13,18 +13,14 @@ let package = Package(
         .systemLibrary(
             name: "CCairo",
             pkgConfig: "cairo",
-            providers: [.apt(["libcairo2-dev"])]
-        ),
-        .systemLibrary(
-            name: "CRsvg",
-            pkgConfig: "librsvg-2.0",
-            providers: [.apt(["librsvg2-dev"])]
+            providers: [.apt(["libcairo2-dev", "librsvg2-dev"])]
         ),
         .target(
             name: "SvgBridge",
-            dependencies: ["CCairo", "CRsvg"],
+            dependencies: ["CCairo"],
             path: "Sources/SvgBridge",
-            publicHeadersPath: "include"
+            publicHeadersPath: "include",
+            linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]
         ),
         .executableTarget(
             name: "DTIcon",

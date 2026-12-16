@@ -1,5 +1,0 @@
-module CRsvg [system] {
-    header "shim.h"
-    link "rsvg-2"
-    export *
-}

@@ -17,6 +17,8 @@ libDtSvc_la_CPPFLAGS = -I./include -DMULTIBYTE -DNLS16 -I../include \
        -DCDE_CONFIGURATION_TOP=\"$(CDE_CONFIGURATION_TOP)\" \
        -DCDE_LOGFILES_TOP=\"$(CDE_LOGFILES_TOP)\"
 
+libDtSvc_la_CPPFLAGS += $(PAM_CPPFLAGS)
+
 if SOLARIS
 libDtSvc_la_CPPFLAGS += -DNO_REGCOMP
 endif
