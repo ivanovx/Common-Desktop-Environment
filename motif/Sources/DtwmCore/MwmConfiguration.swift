@@ -737,7 +737,7 @@ public struct MwmConfiguration: Sendable {
         return modifiers
     }
 
-    private static func parseKeyChord(_ text: String) -> (name: String, modifiers: UInt32)? {
+    public static func parseKeyChord(_ text: String) -> (name: String, modifiers: UInt32)? {
         guard let range = text.range(of: "<Key>", options: .caseInsensitive),
               !text[range.upperBound...].isEmpty,
               let modifiers = parseModifiers(String(text[..<range.lowerBound])) else { return nil }

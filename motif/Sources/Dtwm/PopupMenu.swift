@@ -160,6 +160,15 @@ final class PopupMenu {
         }
     }
 
+    func item(acceleratorKey: String, modifiers: UInt32) -> MwmMenuItem? {
+        menu.items.first { item in
+            guard isSelectable(item), let accelerator = item.accelerator,
+                  let chord = MwmConfiguration.parseKeyChord(accelerator) else { return false }
+            return chord.name.caseInsensitiveCompare(acceleratorKey) == .orderedSame
+                && chord.modifiers == modifiers
+        }
+    }
+
     private func isSelectable(_ item: MwmMenuItem) -> Bool {
         switch item.action {
         case .separator, .title: return false

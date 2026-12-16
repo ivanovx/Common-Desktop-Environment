@@ -27,8 +27,9 @@ workspace, session и Front Panel изисквания.
 ## P0 — стабилно управление на прозорци
 
 - [ ] Направи пълна проверка на lifecycle: map, unmap, withdraw, destroy,
-  reparent и повторна карта; не допускай дублирани frame-и, осиротели икони или
-  невалидни записи в client list.
+  reparent и повторна карта; `ReparentNotify` вече разуправлява клиента и
+  чисти старата рамка по модела на C референцията. Остава differential проверка на преходите,
+  дублирани frame-и, осиротели икони и client list.
 - [ ] Довърши transient/modal дърветата: minimize/restore на цялото дърво,
   правилно наследяване на workspace, фокус и stacking.
 - [ ] Провери фокуса във всички режими: explicit, pointer, click-to-focus,
@@ -51,7 +52,9 @@ workspace, session и Front Panel изисквания.
   `WmResParse.c`: converters, aliases, defaults, precedence, screen-specific
   ресурси и `WmResNames.h`.
 - [ ] Съвмести `.mwmrc` граматиката и поведението: include, менюта, cascade,
-  mnemonic/accelerator, aliases, separators, функц. имена и грешки при parsing.
+  mnemonic и активиране на menu accelerator вече са налични; остават пълна
+  cascade/alias семантика, всички separator варианти, function argument-и и
+  съпоставка на parse грешките.
 - [ ] Съпостави command-line опциите и startup defaults на C `mwm`, Xt/Xrm
   app-name/class избора и screen selection.
 - [ ] Пренеси липсващите `f.*` действия за прозорци, root, икони, менюта,

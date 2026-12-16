@@ -22,6 +22,7 @@ swift_sources = $(wildcard $(swift_srcdir)/dtfile-swift/Package.swift \
 	$(swift_srcdir)/dtsession-swift/Sources/*/*/* \
 	$(swift_wm_srcdir)/Package.swift $(swift_wm_srcdir)/Package.resolved \
 	$(swift_wm_srcdir)/Sources/CX11/* \
+	$(swift_wm_srcdir)/Sources/CSMBridge/* \
 	$(swift_wm_srcdir)/Sources/Dtwm/*.swift $(swift_wm_srcdir)/Sources/DtwmCore/*.swift)
 
 if LINUX
@@ -48,7 +49,9 @@ swift-check:
 	$(SWIFT) test --package-path "$(swift_srcdir)/dtpad-swift" --scratch-path "$(swift_builddir)/dtpad-tests"
 	$(SWIFT) test --package-path "$(swift_srcdir)/dtpanel-swift" --scratch-path "$(swift_builddir)/dtpanel-tests"
 
-install-exec-hook:
+# Make install usable on its own as well as after make: ensure all Swift
+# products exist before the hook copies them into the installation tree.
+install-exec-hook: swift-applications
 	@for app in dtfile dtfile_copy dtpad dtpanel; do \
 		case $$app in dtfile_copy) package=dtfile ;; *) package=$$app ;; esac; \
 		test -x "$(swift_builddir)/$$package/release/$$app" || \

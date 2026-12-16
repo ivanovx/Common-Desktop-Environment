@@ -23,6 +23,7 @@ private enum XEventKind {
     static let configureNotify: Int32 = 22
     static let colormapNotify: Int32 = 32
     static let mapRequest: Int32 = 20
+    static let reparentNotify: Int32 = 21
     static let configureRequest: Int32 = 23
     static let propertyNotify: Int32 = 28
     static let selectionClear: Int32 = 29
@@ -953,6 +954,8 @@ final class WindowManager {
             if event.xmap.event == root, isDesktopWindow(event.xmap.window) {
                 registerDesktopWindow(event.xmap.window)
             }
+        case XEventKind.reparentNotify:
+            handleReparent(event.xreparent)
         case XEventKind.clientMessage:
             if frontPanel?.handleClientMessage(event.xclient) != true {
                 handleClientMessage(event.xclient)
@@ -1505,6 +1508,13 @@ final class WindowManager {
         }
         guard let client = clientForFrame[event.event], let managed = windows[client],
               event.window == client, event.event == managed.frame else { return }
+        unmanage(managed, destroyed: false)
+    }
+
+    private func handleReparent(_ event: XReparentEvent) {
+        guard let managed = windows[event.window], event.parent != managed.frame else { return }
+        // Match C WmCEvent.c/WmManage.c: discard the stale frame and withdraw
+        // the client when it has been reparented away from our client frame.
         unmanage(managed, destroyed: false)
     }
 
@@ -3153,7 +3163,9 @@ final class WindowManager {
                 }
             } else if let keyName = XKeysymToString(keysym) {
                 let mnemonic = String(cString: keyName)
-                if mnemonic.count == 1, let item = popupMenu.item(mnemonic: mnemonic) {
+                if let item = popupMenu.item(acceleratorKey: mnemonic, modifiers: modifiers) {
+                    performPopupItem(item, timestamp: event.time)
+                } else if mnemonic.count == 1, let item = popupMenu.item(mnemonic: mnemonic) {
                     performPopupItem(item, timestamp: event.time)
                 }
             }
