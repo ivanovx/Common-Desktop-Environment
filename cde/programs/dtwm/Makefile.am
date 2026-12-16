@@ -1,6 +1,9 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-bin_PROGRAMS = dtwm dtfplist
+# The Swift dtwm/mwm products replace the legacy C dtwm executable. Keep
+# dtwm's C source in the distribution, but build only the still-needed helper.
+bin_PROGRAMS = dtfplist
+EXTRA_PROGRAMS = dtwm
 
 configdir = $(CDE_INSTALLATION_TOP)/config/C
 dist_config_DATA = sys.dtwmrc

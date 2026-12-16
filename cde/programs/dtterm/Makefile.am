@@ -1,5 +1,8 @@
 MAINTAINERCLEANFILES = Makefile.in
 
+applicationsdir = $(datadir)/applications
+dist_applications_DATA = dtterm.desktop
+
 EXTRA_PROGRAMS = dtterm-legacy
 
 dtterm_legacy_LDADD = $(LIBTERM) $(DTCLIENTLIBS) $(XTOOLLIB)

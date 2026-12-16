@@ -54,11 +54,28 @@ public struct DesktopApplicationCatalog {
         let userData = environment["XDG_DATA_HOME"].flatMap { $0.isEmpty ? nil : $0 }
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent(".local/share")
+        var cdeDataPaths: [String] = []
+        if let installTop = environment["CDE_INSTALLATION_TOP"], !installTop.isEmpty {
+            cdeDataPaths.append(URL(fileURLWithPath: installTop, isDirectory: true)
+                .appendingPathComponent("share", isDirectory: true).path)
+        }
+        if let dataTop = environment["CDE_DATA_TOP"], !dataTop.isEmpty {
+            cdeDataPaths.append(dataTop)
+            cdeDataPaths.append(URL(fileURLWithPath: dataTop, isDirectory: true)
+                .appendingPathComponent("share", isDirectory: true).path)
+        }
+        if let argument = CommandLine.arguments.first, argument.contains("/") {
+            let executable = URL(fileURLWithPath: argument).resolvingSymlinksInPath()
+            let prefix = executable.deletingLastPathComponent().deletingLastPathComponent()
+            cdeDataPaths.append(prefix.appendingPathComponent("share", isDirectory: true).path)
+        }
         let systemPaths = (environment["XDG_DATA_DIRS"] ?? "")
             .split(separator: ":")
         let systemData = (systemPaths.isEmpty ? ["/usr/local/share", "/usr/share"] : systemPaths.map(String.init))
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
-        dataDirectories = [userData] + systemData
+        var seenPaths = Set<String>()
+        dataDirectories = ([userData] + cdeDataPaths.map { URL(fileURLWithPath: $0, isDirectory: true) } + systemData)
+            .filter { seenPaths.insert($0.standardizedFileURL.path).inserted }
     }
 
     public init(dataDirectories: [URL]) {

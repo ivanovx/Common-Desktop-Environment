@@ -1,5 +1,8 @@
 MAINTAINERCLEANFILES = Makefile.in
 
+applicationsdir = $(datadir)/applications
+dist_applications_DATA = dtpad.desktop
+
 EXTRA_PROGRAMS = dtpad
 
 dtpad_CFLAGS = -DDT_LITE -DWORDWRAP

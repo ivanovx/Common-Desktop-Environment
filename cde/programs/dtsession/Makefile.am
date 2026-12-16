@@ -1,6 +1,8 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-bin_PROGRAMS = dtsession
+# dtsession-swift is built and installed by the parent Swift integration.
+# Retain the C sources as an optional target for reference and fallback builds.
+EXTRA_PROGRAMS = dtsession
 
 bin_SCRIPTS = dtsession_res
 
@@ -128,13 +130,4 @@ sys.session: sys.session.src
 sys.session.ive: sys.session.src
 	$(RM) $@
 	$(GENCPP) -P -DXCOMM=# $(LOCAL_CPP_DEFINES) -DIVE $< > $@
-
-
-# systems without a PAM library need dtsession to be SUID root
-
-install-exec-hook:
-if !HAS_PAM_LIBRARY
-	-chown root $(DESTDIR)$(bindir)/dtsession
-	-chmod 4755 $(DESTDIR)$(bindir)/dtsession
-endif
 

@@ -153,14 +153,22 @@ func defaultWindowManager() -> String {
     if let ownPath = executablePath(CommandLine.arguments[0]) {
         let bin = URL(fileURLWithPath: ownPath).deletingLastPathComponent()
         candidates.append(bin.appendingPathComponent("dtwm-swift").path)
+        candidates.append(bin.appendingPathComponent("mwm-swift").path)
         candidates.append(bin.appendingPathComponent("dtwm").path)
+        candidates.append(bin.appendingPathComponent("mwm").path)
     }
     if let prefix = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"] {
         let bin = URL(fileURLWithPath: prefix).appendingPathComponent("bin")
         candidates.append(bin.appendingPathComponent("dtwm-swift").path)
+        candidates.append(bin.appendingPathComponent("mwm-swift").path)
         candidates.append(bin.appendingPathComponent("dtwm").path)
+        candidates.append(bin.appendingPathComponent("mwm").path)
     }
-    candidates += ["/usr/dt/bin/dtwm-swift", "dtwm-swift", "/usr/dt/bin/dtwm", "dtwm", "mwm"]
+    candidates += [
+        "/usr/dt/bin/dtwm-swift", "dtwm-swift",
+        "/usr/dt/bin/mwm-swift", "mwm-swift",
+        "/usr/dt/bin/dtwm", "dtwm", "/usr/dt/bin/mwm", "mwm",
+    ]
     return candidates.first(where: { executablePath($0) != nil }) ?? "dtwm"
 }
 
@@ -188,7 +196,7 @@ final class SessionSupervisor {
         installSignalHandlers()
         var wmCommand = windowManager
         let wmName = URL(fileURLWithPath: wmCommand[0]).lastPathComponent
-        if panel != nil, wmName == "dtwm" || wmName == "dtwm-swift" {
+        if panel != nil, ["dtwm", "dtwm-swift", "mwm", "mwm-swift"].contains(wmName) {
             wmCommand += ["-xrm", "Dtwm*useFrontPanel: False"]
         }
         let displayName = ProcessInfo.processInfo.environment["DISPLAY"]
@@ -566,7 +574,7 @@ Usage: dtsession-swift [--wm COMMAND] [--panel COMMAND] [--display NAME]
 
 Reads Dtsession*wmStartupCommand and Dtsession*panelStartupCommand from
 $XENVIRONMENT, the X resource database, ~/.Xresources, and ~/.Xdefaults.
-Defaults to dtwm/mwm and starts dtpanel only after the CDE _DT_WM_READY handshake. Commands
+Defaults to dtwm-swift, then mwm-swift, and starts dtpanel only after the CDE _DT_WM_READY handshake. Commands
 are launched directly (without a shell).
 """
 

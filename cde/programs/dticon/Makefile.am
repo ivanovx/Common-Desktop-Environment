@@ -1,6 +1,9 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-bin_PROGRAMS = dticon
+applicationsdir = $(datadir)/applications
+dist_applications_DATA = dticon.desktop
+
+EXTRA_PROGRAMS = dticon
 
 dticon_CFLAGS = -D__TOOLTALK
 

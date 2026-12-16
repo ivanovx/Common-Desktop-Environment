@@ -48,8 +48,11 @@ swift build -c release --product dtsession-swift
 
 The CDE integrated build installs this executable as
 `$CDE_INSTALLATION_TOP/bin/dtsession-swift`, alongside C `dtsession`. With no
-`wmStartupCommand` resource, it prefers sibling `dtwm-swift`, then falls back
-to C `dtwm` and `mwm`.
+`wmStartupCommand` resource, it prefers sibling `dtwm-swift`, then
+`mwm-swift`, and falls back to C `dtwm` and `mwm` only when neither Swift WM
+is available. The Swift panel's application menu discovers the Swift file
+manager, text editor, terminal, and icon editor through installed desktop
+entries.
 Example resource for side-by-side startup testing:
 
 ```text

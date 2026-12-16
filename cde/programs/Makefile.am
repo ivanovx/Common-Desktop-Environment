@@ -101,9 +101,13 @@ install-exec-hook: swift-applications
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtpad/release/dtpad" "$(DESTDIR)$(bindir)/dtpad"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtpanel/release/dtpanel" "$(DESTDIR)$(bindir)/dtpanel"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dticon/release/dticon-swift" "$(DESTDIR)$(bindir)/dticon-swift"
+	$(INSTALL_PROGRAM) "$(swift_builddir)/dticon/release/dticon-swift" "$(DESTDIR)$(bindir)/dticon"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/dtwm-swift" "$(DESTDIR)$(bindir)/dtwm-swift"
+	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/dtwm-swift" "$(DESTDIR)$(bindir)/dtwm"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/mwm-swift" "$(DESTDIR)$(bindir)/mwm-swift"
+	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/mwm-swift" "$(DESTDIR)$(bindir)/mwm"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtsession/release/dtsession-swift" "$(DESTDIR)$(bindir)/dtsession-swift"
+	$(INSTALL_PROGRAM) "$(swift_builddir)/dtsession/release/dtsession-swift" "$(DESTDIR)$(bindir)/dtsession"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/tooltalk/release/ttsession-swift" "$(DESTDIR)$(bindir)/ttsession-swift"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtterm/release/dtterm" "$(DESTDIR)$(bindir)/dtterm"
 	$(MKDIR_P) "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/pam-swift/security"
@@ -114,8 +118,10 @@ install-exec-hook: swift-applications
 uninstall-hook:
 	rm -f "$(DESTDIR)$(bindir)/dtfile" "$(DESTDIR)$(bindir)/dtfile_copy" \
 		"$(DESTDIR)$(bindir)/dtpad" "$(DESTDIR)$(bindir)/dtpanel" \
+		"$(DESTDIR)$(bindir)/dtwm" "$(DESTDIR)$(bindir)/mwm" \
 		"$(DESTDIR)$(bindir)/dtwm-swift" "$(DESTDIR)$(bindir)/mwm-swift" \
-		"$(DESTDIR)$(bindir)/dtsession-swift" "$(DESTDIR)$(bindir)/dticon-swift" \
+		"$(DESTDIR)$(bindir)/dtsession" "$(DESTDIR)$(bindir)/dtsession-swift" \
+		"$(DESTDIR)$(bindir)/dticon" "$(DESTDIR)$(bindir)/dticon-swift" \
 		"$(DESTDIR)$(bindir)/ttsession-swift" \
 		"$(DESTDIR)$(bindir)/dtterm" \
 		"$(DESTDIR)$(libdir)/libpam-swift.so" \
