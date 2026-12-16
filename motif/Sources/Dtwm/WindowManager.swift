@@ -315,6 +315,7 @@ final class WindowManager {
     private let targets: Atom
     private let multiple: Atom
     private let timestampAtom: Atom
+    private let wsmTransport: WsmSelectionTransport
     private let wmNormalHints: Atom
     private let wmTransientFor: Atom
     private let wmHints: Atom
@@ -358,6 +359,7 @@ final class WindowManager {
     private var lastUserTime: Time = 0
     private var shouldQuit = false
     private var isShuttingDown = false
+    var onWsmRequest: ((WSMProtocol.Request) -> WSMProtocol.Reply?)?
 
     init(
         displayName: String?,
@@ -518,6 +520,7 @@ final class WindowManager {
         netWmStrut = XInternAtom(display, "_NET_WM_STRUT", 0)
         netWmStrutPartial = XInternAtom(display, "_NET_WM_STRUT_PARTIAL", 0)
         netWorkarea = XInternAtom(display, "_NET_WORKAREA", 0)
+        wsmTransport = WsmSelectionTransport(display: display, screen: screen, root: root)
         resourceDatabase = preliminaryDatabase
         resources.merge(
             ResourceDatabase(resourceDatabase),
@@ -659,7 +662,10 @@ final class WindowManager {
                 return true
             }
         )
-            .run(while: { !self.shouldQuit }, onTimer: { self.frontPanel?.tick() })
+        .run(while: { !self.shouldQuit }, onTimer: {
+            self.frontPanel?.tick()
+            self.wsmTransport.expireRequests()
+        })
         shutdown()
     }
 
@@ -675,6 +681,18 @@ final class WindowManager {
         XFlush(display)
     }
 
+    func sendWsmRequest(
+        _ request: WSMProtocol.Request,
+        to client: WSMProtocol.ClientType,
+        completion: @escaping (Result<WSMProtocol.Reply, WsmSelectionTransport.Failure>) -> Void
+    ) {
+        do {
+            try wsmTransport.request(request, to: client, time: lastUserTime, completion: completion)
+        } catch {
+            report("WSM request failed: \(error)")
+        }
+    }
+
     private func shutdown() {
         guard !isShuttingDown else { return }
         isShuttingDown = true
@@ -687,6 +705,7 @@ final class WindowManager {
         for selection in selectionOwners {
             XSetSelectionOwner(display, selection, 0, 0)
         }
+        wsmTransport.releaseAll()
         selectionOwners.removeAll()
         XDeleteProperty(display, root, netSupported)
         XDeleteProperty(display, root, netClientList)
@@ -745,7 +764,12 @@ final class WindowManager {
     }
 
     private func claimSelections() {
-        for selection in [wmSelection, wmQuerySelection] {
+        if wsmTransport.claim(.windowManager, timestamp: lastUserTime) {
+            selectionOwners.insert(wmSelection)
+        } else {
+            report("failed to own selection \(wmSelection)")
+        }
+        for selection in [wmQuerySelection] {
             XSetSelectionOwner(display, selection, root, 0)
             if XGetSelectionOwner(display, selection) == root {
                 selectionOwners.insert(selection)
@@ -972,7 +996,9 @@ final class WindowManager {
         case XEventKind.selectionRequest:
             handleSelectionRequest(event.xselectionrequest)
         case XEventKind.selectionNotify:
-            if let command = frontPanel?.handleSelectionNotify(event.xselection) {
+            if wsmTransport.handle(event.xselection) {
+                break
+            } else if let command = frontPanel?.handleSelectionNotify(event.xselection) {
                 launch(command)
             }
         case XEventKind.colormapNotify:
@@ -4437,6 +4463,20 @@ final class WindowManager {
 
     private func handleSelectionRequest(_ request: XSelectionRequestEvent) {
         guard selectionOwners.contains(request.selection) else { return }
+        if wsmTransport.handle(
+            request,
+            formats: WSMProtocol.ConfigFormats(),
+            additionalTargets: [
+                motifWmDefineCommand, motifWmIncludeCommand,
+                motifWmRemoveCommand, motifWmEnableCommand,
+                motifWmDisableCommand, motifWmRenameCommand,
+                motifWmInvokeCommand, motifWmRequestCommand,
+            ],
+            dispatch: { [weak self] in self?.onWsmRequest?($0) },
+            convertAdditional: { [weak self] in self?.processSelectionCommand($0) ?? false }
+        ) {
+            return
+        }
         var property = request.property
         let converted: Bool
         switch request.target {
@@ -4444,6 +4484,9 @@ final class WindowManager {
             converted = writeSelectionAtoms(
                 [
                     targets, multiple, timestampAtom,
+                ] + wsmTransport.supportedTargets.filter {
+                    $0 != targets && $0 != multiple && $0 != timestamp
+                } + [
                     motifWmDefineCommand, motifWmIncludeCommand,
                     motifWmRemoveCommand, motifWmEnableCommand,
                     motifWmDisableCommand, motifWmRenameCommand,

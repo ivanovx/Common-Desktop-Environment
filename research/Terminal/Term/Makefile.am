@@ -1,0 +1,30 @@
+MAINTAINERCLEANFILES = Makefile.in
+
+CLEANFILES = TermLineData.c
+
+noinst_LTLIBRARIES = libTerm.la
+
+libTerm_la_CFLAGS = -I../TermPrim @DT_INCDIR@
+
+$(top_builddir)/lib/DtTerm/util/lineToData:
+	$(MAKE) -C $(top_builddir)/lib/DtTerm/util lineToData
+
+TermLineData.c: TermLineData.data $(top_builddir)/lib/DtTerm/util/lineToData
+	$(RM) $@
+	$(top_builddir)/lib/DtTerm/util/lineToData -p _DtTerm -f TermLineData.data > $@
+
+includes:: TermLineData.c
+
+libTerm_la_SOURCES = \
+        Term.c \
+        TermAction.c \
+        TermBuffer.c \
+        TermColor.c \
+        TermEnhance.c \
+        TermFunction.c \
+        TermFunctionKey.c \
+        TermLineData.c \
+        TermParse.c \
+        TermParseTable.c \
+        TermVersion.c
+
