@@ -78,9 +78,14 @@ public struct FpLoader: Sendable {
     /// Директории с икони (най-висок приоритет първо), отговарят на `types` пътищата.
     public func iconDirectories() -> [String] {
         let home = environment["HOME"] ?? NSHomeDirectory()
-        return ["\(home)/.dt/icons",
-                "/etc/dt/appconfig/icons/C",
-                "/usr/local/dt/appconfig/icons/C",
-                "/usr/dt/appconfig/icons/C"]
+        var dirs = ["\(home)/.dt/icons"]
+        if let configured = environment["CDE_CONFIGURATION_TOP"], !configured.isEmpty {
+            dirs.append("\(configured)/appconfig/icons/C")
+        }
+        if let data = environment["CDE_DATA_TOP"], !data.isEmpty {
+            dirs.append("\(data)/appconfig/icons/C")
+        }
+        dirs += ["/etc/dt/appconfig/icons/C", "/usr/local/dt/appconfig/icons/C", "/usr/dt/appconfig/icons/C"]
+        return dirs
     }
 }

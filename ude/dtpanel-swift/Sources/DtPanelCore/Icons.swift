@@ -1,4 +1,5 @@
 import Foundation
+import DtPanelSvgBridge
 
 // MARK: - Растерно изображение
 
@@ -206,16 +207,52 @@ public struct IconLocator: Sendable {
     public func path(for name: String, resolution: PanelResolution) -> String? {
         let fm = FileManager.default
         if name.hasPrefix("/") { return fm.fileExists(atPath: name) ? name : nil }
+        let globalAliases: [String: String] = [
+            "Fphome": "user-home", "Fpapps": "applications-utilities",
+            "Fpmail": "mail-send-receive", "Fppenpd": "document-edit",
+            "Dtpenpd": "document-edit"
+        ]
+        let globalNames = [name] + (globalAliases[name].map { [$0] } ?? [])
         var candidates: [String] = []
         for suffix in Self.sizeSuffixes(for: resolution) {
             candidates += ["\(name).\(suffix).pm", "\(name).\(suffix).bm"]
         }
-        candidates += ["\(name).pm", "\(name).bm", name]
+        candidates += ["\(name).pm", "\(name).bm", "\(name).svg",
+                       "\(name)-symbolic.svg", name]
         for dir in directories {
+            // Explicit mappings let the refreshed front-panel controls use
+            // the SVG theme while keeping user-provided legacy icons first.
+            if let alias = globalAliases[name] {
+                for category in (try? fm.contentsOfDirectory(atPath: dir).sorted()) ?? [] {
+                    let categoryPath = (dir as NSString).appendingPathComponent(category)
+                    var isDirectory: ObjCBool = false
+                    guard fm.fileExists(atPath: categoryPath, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+                    for candidate in ["\(alias).svg", "\(alias)-symbolic.svg"] {
+                        let path = (categoryPath as NSString).appendingPathComponent(candidate)
+                        if fm.fileExists(atPath: path) { return path }
+                    }
+                }
+            }
             for c in candidates {
                 let p = (dir as NSString).appendingPathComponent(c)
                 var isDir: ObjCBool = false
                 if fm.fileExists(atPath: p, isDirectory: &isDir), !isDir.boolValue { return p }
+            }
+            // The refreshed global icon collection is organized by freedesktop
+            // categories (actions, places, mimetypes, ...), while CDE clients
+            // generally ask for an icon by its basename alone.
+            if let categories = try? fm.contentsOfDirectory(atPath: dir) {
+                for category in categories.sorted() {
+                    let categoryPath = (dir as NSString).appendingPathComponent(category)
+                    var isDirectory: ObjCBool = false
+                    guard fm.fileExists(atPath: categoryPath, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+                    for iconName in globalNames {
+                        for candidate in ["\(iconName).svg", "\(iconName)-symbolic.svg"] {
+                            let path = (categoryPath as NSString).appendingPathComponent(candidate)
+                            if fm.fileExists(atPath: path) { return path }
+                        }
+                    }
+                }
             }
         }
         return nil
@@ -225,8 +262,31 @@ public struct IconLocator: Sendable {
         guard let p = path(for: name, resolution: resolution),
               let data = FileManager.default.contents(atPath: p) else { return nil }
         let text = String(decoding: data, as: UTF8.self)
+        if p.lowercased().hasSuffix(".svg") { return Self.decodeSVG(p) }
         if p.hasSuffix(".bm") { return XbmDecoder.decode(text) }
         return XpmDecoder.decode(text) ?? XbmDecoder.decode(text)
+    }
+
+    private static func decodeSVG(_ path: String, size: Int = 128) -> RGBAImage? {
+        var argb = [UInt32](repeating: 0, count: size * size)
+        let rendered = path.withCString { file in
+            argb.withUnsafeMutableBufferPointer { buffer in
+                dtpanel_svg_render(file, Int32(size), Int32(size), buffer.baseAddress, buffer.count)
+            }
+        }
+        guard rendered != 0 else { return nil }
+        let pixels = argb.map { value -> RGBA in
+            let a = UInt8((value >> 24) & 0xff)
+            guard a > 0 else { return .transparent }
+            // Cairo ARGB32 stores premultiplied channels; restore straight RGBA
+            // for the panel's existing software compositor.
+            func channel(_ shift: UInt32) -> UInt8 {
+                let c = UInt32((value >> shift) & 0xff)
+                return UInt8(min(255, (c * 255 + UInt32(a) / 2) / UInt32(a)))
+            }
+            return RGBA(r: channel(16), g: channel(8), b: channel(0), a: a)
+        }
+        return RGBAImage(width: size, height: size, pixels: pixels)
     }
 }
 

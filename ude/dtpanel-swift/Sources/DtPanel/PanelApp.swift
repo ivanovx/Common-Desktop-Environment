@@ -930,7 +930,7 @@ final class PanelApp {
             c.fill(row, selected ? Palette.activeWorkspace : bg)
             c.bevel(row, base: selected ? Palette.activeWorkspace : bg, raised: !selected, thickness: 1)
             let badge = Rect(x: row.x + 4, y: row.y + 4, width: 16, height: 16)
-            drawMenuBadge(String(applicationGroups[index].category.rawValue.prefix(1)), in: badge, on: c)
+            drawCategoryIcon(applicationGroups[index].category, in: badge, on: c)
             let labelRect = Rect(x: row.x + 26, y: row.y, width: row.width - 48, height: row.height)
             c.centeredText(fittedMenuText(applicationGroups[index].category.rawValue,
                                           width: labelRect.width, canvas: c), in: labelRect, Palette.text)
@@ -983,6 +983,30 @@ final class PanelApp {
                    rect.y + (rect.height - image.height) / 2, over: Palette.background)
         } else {
             drawMenuBadge(String(application.name.prefix(1)), in: rect, on: c)
+        }
+    }
+
+    private func drawCategoryIcon(_ category: DesktopApplicationCategory, in rect: Rect, on c: XCanvas) {
+        let name: String
+        switch category {
+        case .accessories: name = "applications-utilities"
+        case .games: name = "applications-games"
+        case .graphics: name = "applications-graphics"
+        case .internet: name = "applications-internet"
+        case .multimedia: name = "applications-multimedia"
+        case .office: name = "x-office-document"
+        case .programming: name = "applications-engineering"
+        case .systemTools: name = "applications-system"
+        case .education: name = "applications-education"
+        case .science: name = "applications-science"
+        case .settings: name = "preferences-system"
+        case .other: name = "applications-utilities"
+        }
+        if let icon = image(named: name, size: rect.width)?.fitted(into: rect.width) {
+            c.draw(icon, at: rect.x + (rect.width - icon.width) / 2,
+                   rect.y + (rect.height - icon.height) / 2, over: Palette.background)
+        } else {
+            drawMenuBadge(String(category.rawValue.prefix(1)), in: rect, on: c)
         }
     }
 

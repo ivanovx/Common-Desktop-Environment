@@ -1,0 +1,22 @@
+# dticon-swift
+
+Swift rewrite of the CDE icon editor. The original C/Motif sources beside this
+package remain available as a behavioral reference; the editor logic, canvas,
+tools, undo stack, and image import/export are implemented in Swift. The small
+C bridge only asks librsvg/Cairo to rasterize SVG files.
+
+The editor opens and saves SVG, XPM/PM, and XBM/BM icons. XBM transparency uses
+the CDE companion mask convention (`<name>_m.bm`). Open and Save As accept a
+path in the prompt at the bottom of the window; keyboard shortcuts are Ctrl+N,
+Ctrl+O, Ctrl+S, and Ctrl+Z. Escape closes the editor.
+
+SVGs under `icons/{actions,categories,devices,emblems,emotes,mimetypes,places,status}`
+are installed under `$(CDE_DATA_TOP)/appconfig/icons/C/<category>`. Swift panel
+icon lookup searches those categories by icon basename, so application
+launchers and category entries can use the same global collection. Runtime
+lookup also honors `DTICON_ICON_DIR`, `CDE_CONFIGURATION_TOP`, and
+`CDE_DATA_TOP`.
+
+Building requires Swift 5.9 or newer, X11 development headers, Cairo, and
+librsvg development files (`libx11-dev`, `libcairo2-dev`, `librsvg2-dev` on
+Debian-family systems).
