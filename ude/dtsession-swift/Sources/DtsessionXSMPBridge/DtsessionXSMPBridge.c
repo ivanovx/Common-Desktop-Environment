@@ -318,10 +318,10 @@ static void close_connection(SmsConn sms, SmPointer manager_data, int count,
     if (!client || !client->server) return;
     DtsessionXSMPServer *server = client->server;
     int fd = client->ice ? IceConnectionNumber(client->ice) : -1;
-    notify(server, DTSESSION_XSMP_CLOSED, client, NULL, fd, count, 0, 0);
     DtsessionClient **link = &server->clients;
     while (*link && *link != client) link = &(*link)->next;
     if (*link) *link = client->next;
+    notify(server, DTSESSION_XSMP_CLOSED, client, NULL, fd, count, 0, 0);
     if (server->save_in_progress) client->save_done = 1;
     SmsCleanUp(sms);
     if (client->ice) {
@@ -634,6 +634,60 @@ int dtsession_xsmp_client_count(DtsessionXSMPServer *server) {
     if (server) for (DtsessionClient *client = server->clients; client; client = client->next)
         if (client->active) count++;
     return count;
+}
+
+static DtsessionClient *active_client_at(DtsessionXSMPServer *server, int index) {
+    if (!server || index < 0) return NULL;
+    for (DtsessionClient *client = server->clients; client; client = client->next) {
+        if (!client->active) continue;
+        if (index-- == 0) return client;
+    }
+    return NULL;
+}
+
+static int copy_text(char *destination, size_t capacity, const char *source) {
+    if (!destination || capacity == 0) return 0;
+    snprintf(destination, capacity, "%s", source ? source : "");
+    return 1;
+}
+
+int dtsession_xsmp_client_info(DtsessionXSMPServer *server, int client_index,
+                               char *client_id, size_t client_id_size,
+                               char *client_host, size_t client_host_size,
+                               int *property_count) {
+    DtsessionClient *client = active_client_at(server, client_index);
+    if (!client || !copy_text(client_id, client_id_size, client->client_id)) return 0;
+    const char *host = client->sms ? SmsClientHostName(client->sms) : "";
+    if (!copy_text(client_host, client_host_size, host)) return 0;
+    if (property_count) *property_count = client->property_count;
+    return 1;
+}
+
+int dtsession_xsmp_property_info(DtsessionXSMPServer *server, int client_index,
+                                 int property_index, char *name, size_t name_size,
+                                 char *type, size_t type_size, int *value_count) {
+    DtsessionClient *client = active_client_at(server, client_index);
+    if (!client || property_index < 0 || property_index >= client->property_count) return 0;
+    SmProp *property = client->properties[property_index];
+    if (!property || !copy_text(name, name_size, property->name) ||
+        !copy_text(type, type_size, property->type)) return 0;
+    if (value_count) *value_count = property->num_vals;
+    return 1;
+}
+
+int dtsession_xsmp_property_value(DtsessionXSMPServer *server, int client_index,
+                                  int property_index, int value_index,
+                                  void *value, size_t value_size, size_t *value_length) {
+    DtsessionClient *client = active_client_at(server, client_index);
+    if (!client || property_index < 0 || property_index >= client->property_count) return 0;
+    SmProp *property = client->properties[property_index];
+    if (!property || value_index < 0 || value_index >= property->num_vals) return 0;
+    size_t length = (size_t)property->vals[value_index].length;
+    if (value_length) *value_length = length;
+    if (!value) return 1;
+    if (length > value_size) return 0;
+    if (length) memcpy(value, property->vals[value_index].value, length);
+    return 1;
 }
 
 void dtsession_xsmp_close(DtsessionXSMPServer *server) {

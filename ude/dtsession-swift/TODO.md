@@ -19,6 +19,9 @@ implementation remains available under `ude/dtsession` for comparison).
 - [x] Honor `Dtsession*waitWmTimeout` and fall back when the configured WM
   executable is missing.
 - [x] Build and staged install as `dtsession-swift` beside C `dtsession`.
+- [x] Select `dtsession-swift` from the generated CDE `Xsession` for normal
+  sessions, with an explicit C override, missing-binary fallback, and C path
+  retained for named-session restore.
 - [x] Start an XSMP/ICE listener before launching session clients; publish
   `SESSION_MANAGER` in child environments and the root-window property.
 - [x] Add per-transport MIT-MAGIC-COOKIE authentication and remove this
@@ -28,12 +31,15 @@ implementation remains available under `ude/dtsession` for comparison).
   grants through a Swift-owned event loop.
 - [x] Coordinate global SaveYourself and Phase2 requests, track completion and
   failure, send SaveComplete/Die, and propagate shutdown cancellation.
+- [x] Persist restartable XSMP clients to the CDE Xrm `dtsession.db` format,
+  preserving existing proxy-client and unrelated database entries.
+- [x] Restore saved local XSMP clients after the window manager is ready,
+  passing the saved client ID, environment, and working directory.
 
 ## Required before it can replace C `dtsession`
 
-- [ ] Persist client properties in the CDE XSMP session database and preserve restart, clone,
-  discard, working-directory, environment, client-ID, and workspace properties.
-- [ ] Restore XSMP clients and legacy proxy clients in the correct startup order.
+- [ ] Restore legacy proxy clients, remote clients, non-primary screens, and
+  workspace placement from the CDE session database.
 - [ ] Save and restore desktop resources, preferences, screen saver, audio, and
   keyboard state using CDE-compatible formats.
 - [ ] Implement the CDE session dialog, confirmation flows, logout/restart,

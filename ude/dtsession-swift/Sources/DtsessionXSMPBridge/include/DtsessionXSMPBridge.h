@@ -37,6 +37,16 @@ int dtsession_xsmp_start_save(DtsessionXSMPServer *server, int save_type,
 void dtsession_xsmp_interact(DtsessionXSMPServer *server, void *client);
 void dtsession_xsmp_die(DtsessionXSMPServer *server);
 int dtsession_xsmp_client_count(DtsessionXSMPServer *server);
+int dtsession_xsmp_client_info(DtsessionXSMPServer *server, int client_index,
+                               char *client_id, size_t client_id_size,
+                               char *client_host, size_t client_host_size,
+                               int *property_count);
+int dtsession_xsmp_property_info(DtsessionXSMPServer *server, int client_index,
+                                 int property_index, char *name, size_t name_size,
+                                 char *type, size_t type_size, int *value_count);
+int dtsession_xsmp_property_value(DtsessionXSMPServer *server, int client_index,
+                                  int property_index, int value_index,
+                                  void *value, size_t value_size, size_t *value_length);
 void dtsession_xsmp_close(DtsessionXSMPServer *server);
 
 #endif

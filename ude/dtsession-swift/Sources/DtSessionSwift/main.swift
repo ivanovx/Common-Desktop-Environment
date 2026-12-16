@@ -165,7 +165,7 @@ func defaultWindowManager() -> String {
 }
 
 final class SessionSupervisor {
-    private var children: [(name: String, process: Process)] = []
+    private var children: [(name: String, process: Process, endsSessionOnExit: Bool)] = []
     private var signalSources: [DispatchSourceSignal] = []
     private let exitLock = NSLock()
     private let childExitGroup = DispatchGroup()
@@ -237,13 +237,14 @@ final class SessionSupervisor {
             wmReady = waitForWindowManagerReady(bridge, process: wm, timeout: readyTimeout)
             if wmReady {
                 monitorWindowManagerEvents(bridge)
+                restoreSavedXSMPClients(excluding: [wmCommand.first, panel?.first].compactMap { $0 })
             } else if wm.isRunning {
                 fputs("dtsession-swift: timed out waiting for _DT_WM_READY\n", stderr)
             }
         }
         if let panel {
             if wmReady {
-                do { _ = try launch(name: "panel", command: panel) }
+                do { _ = try launch(name: "panel", command: panel, endsSessionOnExit: false) }
                 catch { fputs("dtsession-swift: could not start panel: \(error)\n", stderr) }
             } else {
                 fputs("dtsession-swift: panel not started because the WM did not report readiness\n", stderr)
@@ -263,6 +264,52 @@ final class SessionSupervisor {
             source.resume()
             signalSources.append(source)
         }
+    }
+
+    private func restoreSavedXSMPClients(excluding runningCommands: [String]) {
+        let clients: [SessionDatabase.RestorableClient]
+        do {
+            clients = try SessionDatabase.loadRestorableClients()
+        } catch {
+            fputs("dtsession-swift: could not read XSMP session database: \(error)\n", stderr)
+            return
+        }
+        let runningNames = Set(runningCommands.map { URL(fileURLWithPath: $0).lastPathComponent })
+        for client in clients {
+            let executableName = URL(fileURLWithPath: client.restartCommand[0]).lastPathComponent
+            if runningNames.contains(executableName) ||
+                ["dtwm", "dtwm-swift", "mwm", "mwm-swift", "dtpanel"].contains(executableName) {
+                continue
+            }
+            guard client.screenNumber == 0 else {
+                fputs("dtsession-swift: skipping \(client.program) saved for screen \(client.screenNumber)\n", stderr)
+                continue
+            }
+            guard isLocalSessionHost(client.clientHost) else {
+                fputs("dtsession-swift: skipping remote XSMP client \(client.program) on \(client.clientHost)\n", stderr)
+                continue
+            }
+            do {
+                _ = try launch(
+                    name: "restored XSMP client \(client.program)",
+                    command: client.restartCommand,
+                    endsSessionOnExit: false,
+                    workingDirectory: client.workingDirectory,
+                    clientID: client.clientID,
+                    clientEnvironment: client.environment
+                )
+            } catch {
+                fputs("dtsession-swift: could not restore \(client.program): \(error)\n", stderr)
+            }
+        }
+    }
+
+    private func isLocalSessionHost(_ host: String) -> Bool {
+        guard !host.isEmpty else { return true }
+        if host == "localhost" || host == "127.0.0.1" || host == "::1" { return true }
+        let local = ProcessInfo.processInfo.hostName.lowercased()
+        let requested = host.lowercased()
+        return requested == local || requested.split(separator: ".").first == local.split(separator: ".").first
     }
 
     private func waitForWindowManagerReady(_ bridge: OpaquePointer, process: Process,
@@ -299,7 +346,9 @@ final class SessionSupervisor {
     }
 
     @discardableResult
-    private func launch(name: String, command: [String]) throws -> Process {
+    private func launch(name: String, command: [String], endsSessionOnExit: Bool = true,
+                        workingDirectory: String? = nil, clientID: String? = nil,
+                        clientEnvironment: [String] = []) throws -> Process {
         guard let executable = command.first, let resolved = executablePath(executable) else {
             throw SessionError.missingExecutable(command.first ?? "")
         }
@@ -307,17 +356,30 @@ final class SessionSupervisor {
         let arguments = Array(command.dropFirst())
         process.executableURL = URL(fileURLWithPath: resolved)
         process.arguments = arguments
+        var workingDirectoryIsDirectory = ObjCBool(false)
+        if let workingDirectory,
+           FileManager.default.fileExists(atPath: workingDirectory, isDirectory: &workingDirectoryIsDirectory),
+           workingDirectoryIsDirectory.boolValue {
+            process.currentDirectoryURL = URL(fileURLWithPath: workingDirectory, isDirectory: true)
+        }
         var environment = ProcessInfo.processInfo.environment
+        for entry in clientEnvironment {
+            guard let separator = entry.firstIndex(of: "=") else { continue }
+            let key = String(entry[..<separator])
+            guard !key.isEmpty, key != "DISPLAY", key != "SESSION_MANAGER", key != "SM_CLIENT_ID" else { continue }
+            environment[key] = String(entry[entry.index(after: separator)...])
+        }
         if let sessionManager = xsmpServer?.networkIDs {
             environment["SESSION_MANAGER"] = sessionManager
         }
+        if let clientID { environment["SM_CLIENT_ID"] = clientID }
         process.environment = environment
         exitLock.lock()
         if isStopping {
             exitLock.unlock()
             throw SessionError.usage("session is already shutting down")
         }
-        children.append((name, process))
+        children.append((name, process, endsSessionOnExit))
         childExitGroup.enter()
         process.terminationHandler = { [weak self] child in
             guard let self else { return }
@@ -325,7 +387,7 @@ final class SessionSupervisor {
             if name == "window manager" { self.windowManagerStatus = child.terminationStatus }
             self.exitLock.unlock()
             print("dtsession-swift: \(name) exited (\(child.terminationStatus))")
-            self.finishSession()
+            if endsSessionOnExit { self.finishSession() }
             self.childExitGroup.leave()
         }
         do {
@@ -382,6 +444,7 @@ final class SessionSupervisor {
                     exitLock.unlock()
                     return
                 }
+                if completed { persistXSMPClients() }
                 if !completed { xsmpServer.tellClientsToExit() }
             } else {
                 xsmpServer.tellClientsToExit()
@@ -389,6 +452,15 @@ final class SessionSupervisor {
         }
         sessionScripts.runExitOnce()
         stopAll()
+    }
+
+    private func persistXSMPClients() {
+        guard let xsmpServer else { return }
+        do {
+            try SessionDatabase.save(xsmpServer.clientSnapshots())
+        } catch {
+            fputs("dtsession-swift: could not save XSMP session database: \(error)\n", stderr)
+        }
     }
 
     private func handleXSMPEvent(_ event: Int32, client: UnsafeMutableRawPointer?,
@@ -402,10 +474,13 @@ final class SessionSupervisor {
         case Int32(DTSESSION_XSMP_SAVE_DONE):
             if client == nil {
                 print("dtsession-swift: XSMP save phase completed (success=\(first != 0))")
+                if first != 0 { persistXSMPClients() }
                 shutdownCondition.lock()
                 shutdownSaveCompleted = true
                 shutdownCondition.broadcast()
                 shutdownCondition.unlock()
+            } else if first != 0 {
+                persistXSMPClients()
             }
         case Int32(DTSESSION_XSMP_PHASE2_REQUEST):
             print("dtsession-swift: XSMP client requested save phase two")
@@ -415,8 +490,10 @@ final class SessionSupervisor {
             if first != 0 { print("dtsession-swift: XSMP client cancelled shutdown") }
         case Int32(DTSESSION_XSMP_CLOSED):
             print("dtsession-swift: XSMP client disconnected")
+            persistXSMPClients()
         case Int32(DTSESSION_XSMP_PROPERTIES_CHANGED):
             print("dtsession-swift: XSMP client properties changed")
+            persistXSMPClients()
         case Int32(DTSESSION_XSMP_SHUTDOWN_CANCELLED):
             print("dtsession-swift: XSMP shutdown was cancelled")
             shutdownCondition.lock()

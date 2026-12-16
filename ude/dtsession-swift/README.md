@@ -22,17 +22,19 @@ This package currently implements the session process-supervision slice:
 - starts a Swift-owned XSMP/ICE server, installs per-transport
   `MIT-MAGIC-COOKIE-1` entries in the ICE authority file, publishes
   `SESSION_MANAGER` to children and the X root window, accepts clients, keeps
-  their XSMP properties in memory, and coordinates save-yourself/phase-two,
-  interaction grants, shutdown cancellation, save-complete, and die messages;
+  their XSMP properties in memory, writes restartable clients to the CDE Xrm
+  `dtsession.db` format while retaining proxy-client records, and coordinates
+  save-yourself/phase-two, interaction grants, shutdown cancellation,
+  save-complete, and die messages;
+- restores local restartable XSMP clients after the window manager is ready,
+  including their saved `SM_CLIENT_ID`, working directory, and environment;
   it removes its temporary authority entries on shutdown;
 - provides `--dry-run` to inspect startup resolution without launching the WM or panel.
 
-It is **not yet a complete dtsession replacement**. XSMP client properties are
-not yet written to the CDE session database or restored across logins, and CDE lock and
+It is **not yet a complete dtsession replacement**. Legacy proxy clients,
+remote and multi-screen restores, and CDE lock and
 logout UI, screen saver control, PAM/authentication, CDE resource restore and
 legacy `dtsmcmd` startup-file semantics still need Swift implementations.
-Until those parts are ported and validated, keep the original C `dtsession`
-as the default for normal sessions.
 
 ## Build and use
 
@@ -52,8 +54,9 @@ Dtsession*wmStartupCommand: /usr/dt/bin/dtwm-swift
 Dtsession*panelStartupCommand: /usr/dt/bin/dtpanel
 ```
 
-The CDE login `Xsession` starts `dtsession-swift` by default. To use the C
-implementation for a user, add this line to `~/.dtprofile`:
+The installed CDE login `Xsession` starts `dtsession-swift` by default for a
+normal session. To select the C implementation for a user, add this line to
+`~/.dtprofile`:
 
 ```sh
 DTSESSION_IMPLEMENTATION=c; export DTSESSION_IMPLEMENTATION
@@ -61,7 +64,9 @@ DTSESSION_IMPLEMENTATION=c; export DTSESSION_IMPLEMENTATION
 
 If `dtsession-swift` is missing at login, `Xsession` falls back to C
 `dtsession`. A login requesting a named session with `-session` also uses C
-until named-session restore is ported.
+until named-session restore is ported. Swift is the default process supervisor,
+but session restore, lock and logout UI, and other listed parity work remain
+incomplete; keep the C fallback available for those workflows.
 
 ## Remaining migration work
 

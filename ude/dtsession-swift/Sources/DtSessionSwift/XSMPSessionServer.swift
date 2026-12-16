@@ -2,6 +2,22 @@ import Dispatch
 import DtsessionXSMPBridge
 import Foundation
 
+struct XSMPPropertySnapshot {
+    let name: String
+    let type: String
+    let values: [Data]
+}
+
+struct XSMPClientSnapshot {
+    let clientID: String
+    let clientHost: String
+    let properties: [XSMPPropertySnapshot]
+
+    func property(_ name: String) -> XSMPPropertySnapshot? {
+        properties.first { $0.name == name }
+    }
+}
+
 private final class XSMPSessionCallbackContext {
     weak var owner: XSMPSessionServer?
     let onEvent: (Int32, UnsafeMutableRawPointer?, String?, Int32, Int32, Int32, Int32) -> Void
@@ -15,6 +31,7 @@ private final class XSMPSessionCallbackContext {
 /// only adapts libSM/libICE callback tables and opaque wire-level structures.
 final class XSMPSessionServer {
     private let queue = DispatchQueue(label: "dtsession-swift.xsmp")
+    private let queueKey = DispatchSpecificKey<UInt8>()
     private var handle: OpaquePointer?
     private var callbackContext: Unmanaged<XSMPSessionCallbackContext>?
     private var listenerSources: [DispatchSourceRead] = []
@@ -23,6 +40,7 @@ final class XSMPSessionServer {
     private var isClosed = false
 
     init(onEvent: @escaping (Int32, UnsafeMutableRawPointer?, String?, Int32, Int32, Int32, Int32) -> Void) throws {
+        queue.setSpecific(key: queueKey, value: 1)
         let context = XSMPSessionCallbackContext(onEvent: onEvent)
         let retained = Unmanaged.passRetained(context)
         callbackContext = retained
@@ -101,9 +119,70 @@ final class XSMPSessionServer {
     }
 
     var connectedClientCount: Int {
-        queue.sync {
+        onQueue {
             guard let handle, !isClosed else { return 0 }
             return Int(dtsession_xsmp_client_count(handle))
+        }
+    }
+
+    func clientSnapshots() -> [XSMPClientSnapshot] {
+        onQueue {
+            guard let handle, !isClosed else { return [] }
+            let count = Int(dtsession_xsmp_client_count(handle))
+            return (0..<count).compactMap { clientIndex in
+                var clientID = [CChar](repeating: 0, count: 4096)
+                var clientHost = [CChar](repeating: 0, count: 1024)
+                var propertyCount: Int32 = 0
+                let infoOK = clientID.withUnsafeMutableBufferPointer { idBuffer in
+                    clientHost.withUnsafeMutableBufferPointer { hostBuffer in
+                        dtsession_xsmp_client_info(
+                            handle, Int32(clientIndex), idBuffer.baseAddress, idBuffer.count,
+                            hostBuffer.baseAddress, hostBuffer.count, &propertyCount
+                        )
+                    }
+                }
+                guard infoOK != 0 else { return nil }
+                var properties: [XSMPPropertySnapshot] = []
+                for propertyIndex in 0..<Int(propertyCount) {
+                    var name = [CChar](repeating: 0, count: 256)
+                    var type = [CChar](repeating: 0, count: 256)
+                    var valueCount: Int32 = 0
+                    let propertyOK = name.withUnsafeMutableBufferPointer { nameBuffer in
+                        type.withUnsafeMutableBufferPointer { typeBuffer in
+                            dtsession_xsmp_property_info(
+                                handle, Int32(clientIndex), Int32(propertyIndex),
+                                nameBuffer.baseAddress, nameBuffer.count,
+                                typeBuffer.baseAddress, typeBuffer.count, &valueCount
+                            )
+                        }
+                    }
+                    guard propertyOK != 0 else { continue }
+                    var values: [Data] = []
+                    for valueIndex in 0..<Int(valueCount) {
+                        var length = 0
+                        guard dtsession_xsmp_property_value(
+                            handle, Int32(clientIndex), Int32(propertyIndex),
+                            Int32(valueIndex), nil, 0, &length
+                        ) != 0 else { continue }
+                        var bytes = [UInt8](repeating: 0, count: length)
+                        let copied = bytes.withUnsafeMutableBytes { buffer in
+                            dtsession_xsmp_property_value(
+                                handle, Int32(clientIndex), Int32(propertyIndex),
+                                Int32(valueIndex), buffer.baseAddress, buffer.count, &length
+                            )
+                        }
+                        if copied != 0 { values.append(Data(bytes)) }
+                    }
+                    properties.append(XSMPPropertySnapshot(
+                        name: string(from: name), type: string(from: type), values: values
+                    ))
+                }
+                return XSMPClientSnapshot(
+                    clientID: string(from: clientID),
+                    clientHost: string(from: clientHost),
+                    properties: properties
+                )
+            }
         }
     }
 
@@ -125,6 +204,18 @@ final class XSMPSessionServer {
     }
 
     deinit { close() }
+
+    private func onQueue<T>(_ body: () -> T) -> T {
+        if DispatchQueue.getSpecific(key: queueKey) != nil { return body() }
+        return queue.sync(execute: body)
+    }
+
+    private func string(from buffer: [CChar]) -> String {
+        buffer.withUnsafeBufferPointer { pointer in
+            guard let baseAddress = pointer.baseAddress else { return "" }
+            return String(cString: baseAddress)
+        }
+    }
 
     private func acceptConnection(on listenerFD: Int32) {
         guard let handle, !isClosed else { return }
