@@ -1,0 +1,78 @@
+import Foundation
+#if canImport(Glibc)
+import Glibc
+#else
+import Darwin
+#endif
+
+enum UnixSocket {
+    static func connect(path: String) throws -> Int32 {
+        guard path.utf8.count < 104 else { throw ToolTalkError.invalidSocketPath }
+        let fd = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+        guard fd >= 0 else { throw ToolTalkError.connectionFailed(String(cString: strerror(errno))) }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { bytes in
+            bytes.initializeMemory(as: UInt8.self, repeating: 0)
+            path.utf8.copyBytes(to: bytes.bindMemory(to: UInt8.self))
+        }
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Glibc.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        guard result == 0 else {
+            let message = String(cString: strerror(errno))
+            _ = close(fd)
+            throw ToolTalkError.connectionFailed(message)
+        }
+        return fd
+    }
+
+    static func writeAll(_ fd: Int32, _ data: Data) throws {
+        try data.withUnsafeBytes { rawBuffer in
+            guard let base = rawBuffer.baseAddress else { return }
+            var offset = 0
+            while offset < rawBuffer.count {
+                let count = send(fd, base.advanced(by: offset), rawBuffer.count - offset, Int32(MSG_NOSIGNAL))
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else { throw ToolTalkError.connectionFailed(String(cString: strerror(errno))) }
+                offset += count
+            }
+        }
+    }
+
+    static func readExactly(_ fd: Int32, count: Int) throws -> Data {
+        var result = Data(count: count)
+        try result.withUnsafeMutableBytes { rawBuffer in
+            guard let base = rawBuffer.baseAddress else { return }
+            var offset = 0
+            while offset < count {
+                let received = recv(fd, base.advanced(by: offset), count - offset, 0)
+                if received < 0 && errno == EINTR { continue }
+                guard received > 0 else { throw ToolTalkError.connectionFailed("broker disconnected") }
+                offset += received
+            }
+        }
+        return result
+    }
+
+    static func send(_ packet: ToolTalkPacket, on fd: Int32) throws {
+        let payload = try JSONEncoder().encode(packet)
+        guard payload.count <= 16 * 1024 * 1024 else { throw ToolTalkError.protocolError("packet exceeds 16 MiB") }
+        var length = UInt32(payload.count).bigEndian
+        let header = Data(bytes: &length, count: MemoryLayout<UInt32>.size)
+        try writeAll(fd, header + payload)
+    }
+
+    static func receive(on fd: Int32) throws -> ToolTalkPacket {
+        let header = try readExactly(fd, count: MemoryLayout<UInt32>.size)
+        let length = header.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
+        guard length > 0, length <= 16 * 1024 * 1024 else {
+            throw ToolTalkError.protocolError("invalid frame size \(length)")
+        }
+        do { return try JSONDecoder().decode(ToolTalkPacket.self, from: readExactly(fd, count: Int(length))) }
+        catch let error as ToolTalkError { throw error }
+        catch { throw ToolTalkError.protocolError(error.localizedDescription) }
+    }
+}

@@ -1546,6 +1546,10 @@ final class WindowManager {
         guard let managed = windows[event.window] else { return }
         if event.message_type == wmSaveYourself || (event.message_type == wmProtocols
             && Atom(event.data.l.0) == wmSaveYourself) {
+            // A client-side save notification must only persist our window
+            // state. Broadcasting WM_SAVE_YOURSELF from saveSession() would
+            // send the same message back to every client, including the
+            // sender, creating an unbounded ClientMessage/event loop.
             saveSession()
             return
         }
@@ -4644,9 +4648,6 @@ final class WindowManager {
             try sessionStore.save(
                 WmSessionState(currentWorkspace: workspaces.current, windows: states)
             )
-            for managed in windows.values where supportsProtocol(wmSaveYourself, client: managed.client) {
-                sendProtocol(wmSaveYourself, to: managed.client, timestamp: lastUserTime)
-            }
             return true
         } catch {
             report("cannot save session \(sessionStore.fileURL.path): \(error)")

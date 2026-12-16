@@ -12,6 +12,7 @@ swift_srcdir = $(abs_top_srcdir)/../ude
 swift_wm_srcdir = $(abs_top_srcdir)/../motif
 swift_icon_srcdir = $(abs_top_srcdir)/../programs/dticon-swift
 swift_pam_srcdir = $(abs_top_srcdir)/../libs/pam-swift
+swift_tooltalk_srcdir = $(abs_top_srcdir)/../libs/tt-swift
 swift_builddir = $(abs_top_builddir)/swift-build
 global_icon_categories = actions categories devices emblems emotes mimetypes places status
 global_svg_icons = $(foreach category,$(global_icon_categories),$(wildcard $(swift_icon_srcdir)/icons/$(category)/*.svg))
@@ -33,7 +34,8 @@ swift_sources = $(wildcard $(swift_srcdir)/dtfile-swift/Package.swift \
 	$(swift_icon_srcdir)/Sources/*/*/* \
 	$(swift_pam_srcdir)/Package.swift $(swift_pam_srcdir)/Sources/*/*.swift \
 	$(swift_pam_srcdir)/Sources/CPAM/* \
-	$(swift_pam_srcdir)/Include/security/*)
+	$(swift_pam_srcdir)/Include/security/* \
+	$(swift_tooltalk_srcdir)/Package.swift $(swift_tooltalk_srcdir)/Sources/*/*.swift)
 
 if LINUX
 swift_link_flags = -Xswiftc -static-stdlib
@@ -52,6 +54,7 @@ $(swift_builddir)/.built: $(swift_sources)
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_icon_srcdir)" --scratch-path "$(swift_builddir)/dticon"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_pam_srcdir)" --scratch-path "$(swift_builddir)/pam"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_srcdir)/dtsession-swift" --scratch-path "$(swift_builddir)/dtsession"
+	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_tooltalk_srcdir)" --scratch-path "$(swift_builddir)/tooltalk"
 	$(SWIFT) build -c release --product mwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"
 	$(SWIFT) build -c release --product dtwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"
 	touch "$@"
@@ -79,6 +82,8 @@ install-exec-hook: swift-applications
 		{ echo "Missing Swift session manager dtsession-swift; run make before make install" >&2; exit 1; }
 	test -f "$(swift_builddir)/pam/release/libpam-swift.so" || \
 		{ echo "Missing Swift PAM library; run make before make install" >&2; exit 1; }
+	test -x "$(swift_builddir)/tooltalk/release/ttsession-swift" || \
+		{ echo "Missing Swift ToolTalk broker; run make before make install" >&2; exit 1; }
 	$(MKDIR_P) "$(DESTDIR)$(bindir)"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtfile/release/dtfile" "$(DESTDIR)$(bindir)/dtfile"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtfile/release/dtfile_copy" "$(DESTDIR)$(bindir)/dtfile_copy"
@@ -88,6 +93,7 @@ install-exec-hook: swift-applications
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/dtwm-swift" "$(DESTDIR)$(bindir)/dtwm-swift"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/mwm-swift" "$(DESTDIR)$(bindir)/mwm-swift"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtsession/release/dtsession-swift" "$(DESTDIR)$(bindir)/dtsession-swift"
+	$(INSTALL_PROGRAM) "$(swift_builddir)/tooltalk/release/ttsession-swift" "$(DESTDIR)$(bindir)/ttsession-swift"
 	$(MKDIR_P) "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/pam-swift/security"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/pam/release/libpam-swift.so" "$(DESTDIR)$(libdir)/libpam-swift.so"
 	$(INSTALL_DATA) "$(swift_pam_srcdir)/Include/security/pam_appl.h" "$(DESTDIR)$(includedir)/pam-swift/security/pam_appl.h"
@@ -98,6 +104,7 @@ uninstall-hook:
 		"$(DESTDIR)$(bindir)/dtpad" "$(DESTDIR)$(bindir)/dtpanel" \
 		"$(DESTDIR)$(bindir)/dtwm-swift" "$(DESTDIR)$(bindir)/mwm-swift" \
 		"$(DESTDIR)$(bindir)/dtsession-swift" "$(DESTDIR)$(bindir)/dticon-swift" \
+		"$(DESTDIR)$(bindir)/ttsession-swift" \
 		"$(DESTDIR)$(libdir)/libpam-swift.so" \
 		"$(DESTDIR)$(includedir)/pam-swift/security/pam_appl.h" \
 		"$(DESTDIR)$(includedir)/pam-swift/security/pam_modules.h"
