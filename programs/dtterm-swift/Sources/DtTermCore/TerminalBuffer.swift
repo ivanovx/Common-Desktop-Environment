@@ -1,5 +1,5 @@
 import Foundation
-import Glibc
+import DtTermWideChar
 
 public struct TerminalCell: Equatable, Sendable {
     public var text: String

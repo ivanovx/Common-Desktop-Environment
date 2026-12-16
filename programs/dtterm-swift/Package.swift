@@ -15,7 +15,9 @@ let package = Package(
                        providers: [.apt(["libx11-dev", "libc6-dev"])]),
         .systemLibrary(name: "DtTermPango", path: "SwiftPango", pkgConfig: "pangocairo",
                        providers: [.apt(["libpango1.0-dev", "libcairo2-dev"])]),
-        .target(name: "DtTermCore"),
+        .systemLibrary(name: "DtTermWideChar", path: "SwiftWideChar",
+                       providers: [.apt(["libc6-dev"])]),
+        .target(name: "DtTermCore", dependencies: ["DtTermWideChar"]),
         .executableTarget(name: "DtTerm", dependencies: [
             "DtTermCore", "DtTermSystem", "DtTermPango",
             .product(name: "MotifTheme", package: "motif"),

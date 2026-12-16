@@ -1,0 +1,4 @@
+module DtTermWideChar [system] {
+    header "shim.h"
+    export *
+}

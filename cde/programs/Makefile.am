@@ -43,7 +43,8 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_pam_srcdir)/Include/security/* \
 	$(swift_tooltalk_srcdir)/Package.swift $(swift_tooltalk_srcdir)/Sources/*/*.swift \
 	$(swift_terminal_srcdir)/Package.swift $(swift_terminal_srcdir)/Sources/*/*.swift \
-	$(swift_terminal_srcdir)/SwiftSystem/* $(swift_terminal_srcdir)/SwiftPango/*)
+	$(swift_terminal_srcdir)/SwiftSystem/* $(swift_terminal_srcdir)/SwiftPango/* \
+	$(swift_terminal_srcdir)/SwiftWideChar/*)
 
 if LINUX
 swift_link_flags = -Xswiftc -static-stdlib
