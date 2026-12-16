@@ -12,7 +12,6 @@ Swift версията вече има базова X11 рамка за проз
 
 ## P0 — прозоречна стабилност за MWM
 
-- [ ] Сравни със C `mwm` пълния lifecycle: MapRequest/MapNotify, Unmap/withdraw, Destroy, Reparent, повторно map-ване, осиновяване на вече съществуващи клиенти и shutdown. Следи за дублирани frame-и, save-set/border възстановяване, orphan-и и правилно `WM_STATE`.
 - [ ] Провери transient/modal йерархиите: parent/child focus, minimize/restore, stacking, циклични/липсващи родители и промяна на `WM_TRANSIENT_FOR`.
 - [ ] Провери всички focus режими и протоколи: explicit/pointer, click-to-focus, auto-raise, Alt+Tab, `WM_TAKE_FOCUS`, `WM_HINTS` input/initial state и `WM_PROTOCOLS`.
 - [ ] Завърши `ConfigureRequest` и stacking семантиката: sibling translation, Above/Below/TopIf/BottomIf/Opposite, невалиден sibling и взаимодействие с transient семейства.
