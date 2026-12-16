@@ -284,7 +284,7 @@ public enum WSMProtocol {
         switch type {
         case .connect:
             let count = try reader.count()
-            result = .connect(try (0..<count).map { _ in try reader.u8() })
+            result = .connect(versions: try (0..<count).map { _ in try reader.u8() })
         case .extensions:
             let count = try reader.count()
             result = .extensions(try (0..<count).map { _ in try reader.string() })
@@ -335,7 +335,7 @@ public enum WSMProtocol {
             for window in windows { try encode(window, into: &writer, formats: formats) }
         case .setState: break
         case .registerWindow(let data):
-            guard case .registerWindow(let window) = request else { throw CodecError.mismatchedType }
+            guard case .registerWindow = request else { throw CodecError.mismatchedType }
             try encode(data: data, using: .window, into: &writer, formats: formats)
         case .getBackgroundWindow(let window), .setBackgroundWindow(let window), .focus(let window):
             writer.u32(window)
@@ -373,7 +373,7 @@ public enum WSMProtocol {
             result = .getState(try (0..<count).map { _ in try decodeWindowInfo(from: &reader, formats: formats) })
         case .setState: result = .setState
         case .registerWindow:
-            guard case .registerWindow(let window) = request else { throw CodecError.mismatchedType }
+            guard case .registerWindow = request else { throw CodecError.mismatchedType }
             result = .registerWindow(try decodeData(from: &reader, using: .window, formats: formats))
         case .getBackgroundWindow: result = .getBackgroundWindow(try reader.u32())
         case .setBackgroundWindow: result = .setBackgroundWindow(try reader.u32())
@@ -416,7 +416,7 @@ public enum WSMProtocol {
 
     private static func decodeAttributes(from reader: inout Reader) throws -> [Attribute] {
         let count = try reader.count()
-        return try (0..<count).map {
+        return try (0..<count).map { _ in
             Attribute(name: try reader.string(), size: try reader.u8(), isList: try reader.bool())
         }
     }
