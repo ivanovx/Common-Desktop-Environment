@@ -22,7 +22,7 @@ final class PangoRenderer {
     private let context: OpaquePointer
     private let layout: OpaquePointer
     private var fontDescription: OpaquePointer
-    private let map: OpaquePointer
+    private let map: UnsafeMutablePointer<PangoFontMap>
 
     init(display: OpaquePointer, window: Window, visual: UnsafeMutablePointer<Visual>,
          colormap: Colormap, fontName: String, width: Int, height: Int,
@@ -136,8 +136,8 @@ final class PangoRenderer {
             cairo_fill(context)
             let fg = rgb(foreground, faint: cell.faint)
             cairo_set_source_rgb(context, fg.0, fg.1, fg.2)
-            pango_font_description_set_weight(fontDescription, cell.bold ? 700 : 400)
-            pango_font_description_set_style(fontDescription, cell.italic ? 2 : 0)
+            pango_font_description_set_weight(fontDescription, cell.bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL)
+            pango_font_description_set_style(fontDescription, cell.italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL)
             pango_layout_set_font_description(layout, fontDescription)
             text.withCString { pango_layout_set_text(layout, $0, Int32(text.utf8.count)) }
             pango_cairo_update_layout(context, layout)
@@ -198,8 +198,8 @@ final class PangoRenderer {
         setRGB(Int(MotifTheme.text))
         for (label, x) in labels {
             label.withCString { pango_layout_set_text(layout, $0, -1) }
-            pango_font_description_set_weight(fontDescription, 400)
-            pango_font_description_set_style(fontDescription, 0)
+            pango_font_description_set_weight(fontDescription, PANGO_WEIGHT_NORMAL)
+            pango_font_description_set_style(fontDescription, PANGO_STYLE_NORMAL)
             pango_layout_set_font_description(layout, fontDescription)
             pango_cairo_update_layout(context, layout)
             cairo_move_to(context, x, 5)

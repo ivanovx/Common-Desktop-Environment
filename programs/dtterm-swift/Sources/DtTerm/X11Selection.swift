@@ -1,4 +1,5 @@
 import DtTermSystem
+import Glibc
 
 final class X11Selection {
     private struct Outgoing {
@@ -142,7 +143,7 @@ final class X11Selection {
         defer { if let raw { XFree(raw) } }
         guard status == 0, (type == atomPair || type == Atom(4)), format == 32,
               remaining == 0, count >= 2, count % 2 == 0, let raw else { return false }
-        let words = raw.assumingMemoryBound(to: UInt.self)
+        let words = UnsafeRawPointer(raw).assumingMemoryBound(to: UInt.self)
         var pairs = (0..<Int(count)).map { UInt(words[$0]) }
         for index in stride(from: 0, to: pairs.count, by: 2) {
             let target = Atom(pairs[index])

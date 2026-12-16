@@ -11,7 +11,7 @@ private enum XEventType {
     static let selectionNotify: Int32 = 31, propertyNotify: Int32 = 28, clientMessage: Int32 = 33
 }
 
-private struct Options {
+struct Options {
     var title = "dtterm"
     var geometry: String?
     var font: String?
@@ -55,7 +55,7 @@ private enum MenuDefinition {
     ]
 }
 
-private enum DialogState: Equatable { case none, settings, help, about }
+enum DialogState: Equatable { case none, settings, help, about }
 
 private func colorIndex(_ value: String?, fallback: Int) -> Int {
     guard let value else { return fallback }
@@ -89,7 +89,9 @@ _ = setlocale(LC_CTYPE, "")
 guard let display = XOpenDisplay(nil) else { fputs("dtterm: cannot open X display\n", stderr); exit(EXIT_FAILURE) }
 let screen = XDefaultScreen(display)
 let root = XRootWindow(display, screen)
-let visual = XDefaultVisual(display, screen)
+guard let visual = XDefaultVisual(display, screen) else {
+    fputs("dtterm: cannot get the X visual\n", stderr); exit(EXIT_FAILURE)
+}
 let colormap = XDefaultColormap(display, screen)
 let white = XWhitePixel(display, screen), black = XBlackPixel(display, screen)
 
@@ -283,7 +285,7 @@ func executeMenuItem(_ menu: Int, _ item: Int, time: Time) {
             if child == 0 {
                 let path = strdup(executable)!
                 var args: [UnsafeMutablePointer<CChar>?] = [path, nil]
-                args.withUnsafeMutableBufferPointer { _ = execv(path, $0.baseAddress) }
+                args.withUnsafeMutableBufferPointer { _ = execv(path, $0.baseAddress!) }
                 _exit(127)
             }
         }

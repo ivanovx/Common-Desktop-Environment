@@ -29,13 +29,13 @@ final class PTYProcess {
                 let shellArg0 = strdup(argumentZero)!
                 let interactive = loginShell ? nil : strdup("-i")
                 var argv: [UnsafeMutablePointer<CChar>?] = [shellArg0, interactive, nil]
-                argv.withUnsafeMutableBufferPointer { args in _ = execv(shellArg0, args.baseAddress) }
+                argv.withUnsafeMutableBufferPointer { args in _ = execv(shellArg0, args.baseAddress!) }
                 free(shellArg0)
                 if let interactive { free(interactive) }
             } else {
                 let argv = command.map { strdup($0) } + [nil]
                 command[0].withCString { executable in
-                    argv.withUnsafeBufferPointer { args in _ = execvp(executable, args.baseAddress) }
+                    argv.withUnsafeBufferPointer { args in _ = execvp(executable, args.baseAddress!) }
                 }
             }
             _exit(127)
