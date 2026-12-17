@@ -71,9 +71,10 @@ side-by-side testing. Run `./autogen.sh` after changing Autotools inputs, then
 before installing. Staged installs with `DESTDIR` are supported. On Linux,
 Swift's static runtime libraries are required
 at build time so the installed executables do not depend on the builder's
-private Swift toolchain. The legacy C window managers remain available as
-`dtwm` and `mwm`; the Swift ports are installed beside them as `dtwm-swift`
-and `mwm-swift` for side-by-side testing. The default `dtsession-swift`
+private Swift toolchain. The Swift window managers are installed as the default `dtwm` and `mwm`
+commands, with `dtwm-swift` and `mwm-swift` aliases. Legacy C `dtwm`/`mwm`
+sources remain for reference but are excluded from the default `make` and
+`make install` path. The default `dtsession-swift`
 prefers `dtwm-swift`; to use C
 `dtsession` with it, set `Dtsession*wmStartupCommand` to the installed
 `dtwm-swift` path. Both session managers disable the duplicate built-in panel

@@ -3,8 +3,9 @@
 Проверка на работното дърво към 17 декември 2026 г. Референтният код е
 `clients/mwm`; Swift реализацията е в `Sources/Dtwm` и `Sources/DtwmCore`.
 
-Планът за довършване е в `MIGRATION_ROADMAP.md`. C `dtwm` остава наличен;
-Swift `dtwm-swift` се изгражда отделно за сравнителни тестове. Swift manager-ът
+Планът за довършване е в `MIGRATION_ROADMAP.md`. Swift `mwm`/`dtwm` са
+изпълнимите по подразбиране в CDE; legacy C източниците са запазени, но не се
+изграждат или инсталират по стандартния път. Swift manager-ът
 изпраща `_DT_WM_READY`, така че C `dtsession` да може да продължи стартирането и
 да пусне външния Swift `dtpanel`.
 
@@ -24,8 +25,9 @@ Swift `dtwm-swift` се изгражда отделно за сравнител�
 - Започната MWM продуктова интеграция: SwiftPM вече публикува и `mwm`, и
   `dtwm` имена за изпълнимия файл; CLI приема традиционните `-display`,
   `-screens`, `-multiscreen`, `-help` и `-version` варианти.
-- Съвместно изграждане: CDE инсталира Swift `dtwm-swift` до C `dtwm`, без да
-  заменя референтния C изпълним файл.
+- Интеграция по подразбиране: CDE компилира Swift `mwm`/`dtwm` и ги инсталира
+  под стандартните им имена и `-swift` aliases; legacy C `dtwm` е изключен от
+  Automake, а C `mwm` е opt-in в CMake чрез `CDE_BUILD_LEGACY_MWM=ON`.
 - XSMP вече има първа реална Swift/libSM връзка при `SESSION_MANAGER`, ICE
   дескрипторът се обработва в същия poll цикъл като X11, а Swift отговаря на
   save-yourself и die; пълната XSMP фаза и SM restart properties още липсват.
@@ -77,9 +79,9 @@ SwiftPM и CMake са ограничени до Linux; пакетните provid
 X11 (`CX11`), Xt (`CXT`), Motif (`CXm`), XSMP (`CSM`), ICE (`CICE`), Cairo и Xpm
 са системни C модули за interop. Наличието на библиотеките позволява Swift/C
 interop, но само по себе си не означава, че CDE session/WSM поведението е пренесено.
-`CMakeLists.txt` продължава да
-изгражда оригиналния C executable `mwm` и `Wsm`. Следователно репозиторият не е
-мигриран изцяло към Swift и все още предлага отделен C build.
+`CMakeLists.txt` не изгражда C `mwm`/`Wsm` по подразбиране; те се включват само
+с `-DCDE_BUILD_LEGACY_MWM=ON` за сравнителни тестове. Това променя default
+build/install пътя, но не означава, че поведението вече е напълно паритетно.
 
 В тази сесия Swift build-ът не можа да се провери: командата `swift` липсва в
 PATH на работната среда. Функционалните и X11 интеграционни тестове също не са
@@ -94,8 +96,8 @@ PATH на работната среда. Функционалните и X11 и�
 | `WmImage.c`, `WmGraphics.c`, `WmBackdrop.c`, `WmIDecor.c`, `WmIconBox.c` | `FrameRenderer.swift`, `IconWindow.swift`, `IconBitmapCache.swift`, `IconBox.swift` | Частично: Cairo/X11 pixmap-и, default-screen visual/depth, XBM/XPM bitmap-и и mask/cache lifecycle покриват основни случаи. Непокрити са пълното C pixmap/colormap/depth conversion, backdrop resource semantics, всички XPM/XBM fallback-и, icon-box поведение и някои allocation/error cleanup пътища. |
 | `WmError.c`, `WmSignal.c` | `WindowManager.swift`, `main.swift` | Частично: X error handler/logging, termination signal dispatch, child reaping, shutdown cleanup и освобождаване на selection ownership са налични. Няма differential race/error suite за BadWindow/resource exhaustion, X I/O disconnect, signal по време на grab или client destruction. |
 | Focus/grabs/colormap | `WindowManager.swift` | Реализирани са focus policy, modal grabs, pointer/keyboard grabs и `WM_COLORMAP_WINDOWS` install ред. Съпоставката с всички C install/uninstall и server-grab преходи остава непроверена. |
-| Build/install | `cde/programs/Makefile.am` | Automake цели компилират Swift продуктите и `install-exec-hook` поставя `dtwm-swift` отделно; C `dtwm` остава наличен. В тази среда не е изпълнен пълен `configure && make && make install`, следователно install paths и rollback още не са потвърдени runtime. |
-| Differential integration | Няма тестова harness реализация | Xephyr C-vs-Swift сценарии, byte-for-byte selection replies и comparison на properties/focus/stacking/geometry/process/session database още не са добавени или изпълнени. Не се изключва C код от основния път преди тези проверки. |
+| Build/install | `cde/programs/Makefile.am` | Automake компилира Swift продуктите и инсталира Swift `dtwm`/`mwm` под стандартните им имена; C `dtwm` е изключен, а C `mwm` CMake target е opt-in. В тази среда не е изпълнен пълен `configure && make && make install`, следователно install paths и rollback още не са потвърдени runtime. |
+| Differential integration | Няма тестова harness реализация | Xephyr C-vs-Swift сценарии, byte-for-byte selection replies и comparison на properties/focus/stacking/geometry/process/session database още не са добавени или изпълнени. Legacy C window manager-ите са изключени от стандартния build/install път; източниците остават за сравнителни проверки. |
 
 Изменението в `main.swift` при multi-screen грешка вече прекратява и останалите
 screen loops. В тази среда не е потвърдена Swift компилация или Xephyr сесия;

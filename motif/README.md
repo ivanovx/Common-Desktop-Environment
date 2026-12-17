@@ -16,7 +16,7 @@ Debian/Ubuntu packages:
 sudo apt install libx11-dev libxt-dev libmotif-dev libsm-dev libice-dev libxpm-dev libcairo2-dev pkg-config
 ```
 
-The Swift package and the legacy CMake build are Linux-only.
+The Swift package and the optional legacy CMake reference build are Linux-only.
 
 ```sh
 swift test
@@ -24,8 +24,11 @@ swift build -c release
 ```
 
 The Swift package exposes `mwm`, `dtwm`, and `dtwm-swift` executable product
-names. They run the same Swift implementation. The CDE build installs
-`dtwm-swift` beside the original C `dtwm`, so both can be tested independently.
+names. They run the same Swift implementation. CDE `make`/`make install` builds
+and installs Swift as the default `mwm` and `dtwm` commands, plus `-swift`
+aliases. Legacy C `mwm`/`dtwm` sources remain for reference but are excluded
+from default build/install. To build the C `mwm` reference with CMake, configure
+with `-DCDE_BUILD_LEGACY_MWM=ON`.
 
 The MWM CLI supports `-display`, named `-screens`, `-multiscreen`, `-name`,
 `-xrm`, common Xt color/synchronous flags, and `--screens` for explicit screen

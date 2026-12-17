@@ -30,7 +30,9 @@ target_compile_definitions(CommonFlags INTERFACE
 set(MWMSRC "clients/mwm")
 set(WSMLIB "${MWMSRC}/WmWsmLib")
 
+option(CDE_BUILD_LEGACY_MWM "Build the legacy C mwm reference binary" OFF)
 
+if(CDE_BUILD_LEGACY_MWM)
 add_library(Wsm STATIC)
 
 target_sources(Wsm
@@ -114,3 +116,4 @@ target_link_libraries(mwm
         PRIVATE Wsm
         PUBLIC Xm Xt Xext X11
 )
+endif()

@@ -3,20 +3,23 @@
 ## Goal
 
 Port the behavior of both `clients/mwm` and the CDE extensions in
-`clients/dtwm` to Swift. Keep the original C programs buildable and runnable
-alongside the Swift programs until feature parity is demonstrated. C libraries
+`clients/dtwm` to Swift. Keep original C sources as references and make their
+builds explicitly opt-in for differential testing. C libraries
 such as Xlib, Xt, Motif, libSM, and libICE may remain system dependencies; the
 window-manager policy, state machines, protocol handling, and user-facing
 behavior belong in Swift.
 
 ## Current executable arrangement
 
-- The original CDE build produces the reference C `dtwm`.
+- The normal CDE `make`/`make install` path builds and installs Swift `mwm` and
+  `dtwm` as the default commands, plus `mwm-swift` and `dtwm-swift` aliases.
+- C `dtwm` is excluded from Automake. The legacy C `mwm` CMake target is
+  disabled by default; enable it with `-DCDE_BUILD_LEGACY_MWM=ON` for reference
+  testing.
 - The Swift package produces `mwm`, `dtwm`, and `dtwm-swift` from one Swift
-  implementation. CDE installs `dtwm-swift` beside C `dtwm` for testing.
+  implementation.
 - `dtsession` can select `dtwm-swift`, sends the external Swift `dtpanel`, and
   waits for the Swift manager's `_DT_WM_READY` notification.
-- The original Motif CMake build continues to provide the reference C `mwm`.
 
 ## CDE source-to-Swift ownership map
 
@@ -38,7 +41,7 @@ behavioral reference; a similarly named Swift file is not evidence of parity.
 
 ## Acceptance evidence required
 
-- [ ] Preserve C `dtwm` and run it alongside `dtwm-swift`; do not remove legacy C modules during comparison.
+- [ ] Keep C sources available for reference; build C `mwm` only with the explicit CMake opt-in, and use a separate legacy CDE build when comparing C `dtwm`.
 - [ ] Add reproducible Xephyr scenarios for workspace lifecycle, WSM selection requests, panel startup/drop, XSMP save/restart, multiple screens, images/colormaps, Help and client destruction races.
 - [ ] Capture and compare root/client X properties, selection reply bytes, focus, stacking, geometry, visibility, subprocess lifecycle and CDE session database contents.
 - [ ] Record intentional differences and unsupported OpenLook extensions in `MIGRATION_STATUS.md`; mark a row complete only after its differential scenarios pass.
@@ -47,7 +50,7 @@ behavioral reference; a similarly named Swift file is not evidence of parity.
 
 ### 1. Runtime selection and safe comparison
 
-- [x] Keep C `dtwm` available when installing Swift `dtwm-swift`.
+- [x] Make Swift `mwm`/`dtwm` the default installed commands; exclude legacy C window managers from the default build/install path.
 - [x] Keep Swift command names available through SwiftPM.
 - [x] Allow `dtsession` to start the Swift binary and external panel.
 - [x] Send the CDE ready handshake from the Swift manager.
