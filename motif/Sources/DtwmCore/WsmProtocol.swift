@@ -9,6 +9,17 @@ public enum WSMProtocol {
     /// `WmWsmLib` reserves the upper three XID bits to mark icon-window data;
     /// `_WSMGetConfigFormatType` treats any bit outside `windowMask` as icon.
     public static let iconWindowTag: UInt32 = 0x2000_0000
+
+    /// Numeric values from `WSMErrorCode` in `WmWsmLib/wsm_proto.h`.
+    public enum ErrorCode: Int, Equatable, Sendable {
+        case success = 0
+        case internalError = 1
+        case conversionFailed = 2
+        case noSelectionOwner = 3
+        case timeout = 4
+        case noConfigFormat = 5
+        case configFormatAlreadySet = 6
+    }
     public static let targetNames = [
         "_MOTIF_WSM_CONNECT",
         "_MOTIF_WM_EXTENSIONS",
@@ -222,6 +233,16 @@ public enum WSMProtocol {
         case missingConfigFormat
         case configFormatAlreadySet
         case invalidScreen(Int)
+
+        public var legacyErrorCode: ErrorCode {
+            switch self {
+            case .missingConfigFormat: return .noConfigFormat
+            case .configFormatAlreadySet: return .configFormatAlreadySet
+            case .truncated(_, _), .trailingBytes(_), .invalidAttribute(_), .invalidValue(_),
+                 .countOutOfRange(_), .unsupportedType, .mismatchedType, .invalidScreen(_):
+                return .conversionFailed
+            }
+        }
 
         public var errorDescription: String? {
             switch self {

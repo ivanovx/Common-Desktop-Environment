@@ -77,4 +77,22 @@ final class WsmProtocolTests: XCTestCase {
             .icon
         )
     }
+
+    func testNegotiationResetAndLegacyErrorCodesMatchWsmPackRules() throws {
+        var session = WSMProtocol.Session()
+        XCTAssertThrowsError(try session.encode(.getState(window: 0, diffsAllowed: false))) { error in
+            XCTAssertEqual((error as? WSMProtocol.CodecError)?.legacyErrorCode, .noConfigFormat)
+        }
+
+        session.accept(.configFormat(formats))
+        XCTAssertThrowsError(try session.encode(.connect(versions: [1]))) { error in
+            XCTAssertEqual((error as? WSMProtocol.CodecError)?.legacyErrorCode, .configFormatAlreadySet)
+        }
+
+        _ = try session.encode(.extensions([]))
+        XCTAssertTrue(session.formats.global.isEmpty)
+        XCTAssertThrowsError(try session.encode(.registerWindow(0x1234))) { error in
+            XCTAssertEqual((error as? WSMProtocol.CodecError)?.legacyErrorCode, .noConfigFormat)
+        }
+    }
 }

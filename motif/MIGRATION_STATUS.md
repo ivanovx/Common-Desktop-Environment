@@ -1,6 +1,6 @@
 # MWM към Swift: статус на миграцията
 
-Проверка на работното дърво към 15 декември 2026 г. Референтният код е
+Проверка на работното дърво към 17 декември 2026 г. Референтният код е
 `clients/mwm`; Swift реализацията е в `Sources/Dtwm` и `Sources/DtwmCore`.
 
 Планът за довършване е в `MIGRATION_ROADMAP.md`. C `dtwm` остава наличен;
@@ -84,3 +84,19 @@ interop, но само по себе си не означава, че CDE sessio
 В тази сесия Swift build-ът не можа да се провери: командата `swift` липсва в
 PATH на работната среда. Функционалните и X11 интеграционни тестове също не са
 изпълнявани.
+
+## Допълнителен dtwm parity одит — 17 декември 2026 г.
+
+| C област | Текущо Swift покритие | Разлики и статус |
+| --- | --- | --- |
+| `WmMultiHead.c` | `main.swift`, `WindowManager.swift` | Частично: `-multiscreen` стартира отделен WM/event loop и X display connection за всеки избран X screen; root, visual, depth, resources, WSM selection и session snapshot са screen-local. Това не покрива Xinerama monitor-head геометрията от `WmMultiHead.c`. При грешка в един screen вече се иска shutdown на останалите loops, за да не остане процесът частично жив. Няма проверка с различни visual/depth или display restart. |
+| `WmOL.c` | Няма еквивалентен Swift модул | OpenLook hints, pushpin, decoration/menu interaction и смесване с Motif hints не са имплементирани. `_OL_*`/OpenLook window-manager extensions изрично остават неподдържани от Swift `dtwm-swift`. |
+| `WmImage.c`, `WmGraphics.c`, `WmBackdrop.c`, `WmIDecor.c`, `WmIconBox.c` | `FrameRenderer.swift`, `IconWindow.swift`, `IconBitmapCache.swift`, `IconBox.swift` | Частично: Cairo/X11 pixmap-и, default-screen visual/depth, XBM/XPM bitmap-и и mask/cache lifecycle покриват основни случаи. Непокрити са пълното C pixmap/colormap/depth conversion, backdrop resource semantics, всички XPM/XBM fallback-и, icon-box поведение и някои allocation/error cleanup пътища. |
+| `WmError.c`, `WmSignal.c` | `WindowManager.swift`, `main.swift` | Частично: X error handler/logging, termination signal dispatch, child reaping, shutdown cleanup и освобождаване на selection ownership са налични. Няма differential race/error suite за BadWindow/resource exhaustion, X I/O disconnect, signal по време на grab или client destruction. |
+| Focus/grabs/colormap | `WindowManager.swift` | Реализирани са focus policy, modal grabs, pointer/keyboard grabs и `WM_COLORMAP_WINDOWS` install ред. Съпоставката с всички C install/uninstall и server-grab преходи остава непроверена. |
+| Build/install | `cde/programs/Makefile.am` | Automake цели компилират Swift продуктите и `install-exec-hook` поставя `dtwm-swift` отделно; C `dtwm` остава наличен. В тази среда не е изпълнен пълен `configure && make && make install`, следователно install paths и rollback още не са потвърдени runtime. |
+| Differential integration | Няма тестова harness реализация | Xephyr C-vs-Swift сценарии, byte-for-byte selection replies и comparison на properties/focus/stacking/geometry/process/session database още не са добавени или изпълнени. Не се изключва C код от основния път преди тези проверки. |
+
+Изменението в `main.swift` при multi-screen грешка вече прекратява и останалите
+screen loops. В тази среда не е потвърдена Swift компилация или Xephyr сесия;
+статусът в таблицата е source-code одит, не runtime parity резултат.

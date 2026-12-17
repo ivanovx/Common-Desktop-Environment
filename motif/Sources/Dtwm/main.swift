@@ -116,6 +116,10 @@ do {
                         try manager.run()
                     } catch {
                         failures.withLock { $0.append("screen \(screen): \(error)") }
+                        // A multi-screen WM is one session. Leaving the other
+                        // screen loops running after one display/screen fails
+                        // would keep the process half-alive and block restart.
+                        processControl.requestQuit()
                     }
                 }
             }

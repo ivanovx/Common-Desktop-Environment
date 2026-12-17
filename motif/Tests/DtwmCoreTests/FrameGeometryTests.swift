@@ -77,12 +77,35 @@ final class WorkspaceStateTests: XCTestCase {
 
     func testWorkspaceCountCannotBeEmpty() {
         XCTAssertEqual(WorkspaceState(count: 0).count, 1)
+        XCTAssertEqual(WorkspaceState(count: 100).count, WorkspaceState.maximumCount)
     }
 
     func testResourceWorkspaceNamesAndCountPreserveConfiguredValues() {
         let state = WorkspaceState(count: 4, current: 0, names: ["Main", "Mail"])
         XCTAssertEqual(state.names, ["Main", "Mail", "Workspace 3", "Workspace 4"])
         XCTAssertEqual(state.index(named: "mail"), 1)
+    }
+
+    func testDeletingCurrentWorkspaceSelectsFollowingWorkspaceAndWraps() {
+        var state = WorkspaceState(count: 4, current: 3)
+
+        XCTAssertTrue(state.delete(at: 3))
+        XCTAssertEqual(state.names, ["Workspace 1", "Workspace 2", "Workspace 3"])
+        XCTAssertEqual(state.current, 0)
+    }
+
+    func testDeletingOtherWorkspacePreservesCurrentWorkspaceIdentity() {
+        var state = WorkspaceState(count: 4, current: 3)
+
+        XCTAssertTrue(state.delete(at: 1))
+        XCTAssertEqual(state.current, 2)
+        XCTAssertEqual(state.name(for: state.current), "Workspace 4")
+    }
+
+    func testWorkspaceCreationStopsAtLegacyCDELimit() {
+        var state = WorkspaceState(count: WorkspaceState.maximumCount)
+        XCTAssertNil(state.create(named: "Overflow"))
+        XCTAssertEqual(state.count, WorkspaceState.maximumCount)
     }
 }
 

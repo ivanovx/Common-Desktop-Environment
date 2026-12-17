@@ -9,10 +9,23 @@ import Foundation
 /// Motif's UTM layer.
 final class WsmSelectionTransport {
     enum Failure: Error {
-        case noSelectionOwner
+        case internalError
         case conversionFailed
-        case invalidSelectionReply
+        case noSelectionOwner
         case timedOut
+        case noConfigFormat
+        case configFormatAlreadySet
+
+        var legacyCode: WSMProtocol.ErrorCode {
+            switch self {
+            case .internalError: return .internalError
+            case .conversionFailed: return .conversionFailed
+            case .noSelectionOwner: return .noSelectionOwner
+            case .timedOut: return .timeout
+            case .noConfigFormat: return .noConfigFormat
+            case .configFormatAlreadySet: return .configFormatAlreadySet
+            }
+        }
     }
 
     private struct Pending {
@@ -43,6 +56,8 @@ final class WsmSelectionTransport {
     private var selectionTimestamps: [Atom: Time] = [:]
     private var formatsByClient: [Window: WSMProtocol.ConfigFormats] = [:]
     private var protocolSessions: [WSMProtocol.ClientType: WSMProtocol.Session] = [:]
+    private var lastRequestTimestamp: Time = 0
+    private var requestTimestampIncrement: Time = 0
 
     init(display: OpaquePointer, screen: Int32, root: Window) {
         self.display = display
@@ -96,9 +111,33 @@ final class WsmSelectionTransport {
     }
 
     func releaseAll() {
+        let abandoned = Array(pending)
+        pending.removeAll()
+        for (property, item) in abandoned {
+            XDeleteProperty(display, requestor, property)
+            item.completion(.failure(.noSelectionOwner))
+        }
         for selection in selections.values where XGetSelectionOwner(display, selection) == root {
             XSetSelectionOwner(display, selection, 0, 0)
         }
+        formatsByClient.removeAll()
+        protocolSessions.removeAll()
+    }
+
+    func selectionLost(_ selection: Atom) {
+        guard let client = selections.first(where: { $0.value == selection })?.key else { return }
+        protocolSessions.removeValue(forKey: client)
+        formatsByClient.removeAll()
+        let abandoned = pending.filter { $0.value.selection == selection }
+        for (property, item) in abandoned {
+            pending.removeValue(forKey: property)
+            XDeleteProperty(display, requestor, property)
+            item.completion(.failure(.noSelectionOwner))
+        }
+    }
+
+    func requestorDestroyed(_ window: Window) {
+        formatsByClient.removeValue(forKey: window)
     }
 
     /// Handle an event only when its selection belongs to this transport.
@@ -135,20 +174,28 @@ final class WsmSelectionTransport {
         let property = event.property == 0
             ? pending.first(where: {
                 $0.value.selection == event.selection && $0.value.target == event.target
-                    && ($0.value.time == 0 || $0.value.time == event.time)
+                    && $0.value.time == event.time
             })?.key
             : event.property
         guard let property, let pendingRequest = pending.removeValue(forKey: property) else { return false }
         defer { if event.property != 0 { XDeleteProperty(display, requestor, property) } }
         guard event.selection == pendingRequest.selection,
-              event.target == pendingRequest.target,
-              event.property != 0,
-              let (type, format, bytes) = readByteProperty(requestor, property),
+              event.target == pendingRequest.target else {
+            pendingRequest.completion(.failure(.internalError))
+            return true
+        }
+        guard event.property != 0 else {
+            pendingRequest.completion(.failure(
+                XGetSelectionOwner(display, event.selection) == 0 ? .noSelectionOwner : .conversionFailed
+            ))
+            return true
+        }
+        guard let (type, format, bytes) = readByteProperty(requestor, property),
               type == pendingRequest.target, format == WSMProtocol.format,
               let reply = try? WSMProtocol.decodeReply(
                 Data(bytes), for: pendingRequest.request, formats: pendingRequest.formats
               ) else {
-            pendingRequest.completion(.failure(event.property == 0 ? .conversionFailed : .invalidSelectionReply))
+            pendingRequest.completion(.failure(.internalError))
             return true
         }
         var session = protocolSessions[pendingRequest.client] ?? WSMProtocol.Session()
@@ -166,9 +213,22 @@ final class WsmSelectionTransport {
             throw Failure.noSelectionOwner
         }
         var session = protocolSessions[client] ?? WSMProtocol.Session()
-        let payload = try session.encode(request)
+        let payload: Data
+        do {
+            payload = try session.encode(request)
+        } catch let error as WSMProtocol.CodecError {
+            let failure: Failure
+            switch error.legacyErrorCode {
+            case .noConfigFormat: failure = .noConfigFormat
+            case .configFormatAlreadySet: failure = .configFormatAlreadySet
+            default: failure = .conversionFailed
+            }
+            completion(.failure(failure))
+            throw failure
+        }
         let formats = session.formats
         protocolSessions[client] = session
+        let requestTime = nextRequestTimestamp(after: time)
         let propertyName = "\(propertyPrefix)_\(nextPropertyID)"
         nextPropertyID &+= 1
         let property = propertyName.withCString { XInternAtom(display, $0, 0) }
@@ -178,12 +238,24 @@ final class WsmSelectionTransport {
                             bytes.baseAddress?.assumingMemoryBound(to: UInt8.self), Int32(payload.count))
         }
         guard wrote != 0 else { completion(.failure(.conversionFailed)); throw Failure.conversionFailed }
-        pending[property] = Pending(selection: selection, target: target, time: time, request: request,
-                                     client: client,
+        pending[property] = Pending(selection: selection, target: target, time: requestTime,
+                                     request: request, client: client,
                                      formats: formats, deadline: Date().addingTimeInterval(timeout),
                                      completion: completion)
-        XConvertSelection(display, selection, target, property, requestor, time)
+        XConvertSelection(display, selection, target, property, requestor, requestTime)
         XFlush(display)
+    }
+
+    private func nextRequestTimestamp(after proposed: Time) -> Time {
+        var value = proposed == 0 ? serverTime() : proposed
+        if value == lastRequestTimestamp {
+            requestTimestampIncrement &+= 1
+            value &+= max(requestTimestampIncrement, 1)
+        } else {
+            requestTimestampIncrement = 0
+        }
+        lastRequestTimestamp = value
+        return value
     }
 
     func expireRequests(now: Date = Date()) {
@@ -200,7 +272,7 @@ final class WsmSelectionTransport {
                          dispatch: (WSMProtocol.Request) -> WSMProtocol.Reply?) -> Bool {
         let negotiatedFormats = formatsByClient[event.requestor] ?? formats
         guard let (inputType, inputFormat, bytes) = readByteProperty(event.requestor, property),
-              (inputType == event.selection || inputType == event.target),
+              inputType == event.selection,
               inputFormat == WSMProtocol.format,
               let request = try? WSMProtocol.decodeRequest(Data(bytes), type: type, formats: negotiatedFormats),
               let reply = dispatch(request),
@@ -226,7 +298,10 @@ final class WsmSelectionTransport {
         for offset in stride(from: 0, to: words.count, by: 2) {
             let target = Atom(words[offset])
             let destination = Atom(words[offset + 1])
-            guard destination != 0, destination != property else { return false }
+            if destination == 0 || destination == property {
+                pairs.append((target, 0))
+                continue
+            }
             var nested = event
             nested.target = target
             nested.property = destination

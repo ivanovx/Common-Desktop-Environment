@@ -987,6 +987,7 @@ final class WindowManager {
         case XEventKind.propertyNotify:
             handleProperty(event.xproperty)
         case XEventKind.destroyNotify:
+            wsmTransport.requestorDestroyed(event.xdestroywindow.window)
             if let managed = windows[event.xdestroywindow.window] {
                 unmanage(managed, destroyed: true)
             } else if desktopWindows.remove(event.xdestroywindow.window) != nil {
@@ -1008,6 +1009,7 @@ final class WindowManager {
             }
         case XEventKind.selectionClear:
             selectionOwners.remove(event.xselectionclear.selection)
+            wsmTransport.selectionLost(event.xselectionclear.selection)
         case XEventKind.selectionRequest:
             handleSelectionRequest(event.xselectionrequest)
         case XEventKind.selectionNotify:
@@ -2657,12 +2659,12 @@ final class WindowManager {
             return
         }
         guard index != workspaces.current, workspaces.select(index) else { return }
+        XGrabServer(display)
+        defer {
+            XUngrabServer(display)
+            XFlush(display)
+        }
         writeCardinal(workspaces.current, to: root, property: netCurrentDesktop)
-        frontPanel?.update(
-            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
-            current: workspaces.current,
-            windows: frontPanelTasks()
-        )
         cdeBridge?.publishCurrent(index)
         for managed in windows.values {
             updateVisibility(managed)
@@ -2682,6 +2684,11 @@ final class WindowManager {
         } else if activeClient == nil {
             installActiveColormap()
         }
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current,
+            windows: frontPanelTasks()
+        )
     }
 
     private func updateVisibility(_ managed: ManagedWindow) {
@@ -3159,17 +3166,36 @@ final class WindowManager {
         let workspaceFlags = values[2]
         let count = max(0, values[3])
         if flags & 1 != 0, workspaceFlags & 1 != 0 {
-            managed.occupiedWorkspaces = nil
-            managed.workspace = nil
+            applyWorkspacePresence(nil, to: managed)
         } else if flags & 2 != 0, values.count >= 4 + count, let bridge = cdeBridge {
             let occupied = Set(values[4..<(4 + count)].compactMap {
                 bridge.workspaceIndex(for: Atom(truncatingIfNeeded: $0))
             })
-            managed.occupiedWorkspaces = occupied.isEmpty ? Set([workspaces.current]) : occupied
-            managed.workspace = occupied.min()
+            applyWorkspacePresence(occupied, to: managed)
         }
-        publishWindowWorkspace(managed)
-        updateVisibility(managed)
+    }
+
+    /// CDE workspace membership changes operate on a transient tree. An empty
+    /// explicit membership falls back to the active workspace, matching
+    /// ProcessWorkspaceHints; nil denotes the persistent/all-workspaces case.
+    private func applyWorkspacePresence(_ selection: Set<Int>?, to managed: ManagedWindow) {
+        let normalized: Set<Int>? = selection.map { requested in
+            let valid = Set(requested.filter(workspaces.contains))
+            return valid.isEmpty ? Set([workspaces.current]) : valid
+        }
+        let family = windows[managed.client] == nil
+            ? [managed]
+            : transientTree(of: transientLeader(of: managed))
+        for member in family {
+            member.occupiedWorkspaces = normalized
+            member.workspace = normalized.map {
+                $0.contains(workspaces.current) ? workspaces.current : ($0.min() ?? workspaces.current)
+            }
+            member.hasExplicitWorkspace = true
+            publishWindowWorkspace(member)
+            updateVisibility(member)
+            if member.minimized { showIcon(for: member) }
+        }
         reconcileActiveWindow()
     }
 
@@ -3759,6 +3785,10 @@ final class WindowManager {
         case .createWorkspace(let name):
             let workspaceName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? "Workspace \(workspaces.count + 1)" : name
+            guard workspaces.count < WorkspaceState.maximumCount else {
+                report("cannot create workspace: maximum of \(WorkspaceState.maximumCount) reached")
+                return
+            }
             guard workspaces.create(named: workspaceName) != nil else {
                 report("cannot create workspace with duplicate or empty name: \(workspaceName)")
                 return
@@ -3815,23 +3845,21 @@ final class WindowManager {
             )
         case .occupyAllWorkspaces:
             if let managed {
-                managed.workspace = nil
-                managed.occupiedWorkspaces = nil
-                publishWindowWorkspace(managed)
-                updateVisibility(managed)
-                reconcileActiveWindow()
+                applyWorkspacePresence(nil, to: managed)
             }
         case .removeFromWorkspace:
             if let managed {
-                var occupied = managed.occupiedWorkspaces ?? Set(0..<workspaces.count)
-                guard occupied.count > 1 else { return }
-                occupied.remove(workspaces.current)
-                managed.occupiedWorkspaces = occupied
-                if managed.workspace == workspaces.current || managed.workspace.map({ !occupied.contains($0) }) == true {
-                    managed.workspace = occupied.min()
+                for member in transientTree(of: transientLeader(of: managed)) {
+                    var occupied = member.occupiedWorkspaces ?? Set(0..<workspaces.count)
+                    guard occupied.count > 1 else { continue }
+                    occupied.remove(workspaces.current)
+                    member.occupiedWorkspaces = occupied
+                    member.workspace = occupied.contains(workspaces.current)
+                        ? workspaces.current : occupied.min()
+                    member.hasExplicitWorkspace = true
+                    publishWindowWorkspace(member)
+                    updateVisibility(member)
                 }
-                publishWindowWorkspace(managed)
-                updateVisibility(managed)
                 reconcileActiveWindow()
             }
         case .lower(let argument):
@@ -4015,23 +4043,35 @@ final class WindowManager {
 
     private func deleteWorkspace(at index: Int) {
         guard workspaces.contains(index), workspaces.count > 1 else { return }
-        let destination = min(index, workspaces.count - 2)
+        XGrabServer(display)
+        defer {
+            XUngrabServer(display)
+            XFlush(display)
+        }
+        let deletedCurrentWorkspace = index == workspaces.current
+        let followingWorkspace = index + 1 < workspaces.count ? index + 1 : 0
+        let destinationBeforeRemoval = deletedCurrentWorkspace
+            ? followingWorkspace
+            : workspaces.current
+        func remap(_ workspace: Int) -> Int {
+            let survivingIndex = workspace == index ? destinationBeforeRemoval : workspace
+            return survivingIndex > index ? survivingIndex - 1 : survivingIndex
+        }
+        let destination = remap(destinationBeforeRemoval)
         for managed in windows.values {
             if let workspace = managed.workspace {
-                if workspace == index {
-                    managed.workspace = destination
-                } else if workspace > index {
-                    managed.workspace = workspace - 1
-                }
+                managed.workspace = remap(workspace)
             }
             if let occupied = managed.occupiedWorkspaces {
-                let remapped = Set(occupied.map { workspace in
-                    if workspace == index { return destination }
-                    return workspace > index ? workspace - 1 : workspace
-                })
+                var remapped = Set(occupied.filter { $0 != index }.map(remap))
+                // CDE moves a window that lived only in the deleted
+                // workspace to the default destination. Multi-workspace
+                // windows simply lose the deleted membership.
+                if remapped.isEmpty { remapped.insert(destination) }
                 managed.occupiedWorkspaces = remapped
                 if let workspace = managed.workspace, !remapped.contains(workspace) {
-                    managed.workspace = remapped.min() ?? destination
+                    managed.workspace = remapped.contains(workspaces.current)
+                        ? workspaces.current : remapped.min()
                 }
             }
         }
@@ -4088,21 +4128,10 @@ final class WindowManager {
             closeWorkspacePresence()
         case .apply(let selection):
             if let client = workspacePresenceTarget, let managed = windows[client] {
-                for box in iconBoxes.values { box.remove(client: managed.client) }
-                if let selection, !selection.isEmpty {
-                    managed.occupiedWorkspaces = selection
-                    managed.workspace = selection.contains(workspaces.current)
-                        ? workspaces.current : selection.min()
-                } else if selection == nil {
-                    managed.occupiedWorkspaces = nil
-                    managed.workspace = nil
+                for member in transientTree(of: transientLeader(of: managed)) {
+                    for box in iconBoxes.values { box.remove(client: member.client) }
                 }
-                if selection == nil || !(selection ?? []).isEmpty {
-                    publishWindowWorkspace(managed)
-                    updateVisibility(managed)
-                    if managed.minimized { showIcon(for: managed) }
-                    reconcileActiveWindow()
-                }
+                applyWorkspacePresence(selection, to: managed)
             }
             closeWorkspacePresence()
         }
@@ -5000,10 +5029,15 @@ final class WindowManager {
                         selectWorkspace(index)
                     case "workspace":
                         guard let (managed, _) = wsmManagedWindow(info.window) else { return nil }
-                        let index = Int(rawValue)
-                        guard workspaces.contains(index) else { return nil }
-                        managed.workspace = index
-                        managed.occupiedWorkspaces = [index]
+                        if rawValue == UInt32.max {
+                            managed.workspace = nil
+                            managed.occupiedWorkspaces = nil
+                        } else {
+                            let index = Int(rawValue)
+                            guard workspaces.contains(index) else { return nil }
+                            managed.workspace = index
+                            managed.occupiedWorkspaces = [index]
+                        }
                         managed.hasExplicitWorkspace = true
                         publishWindowWorkspace(managed)
                         updateVisibility(managed)
@@ -5032,6 +5066,7 @@ final class WindowManager {
             XLowerWindow(display, window)
             return .setBackgroundWindow(UInt32(truncatingIfNeeded: window))
         case .windows(let locationFlags, let properties, let matches):
+            publishClientStackingList()
             return .windows(wsmWindowEntries(
                 locationFlags: locationFlags,
                 properties: properties,
@@ -5115,9 +5150,9 @@ final class WindowManager {
             for (index, property) in properties.enumerated() {
                 let pair = matches.indices.contains(index) ? matches[index] : .init(allowed: [], prohibited: [])
                 let matched = locatedWindows.contains { entry in
-                    let window = entry.0
-                    let values = readLongs(from: window, property: Atom(property), type: 0, limit: 4096)
-                        .map { UInt32(truncatingIfNeeded: $0) }
+                    guard let values = wsmPropertyValues(window: entry.0, property: Atom(property)) else {
+                        return false
+                    }
                     return pair.allowed.allSatisfy(values.contains)
                         && pair.prohibited.allSatisfy { !values.contains($0) }
                 }
@@ -5130,6 +5165,24 @@ final class WindowManager {
             },
                                            matchProperties: matchingProperties)
         }
+    }
+
+    private func wsmPropertyValues(window: Window, property: Atom) -> [UInt32]? {
+        var type: Atom = 0
+        var format: Int32 = 0
+        var count: UInt = 0
+        var remaining: UInt = 0
+        var data: UnsafeMutablePointer<UInt8>?
+        let status = XGetWindowProperty(
+            display, window, property, 0, 4096, 0, 0,
+            &type, &format, &count, &remaining, &data
+        )
+        defer { if let data { XFree(data) } }
+        guard status == 0, type != 0, format == 32, remaining == 0 else { return nil }
+        guard count > 0 else { return [] }
+        guard let data else { return nil }
+        let values = UnsafeRawPointer(data).assumingMemoryBound(to: CLong.self)
+        return (0..<Int(count)).map { UInt32(truncatingIfNeeded: values[$0]) }
     }
 
     private func writeSelectionAtoms(_ atoms: [Atom], request: XSelectionRequestEvent) -> Bool {

@@ -1,10 +1,11 @@
 public struct WorkspaceState: Equatable, Sendable {
+    public static let maximumCount = 64
     public private(set) var names: [String]
     public var count: Int { names.count }
     public private(set) var current: Int
 
     public init(count: Int = 4, current: Int = 0, names: [String]? = nil) {
-        let safeCount = max(count, 1)
+        let safeCount = min(max(count, 1), Self.maximumCount)
         if let names, !names.isEmpty {
             self.names = Array(names.prefix(safeCount))
             while self.names.count < safeCount {
@@ -40,7 +41,8 @@ public struct WorkspaceState: Equatable, Sendable {
     @discardableResult
     public mutating func create(named name: String) -> Int? {
         let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty, index(named: normalized) == nil else { return nil }
+        guard count < Self.maximumCount,
+              !normalized.isEmpty, index(named: normalized) == nil else { return nil }
         names.append(normalized)
         return names.count - 1
     }
@@ -60,7 +62,9 @@ public struct WorkspaceState: Equatable, Sendable {
         guard count > 1, contains(index) else { return false }
         names.remove(at: index)
         if current == index {
-            current = min(index, count - 1)
+            // CDE DeleteWorkspace chooses the following workspace, wrapping
+            // from the last workspace to the first, before removing this one.
+            current = index < count ? index : 0
         } else if current > index {
             current -= 1
         }
