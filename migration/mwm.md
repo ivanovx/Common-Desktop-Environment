@@ -10,15 +10,6 @@ Swift версията вече има базова X11 рамка за проз
 
 Последните промени добавиха разширяване на legacy `.mwmrc` `include { ... }` блокове, относителни пътища, `$VARIABLE` и `~`, както и съхраняване на няколко legacy resource names. Те още не са компилирани или диференциално проверени. `-xrm`/X Resource семантиката, пълното изпълнение на действията и старите Xt опции остават незавършени.
 
-# P1 — командни опции и startup
-
-- [ ] Съпостави `Options.parse` с аргументите, приемани от C/Xt `mwm`: `-display`, `-name`, `-xrm`, `-bg`/`-background`, `-fg`/`-foreground`, `-geometry`, `-bd`/`-bordercolor`, `-bw`/`-borderwidth`, `-fn`/`-font`, `-iconic`, `-rv`/`-reverse`/`+rv`, `-synchronous`, `-xnllanguage`, `-selectionTimeout`, help/version и валидните им съкращения.
-- [ ] Сега част от Xt опциите само се консумират без да влияят на resource DB; свържи всяка опция със съответната стойност/поведение или изрично отхвърли само ако legacy `mwm` също я отхвърля.
-- [ ] Съпостави `-multiscreen`/`-screens`, screen selection, invalid screen handling, display error-и, app identity/class и startup defaults.
-- [ ] Съхрани exit code и текстовите грешки, които използват startup scripts, и провери `-help`/`-version` без X server.
-- [ ] Подготви fixtures от реални `system.mwmrc`, `.mwmrc`, app-defaults и `RESOURCE_MANAGER` свойства.
-- [ ] Създай differential suite за config parse tree, resolved resource values, actions, root/client properties, focus, geometry и menu behavior.
-
 ## C референции
 
 - `motif/clients/mwm/WmResParse.c` — `.mwmrc`, function table, bindings, include-и и startup/session parsing.
