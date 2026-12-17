@@ -29,10 +29,8 @@ Swift версията вече има базова X11 рамка за проз
 
 # P2 — приемане и замяна
 
-- [ ] Добави Linux build/install workflow, който изгражда отделно Swift `mwm` и C `mwm` референцията и запазва rollback.
 - [ ] Подготви fixtures от реални `system.mwmrc`, `.mwmrc`, app-defaults и `RESOURCE_MANAGER` свойства.
 - [ ] Създай differential suite за config parse tree, resolved resource values, actions, root/client properties, focus, geometry и menu behavior.
-- [ ] Запиши известни разлики и критерии за приемане; не изключвай legacy C `mwm` от build/install преди да е преминат паритетът.
 
 ## C референции
 
