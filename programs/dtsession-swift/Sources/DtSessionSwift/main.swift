@@ -80,6 +80,13 @@ func configFiles() -> [URL] {
     if let xauthority = ProcessInfo.processInfo.environment["XENVIRONMENT"] {
         files.insert(URL(fileURLWithPath: xauthority), at: 0)
     }
+    let environment = ProcessInfo.processInfo.environment
+    let prefix = environment["CDE_INSTALLATION_TOP"]
+        ?? executablePath(CommandLine.arguments.first ?? "dtsession-swift")
+            .map { URL(fileURLWithPath: $0).deletingLastPathComponent().deletingLastPathComponent().path }
+        ?? "/usr/dt"
+    files.append(URL(fileURLWithPath: prefix)
+        .appendingPathComponent("config/dtsession-swift.resources"))
     return files
 }
 

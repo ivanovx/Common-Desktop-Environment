@@ -403,12 +403,13 @@ final class WindowManager {
             ?? environment["MWMRC"]
             ?? environment["HOME"].map { "\($0)/.mwmrc" })
             .map { URL(fileURLWithPath: $0) }
-        let systemFile = ["/usr/dt/config/sys.dtwmrc", "/usr/dt/config/sys.mwmrc", "/etc/X11/mwm/system.mwmrc"]
-            .map(URL.init(fileURLWithPath:))
-            .first { FileManager.default.fileExists(atPath: $0.path) }
+        let systemFiles = Self.systemConfigurationFiles(
+            environment: environment,
+            applicationIdentity: self.applicationIdentity
+        )
         configuration = try MwmConfiguration.load(
             userFile: userFile,
-            systemFile: systemFile,
+            systemFiles: systemFiles,
             implementation: self.applicationIdentity == "mwm" ? .mwm : .dtwm
         )
             .selecting(
@@ -569,6 +570,43 @@ final class WindowManager {
             report(diagnostic)
         }
         loadFocusConfiguration()
+    }
+
+    private static func systemConfigurationFiles(
+        environment: [String: String], applicationIdentity: String
+    ) -> [URL] {
+        let roots = (environment["DT_CONFIG_PATH"] ?? "/usr/dt/config /etc/dt/config")
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+        let locale = environment["LC_ALL"] ?? environment["LC_MESSAGES"] ?? environment["LANG"] ?? "C"
+        var locales = ["C"]
+        var normalized = locale
+        if let modifier = normalized.firstIndex(of: "@") {
+            normalized = String(normalized[..<modifier])
+        }
+        if let encoding = normalized.firstIndex(of: ".") {
+            normalized = String(normalized[..<encoding])
+        }
+        let localeParts = normalized.split(separator: "_")
+        if localeParts.count > 1 { locales.append(String(localeParts[0])) }
+        if normalized != "C", normalized != "POSIX" { locales.append(normalized) }
+        var seen = Set<String>()
+        locales = locales.filter { seen.insert($0).inserted }
+
+        let filenames = applicationIdentity == "mwm"
+            ? ["sys.mwmrc", "sys.dtwmrc"]
+            : ["sys.dtwmrc", "sys.mwmrc"]
+        var paths: [String] = []
+        for root in roots {
+            for name in locales {
+                for filename in filenames { paths.append("\(root)/\(name)/\(filename)") }
+            }
+            for filename in filenames { paths.append("\(root)/\(filename)") }
+        }
+        paths.append("/etc/X11/mwm/system.mwmrc")
+        return paths.map(URL.init(fileURLWithPath:)).filter {
+            FileManager.default.fileExists(atPath: $0.path)
+        }
     }
 
     deinit {

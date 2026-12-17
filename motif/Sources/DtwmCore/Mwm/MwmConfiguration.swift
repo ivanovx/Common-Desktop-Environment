@@ -83,8 +83,20 @@ public struct MwmConfiguration: Sendable {
         systemFile: URL? = nil,
         implementation: MwmImplementation = .mwm
     ) throws -> MwmConfiguration {
+        try load(
+            userFile: userFile,
+            systemFiles: systemFile.map { [$0] } ?? [],
+            implementation: implementation
+        )
+    }
+
+    public static func load(
+        userFile: URL? = nil,
+        systemFiles: [URL],
+        implementation: MwmImplementation = .mwm
+    ) throws -> MwmConfiguration {
         var configuration = builtin
-        for file in [systemFile, userFile].compactMap({ $0 }) {
+        for file in systemFiles + [userFile].compactMap({ $0 }) {
             guard FileManager.default.fileExists(atPath: file.path) else { continue }
             let parsed = try parse(
                 String(contentsOf: file, encoding: .utf8),

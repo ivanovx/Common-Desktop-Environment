@@ -1,0 +1,6 @@
+! Factory defaults for the Swift CDE session manager.
+! User resources from XENVIRONMENT, xrdb, ~/.Xresources and ~/.Xdefaults
+! take precedence over these values.
+Dtsession*wmStartupCommand: dtwm-swift
+Dtsession*panelStartupCommand: dtpanel
+Dtsession*waitWmTimeout: 15

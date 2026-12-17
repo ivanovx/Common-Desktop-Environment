@@ -15,6 +15,7 @@ swift_pam_srcdir = $(abs_top_srcdir)/../libs/pam-swift
 swift_tooltalk_srcdir = $(abs_top_srcdir)/../libs/tt-swift
 swift_terminal_srcdir = $(abs_top_srcdir)/../programs/dtterm-swift
 swift_session_srcdir = $(swift_programs_srcdir)/dtsession-swift
+swift_session_config = $(swift_session_srcdir)/dtsession-swift.resources
 swift_builddir = $(abs_top_builddir)/swift-build
 global_icon_categories = actions categories devices emblems emotes mimetypes places status
 global_svg_icons = $(foreach category,$(global_icon_categories),$(wildcard $(swift_icon_srcdir)/icons/$(category)/*.svg))
@@ -25,7 +26,7 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_programs_srcdir)/dtpanel-swift/Package.swift \
 	$(swift_programs_srcdir)/dtpanel-swift/Package.resolved $(swift_programs_srcdir)/dtpanel-swift/Sources/*/* \
 	$(swift_session_srcdir)/Package.swift \
-	$(swift_session_srcdir)/Package.resolved $(swift_session_srcdir)/Sources/*/* \
+	$(swift_session_srcdir)/Package.resolved $(swift_session_config) $(swift_session_srcdir)/Sources/*/* \
 	$(swift_session_srcdir)/Sources/*/*/* \
 	$(swift_programs_srcdir)/dtpanel-swift/Sources/*/*/* \
 	$(swift_wm_srcdir)/Sources/MotifTheme/WindowPalette.swift \
@@ -126,6 +127,7 @@ uninstall-hook:
 		"$(DESTDIR)$(bindir)/ttsession-swift" \
 		"$(DESTDIR)$(bindir)/dtterm" \
 		"$(DESTDIR)$(libdir)/libpam-swift.so" \
+		"$(DESTDIR)$(CDE_INSTALLATION_TOP)/config/dtsession-swift.resources" \
 		"$(DESTDIR)$(includedir)/pam-swift/security/pam_appl.h" \
 		"$(DESTDIR)$(includedir)/pam-swift/security/pam_modules.h"
 	rmdir "$(DESTDIR)$(includedir)/pam-swift/security" "$(DESTDIR)$(includedir)/pam-swift" 2>/dev/null || :
@@ -138,6 +140,8 @@ uninstall-hook:
 install-data-hook:
 	-if [ $(CDE_INSTALLATION_TOP)/bin != $(bindir) ];then \
 		cd $(DESTDIR)$(CDE_INSTALLATION_TOP) && $(LN_S) $(bindir) bin ; fi
+	$(MKDIR_P) "$(DESTDIR)$(CDE_INSTALLATION_TOP)/config"
+	$(INSTALL_DATA) "$(swift_session_config)" "$(DESTDIR)$(CDE_INSTALLATION_TOP)/config/dtsession-swift.resources"
 	@set -e; iconroot="$(DESTDIR)$(CDE_DATA_TOP)/appconfig/icons/C"; \
 	for category in $(global_icon_categories); do \
 		$(MKDIR_P) "$$iconroot/$$category"; \
