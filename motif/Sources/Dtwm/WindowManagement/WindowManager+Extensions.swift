@@ -6,8 +6,9 @@ import MotifX11
 
 // X protocol extensions used by the window manager:
 //
-// SHAPE  – non-rectangular clients (xeyes, oclock, splash screens) get a
-//          frame whose bounding region follows the client plus title bar.
+// SHAPE  – frames have rounded top corners; non-rectangular clients (xeyes,
+//          oclock, splash screens) get a frame whose bounding region follows
+//          the client plus title bar.
 // SYNC   – _NET_WM_SYNC_REQUEST back-pressure for interactive resize: the
 //          WM sends the next size only after the client has painted the
 //          previous one. Fast clients resize at full rate, slow ones get
@@ -88,22 +89,49 @@ extension WindowManager {
         if managed.shaped { applyShape(managed) }
     }
 
-    /// Frame bounding = client bounding (offset into the frame) ∪ title bar
-    /// and border; an unshaped client resets the frame to a rectangle.
+    /// Re-shapes the frame when its size or corner style changed; moves
+    /// cost no request.
+    func updateFrameShape(_ managed: ManagedWindow) {
+        let layout = managed.layout
+        let wanted = FrameShape(width: layout.frameWidth, height: layout.frameHeight, rounded: managed.roundedCorners)
+        guard managed.appliedFrameShape != wanted else { return }
+        applyShape(managed)
+    }
+
+    /// Frame bounding region: the frame with rounded top corners. For a
+    /// shaped client only the title bar, joined with the client's own shape.
     func applyShape(_ managed: ManagedWindow) {
         guard shapeEventBase >= 0 else { return }
-        guard managed.shaped else {
-            XShapeCombineMask(display, managed.frame, Shape.bounding, 0, 0, 0, Shape.set)
-            return
-        }
         let layout = managed.layout
-        XShapeCombineShape(display, managed.frame, Shape.bounding, Int32(layout.clientX), Int32(layout.clientY),
-                           managed.client, Shape.bounding, Shape.set)
-        guard layout.clientY > 0 else { return }
-        var decoration = XRectangle(x: 0, y: 0, width: UInt16(clamping: layout.frameWidth),
-                                    height: UInt16(clamping: layout.clientY))
-        XShapeCombineRectangles(display, managed.frame, Shape.bounding, 0, 0, &decoration, 1,
-                                Shape.union, 0 /* Unsorted */)
+        let rounded = managed.roundedCorners
+        let previous = managed.appliedFrameShape
+        managed.appliedFrameShape = FrameShape(width: layout.frameWidth, height: layout.frameHeight, rounded: rounded)
+        if managed.shaped {
+            XShapeCombineShape(display, managed.frame, Shape.bounding, Int32(layout.clientX), Int32(layout.clientY),
+                               managed.client, Shape.bounding, Shape.set)
+            guard layout.clientY > 0 else { return }
+            combineFrame(managed, width: layout.frameWidth, height: layout.clientY, rounded: rounded,
+                         operation: Shape.union)
+        } else if rounded {
+            combineFrame(managed, width: layout.frameWidth, height: layout.frameHeight, rounded: true,
+                         operation: Shape.set)
+        } else if previous != nil {
+            // Back to a plain rectangle; a new frame already is one.
+            XShapeCombineMask(display, managed.frame, Shape.bounding, 0, 0, 0, Shape.set)
+        }
+    }
+
+    private func combineFrame(_ managed: ManagedWindow, width: Int, height: Int, rounded: Bool, operation: Int32) {
+        let insets = rounded ? FrameCorner.insets.filter { $0 * 2 < width }.prefix(height) : []
+        var rectangles = insets.enumerated().map { row, inset in
+            XRectangle(x: Int16(inset), y: Int16(row), width: UInt16(clamping: width - inset * 2), height: 1)
+        }
+        if height > insets.count {
+            rectangles.append(XRectangle(x: 0, y: Int16(insets.count), width: UInt16(clamping: width),
+                                         height: UInt16(clamping: height - insets.count)))
+        }
+        XShapeCombineRectangles(display, managed.frame, Shape.bounding, 0, 0, &rectangles, Int32(rectangles.count),
+                                operation, 3 /* YXBanded */)
     }
 
     // MARK: SYNC

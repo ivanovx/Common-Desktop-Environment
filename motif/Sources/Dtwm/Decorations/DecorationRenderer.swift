@@ -24,6 +24,10 @@ struct DecorationKey: Equatable {
     let controls: [FrameControl]
     let palette: WindowPalette
     let body: RGBColor
+    let icon: TitleIcon?
+    let maximized: Bool
+    /// The top corners are cut by the frame's bounding shape.
+    let roundedCorners: Bool
 }
 
 /// Rasterized decoration of one frame: the four strips around the client
@@ -67,6 +71,9 @@ final class DecorationRaster {
         let title: String?
         let pressed: FrameControl?
         let controls: [FrameControl]
+        let icon: TitleIcon?
+        let maximized: Bool
+        let roundedCorners: Bool
     }
 
     struct Strip {
@@ -111,7 +118,10 @@ final class DecorationRaster {
             hasBorder: key.hasBorder, hasTitle: key.hasTitle,
             title: top ? key.title : nil,
             pressed: top ? key.pressed : nil,
-            controls: top ? key.controls : []
+            controls: top ? key.controls : [],
+            icon: top ? key.icon : nil,
+            maximized: top && key.maximized,
+            roundedCorners: top && key.roundedCorners
         )
     }
 
@@ -173,7 +183,6 @@ final class DecorationRenderer {
     private let depth: UInt32
     private let blitter: XImageBlitter
     private let colors: ColorResolver
-    private let defaultPalette = WindowPalette()
     private var tileGC: GC?
 
     init(display: OpaquePointer, screen: Int32, blitter: XImageBlitter, colors: ColorResolver) {
@@ -192,6 +201,7 @@ final class DecorationRenderer {
 
     /// Resolve resources into a key. X thread (uses the color cache).
     func key(layout: FrameLayout, title: String, active: Bool, pressed: FrameControl?,
+             icon: TitleIcon?, maximized: Bool, roundedCorners: Bool,
              policy: MotifWindowPolicy, resources: MwmResources) -> DecorationKey {
         DecorationKey(
             frameWidth: layout.frameWidth,
@@ -208,7 +218,10 @@ final class DecorationRenderer {
             hasTitle: policy.hasTitle,
             controls: FrameControl.allCases.filter { policy.shows($0) },
             palette: palette(for: resources, active: active),
-            body: bodyColor(for: resources)
+            body: bodyColor(for: resources),
+            icon: icon,
+            maximized: maximized,
+            roundedCorners: roundedCorners
         )
     }
 
@@ -259,33 +272,31 @@ final class DecorationRenderer {
                              blitter.pixel(red: body.red, green: body.green, blue: body.blue, colormap: colormap))
     }
 
+    /// The theme palette, with any color set by the user's Mwm/Dtwm
+    /// resources on top. A resource background replaces the whole gloss.
     private func palette(for resources: MwmResources, active: Bool) -> WindowPalette {
-        let base = defaultPalette
-        return WindowPalette(
-            activeTop: colors.color(resources.activeAppearanceBackground, fallback: base.activeTop),
-            activeBottom: colors.color(
-                resources.activeBottomShadowColor ?? resources.activeAppearanceBackground,
-                fallback: base.activeBottom
-            ),
-            inactiveTop: colors.color(resources.appearanceBackground, fallback: base.inactiveTop),
-            inactiveBottom: colors.color(
-                resources.bottomShadowColor ?? resources.appearanceBackground,
-                fallback: base.inactiveBottom
-            ),
-            border: base.border,
-            highlight: colors.color(
-                active ? resources.activeTopShadowColor : resources.topShadowColor,
-                fallback: base.highlight
-            ),
-            shadow: colors.color(
-                active ? resources.activeBottomShadowColor : resources.bottomShadowColor,
-                fallback: base.shadow
-            ),
-            titleText: colors.color(
-                active ? resources.activeAppearanceForeground : resources.appearanceForeground,
-                fallback: active ? base.titleText : RGBColor(hex: 0x30343A)
-            )
-        )
+        var palette = active ? WindowPalette.active : .inactive
+        let background = colors.color(active ? resources.activeAppearanceBackground : resources.appearanceBackground)
+        let light = colors.color(active ? resources.activeTopShadowColor : resources.topShadowColor)
+        let dark = colors.color(active ? resources.activeBottomShadowColor : resources.bottomShadowColor)
+        if let background {
+            palette.titleStops = [GradientStop(0, background), GradientStop(1, dark ?? background)]
+            palette.border = background
+            palette.titleShadow = nil
+        }
+        if let light {
+            palette.lightOuter = light
+            palette.lightInner = light
+        }
+        if let dark {
+            palette.darkOuter = dark
+            palette.darkInner = dark
+        }
+        if let text = colors.color(active ? resources.activeAppearanceForeground : resources.appearanceForeground) {
+            palette.titleText = text
+            palette.titleShadow = nil
+        }
+        return palette
     }
 
     /// Motif topShadowPixmap/bottomShadowPixmap resources tile the frame
@@ -328,207 +339,5 @@ final class DecorationRenderer {
         XFillRectangle(display, destination, gc, Int32(x), Int32(y), UInt32(width), UInt32(height))
         XSetFillStyle(display, gc, FillStyle.solid)
         XSetTSOrigin(display, gc, 0, 0)
-    }
-}
-
-/// Pure Cairo drawing of the JDS-style frame. No X calls; safe on workers.
-enum DecorationPainter {
-    static func paint(_ context: OpaquePointer, key: DecorationKey, includeTitle: Bool) {
-        let palette = key.palette
-        let metrics = key.metrics
-        let w = Double(key.frameWidth)
-        let h = Double(key.frameHeight)
-        let border = Double(metrics.border)
-        let titleHeight = Double(metrics.titleHeight)
-
-        cairo_set_operator(context, CAIRO_OPERATOR_SOURCE)
-        setSource(context, key.hasBorder ? palette.border : key.body)
-        cairo_paint(context)
-
-        cairo_set_operator(context, CAIRO_OPERATOR_OVER)
-        if key.hasBorder {
-            setSource(context, palette.highlight)
-            cairo_set_line_width(context, 1)
-            cairo_move_to(context, 2, h - 3)
-            cairo_line_to(context, 2, 5)
-            cairo_curve_to(context, 2, 3, 3, 2, 5, 2)
-            cairo_line_to(context, w - 5, 2)
-            cairo_stroke(context)
-        }
-
-        setSource(context, key.body)
-        cairo_rectangle(context, border, border + titleHeight, w - border * 2, h - titleHeight - border * 2)
-        cairo_fill(context)
-
-        if key.hasTitle && includeTitle {
-            let top = key.active ? palette.activeTop : palette.inactiveTop
-            let bottom = key.active ? palette.activeBottom : palette.inactiveBottom
-            if let gradient = cairo_pattern_create_linear(0, border, 0, border + titleHeight) {
-                cairo_pattern_add_color_stop_rgb(gradient, 0, top.red, top.green, top.blue)
-                cairo_pattern_add_color_stop_rgb(gradient, 1, bottom.red, bottom.green, bottom.blue)
-                roundedTopRectangle(context, x: border, y: border, width: w - border * 2,
-                                    height: titleHeight, radius: 2)
-                cairo_set_source(context, gradient)
-                cairo_fill(context)
-                cairo_pattern_destroy(gradient)
-            }
-
-            setSource(context, palette.highlight)
-            cairo_set_line_width(context, 1)
-            cairo_move_to(context, border + 3, border + 1)
-            cairo_line_to(context, w - border - 3, border + 1)
-            cairo_stroke(context)
-
-            let layout = FrameLayout(clientWidth: key.frameWidth - metrics.border * 2, clientHeight: 1,
-                                     metrics: metrics)
-            drawTitle(context, key.title, layout: layout, metrics: metrics, palette: palette)
-            for control in key.controls {
-                drawControl(context, control, layout: layout, metrics: metrics, pressed: control == key.pressed)
-            }
-        }
-
-        if key.hasBorder {
-            setSource(context, palette.shadow)
-            cairo_set_line_width(context, 1)
-            cairo_move_to(context, border, h - 2)
-            cairo_line_to(context, w - border, h - 2)
-            cairo_line_to(context, w - 2, h - border)
-            cairo_stroke(context)
-        }
-    }
-
-    private static func drawTitle(_ context: OpaquePointer, _ title: String, layout: FrameLayout,
-                                  metrics: FrameMetrics, palette: WindowPalette) {
-        let titleHeight = Double(metrics.titleHeight)
-        CairoFonts.select(context, "Sans", bold: true)
-        cairo_set_font_size(context, 12)
-        var extents = cairo_text_extents_t()
-        title.withCString { cairo_text_extents(context, $0, &extents) }
-
-        let controlsLeft = Double(layout.controlRect(.minimize).x - 6)
-        let border = Double(metrics.border)
-        let clipLeft = border + 4
-        let titleX = border + 24
-        let baseline = border + (titleHeight - extents.height) / 2 - extents.y_bearing
-        cairo_save(context)
-        cairo_rectangle(context, clipLeft, border, max(0, controlsLeft - clipLeft - 4), titleHeight)
-        cairo_clip(context)
-        drawApplicationIcon(context, x: border + 6, y: border + (titleHeight - 15) / 2)
-        setSource(context, palette.titleText)
-        title.withCString {
-            cairo_move_to(context, titleX, baseline)
-            cairo_show_text(context, $0)
-        }
-        cairo_restore(context)
-    }
-
-    private static func drawApplicationIcon(_ context: OpaquePointer, x: Double, y: Double) {
-        if let gradient = cairo_pattern_create_linear(x, y, x, y + 15) {
-            cairo_pattern_add_color_stop_rgb(gradient, 0, 0.88, 0.94, 1.0)
-            cairo_pattern_add_color_stop_rgb(gradient, 1, 0.24, 0.42, 0.68)
-            roundedRectangle(context, x: x, y: y, width: 15, height: 15, radius: 2)
-            cairo_set_source(context, gradient)
-            cairo_fill_preserve(context)
-            cairo_pattern_destroy(gradient)
-        }
-        setSource(context, RGBColor(hex: 0x294D7B))
-        cairo_set_line_width(context, 0.8)
-        cairo_stroke(context)
-        setSource(context, RGBColor(hex: 0xF5FAFF))
-        cairo_rectangle(context, x + 3, y + 3, 9, 6)
-        cairo_fill(context)
-        cairo_rectangle(context, x + 5, y + 10, 5, 1)
-        cairo_fill(context)
-        cairo_rectangle(context, x + 4, y + 12, 7, 1)
-        cairo_fill(context)
-    }
-
-    private static func drawControl(_ context: OpaquePointer, _ control: FrameControl, layout: FrameLayout,
-                                    metrics: FrameMetrics, pressed: Bool) {
-        let titleHeight = metrics.titleHeight
-        let rect = layout.controlRect(control)
-        let x = Double(rect.x) + Double(rect.width) / 2
-        let y = Double(metrics.border + (titleHeight - rect.height) / 2) + Double(rect.height) / 2
-        let buttonWidth = max(11.0, Double(rect.width) - 2)
-        let buttonHeight = max(11.0, Double(rect.height) - 2)
-        let buttonX = x - buttonWidth / 2
-        let buttonY = y - buttonHeight / 2
-        let light: RGBColor
-        let dark: RGBColor
-        let outline: RGBColor
-        let symbol: RGBColor
-        switch control {
-        case .minimize, .maximize:
-            light = RGBColor(hex: pressed ? 0x5E84C8 : 0xD8E9FF)
-            dark = RGBColor(hex: pressed ? 0x355D9F : 0x78A1DD)
-            outline = RGBColor(hex: 0x315A96)
-            symbol = RGBColor(hex: 0x153A6D)
-        case .close:
-            light = RGBColor(hex: pressed ? 0xB73C3C : 0xF5A0A0)
-            dark = RGBColor(hex: pressed ? 0x852626 : 0xD95454)
-            outline = RGBColor(hex: 0x8B3030)
-            symbol = RGBColor(hex: 0x6E1717)
-        }
-        if let gradient = cairo_pattern_create_linear(buttonX, buttonY, buttonX, buttonY + buttonHeight) {
-            cairo_pattern_add_color_stop_rgb(gradient, 0, light.red, light.green, light.blue)
-            cairo_pattern_add_color_stop_rgb(gradient, 1, dark.red, dark.green, dark.blue)
-            cairo_rectangle(context, buttonX, buttonY, buttonWidth, buttonHeight)
-            cairo_set_source(context, gradient)
-            cairo_fill_preserve(context)
-            cairo_pattern_destroy(gradient)
-        }
-        setSource(context, outline)
-        cairo_set_line_width(context, 0.8)
-        cairo_stroke(context)
-
-        setSource(context, RGBColor(hex: pressed ? 0x7894BD : 0xF5FAFF))
-        cairo_set_line_width(context, 1)
-        cairo_move_to(context, buttonX + 1, buttonY + buttonHeight - 1)
-        cairo_line_to(context, buttonX + 1, buttonY + 1)
-        cairo_line_to(context, buttonX + buttonWidth - 1, buttonY + 1)
-        cairo_stroke(context)
-
-        setSource(context, symbol)
-        cairo_set_line_width(context, 1.5)
-        switch control {
-        case .minimize:
-            cairo_move_to(context, x - 3, y + 2)
-            cairo_line_to(context, x + 3, y + 2)
-            cairo_stroke(context)
-        case .maximize:
-            cairo_rectangle(context, x - 3, y - 3, 6, 6)
-            cairo_stroke(context)
-        case .close:
-            cairo_move_to(context, x - 2.5, y - 2.5)
-            cairo_line_to(context, x + 2.5, y + 2.5)
-            cairo_move_to(context, x + 2.5, y - 2.5)
-            cairo_line_to(context, x - 2.5, y + 2.5)
-            cairo_stroke(context)
-        }
-    }
-
-    private static func setSource(_ context: OpaquePointer, _ color: RGBColor) {
-        cairo_set_source_rgb(context, color.red, color.green, color.blue)
-    }
-
-    private static func roundedRectangle(_ context: OpaquePointer, x: Double, y: Double,
-                                         width: Double, height: Double, radius: Double) {
-        cairo_new_sub_path(context)
-        cairo_arc(context, x + width - radius, y + radius, radius, -Double.pi / 2, 0)
-        cairo_arc(context, x + width - radius, y + height - radius, radius, 0, Double.pi / 2)
-        cairo_arc(context, x + radius, y + height - radius, radius, Double.pi / 2, Double.pi)
-        cairo_arc(context, x + radius, y + radius, radius, Double.pi, 3 * Double.pi / 2)
-        cairo_close_path(context)
-    }
-
-    private static func roundedTopRectangle(_ context: OpaquePointer, x: Double, y: Double,
-                                            width: Double, height: Double, radius: Double) {
-        cairo_new_sub_path(context)
-        cairo_move_to(context, x, y + height)
-        cairo_line_to(context, x, y + radius)
-        cairo_arc(context, x + radius, y + radius, radius, Double.pi, 3 * Double.pi / 2)
-        cairo_arc(context, x + width - radius, y + radius, radius, -Double.pi / 2, 0)
-        cairo_line_to(context, x + width, y + height)
-        cairo_close_path(context)
     }
 }

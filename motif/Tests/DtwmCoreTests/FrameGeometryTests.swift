@@ -23,6 +23,15 @@ final class FrameGeometryTests: XCTestCase {
         XCTAssertNil(layout.control(at: 20, y: 10))
     }
 
+    func testTitleBarIsThirtyPixelsWithCenteredSquareButtons() {
+        let metrics = MotifWindowPolicy().metrics
+        let layout = FrameLayout(clientWidth: 312, clientHeight: 200, metrics: metrics)
+        XCTAssertEqual(layout.clientY, 30)
+        XCTAssertEqual(layout.controlRect(.close), FrameRect(x: 293, y: 6, width: 21, height: 21))
+        XCTAssertEqual(layout.controlRect(.maximize).x, 270)
+        XCTAssertEqual(layout.controlRect(.minimize).x, 247)
+    }
+
     func testResizingFromLeftAndTopKeepsOppositeEdgesAnchored() {
         let original = FrameRect(x: 20, y: 30, width: 300, height: 200)
         let resized = FrameGeometry.resized(

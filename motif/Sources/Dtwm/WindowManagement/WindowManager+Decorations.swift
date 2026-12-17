@@ -37,6 +37,13 @@ extension WindowManager {
                          bitmapCache: iconBitmapCache, all: true)
     }
 
+    /// Reads the client's _NET_WM_ICON for the title bar.
+    func loadTitleIcon(_ managed: ManagedWindow) {
+        managed.titleIcon = TitleIcon(netWmIcon: props.readCardinalArray(
+            from: managed.client, property: atoms["_NET_WM_ICON"], limit: TitleIcon.propertyLimit
+        ))
+    }
+
     func commitDecorations() {
         guard !decorationQueue.isEmpty else { return }
         let dirty = decorationQueue.compactMap { windows[$0] }.filter(\.decorationDirty)
@@ -45,7 +52,9 @@ extension WindowManager {
         for managed in dirty {
             let key = renderer.key(
                 layout: managed.layout, title: managed.title, active: managed.active,
-                pressed: managed.pressedControl, policy: managed.policy, resources: managed.clientResources
+                pressed: managed.pressedControl,
+                icon: managed.titleIcon, maximized: managed.isMaximized, roundedCorners: managed.roundedCorners,
+                policy: managed.policy, resources: managed.clientResources
             )
             if managed.decoration.needsRender(key) { jobs.append((managed.decoration, key)) }
             if managed.configuredBackgroundActive != managed.active {

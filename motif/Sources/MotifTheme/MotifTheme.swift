@@ -11,13 +11,6 @@ public enum MotifTheme {
     public static let selectedBottom: UInt32 = 0x4E78A0
     public static let selectedText: UInt32 = 0xFFFFFF
 
-    // Classic Java/Swing-era blue title bar, with a steel-blue inactive frame.
-    public static let activeTitleTop: UInt32 = 0x8CB4F0
-    public static let activeTitleBottom: UInt32 = 0x4F78BF
-    public static let inactiveTitleTop: UInt32 = 0xE3E9F2
-    public static let inactiveTitleBottom: UInt32 = 0xAAB9CE
-    public static let titleText: UInt32 = 0xFFFFFF
-
     public static let menuBarHeight = 26
     public static let menuItemMinimumHeight = 22
     public static let dialogInset = 14

@@ -20,7 +20,7 @@ public enum Controls {
         cairo_stroke(context)
         cairo_rectangle(context, 2, 2, Double(width - 4), Double(titleHeight))
         CairoDrawing.verticalGradient(context, top: 0, bottom: Double(titleHeight),
-                                      from: style.titleTop, to: style.titleBottom)
+                                      stops: style.titleStops)
         CairoDrawing.font(context, style.fontFamily, size: 12, bold: true)
         CairoDrawing.setSource(context, style.titleText)
         CairoDrawing.showText(context, title, x: 10, y: Double(titleHeight / 2 + 6))

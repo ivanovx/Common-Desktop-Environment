@@ -28,6 +28,19 @@ public enum CairoDrawing {
         cairo_pattern_destroy(gradient)
     }
 
+    /// Fills the current path with a vertical multi-stop gradient.
+    public static func verticalGradient(_ context: OpaquePointer, top: Double, bottom: Double,
+                                        stops: [GradientStop]) {
+        guard let gradient = cairo_pattern_create_linear(0, top, 0, bottom) else { return }
+        for stop in stops {
+            cairo_pattern_add_color_stop_rgb(gradient, stop.offset,
+                                             stop.color.red, stop.color.green, stop.color.blue)
+        }
+        cairo_set_source(context, gradient)
+        cairo_fill(context)
+        cairo_pattern_destroy(gradient)
+    }
+
     public static func roundedRectangle(_ context: OpaquePointer, x: Double, y: Double,
                                         width: Double, height: Double, radius: Double) {
         cairo_new_sub_path(context)

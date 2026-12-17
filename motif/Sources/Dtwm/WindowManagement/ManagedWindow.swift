@@ -77,6 +77,10 @@ final class ManagedWindow {
     var skipPager = false
     /// Client's bounding region is non-rectangular (SHAPE extension).
     var shaped = false
+    /// Frame size and corner style the bounding shape was last set for.
+    var appliedFrameShape: FrameShape?
+    /// Application icon of the title bar, when the client provides one.
+    var titleIcon: TitleIcon?
 
     /// _NET_WM_SYNC_REQUEST: XSync counter the client increments after it
     /// has repainted for a ConfigureNotify; 0 when unsupported.
@@ -109,6 +113,10 @@ final class ManagedWindow {
         clientHeight = max(height, 1)
     }
 
+    var isMaximized: Bool { restoreGeometry != nil }
+    /// Maximized and undecorated windows keep square corners.
+    var roundedCorners: Bool { policy.hasTitle && policy.hasBorder && !isMaximized }
+
     var layout: FrameLayout {
         FrameLayout(clientWidth: clientWidth, clientHeight: clientHeight, metrics: policy.metrics)
     }
@@ -116,6 +124,12 @@ final class ManagedWindow {
     var frameGeometry: FrameRect {
         FrameRect(x: 0, y: 0, width: layout.frameWidth, height: layout.frameHeight)
     }
+}
+
+struct FrameShape: Equatable {
+    let width: Int
+    let height: Int
+    let rounded: Bool
 }
 
 struct PublishedWorkspace: Equatable {

@@ -6,8 +6,8 @@ public struct ControlStyle: Sendable {
     public var windowBackground = RGBColor(red: 0.91, green: 0.92, blue: 0.93)
     public var windowLight = RGBColor(red: 0.99, green: 0.99, blue: 0.99)
     public var windowShadow = RGBColor(red: 0.40, green: 0.42, blue: 0.44)
-    public var titleTop = RGBColor(red: 0.50, green: 0.59, blue: 0.69)
-    public var titleBottom = RGBColor(red: 0.32, green: 0.42, blue: 0.54)
+    /// Same title bar as the window frames.
+    public var titleStops = WindowPalette.active.titleStops
     public var titleText = RGBColor(red: 1, green: 1, blue: 1)
 
     public var text = RGBColor(red: 0.16, green: 0.17, blue: 0.18)

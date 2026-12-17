@@ -147,6 +147,7 @@ extension WindowManager {
         clientListOrder.append(client)
         clientForFrame[frame] = client
         setupShape(managed)
+        loadTitleIcon(managed)
         setupSync(managed)
         resolveTransientRelationships()
         installModalGrab()

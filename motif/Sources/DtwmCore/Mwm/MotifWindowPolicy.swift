@@ -93,12 +93,12 @@ public struct MotifWindowPolicy: Equatable, Sendable {
 
     public var metrics: FrameMetrics {
         FrameMetrics(
-            border: hasBorder ? (frameBorderWidth ?? 3) : 0,
-            resizeBorder: hasResizeHandles ? (resizeBorderWidth ?? frameBorderWidth ?? 3) : 0,
-            titleHeight: hasTitle ? 30 : 0,
-            controlDiameter: 18,
+            border: hasBorder ? (frameBorderWidth ?? 4) : 0,
+            resizeBorder: hasResizeHandles ? (resizeBorderWidth ?? frameBorderWidth ?? 4) : 0,
+            titleHeight: hasTitle ? 26 : 0,
+            controlDiameter: 21,
             controlGap: 2,
-            controlInset: 6
+            controlInset: 2
         )
     }
 

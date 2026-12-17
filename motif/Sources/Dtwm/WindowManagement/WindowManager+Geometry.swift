@@ -44,6 +44,7 @@ extension WindowManager {
     @discardableResult
     func applyGeometry(_ managed: ManagedWindow, frame: FrameRect) -> Bool {
         let layout = managed.layout
+        updateFrameShape(managed)
         let constrainedFrame = resources.positionOnScreen ? forceOnScreen(frame) : frame
         let application = AppliedWindowGeometry(
             frame: FrameRect(x: constrainedFrame.x, y: constrainedFrame.y,
@@ -71,7 +72,6 @@ extension WindowManager {
             UInt32(layout.clientWidth),
             UInt32(layout.clientHeight)
         )
-        if managed.shaped { applyShape(managed) }
         sendConfigureNotify(managed, frame: constrainedFrame)
         return true
     }

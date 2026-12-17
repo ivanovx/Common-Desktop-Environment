@@ -309,6 +309,9 @@ extension WindowManager {
                     background: managed.clientResources.iconImageBackground
                 )
             }
+        } else if event.atom == atoms["_NET_WM_ICON"] {
+            loadTitleIcon(managed)
+            draw(managed)
         } else if event.atom == wmNormalHints {
             loadSizeHints(for: managed)
             let metrics = managed.policy.metrics
