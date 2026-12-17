@@ -41,8 +41,8 @@ public struct MwmContext: OptionSet, Hashable, Sendable {
 
 public enum MwmAction: Hashable, Sendable {
     case beep
-    case circleDown
-    case circleUp
+    case circleDown(MwmWindowGroup)
+    case circleUp(MwmWindowGroup)
     case exec(String)
     case focusColor
     case focusKey
@@ -62,7 +62,7 @@ public enum MwmAction: Hashable, Sendable {
     case minimize
     case move
     case nextColormap
-    case nextKey(Bool)
+    case nextKey(MwmWindowGroup)
     case nextWorkspace
     case nop
     case exitSession
@@ -72,7 +72,7 @@ public enum MwmAction: Hashable, Sendable {
     case postWindowMenu
     case postRootMenu
     case previousColormap
-    case previousKey(Bool)
+    case previousKey(MwmWindowGroup)
     case previousWorkspace
     case quit
     case raise
@@ -96,6 +96,21 @@ public enum MwmAction: Hashable, Sendable {
     case desktopAction(String)
     case toggleFrontPanel
     case cci(modifier: String, entries: [String])
+}
+
+public struct MwmWindowGroup: OptionSet, Hashable, Sendable {
+    public let rawValue: UInt32
+    public init(rawValue: UInt32) { self.rawValue = rawValue }
+    public static let window = Self(rawValue: 1 << 0)
+    public static let icon = Self(rawValue: 1 << 1)
+    public static let transient = Self(rawValue: 1 << 2)
+    public static let `default`: Self = [.window, .icon]
+    public static let all: Self = [.window, .icon, .transient]
+}
+
+public enum MwmImplementation: Sendable, Equatable {
+    case mwm
+    case dtwm
 }
 
 public struct MwmKeyBinding: Hashable, Sendable {
@@ -262,7 +277,11 @@ public struct MwmConfiguration: Sendable {
         (try? parse(builtinText)) ?? MwmConfiguration(menus: [:], keyBindings: [], buttonBindings: [])
     }
 
-    public static func load(userFile: URL? = nil, systemFile: URL? = nil) throws -> MwmConfiguration {
+    public static func load(
+        userFile: URL? = nil,
+        systemFile: URL? = nil,
+        implementation: MwmImplementation = .dtwm
+    ) throws -> MwmConfiguration {
         var configuration = builtin
         for file in [systemFile, userFile].compactMap({ $0 }) {
             guard FileManager.default.fileExists(atPath: file.path) else { continue }
@@ -280,6 +299,66 @@ public struct MwmConfiguration: Sendable {
         var menus = configuration.menus
         var diagnostics = configuration.diagnostics
         validateMenuReferences(menus: &menus, diagnostics: &diagnostics)
+        if implementation == .mwm {
+            let dtwmOnly = Set([
+                "f.action", "f.create_workspace", "f.delete_workspace", "f.goto_workspace",
+                "f.help", "f.help_mode", "f.marquee_selection", "f.next_workspace",
+                "f.occupy_all", "f.prev_workspace", "f.remove", "f.set_context",
+                "f.workspace_presence", "f.zz_debug", "f.toggle_frontpanel", "f.version",
+                "f.exit_session", "f.lock_display", "f.change_workspace_title", "f.rename",
+            ])
+            func filter(_ action: MwmAction, location: String) -> MwmAction {
+                let name: String?
+                switch action {
+                case .desktopAction: name = "f.action"
+                case .rename: name = "f.rename"
+                case .createWorkspace: name = "f.create_workspace"
+                case .deleteWorkspace: name = "f.delete_workspace"
+                case .goToWorkspace: name = "f.goto_workspace"
+                case .nextWorkspace: name = "f.next_workspace"
+                case .previousWorkspace: name = "f.prev_workspace"
+                case .occupyAllWorkspaces: name = "f.occupy_all"
+                case .removeFromWorkspace: name = "f.remove"
+                case .workspacePresence: name = "f.workspace_presence"
+                case .toggleFrontPanel: name = "f.toggle_frontpanel"
+                case .version: name = "f.version"
+                case .exitSession: name = "f.exit_session"
+                case .lockDisplay: name = "f.lock_display"
+                case .changeWorkspaceTitle: name = "f.change_workspace_title"
+                case let .unknown(rawName, _): name = rawName
+                default: name = nil
+                }
+                guard let name, dtwmOnly.contains(name) else { return action }
+                diagnostics.append("\(location): '\(name)' is a dtwm/WSM extension and is unavailable in mwm; using f.nop")
+                return .nop
+            }
+            for (name, menu) in menus {
+                menus[name] = MwmMenu(name: name, items: menu.items.map { item in
+                    MwmMenuItem(
+                        label: item.label, mnemonic: item.mnemonic, accelerator: item.accelerator,
+                        action: filter(item.action, location: item.sourceLocation ?? "<configuration>"),
+                        sourceLocation: item.sourceLocation
+                    )
+                })
+            }
+            func filterBinding(_ binding: MwmKeyBinding) -> MwmKeyBinding {
+                MwmKeyBinding(key: binding.key, modifiers: binding.modifiers, contexts: binding.contexts,
+                              action: filter(binding.action, location: "<configuration>"))
+            }
+            func filterBinding(_ binding: MwmButtonBinding) -> MwmButtonBinding {
+                MwmButtonBinding(button: binding.button, modifiers: binding.modifiers, contexts: binding.contexts,
+                                 kind: binding.kind, action: filter(binding.action, location: "<configuration>"))
+            }
+            configuration = MwmConfiguration(
+                menus: menus,
+                keyBindings: configuration.keyBindings.map(filterBinding),
+                buttonBindings: configuration.buttonBindings.map(filterBinding),
+                keyBindingSets: configuration.keyBindingSets.mapValues { $0.map(filterBinding) },
+                buttonBindingSets: configuration.buttonBindingSets.mapValues { $0.map(filterBinding) },
+                diagnostics: diagnostics
+            )
+            diagnostics = configuration.diagnostics
+        }
         return MwmConfiguration(
             menus: menus,
             keyBindings: configuration.keyBindings,
@@ -515,9 +594,10 @@ public struct MwmConfiguration: Sendable {
         var argumentStart: String.Index?
         var inline: String?
         if name.hasPrefix("!") {
-            inline = String(tokens[index].text.dropFirst())
+            let raw = String(line[tokens[index].start...])
+            inline = String(raw.dropFirst()).trimmingCharacters(in: .whitespaces)
             name = "f.exec"
-            argumentStart = rest.first?.start
+            argumentStart = nil
         } else {
             argumentStart = rest.first?.start
         }
@@ -528,8 +608,7 @@ public struct MwmConfiguration: Sendable {
             }
         } else if name == "f.exec" {
             if let inline, !inline.isEmpty {
-                let tail = argumentStart.map { String(line[$0...]).trimmingCharacters(in: .whitespaces) }
-                argument = [inline, tail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+                argument = inline
             } else if rest.count == 1, rest[0].quoted {
                 argument = rest[0].text
             } else if let start = argumentStart {
@@ -611,6 +690,14 @@ public struct MwmConfiguration: Sendable {
             return nil
         }
         guard let action = parsedFunction(tokens, at: functionIndex, in: line, diagnostics: &diagnostics) else {
+            return nil
+        }
+        if case .postRootMenu = action {
+            diagnostics.append(diagnostic(line, "f.post_rmenu is key-only; skipping menu item"))
+            return nil
+        }
+        if case .postWindowMenu = action {
+            diagnostics.append(diagnostic(line, "f.post_wmenu is key/button-only; skipping menu item"))
             return nil
         }
         return MwmMenuItem(
@@ -709,6 +796,14 @@ public struct MwmConfiguration: Sendable {
             }
             action = parsed
         } else { action = .nop }
+        if case .separator = action {
+            diagnostics.append(diagnostic(line, "f.separator is only valid in a menu; skipping binding"))
+            return nil
+        }
+        if case .title = action {
+            diagnostics.append(diagnostic(line, "f.title is only valid in a menu; skipping binding"))
+            return nil
+        }
         return MwmKeyBinding(
             key: key.name,
             modifiers: key.modifiers,
@@ -733,6 +828,18 @@ public struct MwmConfiguration: Sendable {
             }
             action = parsed
         } else { action = .nop }
+        if case .separator = action {
+            diagnostics.append(diagnostic(line, "f.separator is only valid in a menu; skipping binding"))
+            return nil
+        }
+        if case .title = action {
+            diagnostics.append(diagnostic(line, "f.title is only valid in a menu; skipping binding"))
+            return nil
+        }
+        if case .postRootMenu = action {
+            diagnostics.append(diagnostic(line, "f.post_rmenu is key-only; skipping button binding"))
+            return nil
+        }
         return MwmButtonBinding(
             button: chord.button,
             modifiers: chord.modifiers,
@@ -760,6 +867,17 @@ public struct MwmConfiguration: Sendable {
             return nil
         }
         let parsed = parseFunction(tokens, at: index, in: line.text)
+        if case .exec(let command) = parsed, command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            diagnostics.append(diagnostic(line, "empty shell command; skipping record"))
+            return nil
+        }
+        if ["f.circle_down", "f.circle_up", "f.next_key", "f.prev_key"].contains(functionName) {
+            let argument = tokens.dropFirst(index + 1).map(\.text).joined(separator: " ")
+            if !argument.isEmpty, !isValidGroup(argument) {
+                diagnostics.append(diagnostic(line, "invalid group argument for '\(functionName)'; skipping record"))
+                return nil
+            }
+        }
         if case .unknown(let name, _) = parsed {
             if ["f.send_msg", "f.cci"].contains(name) {
                 diagnostics.append(diagnostic(line, "invalid argument for '\(name)'; skipping record"))
@@ -781,11 +899,13 @@ public struct MwmConfiguration: Sendable {
         let flags = argument?.lowercased() ?? ""
         switch name {
         case "f.beep": return .beep
-        case "f.circle_down": return .circleDown
-        case "f.circle_up": return .circleUp
+        case "f.circle_down": return .circleDown(parseGroup(argument))
+        case "f.circle_up": return .circleUp(parseGroup(argument))
         case "f.cci": return parseCCI(argument) ?? .unknown(name, argument)
         case "f.exec": return .exec(argument ?? "")
         case "f.action": return .desktopAction(argument ?? "")
+        case "f.help", "f.help_mode", "f.marquee_selection", "f.set_context", "f.zz_debug":
+            return .unknown(name, argument)
         case "f.focus_color": return .focusColor
         case "f.focus_key": return .focusKey
         case "f.toggle_frontpanel": return .toggleFrontPanel
@@ -803,7 +923,7 @@ public struct MwmConfiguration: Sendable {
         case "f.minimize": return .minimize
         case "f.move": return .move
         case "f.next_cmap": return .nextColormap
-        case "f.next_key": return .nextKey(flags.contains("transient"))
+        case "f.next_key": return .nextKey(parseGroup(argument))
         case "f.next_workspace": return .nextWorkspace
         case "f.exit_session": return .exitSession
         case "f.lock_display": return .lockDisplay
@@ -822,7 +942,7 @@ public struct MwmConfiguration: Sendable {
         case "f.set_behavior": return .setBehavior
         case "f.invoke_command": return .invokeCommand(argument ?? "")
         case "f.prev_cmap": return .previousColormap
-        case "f.prev_key": return .previousKey(flags.contains("transient"))
+        case "f.prev_key": return .previousKey(parseGroup(argument))
         case "f.prev_workspace": return .previousWorkspace
         case "f.quit_mwm": return .quit
         case "f.raise": return .raise
@@ -849,6 +969,27 @@ public struct MwmConfiguration: Sendable {
             return UInt32(value.dropFirst(), radix: 8)
         }
         return UInt32(value, radix: 10)
+    }
+
+    private static func parseGroup(_ argument: String?) -> MwmWindowGroup {
+        guard let argument else { return .default }
+        var group: MwmWindowGroup = []
+        for component in argument.lowercased().split(separator: "|", omittingEmptySubsequences: false) {
+            switch component.trimmingCharacters(in: .whitespaces) {
+            case "icon": group.insert(.icon)
+            case "window": group.insert(.window)
+            case "transient": group.insert(.transient)
+            default: return .default
+            }
+        }
+        return group.isEmpty ? .default : group
+    }
+
+    private static func isValidGroup(_ argument: String) -> Bool {
+        let groups = argument.lowercased().split(separator: "|", omittingEmptySubsequences: false)
+        return !groups.isEmpty && groups.allSatisfy {
+            ["icon", "window", "transient"].contains($0.trimmingCharacters(in: .whitespaces))
+        }
     }
 
     private static func parseCCI(_ argument: String?) -> MwmAction? {

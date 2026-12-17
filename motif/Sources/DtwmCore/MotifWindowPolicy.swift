@@ -74,6 +74,7 @@ public struct MotifWindowPolicy: Equatable, Sendable {
     public var hasBorder: Bool { decorations & Self.border != 0 }
     public var hasResizeHandles: Bool { decorations & Self.resizeHandle != 0 }
     public var hasTitle: Bool { decorations & Self.title != 0 }
+    public var canShowMenu: Bool { decorations & Self.menu != 0 }
 
     public func shows(_ control: FrameControl) -> Bool {
         guard hasTitle else { return false }

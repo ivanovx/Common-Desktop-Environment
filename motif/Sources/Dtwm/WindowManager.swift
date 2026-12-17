@@ -408,7 +408,11 @@ final class WindowManager {
         let systemFile = ["/usr/dt/config/sys.dtwmrc", "/usr/dt/config/sys.mwmrc", "/etc/X11/mwm/system.mwmrc"]
             .map(URL.init(fileURLWithPath:))
             .first { FileManager.default.fileExists(atPath: $0.path) }
-        configuration = try MwmConfiguration.load(userFile: userFile, systemFile: systemFile)
+        configuration = try MwmConfiguration.load(
+            userFile: userFile,
+            systemFile: systemFile,
+            implementation: self.applicationIdentity == "mwm" ? .mwm : .dtwm
+        )
             .selecting(
                 keyBindings: preliminaryResources.keyBindings,
                 buttonBindings: preliminaryResources.buttonBindings,
@@ -3451,6 +3455,9 @@ final class WindowManager {
         let leader = transientLeader(of: managed)
         let family = transientTree(of: leader).filter { isVisible($0) && !$0.minimized }
         for member in family.reversed() { XLowerWindow(display, member.frame) }
+        let familyClients = Set(family.map(\.client))
+        windowOrder.removeAll { familyClients.contains($0) }
+        windowOrder.insert(contentsOf: family.map(\.client), at: 0)
         publishClientStackingList()
     }
 
@@ -3703,10 +3710,10 @@ final class WindowManager {
 
     private func execute(_ action: MwmAction, for managed: ManagedWindow?, timestamp: Time) {
         switch action {
-        case .nextKey(let transient):
-            cycleFocus(backward: false, timestamp: timestamp, transientOnly: transient)
-        case .previousKey(let transient):
-            cycleFocus(backward: true, timestamp: timestamp, transientOnly: transient)
+        case .nextKey(let group):
+            cycleFocus(backward: false, timestamp: timestamp, group: group)
+        case .previousKey(let group):
+            cycleFocus(backward: true, timestamp: timestamp, group: group)
         case .nextWorkspace:
             selectWorkspace((workspaces.current + 1) % workspaces.count)
         case .previousWorkspace:
@@ -3796,12 +3803,7 @@ final class WindowManager {
                 reconcileActiveWindow()
             }
         case .lower:
-            if let managed {
-                XLowerWindow(display, managed.frame)
-                windowOrder.removeAll { $0 == managed.client }
-                windowOrder.insert(managed.client, at: 0)
-                publishClientStackingList()
-            }
+            if let managed { lowerTransientFamily(managed) }
         case .raise:
             if let managed { raiseTransientFamily(managed) }
         case .raiseLower:
@@ -3817,11 +3819,10 @@ final class WindowManager {
                         clientForFrame[children[$0]] != nil
                     }
                     if top.map({ children[$0] }) == managed.frame {
-                        XLowerWindow(display, managed.frame)
+                        lowerTransientFamily(managed)
                     } else {
                         raiseTransientFamily(managed)
                     }
-                    publishClientStackingList()
                 }
             }
         case .kill:
@@ -3839,16 +3840,19 @@ final class WindowManager {
                 restore(managed)
                 activate(managed, timestamp: timestamp)
             }
-        case .circleDown:
-            cycleFocus(backward: false, timestamp: timestamp)
-        case .circleUp:
-            cycleFocus(backward: true, timestamp: timestamp)
+        case .circleDown(let group):
+            cycleFocus(backward: false, timestamp: timestamp, group: group)
+        case .circleUp(let group):
+            cycleFocus(backward: true, timestamp: timestamp, group: group)
         case .beep:
             XBell(display, 0)
         case .refresh:
             XClearArea(display, root, 0, 0, 0, 0, 1)
         case .refreshWindow:
-            if let managed { draw(managed) }
+            if let managed {
+                XClearArea(display, managed.client, 0, 0, 0, 0, 1)
+                draw(managed)
+            }
         case .exec(let command):
             launch(command)
         case .focusKey:
@@ -4121,18 +4125,27 @@ final class WindowManager {
         instantTitleTarget = nil
     }
 
-    private func cycleFocus(backward: Bool, timestamp: Time, transientOnly: Bool = false) {
+    private func cycleFocus(
+        backward: Bool,
+        timestamp: Time,
+        group: MwmWindowGroup = .default
+    ) {
         if windows.values.contains(where: {
             $0.policy.inputMode == .systemModal && !$0.minimized && isVisible($0)
         }) {
             return
         }
-        let treeLeader = activeClient.flatMap { windows[$0].map { transientLeader(of: $0) } }
-        let candidates = windowOrder.compactMap { windows[$0] }.filter {
-            isVisible($0)
-                && canReceiveFocus($0)
-                && (!transientOnly || !$0.minimized)
-                && (!transientOnly || (treeLeader != nil && transientLeader(of: $0).client == treeLeader?.client))
+        let candidates = windowOrder.compactMap { windows[$0] }.filter { candidate in
+            let hasTransientFlag = candidate.transientFor != nil || windows.values.contains {
+                $0.transientFor == candidate.client
+            }
+            let isInRequestedGroup = (group.contains(.window) && !candidate.minimized)
+                || (group.contains(.icon) && candidate.minimized)
+                || (group.contains(.transient) && hasTransientFlag)
+            return isVisible(candidate)
+                && canReceiveFocus(candidate)
+                && !candidate.minimized
+                && isInRequestedGroup
         }
         guard !candidates.isEmpty else { return }
         let current = candidates.firstIndex { $0.client == activeClient }
@@ -4402,6 +4415,7 @@ final class WindowManager {
     }
 
     private func openMenu(named name: String, for managed: ManagedWindow?, at point: (x: Int, y: Int)?) {
+        guard managed?.policy.canShowMenu ?? true else { return }
         guard let spec = clientCommandMenus[name] ?? configuration.menus[name] else {
             report("unknown menu \(name)")
             return
