@@ -1,4 +1,6 @@
 import CX11
+import MotifGraphics
+import MotifX11
 import DtwmCore
 import Foundation
 

@@ -1,10 +1,11 @@
-import DtPanelX11
+import CX11
 import DtPanelCore
 import Foundation
 
 // Числените стойности са от <X11/X.h> (протоколни константи). Дефинирани са тук,
 // защото Swift не импортира всички C макроси надеждно.
 enum XConst {
+    static let keyPress: Int32 = 2
     static let buttonPress: Int32 = 4
     static let buttonRelease: Int32 = 5
     static let motionNotify: Int32 = 6

@@ -1,30 +1,28 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+// The standalone front panel. The panel model lives in dtpanel-core-swift;
+// windows, drawing and widgets (Launch button, Launch menu, LCD clock) come
+// from the Motif libraries, so it looks and behaves like dtwm's built-in panel.
 let package = Package(
     name: "dtpanel-swift",
-    platforms: [.macOS(.v13)],
     products: [
         .executable(name: "dtpanel", targets: ["DtPanel"]),
-        .library(name: "DtPanelCore", targets: ["DtPanelCore"]),
+    ],
+    dependencies: [
+        .package(path: "../../libs/dtpanel-core-swift"),
+        .package(path: "../../motif"),
     ],
     targets: [
-        // Системна обвивка около Xlib (уникално име в общия SwiftPM graph с motif).
-        .systemLibrary(
-            name: "DtPanelX11",
-            path: "Sources/CX11",
-            pkgConfig: "x11",
-            providers: [.apt(["libx11-dev"]), .brew(["libx11"])]
-        ),
-        .systemLibrary(name: "DtPanelCairo", path: "Sources/CCairo", pkgConfig: "cairo",
-                       providers: [.apt(["libcairo2-dev", "librsvg2-dev"]), .brew(["cairo", "librsvg"])]),
-        .target(name: "DtPanelSvgBridge", dependencies: ["DtPanelCairo"],
-                path: "Sources/SvgBridge", publicHeadersPath: "include",
-                linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
-        // Платформено-независимо ядро: .fp парсер, модел, резолвер, колектори, икони
-        .target(name: "DtPanelCore", dependencies: ["DtPanelSvgBridge"]),
-        // X11 прозорец + рисуване + събития
-        .executableTarget(name: "DtPanel", dependencies: ["DtPanelCore", "DtPanelX11"]),
-        .testTarget(name: "DtPanelCoreTests", dependencies: ["DtPanelCore"]),
+        .executableTarget(name: "DtPanel", dependencies: [
+            .product(name: "DtPanelCore", package: "dtpanel-core-swift"),
+            .product(name: "CX11", package: "motif"),
+            .product(name: "CCairo", package: "motif"),
+            .product(name: "MotifTheme", package: "motif"),
+            .product(name: "MotifX11", package: "motif"),
+            .product(name: "MotifGraphics", package: "motif"),
+            .product(name: "MotifControls", package: "motif"),
+            .product(name: "MotifDesktop", package: "motif"),
+        ]),
     ]
 )

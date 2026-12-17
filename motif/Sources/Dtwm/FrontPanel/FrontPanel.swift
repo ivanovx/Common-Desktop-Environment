@@ -1,5 +1,8 @@
 import CCairo
 import CX11
+import MotifControls
+import MotifGraphics
+import MotifX11
 import DtPanelCore
 import DtwmCore
 import Foundation
@@ -55,15 +58,33 @@ final class FrontPanel {
     private let visual: UnsafeMutablePointer<Visual>
     private let screen: Int32
     private let clockFormatter: DateFormatter
+    private let dateFormatter: DateFormatter
     private var workspaceNames: [String] = []
     private var currentWorkspace = 0
     private var windowTasks: [WindowTask] = []
     private var buttons: [Button] = []
     private var clockText = ""
+    private var dateText = ""
+    /// Width of the clock container, sized to the wider of its two lines.
+    private var clockWidth = 84
+    private static let launchLabel = "Launch"
+    private lazy var launchWidth: Int = measure {
+        PanelControls.launchButtonWidth($0, label: Self.launchLabel)
+    } ?? 96
+    /// Drawn pressed while the Launch menu is open.
+    private var launchPressed = false
     private let controller: FrontPanelController
     private let iconLocator: IconLocator
     private let bitmapCache: IconBitmapCache
     private let iconGC: GC?
+    private let blitter: XImageBlitter
+    /// Back buffers: the panel is composed off-screen and uploaded in one
+    /// request, so it no longer flickers through gradient -> text -> icons.
+    private let panelRaster = RasterSurface()
+    private let subpanelRaster = RasterSurface()
+    /// IconLocator walks several directories and extensions per lookup;
+    /// the panel used to repeat that for every launcher on every repaint.
+    private var iconPaths: [String: String?] = [:]
     private let xdndAware: Atom
     private let xdndEnter: Atom
     private let xdndPosition: Atom
@@ -84,16 +105,21 @@ final class FrontPanel {
     private var dropTarget: ControlSpec?
     private var dropAccepted = false
 
-    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, screen: Int32) {
+    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, screen: Int32,
+         blitter: XImageBlitter) {
         self.display = display
+        self.blitter = blitter
         self.root = root
         self.visual = visual
         self.screen = screen
         let clockFormatter = DateFormatter()
-        clockFormatter.locale = Locale.current
-        clockFormatter.timeStyle = .short
-        clockFormatter.dateStyle = .none
+        clockFormatter.locale = Locale(identifier: "en_US_POSIX")
+        clockFormatter.dateFormat = "HH:mm"
         self.clockFormatter = clockFormatter
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale.current
+        dateFormatter.setLocalizedDateFormatFromTemplate("EEE d MMM y")
+        self.dateFormatter = dateFormatter
         let loader = FpLoader()
         controller = FrontPanelController(loader: loader)
         iconLocator = IconLocator(directories: loader.iconDirectories())
@@ -160,10 +186,16 @@ final class FrontPanel {
         render()
     }
 
+    func setLaunchPressed(_ pressed: Bool) {
+        guard pressed != launchPressed else { return }
+        launchPressed = pressed
+        render()
+    }
+
     func tick() {
-        let old = clockText
+        let old = (clockText, dateText)
         updateClock()
-        if old != clockText { render() }
+        if old != (clockText, dateText) { render() }
     }
 
     func control(at x: Int, y: Int) -> Control? {
@@ -282,9 +314,7 @@ final class FrontPanel {
             let title = control.label
                 ?? control.pushAction.flatMap { controller.label(for: $0) }
                 ?? control.name
-            let iconPath = control.icon.flatMap {
-                iconLocator.path(for: $0, resolution: .matchDisplay)
-            }
+            let iconPath = control.icon.flatMap { iconPath(for: $0) }
             return Button(
                 x: index * rowHeight + 2, width: rowHeight - 2,
                 title: title, control: .none, active: false,
@@ -307,16 +337,42 @@ final class FrontPanel {
         renderSubpanel()
     }
 
+    /// Expose: re-upload the retained raster and re-copy the icons. Windows
+    /// dragged across the panel used to trigger a full Cairo redraw (text,
+    /// gradients, task buttons) for every motion step.
     func render(_ candidate: Window) -> Bool {
         if candidate == window {
-            render()
+            let width = Int(XDisplayWidth(display, screen))
+            if panelRaster.width == width, panelRaster.height == height {
+                blitter.put(panelRaster, to: window)
+                for button in buttons { drawIcon(button, in: window, x: button.x + 5, y: 13, size: 20) }
+            } else {
+                render()
+            }
             return true
         }
         if candidate == popupWindow {
-            renderSubpanel()
+            if subpanelRaster.width == popupWidth, subpanelRaster.height == popupHeight {
+                blitter.put(subpanelRaster, to: popupWindow)
+                for (index, button) in popupButtons.enumerated() {
+                    drawIcon(button, in: popupWindow, x: 8, y: index * 32 + 7, size: 18)
+                }
+            } else {
+                renderSubpanel()
+            }
             return true
         }
         return false
+    }
+
+    /// The screen was resized (RandR): span the new width at the bottom.
+    func relayout() {
+        guard window != 0 else { return }
+        let width = Int(XDisplayWidth(display, screen))
+        let y = max(0, Int(XDisplayHeight(display, screen)) - height)
+        closeSubpanel()
+        XMoveResizeWindow(display, window, 0, Int32(y), UInt32(width), UInt32(height))
+        render()
     }
 
     func close() {
@@ -330,12 +386,23 @@ final class FrontPanel {
     func render() {
         guard window != 0 else { return }
         let width = Int(XDisplayWidth(display, screen))
-        guard let drawing = CairoXlibContext(
-            display: display, drawable: window, visual: visual,
-            width: Int32(width), height: Int32(height)
-        ) else { return }
-        let surface = drawing.surface
-        let context = drawing.context
+        guard panelRaster.prepare(width: width, height: height) else { return }
+        buttons = makeButtons(availableWidth: width)
+        panelRaster.draw { context in drawPanel(context, width: width) }
+        blitter.put(panelRaster, to: window)
+        for button in buttons {
+            drawIcon(button, in: window, x: button.x + 5, y: 13, size: 20)
+        }
+    }
+
+    private func iconPath(for name: String) -> String? {
+        if let cached = iconPaths[name] { return cached }
+        let resolved = iconLocator.path(for: name, resolution: .matchDisplay)
+        iconPaths[name] = resolved
+        return resolved
+    }
+
+    private func drawPanel(_ context: OpaquePointer, width: Int) {
         let gradient = cairo_pattern_create_linear(0, 0, 0, Double(height))
         cairo_pattern_add_color_stop_rgb(gradient, 0, 0.84, 0.85, 0.86)
         cairo_pattern_add_color_stop_rgb(gradient, 0.45, 0.76, 0.78, 0.80)
@@ -349,26 +416,16 @@ final class FrontPanel {
         cairo_line_to(context, Double(width), 1)
         cairo_set_line_width(context, 1)
         cairo_stroke(context)
-
-        buttons = makeButtons(availableWidth: width)
         for button in buttons { draw(button, in: context) }
-        cairo_surface_flush(surface)
-        for button in buttons {
-            drawIcon(button, in: window, x: button.x + 5, y: 13, size: 20)
-        }
-        XFlush(display)
     }
 
     private func makeButtons(availableWidth: Int) -> [Button] {
         var result = [
-            Button(x: 8, width: 76, title: "Menu", control: .rootMenu, active: false,
-                   iconPath: nil, subpanel: nil, controlSpec: nil, identity: "menu"),
-            Button(x: 90, width: 76, title: "About", control: .version, active: false,
-                   iconPath: nil, subpanel: nil, controlSpec: nil, identity: "about"),
+            Button(x: 0, width: launchWidth, title: Self.launchLabel, control: .rootMenu, active: launchPressed,
+                   iconPath: nil, subpanel: nil, controlSpec: nil, identity: "launch", y: 0, height: height),
         ]
-        let clockWidth = 110
         let clockX = availableWidth - clockWidth - 8
-        var x = 172
+        var x = launchWidth + 8
         let launcherEnd = min(420, availableWidth / 3)
         for box in controller.configuration?.boxes ?? [] where !box.spec.delete {
             for node in box.controls where !node.control.delete {
@@ -382,9 +439,7 @@ final class FrontPanel {
                 result.append(Button(
                     x: x, width: width, title: title,
                     control: .none, active: false,
-                    iconPath: node.control.icon.flatMap {
-                        iconLocator.path(for: $0, resolution: .matchDisplay)
-                    },
+                    iconPath: node.control.icon.flatMap { iconPath(for: $0) },
                     subpanel: node.subpanel?.controls,
                     controlSpec: node.control,
                     identity: "main:\(box.spec.name):\(node.control.name)"
@@ -436,7 +491,8 @@ final class FrontPanel {
         result.append(Button(
             x: clockX, width: clockWidth,
             title: clockText, control: .clock, active: false,
-            iconPath: nil, subpanel: nil, controlSpec: nil, identity: "clock"
+            iconPath: nil, subpanel: nil, controlSpec: nil, identity: "clock",
+            y: 3, height: 39
         ))
         return result
     }
@@ -451,6 +507,13 @@ final class FrontPanel {
         let gradient = cairo_pattern_create_linear(0, y, 0, y + height)
         cairo_pattern_add_color_stop_rgb(gradient, 0, top.red, top.green, top.blue)
         cairo_pattern_add_color_stop_rgb(gradient, 1, bottom.red, bottom.green, bottom.blue)
+        if case .rootMenu = button.control {
+            cairo_pattern_destroy(gradient)
+            PanelControls.launchButton(context, PixelRect(x: button.x, y: button.y, width: button.width,
+                                                          height: button.height),
+                                       label: button.title, pressed: button.active)
+            return
+        }
         cairo_rectangle(context, x, y, width, height)
         cairo_set_source(context, gradient)
         cairo_fill_preserve(context)
@@ -458,8 +521,12 @@ final class FrontPanel {
         cairo_set_source_rgb(context, 0.38, 0.41, 0.44)
         cairo_set_line_width(context, 1)
         cairo_stroke(context)
-        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL,
-                               button.active ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL)
+        if case .clock = button.control {
+            PanelControls.lcdClock(context, PixelRect(x: button.x, y: button.y, width: button.width,
+                                                      height: button.height), time: clockText, date: dateText)
+            return
+        }
+        CairoFonts.select(context, "Sans", bold: button.active)
         cairo_set_font_size(context, 11)
         var extents = cairo_text_extents_t()
         button.title.withCString { cairo_text_extents(context, $0, &extents) }
@@ -484,13 +551,15 @@ final class FrontPanel {
     }
 
     private func renderSubpanel() {
-        guard popupWindow != 0,
-              let drawing = CairoXlibContext(
-                display: display, drawable: popupWindow, visual: visual,
-                width: Int32(popupWidth), height: Int32(popupHeight)
-              ) else { return }
-        let surface = drawing.surface
-        let context = drawing.context
+        guard popupWindow != 0, subpanelRaster.prepare(width: popupWidth, height: popupHeight) else { return }
+        subpanelRaster.draw { context in drawSubpanel(context) }
+        blitter.put(subpanelRaster, to: popupWindow)
+        for (index, button) in popupButtons.enumerated() {
+            drawIcon(button, in: popupWindow, x: 8, y: index * 32 + 7, size: 18)
+        }
+    }
+
+    private func drawSubpanel(_ context: OpaquePointer) {
         cairo_set_source_rgb(context, 0.88, 0.89, 0.90)
         cairo_paint(context)
         for (index, button) in popupButtons.enumerated() {
@@ -501,7 +570,7 @@ final class FrontPanel {
             cairo_set_source_rgb(context, 0.35, 0.38, 0.41)
             cairo_set_line_width(context, 1)
             cairo_stroke(context)
-            cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL)
+            CairoFonts.select(context, "Sans", bold: false)
             cairo_set_font_size(context, 11)
             cairo_set_source_rgb(context, 0.12, 0.13, 0.14)
             button.title.withCString {
@@ -509,11 +578,6 @@ final class FrontPanel {
                 cairo_show_text(context, $0)
             }
         }
-        cairo_surface_flush(surface)
-        for (index, button) in popupButtons.enumerated() {
-            drawIcon(button, in: popupWindow, x: 8, y: index * 32 + 7, size: 18)
-        }
-        XFlush(display)
     }
 
     private func drawIcon(_ button: Button, in target: Window, x: Int, y: Int, size: Int) {
@@ -629,6 +693,21 @@ final class FrontPanel {
     }
 
     private func updateClock() {
-        clockText = clockFormatter.string(from: Date())
+        let now = Date()
+        clockText = clockFormatter.string(from: now)
+        let date = dateFormatter.string(from: now)
+        guard date != dateText else { return }
+        dateText = date
+        // The date changes once a day: measure it then, not on every repaint.
+        clockWidth = measure { PanelControls.lcdClockWidth($0, time: clockText, date: date) } ?? clockWidth
+    }
+
+    /// Text metrics outside a paint pass (layout needs widths first).
+    private func measure<T>(_ body: (OpaquePointer) -> T) -> T? {
+        guard let surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1) else { return nil }
+        defer { cairo_surface_destroy(surface) }
+        guard let context = cairo_create(surface) else { return nil }
+        defer { cairo_destroy(context) }
+        return body(context)
     }
 }

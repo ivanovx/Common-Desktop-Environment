@@ -1,125 +1,69 @@
 import CCairo
 import CX11
+import MotifControls
+import MotifGraphics
+import MotifX11
 
+/// f.version: "About dtwm".
 final class VersionDialog {
-    private let display: OpaquePointer
-    private let root: Window
-    private let visual: UnsafeMutablePointer<Visual>
     private let width = 360
     private let height = 152
-    private(set) var window: Window = 0
+    private let blitter: XImageBlitter
+    private let root: Window
+    private let router: XEventRouter
+    private var surface: ControlWindow?
 
-    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>) {
-        self.display = display
+    init(blitter: XImageBlitter, root: Window, router: XEventRouter) {
+        self.blitter = blitter
         self.root = root
-        self.visual = visual
+        self.router = router
     }
 
     deinit { close() }
 
+    var window: Window { surface?.window ?? 0 }
+
+    private var closeButton: PixelRect { PixelRect(x: width - 92, y: height - 36, width: 76, height: 25) }
+
     func show(screenWidth: Int, screenHeight: Int) {
-        if window == 0 {
-            var attributes = XSetWindowAttributes()
-            attributes.override_redirect = 1
-            window = XCreateWindow(
-                display, root, 0, 0, UInt32(width), UInt32(height), 0, 0, X11WindowClass.inputOutput,
-                visual, 1 << 9, &attributes
+        if surface == nil {
+            let created = ControlWindow(
+                blitter: blitter, parent: root, width: width, height: height,
+                eventMask: XEventMask.buttonPress, router: router
             )
-            guard window != 0 else { return }
-            XSelectInput(display, window, (1 << 2) | (1 << 15))
+            guard created.isAlive else { return }
+            created.paint = { [unowned self] context in paint(context) }
+            surface = created
         }
-        XMoveWindow(
-            display, window,
-            Int32(max(8, (screenWidth - width) / 2)),
-            Int32(max(8, (screenHeight - height) / 2))
-        )
-        XMapRaised(display, window)
-        render()
+        surface?.move(x: max(8, (screenWidth - width) / 2), y: max(8, (screenHeight - height) / 2))
+        surface?.show()
+        surface?.commit()
     }
 
-    func render() {
-        guard window != 0,
-              let drawing = CairoXlibContext(
-                display: display, drawable: window, visual: visual,
-                width: Int32(width), height: Int32(height)
-              ) else { return }
-        let surface = drawing.surface
-        let context = drawing.context
-        cairo_set_source_rgb(context, 0.91, 0.92, 0.93)
-        cairo_paint(context)
-        cairo_set_source_rgb(context, 0.99, 0.99, 0.99)
-        cairo_rectangle(context, 1, 1, Double(width - 2), Double(height - 2))
-        cairo_set_line_width(context, 2)
-        cairo_stroke(context)
-        let gradient = cairo_pattern_create_linear(0, 0, 0, 30)
-        cairo_pattern_add_color_stop_rgb(gradient, 0, 0.50, 0.59, 0.69)
-        cairo_pattern_add_color_stop_rgb(gradient, 1, 0.32, 0.42, 0.54)
-        cairo_rectangle(context, 2, 2, Double(width - 4), 30)
-        cairo_set_source(context, gradient)
-        cairo_fill(context)
-        cairo_pattern_destroy(gradient)
-        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
-        cairo_set_font_size(context, 12)
-        cairo_set_source_rgb(context, 1, 1, 1)
-        "About dtwm".withCString {
-            cairo_move_to(context, 10, 21)
-            cairo_show_text(context, $0)
-        }
-        cairo_set_source_rgb(context, 0.18, 0.25, 0.32)
-        cairo_rectangle(context, 18, 50, 38, 38)
-        cairo_fill(context)
-        cairo_set_source_rgb(context, 0.91, 0.93, 0.95)
-        cairo_rectangle(context, 22, 54, 30, 30)
-        cairo_fill(context)
-        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
-        cairo_set_font_size(context, 15)
-        cairo_set_source_rgb(context, 0.20, 0.31, 0.42)
-        "dtwm".withCString {
-            cairo_move_to(context, 66, 66)
-            cairo_show_text(context, $0)
-        }
-        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL)
-        cairo_set_font_size(context, 11)
-        cairo_set_source_rgb(context, 0.18, 0.19, 0.20)
-        "Motif Window Manager 2.3.4 Release".withCString {
-            cairo_move_to(context, 66, 84)
-            cairo_show_text(context, $0)
-        }
-        drawCloseButton(context)
-        cairo_surface_flush(surface)
+    func render() { surface?.redraw() }
+
+    private func paint(_ context: OpaquePointer) {
+        Controls.dialogChrome(context, width: width, height: height, titleHeight: 30, title: "About dtwm")
+        let style = ControlStyle.standard
+        CairoDrawing.fill(context, PixelRect(x: 18, y: 50, width: 38, height: 38),
+                          .init(red: 0.18, green: 0.25, blue: 0.32))
+        CairoDrawing.fill(context, PixelRect(x: 22, y: 54, width: 30, height: 30),
+                          .init(red: 0.91, green: 0.93, blue: 0.95))
+        Controls.label(context, "dtwm", x: 66, y: 66, size: 15, bold: true,
+                       color: .init(red: 0.20, green: 0.31, blue: 0.42), style: style)
+        Controls.label(context, "Motif Window Manager 2.3.4 Release", x: 66, y: 84, size: 11,
+                       color: .init(red: 0.18, green: 0.19, blue: 0.20), style: style)
+        Controls.pushButton(context, closeButton, label: "Close", style: style)
     }
 
     func handleButton(x: Int, y: Int) -> Bool {
-        guard window != 0 else { return false }
-        if y >= height - 46 { close(); return true }
+        guard surface != nil else { return false }
+        if y >= height - 46 { close() }
         return true
     }
 
     func close() {
-        guard window != 0 else { return }
-        XDestroyWindow(display, window)
-        window = 0
-    }
-
-    private func drawCloseButton(_ context: OpaquePointer) {
-        let x = width - 92
-        let y = height - 36
-        let gradient = cairo_pattern_create_linear(0, Double(y), 0, Double(y + 25))
-        cairo_pattern_add_color_stop_rgb(gradient, 0, 0.98, 0.98, 0.98)
-        cairo_pattern_add_color_stop_rgb(gradient, 1, 0.82, 0.84, 0.86)
-        cairo_rectangle(context, Double(x), Double(y), 76, 25)
-        cairo_set_source(context, gradient)
-        cairo_fill_preserve(context)
-        cairo_pattern_destroy(gradient)
-        cairo_set_source_rgb(context, 0.44, 0.46, 0.48)
-        cairo_set_line_width(context, 1)
-        cairo_stroke(context)
-        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
-        cairo_set_font_size(context, 11)
-        cairo_set_source_rgb(context, 0.16, 0.17, 0.18)
-        "Close".withCString {
-            cairo_move_to(context, Double(x + 24), Double(y + 16))
-            cairo_show_text(context, $0)
-        }
+        surface?.destroy()
+        surface = nil
     }
 }

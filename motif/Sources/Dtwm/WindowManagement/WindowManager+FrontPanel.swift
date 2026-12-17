@@ -1,0 +1,82 @@
+import CX11
+import MotifGraphics
+import MotifX11
+import DtwmCore
+import Foundation
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+// Built-in front panel integration.
+extension WindowManager {
+    func frontPanelTasks() -> [FrontPanel.WindowTask] {
+        clientListOrder.compactMap { client in
+            guard let managed = windows[client], managed.showsInTaskbar else { return nil }
+            return FrontPanel.WindowTask(
+                window: client, title: managed.minimized ? "· \(managed.title)" : managed.title,
+                active: managed.active, minimized: managed.minimized
+            )
+        }
+    }
+
+    func setupFrontPanel() {
+        guard applicationIdentity == "dtwm", resources.useFrontPanel else { return }
+        let panel = FrontPanel(display: display, root: root, visual: visual, screen: screen, blitter: blitter)
+        frontPanel = panel
+        let windowTypes = [Int(netWmWindowTypeDock)]
+        windowTypes.withUnsafeBufferPointer { buffer in
+            _ = XChangeProperty(
+                display, panel.window, netWmWindowType, Atom(4), 32, 0,
+                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
+                Int32(buffer.count)
+            )
+        }
+        let screenWidth = Int(XDisplayWidth(display, screen))
+        let strut = [0, 0, 0, panel.height]
+        let partial = [0, 0, 0, panel.height, 0, 0, 0, 0, 0, 0, 0, screenWidth - 1]
+        for (propertyName, values) in [("_NET_WM_STRUT", strut), ("_NET_WM_STRUT_PARTIAL", partial)] {
+            let property = XInternAtom(display, propertyName, 0)
+            values.withUnsafeBufferPointer { buffer in
+                _ = XChangeProperty(
+                    display, panel.window, property, Atom(6), 32, 0,
+                    buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
+                    Int32(buffer.count)
+                )
+            }
+        }
+        loadApplicationCatalog()
+        panel.show(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current
+        )
+        registerDesktopWindow(panel.window)
+    }
+
+    func handleFrontPanelButtonPress(_ event: XButtonEvent) -> Bool {
+        guard let frontPanel, frontPanel.containsWindow(event.window) else { return false }
+        guard let control = frontPanel.control(at: Int(event.x), y: Int(event.y), in: event.window) else {
+            return true
+        }
+        switch control {
+        case .rootMenu:
+            toggleLaunchMenu(time: event.time)
+        case .version:
+            execute(.version, for: nil, timestamp: event.time)
+        case .workspace(let index):
+            selectWorkspace(index)
+        case .window(let client):
+            if let managed = windows[client] { activate(managed, timestamp: event.time) }
+        case .clock:
+            break
+        case .launch(let command):
+            launch(command)
+        case .subpanel(let controls):
+            frontPanel.showSubpanel(controls, anchorX: Int(event.x_root))
+        case .none:
+            break
+        }
+        return true
+    }
+}

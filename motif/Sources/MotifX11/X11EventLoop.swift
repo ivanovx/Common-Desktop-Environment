@@ -1,0 +1,130 @@
+import CX11
+import Foundation
+#if canImport(Glibc)
+import Glibc
+#endif
+
+/// Swift equivalent of XtAppNextEvent/XtDispatchEvent for non-widget Xlib
+/// windows.
+///
+/// Each iteration has three phases:
+/// 1. dispatch: drain events already read from the socket, collapsing runs
+///    of MotionNotify for the same window into the newest one (a 1000 Hz
+///    mouse would otherwise trigger one move/resize per hardware sample).
+///    Requests produced while dispatching are *not* flushed per event;
+///    XPending() would flush the output buffer on every call and turn one
+///    batch into hundreds of small writes;
+/// 2. commit: `onBatchEnd` repaints invalidated widgets, publishes coalesced
+///    properties and flushes the connection once;
+/// 3. wait: poll() on the X connection, extra descriptors (XSMP) and the
+///    worker mailbox until the next timer deadline. Nothing wakes an idle
+///    client.
+public final class X11EventLoop {
+    /// An additional descriptor serviced by the loop. `service` returns
+    /// false when the descriptor is dead and must no longer be polled.
+    public struct Source {
+        public let fileDescriptor: Int32
+        public let service: () -> Bool
+
+        public init(fileDescriptor: Int32, service: @escaping () -> Bool) {
+            self.fileDescriptor = fileDescriptor
+            self.service = service
+        }
+    }
+
+    private enum QueueMode {
+        static let alreadyQueued: Int32 = 0
+        static let afterReading: Int32 = 1
+    }
+
+    private let maximumEventsPerBatch = 256
+    private let display: OpaquePointer
+    private let dispatch: (inout XEvent) -> Void
+    private var sources: [Source]
+    private let scheduler: TimerScheduler
+    private let mailbox: MainThreadMailbox
+
+    public init(display: OpaquePointer, sources: [Source] = [],
+                scheduler: TimerScheduler, mailbox: MainThreadMailbox,
+                dispatch: @escaping (inout XEvent) -> Void) {
+        self.display = display
+        self.dispatch = dispatch
+        self.sources = sources
+        self.scheduler = scheduler
+        self.mailbox = mailbox
+    }
+
+    public func run(while shouldContinue: () -> Bool, onBatchEnd: () -> Void = {}) {
+        while shouldContinue() {
+            var handledEvents = 0
+            // Read whatever the server already sent, without flushing.
+            while handledEvents < maximumEventsPerBatch
+                    && XEventsQueued(display, QueueMode.afterReading) > 0 {
+                var event = XEvent()
+                XNextEvent(display, &event)
+                if event.type == XEventKind.motionNotify { collapseMotion(into: &event) }
+                dispatch(&event)
+                handledEvents += 1
+            }
+            if handledEvents == maximumEventsPerBatch {
+                // Under an event flood wait() is skipped; keep worker
+                // results flowing anyway.
+                mailbox.drain()
+            }
+            scheduler.fireDue()
+            onBatchEnd()
+            guard shouldContinue() else { break }
+            // XPending flushes once per batch and reports events that
+            // arrived while committing.
+            if XPending(display) == 0 { wait() }
+        }
+    }
+
+    /// Replace `event` by later MotionNotify events for the same window as
+    /// long as they are next in the queue. Event order is preserved: any
+    /// other event type stops the merge.
+    private func collapseMotion(into event: inout XEvent) {
+        while XEventsQueued(display, QueueMode.afterReading) > 0 {
+            var next = XEvent()
+            XPeekEvent(display, &next)
+            guard next.type == XEventKind.motionNotify, next.xmotion.window == event.xmotion.window else { return }
+            XNextEvent(display, &event)
+        }
+    }
+
+    private func wait() {
+        var descriptors = [pollfd(fd: XConnectionNumber(display), events: Int16(POLLIN), revents: 0)]
+        let mailboxIndex: Int?
+        if let descriptor = mailbox.fileDescriptor {
+            mailboxIndex = descriptors.count
+            descriptors.append(pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0))
+        } else {
+            mailboxIndex = nil
+        }
+        let firstSource = descriptors.count
+        for source in sources {
+            descriptors.append(pollfd(fd: source.fileDescriptor, events: Int16(POLLIN), revents: 0))
+        }
+        let timeout: Int32
+        if let deadline = scheduler.nextDeadline {
+            let milliseconds = (deadline.timeIntervalSinceNow * 1_000).rounded(.up)
+            timeout = Int32(max(0, min(milliseconds, 60_000)))
+        } else {
+            timeout = -1
+        }
+        let ready = poll(&descriptors, nfds_t(descriptors.count), timeout)
+        guard ready > 0 else { return }
+        if let mailboxIndex, descriptors[mailboxIndex].revents != 0 {
+            mailbox.drain()
+        }
+        let readyMask = Int16(POLLIN | POLLERR | POLLHUP | POLLNVAL)
+        var dead: [Int32] = []
+        for (offset, source) in sources.enumerated()
+        where descriptors[firstSource + offset].revents & readyMask != 0 {
+            // A dead connection reports HUP forever: drop it as soon as its
+            // owner reports EOF, or the loop would spin.
+            if !source.service() { dead.append(source.fileDescriptor) }
+        }
+        if !dead.isEmpty { sources.removeAll { dead.contains($0.fileDescriptor) } }
+    }
+}

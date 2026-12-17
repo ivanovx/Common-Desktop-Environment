@@ -1,4 +1,5 @@
-import DtPanelX11
+import CCairo
+import CX11
 import DtPanelCore
 import Foundation
 
@@ -22,6 +23,8 @@ final class XCanvas {
     private(set) var backing: Pixmap = 0
     private(set) var width = 1
     private(set) var height = 1
+    /// Cairo surface over `backing`, recreated when the buffer is replaced.
+    private var cairoSurface: OpaquePointer?
 
     init?(display: OpaquePointer) {
         self.display = display
@@ -45,6 +48,7 @@ final class XCanvas {
     func close() {
         guard !isClosed else { return }
         isClosed = true
+        releaseCairo()
         if let gc { XFreeGC(display, gc); self.gc = nil }
         if backing != 0 { XFreePixmap(display, backing); backing = 0 }
         if let font { XFreeFont(display, font); self.font = nil }
@@ -95,10 +99,33 @@ final class XCanvas {
         let newHeight = max(h, 1)
         let replacement = XCreatePixmap(display, window, UInt32(newWidth), UInt32(newHeight), UInt32(depth))
         guard replacement != 0 else { return }
+        releaseCairo()
         if backing != 0 { XFreePixmap(display, backing) }
         backing = replacement
         width = newWidth
         height = newHeight
+    }
+
+    /// Draws with Cairo into the back buffer, between the Xlib primitives.
+    /// The shared Motif painters (Launch button, LCD clock) use this, so
+    /// the panel matches dtwm's built-in one pixel for pixel.
+    func withCairo(_ body: (OpaquePointer) -> Void) {
+        guard !isClosed, backing != 0 else { return }
+        if cairoSurface == nil {
+            cairoSurface = cairo_xlib_surface_create(display, backing, visual, Int32(width), Int32(height))
+        }
+        guard let surface = cairoSurface, let context = cairo_create(surface) else { return }
+        body(context)
+        cairo_destroy(context)
+        cairo_surface_flush(surface)
+    }
+
+    private func releaseCairo() {
+        if let cairoSurface {
+            cairo_surface_finish(cairoSurface)
+            cairo_surface_destroy(cairoSurface)
+        }
+        cairoSurface = nil
     }
 
     func present() {

@@ -1,6 +1,10 @@
 import CCairo
 import CX11
+import MotifControls
+import MotifGraphics
+import MotifX11
 
+/// f.workspace_presence: choose the workspaces a window occupies.
 final class WorkspacePresenceDialog {
     enum Result {
         case cancel
@@ -8,14 +12,14 @@ final class WorkspacePresenceDialog {
         case pending
     }
 
-    private let display: OpaquePointer
-    private let root: Window
-    private let visual: UnsafeMutablePointer<Visual>
     private let width = 300
     private let titleHeight = 28
     private let rowHeight = 24
     private let footerHeight = 48
-    private var window: Window = 0
+    private let blitter: XImageBlitter
+    private let root: Window
+    private let router: XEventRouter
+    private var surface: ControlWindow?
     private var title = ""
     private var names: [String] = []
     private var current = 0
@@ -25,15 +29,21 @@ final class WorkspacePresenceDialog {
     private var visibleRows = 1
     private var height = 0
 
-    init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>) {
-        self.display = display
+    init(blitter: XImageBlitter, root: Window, router: XEventRouter) {
+        self.blitter = blitter
         self.root = root
-        self.visual = visual
+        self.router = router
     }
 
     deinit { close() }
 
-    var windowID: Window { window }
+    var windowID: Window { surface?.window ?? 0 }
+
+    private var listTop: Int { titleHeight + 38 }
+    private var listRect: PixelRect {
+        PixelRect(x: 0, y: listTop, width: width, height: visibleRows * rowHeight)
+    }
+    private var allRow: PixelRect { PixelRect(x: 8, y: 38, width: width - 16, height: 24) }
 
     func show(
         title: String,
@@ -55,107 +65,68 @@ final class WorkspacePresenceDialog {
         height = titleHeight + 58 + visibleRows * rowHeight + footerHeight
         firstVisible = min(max(0, firstVisible), max(names.count - visibleRows, 0))
 
-        if window == 0 {
-            var attributes = XSetWindowAttributes()
-            attributes.override_redirect = 1
-            window = XCreateWindow(
-                display, root, 0, 0, UInt32(width), UInt32(height), 0, 0, X11WindowClass.inputOutput,
-                visual, 1 << 9, &attributes
+        if surface == nil {
+            let created = ControlWindow(
+                blitter: blitter, parent: root, width: width, height: height,
+                eventMask: XEventMask.buttonPress, router: router
             )
-            guard window != 0 else { return }
-            XSelectInput(display, window, (1 << 2) | (1 << 15))
+            guard created.isAlive else { return }
+            created.paint = { [unowned self] context in paint(context) }
+            surface = created
         } else {
-            XResizeWindow(display, window, UInt32(width), UInt32(height))
+            surface?.resize(width: width, height: height)
         }
-        let positionX = max(8, min(x, screenWidth - width - 8))
-        let positionY = max(8, min(y, screenHeight - height - 8))
-        XMoveWindow(display, window, Int32(positionX), Int32(positionY))
-        XMapRaised(display, window)
-        render()
+        surface?.move(x: max(8, min(x, screenWidth - width - 8)), y: max(8, min(y, screenHeight - height - 8)))
+        surface?.show()
+        surface?.redraw()
     }
 
-    func render() {
-        guard window != 0,
-              let drawing = CairoXlibContext(
-                display: display, drawable: window, visual: visual,
-                width: Int32(width), height: Int32(height)
-              ) else { return }
-        let surface = drawing.surface
-        let context = drawing.context
+    func render() { surface?.redraw() }
 
-        cairo_set_source_rgb(context, 0.91, 0.92, 0.93)
-        cairo_paint(context)
-        cairo_set_source_rgb(context, 0.99, 0.99, 0.99)
-        cairo_rectangle(context, 1, 1, Double(width - 2), Double(height - 2))
-        cairo_set_line_width(context, 2)
-        cairo_stroke(context)
+    private func paint(_ context: OpaquePointer) {
+        let style = ControlStyle.standard
+        Controls.dialogChrome(context, width: width, height: height, titleHeight: titleHeight, title: title)
+        Controls.checkBox(context, x: 14, y: 43, checked: allSelected)
+        Controls.label(context, "All workspaces", x: 34, y: 56, size: 12, color: style.listText)
 
-        let titleGradient = cairo_pattern_create_linear(0, 0, 0, Double(titleHeight))
-        cairo_pattern_add_color_stop_rgb(titleGradient, 0, 0.50, 0.59, 0.69)
-        cairo_pattern_add_color_stop_rgb(titleGradient, 1, 0.32, 0.42, 0.54)
-        cairo_rectangle(context, 2, 2, Double(width - 4), Double(titleHeight))
-        cairo_set_source(context, titleGradient)
-        cairo_fill(context)
-        cairo_pattern_destroy(titleGradient)
-
-        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
-        cairo_set_font_size(context, 12)
-        cairo_set_source_rgb(context, 1, 1, 1)
-        title.withCString {
-            cairo_move_to(context, 10, 20)
-            cairo_show_text(context, $0)
-        }
-
-        drawCheck(context, x: 14, y: 43, isSet: allSelected)
-        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL)
-        cairo_set_font_size(context, 12)
-        cairo_set_source_rgb(context, 0.14, 0.15, 0.16)
-        "All workspaces".withCString {
-            cairo_move_to(context, 34, 56)
-            cairo_show_text(context, $0)
-        }
-
-        let listTop = titleHeight + 38
+        CairoDrawing.font(context, style.fontFamily, size: 12)
         for row in 0..<visibleRows {
             let index = firstVisible + row
             guard names.indices.contains(index) else { continue }
             let y = listTop + row * rowHeight
             if index == current {
-                cairo_set_source_rgb(context, 0.87, 0.89, 0.91)
-                cairo_rectangle(context, 8, Double(y), Double(width - 16), Double(rowHeight))
-                cairo_fill(context)
+                CairoDrawing.fill(context, PixelRect(x: 8, y: y, width: width - 16, height: rowHeight),
+                                  style.rowHighlight)
             }
-            drawCheck(context, x: 14, y: Double(y + 5), isSet: selected.contains(index))
-            cairo_set_source_rgb(context, 0.14, 0.15, 0.16)
+            Controls.checkBox(context, x: 14, y: Double(y + 5), checked: selected.contains(index))
+            CairoDrawing.setSource(context, style.listText)
             cairo_save(context)
             cairo_rectangle(context, 34, Double(y), Double(width - 48), Double(rowHeight))
             cairo_clip(context)
-            names[index].withCString {
-                cairo_move_to(context, 34, Double(y + 16))
-                cairo_show_text(context, $0)
-            }
+            CairoDrawing.showText(context, names[index], x: 34, y: Double(y + 16))
             cairo_restore(context)
         }
 
         let footerY = Double(height - footerHeight)
-        cairo_set_source_rgb(context, 0.69, 0.71, 0.73)
-        cairo_move_to(context, 8, footerY)
-        cairo_line_to(context, Double(width - 8), footerY)
-        cairo_stroke(context)
-        drawButton(context, label: "Cancel", x: width - 178, y: height - 38, buttonWidth: 76)
-        drawButton(context, label: "OK", x: width - 92, y: height - 38, buttonWidth: 76)
-        cairo_surface_flush(surface)
+        Controls.horizontalRule(context, x: 8, y: footerY, width: Double(width - 16), color: style.divider)
+        Controls.pushButton(context, PixelRect(x: width - 178, y: height - 38, width: 76, height: 25), label: "Cancel")
+        Controls.pushButton(context, PixelRect(x: width - 92, y: height - 38, width: 76, height: 25), label: "OK")
+    }
+
+    /// Toggling or scrolling only repaints the check marks/list.
+    private func selectionChanged() {
+        surface?.invalidate(allRow)
+        surface?.invalidate(listRect)
+        surface?.commit()
     }
 
     func handleButton(button: UInt32, x: Int, y: Int) -> Result {
-        if button == 4 {
-            firstVisible = max(0, firstVisible - 1)
-            render()
-            return .pending
-        }
-        if button == 5 {
-            firstVisible = min(max(names.count - visibleRows, 0), firstVisible + 1)
-            render()
+        if button == 4 || button == 5 {
+            let previous = firstVisible
+            firstVisible = button == 4
+                ? max(0, firstVisible - 1)
+                : min(max(names.count - visibleRows, 0), firstVisible + 1)
+            if firstVisible != previous { surface?.redraw(listRect) }
             return .pending
         }
         guard button == 1 else { return .pending }
@@ -168,12 +139,12 @@ final class WorkspacePresenceDialog {
             selected = allSelected
                 ? Set(names.indices)
                 : Set(names.indices.contains(current) ? [current] : [])
-            render()
+            selectionChanged()
             return .pending
         }
-        let row = (y - (titleHeight + 38)) / rowHeight
+        let row = (y - listTop) / rowHeight
         let index = firstVisible + row
-        guard y >= titleHeight + 38, row >= 0, row < visibleRows, names.indices.contains(index) else {
+        guard y >= listTop, row >= 0, row < visibleRows, names.indices.contains(index) else {
             return .pending
         }
         if selected.contains(index) {
@@ -182,51 +153,12 @@ final class WorkspacePresenceDialog {
             selected.insert(index)
         }
         allSelected = selected.count == names.count
-        render()
+        selectionChanged()
         return .pending
     }
 
     func close() {
-        guard window != 0 else { return }
-        XDestroyWindow(display, window)
-        window = 0
-    }
-
-    private func drawCheck(_ context: OpaquePointer, x: Double, y: Double, isSet: Bool) {
-        cairo_set_source_rgb(context, 0.99, 0.99, 0.99)
-        cairo_rectangle(context, x, y, 14, 14)
-        cairo_fill_preserve(context)
-        cairo_set_source_rgb(context, 0.42, 0.44, 0.46)
-        cairo_set_line_width(context, 1)
-        cairo_stroke(context)
-        guard isSet else { return }
-        cairo_set_source_rgb(context, 0.22, 0.32, 0.42)
-        cairo_set_line_width(context, 2)
-        cairo_move_to(context, x + 3, y + 7)
-        cairo_line_to(context, x + 6, y + 10)
-        cairo_line_to(context, x + 12, y + 3)
-        cairo_stroke(context)
-    }
-
-    private func drawButton(_ context: OpaquePointer, label: String, x: Int, y: Int, buttonWidth: Int) {
-        let gradient = cairo_pattern_create_linear(0, Double(y), 0, Double(y + 25))
-        cairo_pattern_add_color_stop_rgb(gradient, 0, 0.98, 0.98, 0.98)
-        cairo_pattern_add_color_stop_rgb(gradient, 1, 0.82, 0.84, 0.86)
-        cairo_rectangle(context, Double(x), Double(y), Double(buttonWidth), 25)
-        cairo_set_source(context, gradient)
-        cairo_fill_preserve(context)
-        cairo_pattern_destroy(gradient)
-        cairo_set_source_rgb(context, 0.44, 0.46, 0.48)
-        cairo_set_line_width(context, 1)
-        cairo_stroke(context)
-        cairo_select_font_face(context, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
-        cairo_set_font_size(context, 11)
-        var extents = cairo_text_extents_t()
-        label.withCString { cairo_text_extents(context, $0, &extents) }
-        cairo_set_source_rgb(context, 0.16, 0.17, 0.18)
-        label.withCString {
-            cairo_move_to(context, Double(x) + (Double(buttonWidth) - extents.width) / 2, Double(y + 16))
-            cairo_show_text(context, $0)
-        }
+        surface?.destroy()
+        surface = nil
     }
 }

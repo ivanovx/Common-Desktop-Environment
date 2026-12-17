@@ -20,8 +20,8 @@ public struct MotifWindowPolicy: Equatable, Sendable {
     private static let minimizeDecoration = 1 << 5
     private static let maximizeDecoration = 1 << 6
 
-    private let functions: Int
-    private let decorations: Int
+    private var functions: Int
+    private var decorations: Int
     private let frameBorderWidth: Int?
     private let resizeBorderWidth: Int?
     public let inputMode: MotifInputMode
@@ -167,5 +167,34 @@ public struct MotifWindowPolicy: Equatable, Sendable {
             }
         }
         return (sawValid ? result : all, invalid)
+    }
+}
+
+extension MotifWindowPolicy {
+    /// Applies EWMH _NET_WM_WINDOW_TYPE semantics on top of the Motif hints:
+    /// undecorated types lose the frame, dialog-like types lose iconify and
+    /// maximize (as Motif does for transients).
+    public func applying(windowType: EwmhWindowType) -> MotifWindowPolicy {
+        var copy = self
+        if !windowType.isDecorated {
+            copy.decorations = 0
+        }
+        if windowType.isDialogLike {
+            copy.functions &= ~(Self.minimize | Self.maximize)
+            copy.decorations &= ~(Self.minimizeDecoration | Self.maximizeDecoration)
+        }
+        if !windowType.isUserMovable {
+            copy.functions &= ~(Self.move | Self.resize)
+            copy.decorations &= ~Self.resizeHandle
+        }
+        return copy
+    }
+
+    /// _NET_WM_STATE_FULLSCREEN: no frame at all; functions are kept so the
+    /// window can still be closed or restored from the window menu keys.
+    public var fullscreen: MotifWindowPolicy {
+        var copy = self
+        copy.decorations = 0
+        return copy
     }
 }

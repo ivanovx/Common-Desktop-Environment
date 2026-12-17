@@ -1,0 +1,5 @@
+module CXext [system] {
+    header "shim.h"
+    link "Xext"
+    export *
+}

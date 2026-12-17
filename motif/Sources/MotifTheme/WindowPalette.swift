@@ -16,7 +16,7 @@ public struct RGBColor: Equatable, Sendable {
     }
 }
 
-public struct WindowPalette: Sendable {
+public struct WindowPalette: Equatable, Sendable {
     public let activeTop: RGBColor
     public let activeBottom: RGBColor
     public let inactiveTop: RGBColor
