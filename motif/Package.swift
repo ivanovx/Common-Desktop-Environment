@@ -67,6 +67,6 @@ let package = Package(
                 .product(name: "DtPanelCore", package: "dtpanel-swift"),
             ]
         ),
-        .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CEXrm"]),
+        .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CEXrm"], exclude: ["Fixtures"]),
     ]
 )

@@ -1,5 +1,20 @@
 import Foundation
 
+public struct MwmFeedbackOptions: OptionSet, Sendable {
+    public let rawValue: UInt32
+
+    public init(rawValue: UInt32) { self.rawValue = rawValue }
+
+    public static let behavior = Self(rawValue: 1 << 0)
+    public static let move = Self(rawValue: 1 << 1)
+    public static let placement = Self(rawValue: 1 << 2)
+    public static let resize = Self(rawValue: 1 << 3)
+    public static let restart = Self(rawValue: 1 << 4)
+    public static let quit = Self(rawValue: 1 << 5)
+    public static let kill = Self(rawValue: 1 << 6)
+    public static let all: Self = [.behavior, .move, .placement, .resize, .restart, .quit, .kill]
+}
+
 public struct MwmResources: Sendable {
     public enum FocusPolicy: String, Sendable {
         case explicit
@@ -42,7 +57,8 @@ public struct MwmResources: Sendable {
     public var iconAutoPlace = true
     public var useIconBox = false
     public var moveOpaque = true
-    public var showFeedback = true
+    public var showFeedbackOptions = MwmFeedbackOptions.all
+    public var showFeedback: Bool { !showFeedbackOptions.isEmpty }
     public var limitResize = true
     public var resizeCursors = true
     public var lowerOnIconify = true
@@ -56,7 +72,7 @@ public struct MwmResources: Sendable {
     public var buttonBindings = "DefaultButtonBindings"
     public var bitmapDirectory: String?
     public var iconPlacement = "left bottom"
-    public var iconPlacementMargin = 0
+    public var iconPlacementMargin = -1
     public var maximumMaximumSize: (width: Int, height: Int)?
     public var iconImageMinimum: (width: Int, height: Int)? = (16, 16)
     public var iconImageMaximum: (width: Int, height: Int)? = (50, 50)
@@ -109,6 +125,7 @@ public struct MwmResources: Sendable {
     public var backdropDirectories: String?
     public var blinkOnExec = false
     public var cleanText = true
+    public var saveUnder = false
     public var cppCommand: String?
     public var fadeNormalIcon = false
     public var frameExternalShadowWidth = 0
@@ -137,7 +154,11 @@ public struct MwmResources: Sendable {
     public var matteWidth = 0
     public var usePPosition = "nonzero"
     public var workspaceCount = 4
+    public private(set) var workspaceCountSpecified = false
     public var workspaceList: [String] = []
+    public var effectiveWorkspaceCount: Int {
+        workspaceCountSpecified || workspaceList.isEmpty ? workspaceCount : workspaceList.count
+    }
     public var helpDirectory: String?
     /// Retains recognized MWM resources whose rendering/runtime behavior is pending.
     public var additionalResources: [String: String] = [:]
@@ -158,6 +179,7 @@ public struct MwmResources: Sendable {
         applicationName: String? = nil,
         applicationIdentity: String? = nil
     ) {
+        diagnostics.append(contentsOf: database.diagnostics)
         let applications = [("mwm", "Mwm"), ("dtwm", "Dtwm")]
             .filter { applicationIdentity == nil || $0.0 == applicationIdentity }
         for (application, applicationClass) in applications {
@@ -194,7 +216,17 @@ public struct MwmResources: Sendable {
                             names: componentNames + [resource],
                             classes: componentClasses + [className]
                         ) else { continue }
-                        additionalResources["\(component).\(resource.lowercased())"] = value
+                        let convertedValue: String
+                        if resource.lowercased() == "saveunder" {
+                            guard let saveUnder = Self.parseBoolean(value.trimmingCharacters(in: .whitespaces).lowercased()) else {
+                                diagnostics.append("resource '\(component).saveUnder' has invalid value '\(value)'; expected a boolean")
+                                continue
+                            }
+                            convertedValue = saveUnder ? "true" : "false"
+                        } else {
+                            convertedValue = value
+                        }
+                        additionalResources["\(component).\(resource.lowercased())"] = convertedValue
                         if component == "icon" {
                             guard let iconName = [
                                 "background": "iconimagebackground",
@@ -297,6 +329,11 @@ public struct MwmResources: Sendable {
         // remain compatible and callers can inspect them through value(_:).
         "geometry", "subpanelDecoration", "subpanelResources", "image", "imageType",
         "imageBackground", "imageForeground", "colorSetId",
+        // Standard Xt command-line resources consumed by the legacy mwm
+        // executable. They are retained for shell compatibility even when
+        // the corresponding top-level Xt shell is absent in this Xlib port.
+        "iconic", "reverseVideo", "synchronous", "selectionTimeout",
+        "xnllanguage", "borderColor", "borderWidth",
     ]
 
     private static let appearanceResources = [
@@ -331,7 +368,7 @@ public struct MwmResources: Sendable {
             guard let flag else { invalid("a boolean") ; return }
             target = flag
         }
-        func set(_ target: inout Int, minimum: Int = 0) {
+        func set(_ target: inout Int, minimum: Int = Int.min) {
             guard let number, number >= minimum else {
                 invalid("an integer >= \(minimum)")
                 return
@@ -366,17 +403,10 @@ public struct MwmResources: Sendable {
         case "useiconbox": set(&useIconBox)
         case "moveopaque": set(&moveOpaque)
         case "showfeedback":
-            // Motif also accepts a list of feedback kinds, e.g. "behavior move"; "all" enables it.
-            if let flag {
-                showFeedback = flag
-            } else if lower == "all" {
-                showFeedback = true
-            } else if lower == "none" {
-                showFeedback = false
-            } else if lower.split(whereSeparator: { $0.isWhitespace }).contains(where: {
-                !["behavior", "move", "resize", "kill", "quit", "restart", "workspace", "all", "none"].contains($0)
-            }) {
-                invalid("a feedback policy list")
+            let parsed = Self.parseFeedbackOptions(value)
+            showFeedbackOptions = parsed.options
+            if !parsed.invalid.isEmpty {
+                diagnostics.append("resource '\(name)' has unknown feedback tokens: \(parsed.invalid.joined(separator: ", ")); using recognized tokens")
             }
         case "limitresize": set(&limitResize)
         case "resizecursors": set(&resizeCursors)
@@ -393,12 +423,28 @@ public struct MwmResources: Sendable {
         case "buttonbindings": buttonBindings = value
         case "bitmapdirectory": bitmapDirectory = Self.expandPath(value)
         case "iconplacement":
-            let tokens = lower.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-            let valid = Set(["left", "right", "top", "bottom", "tight"])
-            let axes = tokens.filter { ["left", "right", "top", "bottom"].contains($0) }
-            let invalidTokens = tokens.filter { !valid.contains($0) }
+            var primary: String?
+            var secondary: String?
+            var tight = false
+            var invalidTokens: [String] = []
+            for token in lower.split(whereSeparator: { $0.isWhitespace }).map(String.init) {
+                if token == "tight" { tight = true; continue }
+                guard ["left", "right", "top", "bottom"].contains(token) else {
+                    invalidTokens.append(token)
+                    continue
+                }
+                if primary == nil {
+                    primary = token
+                } else if secondary == nil,
+                          Set(["left", "right"]).contains(primary!) != Set(["left", "right"]).contains(token) {
+                    secondary = token
+                }
+            }
             if !invalidTokens.isEmpty { invalid("icon placement tokens left/right/top/bottom/tight") }
-            iconPlacement = axes.isEmpty ? "left bottom" : lower
+            if primary == nil { tight = false }
+            let first = primary ?? "left"
+            let second = secondary ?? (Set(["left", "right"]).contains(first) ? "bottom" : "left")
+            iconPlacement = ([first, second] + (tight ? ["tight"] : [])).joined(separator: " ")
         case "iconplacementmargin": set(&iconPlacementMargin)
         case "movethreshold": set(&moveThreshold)
         case "doubleclicktime": set(&doubleClickTime)
@@ -455,6 +501,7 @@ public struct MwmResources: Sendable {
         case "backdropdirectories": backdropDirectories = value
         case "blinkonexec": set(&blinkOnExec)
         case "cleantext": set(&cleanText)
+        case "saveunder": set(&saveUnder)
         case "cppcommand": cppCommand = value
         case "fadenormalicon": set(&fadeNormalIcon)
         case "frameexternalshadowwidth": set(&frameExternalShadowWidth)
@@ -490,7 +537,13 @@ public struct MwmResources: Sendable {
         case "usepposition":
             if ["on", "off", "nonzero"].contains(lower) { usePPosition = lower }
             else { invalid("on, off, or nonzero") }
-        case "workspacecount": set(&workspaceCount, minimum: 1)
+        case "workspacecount":
+            guard let number, number >= 1 else {
+                invalid("an integer >= 1")
+                return
+            }
+            workspaceCount = number
+            workspaceCountSpecified = true
         case "workspacelist":
             workspaceList = value.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
         case "helpdirectory": helpDirectory = Self.expandPath(value)
@@ -524,6 +577,39 @@ public struct MwmResources: Sendable {
         case "false", "no", "off", "0": return false
         default: return nil
         }
+    }
+
+    private static func parseFeedbackOptions(_ value: String) -> (options: MwmFeedbackOptions, invalid: [String]) {
+        let tokens = value.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !tokens.isEmpty else { return (.all, [""]) }
+        var options: MwmFeedbackOptions = tokens[0].hasPrefix("-") ? .all : []
+        var add = true
+        var sawRecognized = false
+        var invalid: [String] = []
+        for rawToken in tokens {
+            var token = rawToken
+            if token == "+" { add = true; continue }
+            if token == "-" { add = false; continue }
+            if token.hasPrefix("+") { add = true; token.removeFirst() }
+            else if token.hasPrefix("-") { add = false; token.removeFirst() }
+            let option: MwmFeedbackOptions
+            switch token.lowercased() {
+            case "all": option = .all
+            case "behavior": option = .behavior
+            case "kill": option = .kill
+            case "move": option = .move
+            case "none": sawRecognized = true; continue
+            case "placement": option = .placement
+            case "quit": option = .quit
+            case "resize": option = .resize
+            case "restart": option = .restart
+            default: invalid.append(rawToken); continue
+            }
+            sawRecognized = true
+            if add { options.formUnion(option) } else { options.subtract(option) }
+        }
+        if !sawRecognized { return (.all, invalid.isEmpty ? [value] : invalid) }
+        return (options, invalid)
     }
 
     private static func parseSize(_ value: String) -> (width: Int, height: Int)? {

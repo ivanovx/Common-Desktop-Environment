@@ -1,4 +1,5 @@
 import CX11
+import DtwmCore
 import Dispatch
 import Foundation
 #if canImport(Glibc)
@@ -7,120 +8,17 @@ import Glibc
 import Darwin
 #endif
 
-private struct Options {
-    var displayName: String?
-    var showHelp = false
-    var showVersion = false
-    var multiScreen = false
-    var screens: [Int32]?
-    var screenNames: [String]?
-    var instanceName: String?
-    var commandLineResources: [String] = []
-    var synchronous = false
-
-    static func parse(_ arguments: [String], applicationIdentity: String) throws -> Options {
-        var options = Options()
-        var index = 0
-        while index < arguments.count {
-            switch arguments[index] {
-            case "--display", "-display":
-                index += 1
-                guard index < arguments.count else {
-                    throw CLIError.message("--display requires an X11 display name")
-                }
-                options.displayName = arguments[index]
-            case "--multiscreen", "-multiscreen":
-                options.multiScreen = true
-            case "--screens":
-                index += 1
-                var values: [Int32] = []
-                while index < arguments.count, !arguments[index].hasPrefix("-"),
-                      let screen = Int32(arguments[index]) {
-                    values.append(screen)
-                    index += 1
-                }
-                guard !values.isEmpty else {
-                    throw CLIError.message("--screens requires one or more screen numbers")
-                }
-                options.screens = values
-                index -= 1
-            case "-screens":
-                index += 1
-                var names: [String] = []
-                while index < arguments.count, !arguments[index].hasPrefix("-") {
-                    names.append(arguments[index])
-                    index += 1
-                }
-                guard !names.isEmpty else {
-                    throw CLIError.message("-screens requires one or more screen names")
-                }
-                options.screenNames = names
-                options.multiScreen = true
-                index -= 1
-            case "-h", "--help", "-help":
-                options.showHelp = true
-            case "-version", "--version":
-                options.showVersion = true
-            case "-name":
-                index += 1
-                guard index < arguments.count else {
-                    throw CLIError.message("-name requires an application instance name")
-                }
-                options.instanceName = arguments[index]
-            case "-xrm":
-                index += 1
-                guard index < arguments.count else {
-                    throw CLIError.message("-xrm requires a resource specification")
-                }
-                options.commandLineResources.append(arguments[index])
-            case "-bg", "-background", "-fg", "-foreground":
-                let option = arguments[index]
-                index += 1
-                guard index < arguments.count else {
-                    throw CLIError.message("\(option) requires a value")
-                }
-                let resource = option == "-bg" || option == "-background" ? "background" : "foreground"
-                options.commandLineResources.append("\(applicationIdentity)*\(resource): \(arguments[index])")
-            case "-synchronous":
-                options.synchronous = true
-            case "-iconic", "-rv", "-reverse", "+rv":
-                break
-            case "-geometry", "-bd", "-bordercolor", "-bw", "-borderwidth",
-                 "-fn", "-font", "-xnllanguage", "-selectionTimeout":
-                let option = arguments[index]
-                index += 1
-                guard index < arguments.count else {
-                    throw CLIError.message("\(option) requires a value")
-                }
-            default:
-                throw CLIError.message("unknown option: \(arguments[index])")
-            }
-            index += 1
-        }
-        return options
-    }
-}
-
-private enum CLIError: Error, CustomStringConvertible {
-    case message(String)
-    var description: String {
-        if case .message(let value) = self { return value }
-        return "invalid command line"
-    }
-}
-
-private func displayScreenCount(_ name: String?) -> Int32 {
+private func displayScreenCount(_ name: String?) -> Int32? {
     let display = name == nil ? XOpenDisplay(nil) : name!.withCString { XOpenDisplay($0) }
-    guard let display else { return 1 }
+    guard let display else { return nil }
     defer { XCloseDisplay(display) }
     return XScreenCount(display)
 }
 
 do {
-    StartupLocale.configure()
     let executableName = URL(fileURLWithPath: CommandLine.arguments.first ?? "dtwm").lastPathComponent
     let applicationIdentity = ["mwm", "mwm-swift"].contains(executableName) ? "mwm" : "dtwm"
-    let options = try Options.parse(
+    let options = try WMCommandLineOptions.parse(
         Array(CommandLine.arguments.dropFirst()),
         applicationIdentity: applicationIdentity
     )
@@ -129,20 +27,32 @@ do {
         \(applicationIdentity) - Swift/Cairo Motif window manager
 
         Usage: \(applicationIdentity) [-display NAME] [-name INSTANCE] [-multiscreen | -screens NAME ...]
-                   [--screens N ...] [-xrm RESOURCE] [-bg COLOR] [-fg COLOR]
-                   [-synchronous] [-version]
+                   [-xrm RESOURCE] [-bg COLOR] [-fg COLOR] [-geometry GEOMETRY]
+                   [-bd COLOR] [-bw PIXELS] [-fn FONT] [-iconic] [-rv | +rv]
+                   [-synchronous | +synchronous] [-xnllanguage LOCALE]
+                   [-selectionTimeout MS] [-help] [-version]
         """)
     } else if options.showVersion {
         // Keep the string from clients/mwm/version.c for scripts and
         // diagnostics that identify the historical mwm release.
         print("Motif mwm 2.3.4 Release.")
     } else {
+        StartupLocale.configure(language: options.language)
         guard XInitThreads() != 0 else {
-            throw CLIError.message("cannot initialize Xlib thread support")
+            throw WMCommandLineError("cannot initialize Xlib thread support")
         }
-        let count = displayScreenCount(options.displayName)
+        guard let count = displayScreenCount(options.displayName) else {
+            let displayText = options.displayName ?? ProcessInfo.processInfo.environment["DISPLAY"] ?? "(unset)"
+            throw WMCommandLineError("cannot open X display \(displayText)")
+        }
         let screens: [Int32]
         if let requested = options.screens {
+            guard requested.allSatisfy({ $0 >= 0 && $0 < count }) else {
+                throw WMCommandLineError("screen number out of range (display has \(count) screens)")
+            }
+            guard Set(requested).count == requested.count else {
+                throw WMCommandLineError("duplicate screen number in --screens")
+            }
             screens = requested
         } else if options.multiScreen {
             screens = Array(0..<count)
@@ -154,12 +64,13 @@ do {
                 displayName: options.displayName,
                 screenNumber: screens[0],
                 screenName: options.screenNames.flatMap {
-                    $0.indices.contains(Int(screens[0])) ? $0[Int(screens[0])] : nil
+                    $0.indices.contains(Int(screens[0])) ? $0[Int(screens[0])] : $0.first
                 },
                 commandLineResources: options.commandLineResources.joined(separator: "\n"),
                 applicationName: options.instanceName,
                 applicationIdentity: applicationIdentity,
-                synchronous: options.synchronous
+                synchronous: options.synchronous,
+                language: options.language
             )
             try manager.prepare()
             let signalCoordinator = SignalCoordinator(managers: [manager])
@@ -176,13 +87,14 @@ do {
                     displayName: options.displayName,
                     screenNumber: screen,
                     screenName: options.screenNames.flatMap {
-                        $0.indices.contains(Int(screen)) ? $0[Int(screen)] : nil
+                        $0.indices.contains(Int(screen)) ? $0[Int(screen)] : $0.first
                     },
                     multiScreen: true,
                     commandLineResources: options.commandLineResources.joined(separator: "\n"),
                     applicationName: options.instanceName,
                     applicationIdentity: applicationIdentity,
-                    synchronous: options.synchronous
+                    synchronous: options.synchronous,
+                    language: options.language
                 )
                 try manager.prepare()
                 return (screen, manager)
@@ -211,7 +123,7 @@ do {
             withExtendedLifetime(signalCoordinator) {}
             withExtendedLifetime(processControl) {}
             if let failure = failures.value.first {
-                throw CLIError.message(failure)
+            throw WMCommandLineError(failure)
             }
             if processControl.restartRequested { try processControl.restartProcess() }
         }
@@ -223,12 +135,17 @@ do {
 }
 
 private enum StartupLocale {
-    static func configure() {
+    static func configure(language: String? = nil) {
         // Equivalent to setlocale(LC_ALL, "") plus Xt's default language
         // procedure. Force the environment lookup before any CDE resources
         // or translated menu strings are loaded.
-        _ = "".withCString { setlocale(LC_ALL, $0) }
-        _ = "".withCString { setlocale(LC_MESSAGES, $0) }
+        if let language {
+            _ = language.withCString { setlocale(LC_ALL, $0) }
+            _ = language.withCString { setlocale(LC_MESSAGES, $0) }
+        } else {
+            _ = "".withCString { setlocale(LC_ALL, $0) }
+            _ = "".withCString { setlocale(LC_MESSAGES, $0) }
+        }
         configureXtLanguage()
     }
 }
@@ -298,7 +215,7 @@ private final class ProcessControl {
 
     func restartProcess() throws {
         guard let executable = CommandLine.arguments.first else {
-            throw CLIError.message("cannot determine executable for restart")
+            throw WMCommandLineError("cannot determine executable for restart")
         }
         let arguments = [executable] + Array(CommandLine.arguments.dropFirst())
         var argv = arguments.map { strdup($0) }
@@ -309,7 +226,7 @@ private final class ProcessControl {
         }
         let message = String(cString: strerror(errno))
         for argument in argv { if let argument { free(argument) } }
-        throw CLIError.message("cannot restart \(executable): \(message) (exec status \(status))")
+        throw WMCommandLineError("cannot restart \(executable): \(message) (exec status \(status))")
     }
 }
 

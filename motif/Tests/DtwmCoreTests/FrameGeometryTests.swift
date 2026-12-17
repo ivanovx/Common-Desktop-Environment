@@ -53,6 +53,13 @@ final class FrameGeometryTests: XCTestCase {
         XCTAssertEqual(resized.maxX, original.maxX)
         XCTAssertEqual(resized.maxY, original.maxY)
     }
+
+    func testMotifPolicyAppliesFrameAndResizeBorderResourcesSeparately() {
+        let policy = MotifWindowPolicy(frameBorderWidth: 7, resizeBorderWidth: 11)
+        XCTAssertEqual(policy.metrics.border, 7)
+        XCTAssertEqual(policy.metrics.resizeBorder, 11)
+        XCTAssertEqual(FrameLayout(clientWidth: 100, clientHeight: 80, metrics: policy.metrics).frameWidth, 114)
+    }
 }
 
 final class WorkspaceStateTests: XCTestCase {
@@ -70,6 +77,12 @@ final class WorkspaceStateTests: XCTestCase {
 
     func testWorkspaceCountCannotBeEmpty() {
         XCTAssertEqual(WorkspaceState(count: 0).count, 1)
+    }
+
+    func testResourceWorkspaceNamesAndCountPreserveConfiguredValues() {
+        let state = WorkspaceState(count: 4, current: 0, names: ["Main", "Mail"])
+        XCTAssertEqual(state.names, ["Main", "Mail", "Workspace 3", "Workspace 4"])
+        XCTAssertEqual(state.index(named: "mail"), 1)
     }
 }
 

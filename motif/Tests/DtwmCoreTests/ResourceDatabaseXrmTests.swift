@@ -3,6 +3,62 @@ import DtwmCore
 import XCTest
 
 final class ResourceDatabaseXrmTests: XCTestCase {
+    func testWorkspaceListSetsCountUnlessWorkspaceCountIsExplicit() {
+        var fromList = MwmResources()
+        fromList.merge("Mwm*workspaceList: Main Mail Tools")
+        XCTAssertEqual(fromList.workspaceList, ["Main", "Mail", "Tools"])
+        XCTAssertFalse(fromList.workspaceCountSpecified)
+        XCTAssertEqual(fromList.effectiveWorkspaceCount, 3)
+
+        var explicitCount = MwmResources()
+        explicitCount.merge("Mwm*workspaceCount: 2\nMwm*workspaceList: Main Mail Tools")
+        XCTAssertEqual(explicitCount.workspaceCount, 2)
+        XCTAssertTrue(explicitCount.workspaceCountSpecified)
+        XCTAssertEqual(explicitCount.effectiveWorkspaceCount, 2)
+    }
+
+    func testShowFeedbackPolicyUsesCStyleBitmaskTokens() {
+        var resources = MwmResources()
+        resources.merge(
+            ResourceDatabase("mwm*showFeedback: behavior -move +resize\n"),
+            applicationIdentity: "mwm"
+        )
+        XCTAssertEqual(resources.showFeedbackOptions, [.behavior, .resize])
+
+        resources.merge(ResourceDatabase("mwm*showFeedback: -move\n"), applicationIdentity: "mwm")
+        XCTAssertEqual(resources.showFeedbackOptions, [.behavior, .resize, .placement, .restart, .quit, .kill])
+    }
+
+    func testIconPlacementMatchesLegacyPrimarySecondaryAndTightRules() {
+        var resources = MwmResources()
+        resources.merge(
+            ResourceDatabase("mwm*iconPlacement: top right tight\nmwm*iconPlacementMargin: -1\n"),
+            applicationIdentity: "mwm"
+        )
+        XCTAssertEqual(resources.iconPlacement, "top right tight")
+        XCTAssertEqual(resources.iconPlacementMargin, -1)
+
+        resources.merge(ResourceDatabase("mwm*iconPlacement: left right bottom nonsense\n"), applicationIdentity: "mwm")
+        XCTAssertEqual(resources.iconPlacement, "left bottom")
+        XCTAssertTrue(resources.diagnostics.contains { $0.contains("iconplacement") && $0.contains("nonsense") })
+    }
+
+    func testMalformedResourceLinesAreDiagnosedAndInvalidValuesKeepDefaults() {
+        let database = ResourceDatabase(
+            "broken resource line\n: empty-name\nmwm..showFeedback: malformed-name\nmwm*showFeedback: maybe\nmwm*saveUnder: maybe\n",
+            source: "-xrm"
+        )
+        var resources = MwmResources()
+        resources.merge(database, applicationIdentity: "mwm")
+        XCTAssertTrue(resources.showFeedback, "an invalid boolean must keep the C-compatible default")
+        XCTAssertFalse(resources.saveUnder)
+        XCTAssertTrue(resources.diagnostics.contains { $0.contains("-xrm:1") && $0.contains("missing ':'") })
+        XCTAssertTrue(resources.diagnostics.contains { $0.contains("-xrm:2") && $0.contains("empty resource name") })
+        XCTAssertTrue(resources.diagnostics.contains { $0.contains("-xrm:3") && $0.contains("invalid resource name") })
+        XCTAssertTrue(resources.diagnostics.contains { $0.contains("showfeedback") && $0.contains("unknown feedback tokens") })
+        XCTAssertTrue(resources.diagnostics.contains { $0.contains("saveunder") && $0.contains("invalid value 'maybe'") })
+    }
+
     func testLookupMatchesXrmForBindingsWildcardsAndSkippedLevels() {
         let cases: [(String, [String], [String])] = [
             ("mwm.foo: tight\nmwm*foo: loose\n", ["mwm", "foo"], ["Mwm", "Foo"]),
@@ -55,6 +111,33 @@ final class ResourceDatabaseXrmTests: XCTestCase {
 }
 
 final class MwmResourceSourceLoaderTests: XCTestCase {
+    func testAppDefaultsPathExpandsCustomizationAndUsesNameClassIdentity() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let appDefaults = root.appendingPathComponent("blue/Mwm")
+        try FileManager.default.createDirectory(
+            at: appDefaults.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try "wmAlias*autoRaiseDelay: 123\n".write(to: appDefaults, atomically: true, encoding: .utf8)
+
+        let database = MwmResourceSourceLoader.load(
+            applicationIdentity: "mwm",
+            applicationName: "wmAlias",
+            serverDatabase: "wmAlias*customization: blue\n",
+            environment: ["XFILESEARCHPATH": root.appendingPathComponent("%C/%N").path,
+                         "XUSERFILESEARCHPATH": root.appendingPathComponent("missing/%N").path],
+            homeDirectory: root.appendingPathComponent("home"),
+            hostName: "test-host"
+        )
+        XCTAssertEqual(
+            ResourceDatabase(database).value(
+                names: ["wmAlias", "autoRaiseDelay"],
+                classes: ["Mwm", "AutoRaiseDelay"]
+            ),
+            "123"
+        )
+    }
+
     func testSourcePriorityMatchesXtStyleMergeOrderAndSearchPathSubstitution() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -91,6 +174,60 @@ final class MwmResourceSourceLoaderTests: XCTestCase {
             ResourceDatabase(database).value(names: ["mwm", "showFeedback"], classes: ["Mwm", "ShowFeedback"]),
             "xenvironment"
         )
+    }
+
+    func testXtSearchPathsUseFirstReadableFileAndMergeScreenServerAndUserLayers() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = [
+            "system-first/Mwm", "system-second/Mwm",
+            "app/Mwm/de_DE.UTF-8", "home/Mwm",
+            "home/.Xdefaults-host", "xenvironment",
+        ].map { root.appendingPathComponent($0) }
+        for file in files {
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+        }
+        try "mwm*autoRaiseDelay: 111\nmwm*showFeedback: app-default\n".write(
+            to: files[0], atomically: true, encoding: .utf8
+        )
+        try "mwm*autoRaiseDelay: 222\n".write(to: files[1], atomically: true, encoding: .utf8)
+        try "mwm*doubleClickTime: 321\nmwm*rootMenu: app-user\n".write(
+            to: files[2], atomically: true, encoding: .utf8
+        )
+        try "mwm*doubleClickTime: 654\nmwm*rootMenu: home-user\n".write(
+            to: files[3], atomically: true, encoding: .utf8
+        )
+        try "mwm*windowMenu: host-env\n".write(to: files[4], atomically: true, encoding: .utf8)
+        try "mwm*windowMenu: process-env\nmwm*showFeedback: environment\n".write(
+            to: files[5], atomically: true, encoding: .utf8
+        )
+
+        let database = MwmResourceSourceLoader.load(
+            applicationIdentity: "mwm",
+            serverDatabase: "mwm*rootMenu: server\nmwm*keyboardFocusPolicy: explicit\n",
+            screenDatabase: "mwm*rootMenu: screen\nmwm*keyboardFocusPolicy: pointer\n",
+            environment: [
+                "LANG": "de_DE.UTF-8",
+                "XFILESEARCHPATH": root.appendingPathComponent("system-first/%N").path
+                    + ":" + root.appendingPathComponent("system-second/%N").path,
+                "XAPPLRESDIR": root.appendingPathComponent("app").path,
+                "XENVIRONMENT": files[5].path,
+            ],
+            homeDirectory: root.appendingPathComponent("home"),
+            hostName: "host"
+        )
+        let resources = ResourceDatabase(database)
+        func value(_ key: String) -> String? {
+            resources.value(names: ["mwm", key], classes: ["Mwm", key.prefix(1).uppercased() + key.dropFirst()])
+        }
+        XCTAssertEqual(value("autoRaiseDelay"), "111", "only the first readable app-default file is merged")
+        XCTAssertEqual(value("doubleClickTime"), "321", "XAPPLRESDIR locale path precedes the home fallback")
+        XCTAssertEqual(value("rootMenu"), "server", "RESOURCE_MANAGER overrides screen and user resources")
+        XCTAssertEqual(value("keyboardFocusPolicy"), "explicit", "server resource overrides screen resource")
+        XCTAssertEqual(value("windowMenu"), "process-env", "XENVIRONMENT overrides the server and app-defaults")
+        XCTAssertEqual(value("showFeedback"), "environment")
     }
 
     func testXdefaultsFallbackAndHostSpecificEnvironmentDatabase() throws {

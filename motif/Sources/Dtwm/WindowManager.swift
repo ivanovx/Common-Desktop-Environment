@@ -232,6 +232,7 @@ final class WindowManager {
     private var windowOrder: [Window] = []
     private var clientListOrder: [Window] = []
     private var desktopWindows: Set<Window> = []
+    private var wsmBackgroundWindow: Window = 0
     private var clientForFrame: [Window: Window] = [:]
     private var clientForIcon: [Window: Window] = [:]
     private var activeClient: Window?
@@ -372,20 +373,24 @@ final class WindowManager {
         commandLineResources: String = "",
         applicationName: String? = nil,
         applicationIdentity: String? = nil,
-        synchronous: Bool = false
+        synchronous: Bool = false,
+        language: String? = nil
     ) throws {
         self.applicationName = applicationName
         let inferredIdentity = URL(fileURLWithPath: CommandLine.arguments.first ?? "dtwm").lastPathComponent
         self.applicationIdentity = applicationIdentity ?? (inferredIdentity == "mwm" ? "mwm" : "dtwm")
-        commandLineResourceDatabase = ResourceDatabase(commandLineResources)
+        commandLineResourceDatabase = ResourceDatabase(commandLineResources, source: "-xrm")
         let environment = ProcessInfo.processInfo.environment
         var preliminaryResources = MwmResources()
         let preliminaryDatabaseText = Self.openedResourceDatabase(
             displayName: displayName,
-            applicationIdentity: self.applicationIdentity
+            applicationIdentity: self.applicationIdentity,
+            applicationName: applicationName,
+            screenNumber: screenNumber,
+            language: language
         )
         var preliminaryDatabase = ResourceDatabase(preliminaryDatabaseText)
-        preliminaryDatabase.merge(commandLineResources)
+        preliminaryDatabase.merge(commandLineResourceDatabase)
         preliminaryResources.merge(environment: environment)
         preliminaryResources.merge(
             preliminaryDatabase,
@@ -523,7 +528,7 @@ final class WindowManager {
         wsmTransport = WsmSelectionTransport(display: display, screen: screen, root: root)
         resourceDatabase = preliminaryDatabaseText
         var effectiveResourceDatabase = ResourceDatabase(resourceDatabase)
-        effectiveResourceDatabase.merge(commandLineResources)
+        effectiveResourceDatabase.merge(commandLineResourceDatabase)
         resources = MwmResources()
         resources.merge(environment: ProcessInfo.processInfo.environment)
         resources.merge(
@@ -533,6 +538,15 @@ final class WindowManager {
             applicationName: applicationName,
             applicationIdentity: self.applicationIdentity
         )
+        let configuredWorkspaceNames = resources.workspaceList
+        workspaces = WorkspaceState(
+            count: resources.effectiveWorkspaceCount,
+            names: configuredWorkspaceNames.isEmpty ? nil : configuredWorkspaceNames
+        )
+        if let initialWorkspace = resources.initialWorkspace,
+           let initialIndex = workspaces.index(named: initialWorkspace) {
+            _ = workspaces.select(initialIndex)
+        }
         if resources.dtLite {
             let binDirectory = ProcessInfo.processInfo.environment["DT_BIN"] ?? "/usr/dt/bin"
             if FileManager.default.fileExists(atPath: binDirectory) {
@@ -550,6 +564,9 @@ final class WindowManager {
         )
         for diagnostic in configuration.diagnostics {
             report(".mwmrc \(diagnostic)")
+        }
+        for diagnostic in resources.diagnostics {
+            report(diagnostic)
         }
         loadFocusConfiguration()
     }
@@ -973,6 +990,7 @@ final class WindowManager {
             if let managed = windows[event.xdestroywindow.window] {
                 unmanage(managed, destroyed: true)
             } else if desktopWindows.remove(event.xdestroywindow.window) != nil {
+                if wsmBackgroundWindow == event.xdestroywindow.window { wsmBackgroundWindow = 0 }
                 publishClientList()
                 updateWorkarea()
             }
@@ -1007,7 +1025,11 @@ final class WindowManager {
 
     private func handleMapRequest(_ request: XMapRequestEvent) {
         if let managed = windows[request.window] {
-            activate(managed)
+            if managed.minimized && !resources.deiconifyKeyFocus {
+                _ = deiconify(managed)
+            } else {
+                activate(managed)
+            }
             return
         }
         guard let attributes = windowAttributes(for: request.window) else { return }
@@ -1345,7 +1367,7 @@ final class WindowManager {
         let geometry = currentFrameRect(managed)
         let metrics = managed.policy.metrics
         let edges = managed.policy.hasResizeHandles && managed.policy.canResize
-            ? resizeEdges(x: x, y: y, width: geometry.width, height: geometry.height, border: metrics.border)
+            ? resizeEdges(x: x, y: y, width: geometry.width, height: geometry.height, border: metrics.resizeBorder)
             : ResizeEdges(left: false, right: false, top: false, bottom: false)
         let mode: DragOperation.Mode
         if edges.left || edges.right || edges.top || edges.bottom {
@@ -1376,7 +1398,7 @@ final class WindowManager {
                 initial: geometry,
                 latest: geometry
             )
-            showFeedback(for: managed, geometry: geometry)
+            showFeedback(for: managed, geometry: geometry, option: feedbackOption(for: mode))
         }
     }
 
@@ -1477,7 +1499,7 @@ final class WindowManager {
             }
             drag.latest = position
             self.drag = drag
-            showFeedback(for: managed, geometry: position)
+            showFeedback(for: managed, geometry: position, option: .move)
         case .resize(let edges):
             let metrics = managed.policy.metrics
             let newFrame = FrameGeometry.resized(
@@ -1505,7 +1527,7 @@ final class WindowManager {
             }
             drag.latest = target
             self.drag = drag
-            showFeedback(for: managed, geometry: target)
+            showFeedback(for: managed, geometry: target, option: .resize)
         }
     }
 
@@ -1954,20 +1976,7 @@ final class WindowManager {
         if let workspace = leader.workspace, workspace != workspaces.current {
             selectWorkspace(workspace, activateVisible: false)
         }
-        let restoredFromMinimize = leader.minimized
-        if restoredFromMinimize {
-            for member in transientTree(of: leader) {
-                member.minimized = false
-                removeFromIconBox(member)
-                if isVisible(member) {
-                    XMapWindow(display, member.client)
-                    XMapWindow(display, member.frame)
-                }
-                setWMState(member.client, state: 1)
-                publishWindowState(member)
-            }
-            _ = tileFourWindowsIfReady()
-        }
+        _ = deiconify(leader)
         if let activeClient, let previous = windows[activeClient], previous !== managed {
             previous.active = false
             draw(previous)
@@ -2130,7 +2139,38 @@ final class WindowManager {
         applyGeometry(managed, frame: area)
     }
 
+    @discardableResult
+    private func deiconify(_ managed: ManagedWindow) -> Bool {
+        let leader = transientLeader(of: managed)
+        guard leader.minimized else { return false }
+        for member in transientTree(of: leader) {
+            member.minimized = false
+            removeFromIconBox(member)
+            if isVisible(member) {
+                XMapWindow(display, member.client)
+                XMapWindow(display, member.frame)
+            }
+            setWMState(member.client, state: 1)
+            publishWindowState(member)
+        }
+        _ = tileFourWindowsIfReady()
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current,
+            windows: frontPanelTasks()
+        )
+        return true
+    }
+
     private func restore(_ managed: ManagedWindow) {
+        if deiconify(managed) {
+            if resources.deiconifyKeyFocus { activate(managed) }
+            return
+        }
+        restoreGeometry(managed)
+    }
+
+    private func restoreGeometry(_ managed: ManagedWindow) {
         guard let geometry = managed.restoreGeometry else { return }
         managed.restoreGeometry = nil
         let metrics = managed.policy.metrics
@@ -2894,8 +2934,17 @@ final class WindowManager {
         }
     }
 
-    private func showFeedback(for managed: ManagedWindow, geometry: FrameRect) {
-        guard resources.showFeedback else { return }
+    private func feedbackOption(for mode: DragOperation.Mode) -> MwmFeedbackOptions {
+        if case .resize = mode { return .resize }
+        return .move
+    }
+
+    private func showFeedback(
+        for managed: ManagedWindow,
+        geometry: FrameRect,
+        option: MwmFeedbackOptions = .all
+    ) {
+        guard resources.showFeedbackOptions.contains(option) else { return }
         let metrics = managed.policy.metrics
         feedback.show(
             x: geometry.x,
@@ -3139,7 +3188,9 @@ final class WindowManager {
             isTransient: isTransient,
             systemModalAllowed: systemModalAllowed,
             resourceFunctions: MotifWindowPolicy.resourceFunctions(effective.clientFunctions),
-            resourceDecorations: MotifWindowPolicy.resourceDecorations(effective.clientDecoration)
+            resourceDecorations: MotifWindowPolicy.resourceDecorations(effective.clientDecoration),
+            frameBorderWidth: effective.frameBorderWidth,
+            resizeBorderWidth: effective.resizeBorderWidth
         )
     }
 
@@ -3541,7 +3592,7 @@ final class WindowManager {
                 }
             }
             self.drag = drag
-            showFeedback(for: managed, geometry: drag.latest)
+            showFeedback(for: managed, geometry: drag.latest, option: feedbackOption(for: drag.mode))
             return
         }
         let amount = drag.interactivePlacement
@@ -3569,7 +3620,7 @@ final class WindowManager {
             drag.latest = newRect
             reanchorInteractivePlacement(&drag)
             self.drag = drag
-            showFeedback(for: managed, geometry: newRect)
+            showFeedback(for: managed, geometry: newRect, option: .move)
         case .resize(let edges):
             let metrics = managed.policy.metrics
             let resized = FrameGeometry.resized(
@@ -3601,7 +3652,7 @@ final class WindowManager {
             drag.latest = final
             reanchorInteractivePlacement(&drag)
             self.drag = drag
-            showFeedback(for: managed, geometry: final)
+            showFeedback(for: managed, geometry: final, option: .resize)
         }
     }
 
@@ -3682,8 +3733,8 @@ final class WindowManager {
         }
         let metrics = managed.policy.metrics
         if y >= metrics.border, y < metrics.border + metrics.titleHeight { return .title }
-        if x < metrics.border || x >= managed.layout.frameWidth - metrics.border
-            || y < metrics.border || y >= managed.layout.frameHeight - metrics.border {
+        if x < metrics.resizeBorder || x >= managed.layout.frameWidth - metrics.resizeBorder
+            || y < metrics.resizeBorder || y >= managed.layout.frameHeight - metrics.resizeBorder {
             return .resize
         }
         return .frame
@@ -3822,13 +3873,25 @@ final class WindowManager {
             if let managed { restore(managed) }
         case .normalizeAndRaise(let argument):
             if let target = functionWindowTarget(argument, fallback: managed) {
-                restore(target)
-                activate(target, timestamp: timestamp)
+                if target.minimized {
+                    _ = deiconify(target)
+                    if resources.deiconifyKeyFocus { activate(target, timestamp: timestamp) }
+                } else {
+                    restoreGeometry(target)
+                    raiseTransientFamily(target)
+                    if resources.raiseKeyFocus { activate(target, timestamp: timestamp) }
+                }
             }
         case .restoreAndRaise:
             if let managed {
-                restore(managed)
-                activate(managed, timestamp: timestamp)
+                if managed.minimized {
+                    _ = deiconify(managed)
+                    if resources.deiconifyKeyFocus { activate(managed, timestamp: timestamp) }
+                } else {
+                    restoreGeometry(managed)
+                    raiseTransientFamily(managed)
+                    if resources.raiseKeyFocus { activate(managed, timestamp: timestamp) }
+                }
             }
         case .circleDown(let group):
             circleWindows(down: true, group: group)
@@ -3837,7 +3900,12 @@ final class WindowManager {
         case .beep:
             XBell(display, 0)
         case .refresh:
-            refreshWorkspaceWindows()
+            if resources.refreshByClearing {
+                refreshWindowTree(root)
+                refreshWorkspaceWindows()
+            } else {
+                refreshWorkspaceWindows()
+            }
         case .refreshWindow:
             if let managed {
                 XClearArea(display, managed.client, 0, 0, 0, 0, 1)
@@ -4841,7 +4909,10 @@ final class WindowManager {
                 motifWmDisableCommand, motifWmRenameCommand,
                 motifWmInvokeCommand, motifWmRequestCommand,
             ],
-            dispatch: { [weak self] in self?.onWsmRequest?($0) },
+            dispatch: { [weak self] in
+                guard let self else { return nil }
+                return self.onWsmRequest?($0) ?? self.handleWsmRequest($0)
+            },
             convertAdditional: { [weak self] in self?.processSelectionCommand($0) ?? false }
         ) {
             return
@@ -4884,6 +4955,181 @@ final class WindowManager {
         notification.xselection.property = property
         notification.xselection.time = request.time
         XSendEvent(display, request.requestor, 0, 0, &notification)
+    }
+
+    private var wsmConfigFormats: WSMProtocol.ConfigFormats {
+        let scalar = { (name: String) in WSMProtocol.Attribute(name: name, size: 32, isList: false) }
+        return WSMProtocol.ConfigFormats(
+            acceptsDiffs: true,
+            global: [scalar("currentWorkspace"), scalar("workspaceCount")],
+            window: [scalar("workspace")],
+            icon: [scalar("workspace")]
+        )
+    }
+
+    /// Implements the WM side of the WSM selection protocol.  Values are
+    /// deliberately limited to state the Swift WM owns; unsupported/invalid
+    /// operations fail conversion instead of returning fabricated data.
+    private func handleWsmRequest(_ request: WSMProtocol.Request) -> WSMProtocol.Reply? {
+        switch request {
+        case .connect(let versions):
+            return versions.contains(1) ? .connect(version: 1) : nil
+        case .extensions:
+            return .extensions([])
+        case .configFormat:
+            return .configFormat(wsmConfigFormats)
+        case .getState(let window, _):
+            if window == 0 {
+                return .getState([.init(window: 0, data: [
+                    .init(name: "currentWorkspace", value: .scalar(UInt32(workspaces.current))),
+                    .init(name: "workspaceCount", value: .scalar(UInt32(workspaces.count))),
+                ])])
+            }
+            guard let (managed, _) = wsmManagedWindow(window) else {
+                return .getState([])
+            }
+            return .getState([wsmWindowInfo(managed, encodedWindow: window)])
+        case .setState(let windowsToUpdate):
+            for info in windowsToUpdate {
+                for item in info.data {
+                    guard case .scalar(let rawValue) = item.value else { return nil }
+                    switch item.name.lowercased() {
+                    case "currentworkspace" where info.window == 0:
+                        let index = Int(rawValue)
+                        guard workspaces.contains(index) else { return nil }
+                        selectWorkspace(index)
+                    case "workspace":
+                        guard let (managed, _) = wsmManagedWindow(info.window) else { return nil }
+                        let index = Int(rawValue)
+                        guard workspaces.contains(index) else { return nil }
+                        managed.workspace = index
+                        managed.occupiedWorkspaces = [index]
+                        managed.hasExplicitWorkspace = true
+                        publishWindowWorkspace(managed)
+                        updateVisibility(managed)
+                        reconcileActiveWindow()
+                    default:
+                        return nil
+                    }
+                }
+            }
+            return .setState
+        case .registerWindow(let window):
+            guard let (managed, _) = wsmManagedWindow(window) else { return nil }
+            return .registerWindow(wsmWindowInfo(managed).data)
+        case .getBackgroundWindow(let requestedScreen):
+            guard Int32(requestedScreen) == screen else { return nil }
+            let candidate = wsmBackgroundWindow != 0
+                ? wsmBackgroundWindow
+                : (desktopWindows.sorted().first ?? root)
+            return .getBackgroundWindow(UInt32(truncatingIfNeeded: candidate))
+        case .setBackgroundWindow(let rawWindow):
+            let window = Window(truncatingIfNeeded: rawWindow & WSMProtocol.windowMask)
+            guard window == root || isDesktopWindow(window) else { return nil }
+            if window != root { registerDesktopWindow(window) }
+            wsmBackgroundWindow = window
+            XMapWindow(display, window)
+            XLowerWindow(display, window)
+            return .setBackgroundWindow(UInt32(truncatingIfNeeded: window))
+        case .windows(let locationFlags, let properties, let matches):
+            return .windows(wsmWindowEntries(
+                locationFlags: locationFlags,
+                properties: properties,
+                matches: matches
+            ))
+        case .focus:
+            return .focus(UInt32(truncatingIfNeeded: activeClient ?? 0))
+        case .pointer:
+            var rootWindow: Window = 0
+            var child: Window = 0
+            var rootX: Int32 = 0
+            var rootY: Int32 = 0
+            var childX: Int32 = 0
+            var childY: Int32 = 0
+            var mask: UInt32 = 0
+            guard XQueryPointer(
+                display, root, &rootWindow, &child, &rootX, &rootY,
+                &childX, &childY, &mask
+            ) != 0 else { return .pointer(window: 0, locationFlags: 0) }
+            guard let (managed, location) = wsmManagedWindow(UInt32(truncatingIfNeeded: child)) else {
+                return .pointer(window: UInt32(truncatingIfNeeded: child), locationFlags: 0)
+            }
+            return .pointer(window: UInt32(truncatingIfNeeded: managed.client), locationFlags: location)
+        }
+    }
+
+    private func wsmWindowInfo(
+        _ managed: ManagedWindow,
+        encodedWindow: UInt32? = nil
+    ) -> WSMProtocol.WindowInfo {
+        WSMProtocol.WindowInfo(
+            window: encodedWindow ?? UInt32(truncatingIfNeeded: managed.client),
+            data: [.init(
+                name: "workspace",
+                value: .scalar(UInt32(truncatingIfNeeded: managed.workspace ?? Int(UInt32.max)))
+            )]
+        )
+    }
+
+    /// Resolves an XID through client, frame and icon ancestry, matching the
+    /// lookup performed by C `GetPCD` after stripping the WSM special-ID bits.
+    private func wsmManagedWindow(_ rawWindow: UInt32) -> (ManagedWindow, UInt32)? {
+        let window = Window(truncatingIfNeeded: rawWindow & WSMProtocol.windowMask)
+        if let managed = windows[window] { return (managed, 0) }
+        if let client = clientForFrame[window], let managed = windows[client] { return (managed, 1) }
+        if let client = clientForIcon[window], let managed = windows[client] { return (managed, 2) }
+
+        var current = window
+        var visited: Set<Window> = []
+        while current != 0, visited.insert(current).inserted {
+            var treeRoot: Window = 0
+            var parent: Window = 0
+            var children: UnsafeMutablePointer<Window>?
+            var count: UInt32 = 0
+            guard XQueryTree(display, current, &treeRoot, &parent, &children, &count) != 0 else { break }
+            if let children { XFree(children) }
+            if let managed = windows[parent] { return (managed, 0) }
+            if let client = clientForFrame[parent], let managed = windows[client] { return (managed, 1) }
+            if let client = clientForIcon[parent], let managed = windows[client] { return (managed, 2) }
+            if parent == treeRoot || parent == current { break }
+            current = parent
+        }
+        return nil
+    }
+
+    private func wsmWindowEntries(
+        locationFlags: UInt32,
+        properties: [UInt32],
+        matches: [WSMProtocol.AttributePair]
+    ) -> [WSMProtocol.WindowEntry] {
+        let requestedLocations: [(UInt32, (ManagedWindow) -> (Window, Bool))] = [
+            (0, { ($0.client, false) }),
+            (1, { ($0.frame, false) }),
+            (2, { ($0.icon?.window ?? 0, true) }),
+        ].filter { locationFlags & (1 << $0.0) != 0 }
+        return windowOrder.compactMap { client in
+            guard let managed = windows[client] else { return nil }
+            let locatedWindows = requestedLocations.map { $0.1(managed) }.filter { $0.0 != 0 }
+            guard !locatedWindows.isEmpty else { return nil }
+            var matchingProperties: [UInt32] = []
+            for (index, property) in properties.enumerated() {
+                let pair = matches.indices.contains(index) ? matches[index] : .init(allowed: [], prohibited: [])
+                let matched = locatedWindows.contains { entry in
+                    let window = entry.0
+                    let values = readLongs(from: window, property: Atom(property), type: 0, limit: 4096)
+                        .map { UInt32(truncatingIfNeeded: $0) }
+                    return pair.allowed.allSatisfy(values.contains)
+                        && pair.prohibited.allSatisfy { !values.contains($0) }
+                }
+                if matched { matchingProperties.append(property) }
+            }
+            if !properties.isEmpty && matchingProperties.isEmpty { return nil }
+            return WSMProtocol.WindowEntry(windows: locatedWindows.map { entry in
+                let id = UInt32(truncatingIfNeeded: entry.0) & WSMProtocol.windowMask
+                return entry.1 ? id | WSMProtocol.iconWindowTag : id
+            },
+                                           matchProperties: matchingProperties)
+        }
     }
 
     private func writeSelectionAtoms(_ atoms: [Atom], request: XSelectionRequestEvent) -> Bool {
@@ -5226,6 +5472,20 @@ final class WindowManager {
         for box in iconBoxes.values { box.render() }
     }
 
+    private func refreshWindowTree(_ window: Window) {
+        XClearArea(display, window, 0, 0, 0, 0, 1)
+        var treeRoot: Window = 0
+        var parent: Window = 0
+        var children: UnsafeMutablePointer<Window>?
+        var count: UInt32 = 0
+        guard XQueryTree(display, window, &treeRoot, &parent, &children, &count) != 0,
+              let children else { return }
+        defer { XFree(children) }
+        for index in 0..<Int(count) {
+            refreshWindowTree(children[index])
+        }
+    }
+
     private func beginInteractiveConfiguration(_ managed: ManagedWindow, resize: Bool) {
         guard resize ? managed.policy.canResize : managed.policy.canMove else { return }
         var rootWindow: Window = 0
@@ -5272,7 +5532,7 @@ final class WindowManager {
             initial: geometry,
             latest: geometry
         )
-        showFeedback(for: managed, geometry: geometry)
+        showFeedback(for: managed, geometry: geometry, option: resize ? .resize : .move)
     }
 
     private func beginInteractivePlacement(_ managed: ManagedWindow) {
@@ -5321,12 +5581,15 @@ final class WindowManager {
             latest: initial,
             interactivePlacement: true
         )
-        showFeedback(for: managed, geometry: initial)
+        showFeedback(for: managed, geometry: initial, option: .placement)
     }
 
     private static func openedResourceDatabase(
         displayName: String?,
-        applicationIdentity: String
+        applicationIdentity: String,
+        applicationName: String?,
+        screenNumber: Int32?,
+        language: String? = nil
     ) -> String {
         let display = displayName == nil
             ? XOpenDisplay(nil)
@@ -5334,9 +5597,17 @@ final class WindowManager {
         guard let display else { return "" }
         defer { XCloseDisplay(display) }
         let serverDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""
+        let screenIndex = screenNumber ?? XDefaultScreen(display)
+        let screenDatabase = XScreenResourceString(XScreenOfDisplay(display, screenIndex))
+            .map { String(cString: $0) } ?? ""
+        var environment = ProcessInfo.processInfo.environment
+        if let language { environment["LC_ALL"] = language }
         return MwmResourceSourceLoader.load(
             applicationIdentity: applicationIdentity,
+            applicationName: applicationName,
             serverDatabase: serverDatabase,
+            screenDatabase: screenDatabase,
+            environment: environment,
             hostName: displayName.flatMap { name in
                 let host = name.split(separator: ":", maxSplits: 1).first.map(String.init) ?? ""
                 return host.isEmpty || host == "unix" ? nil : host

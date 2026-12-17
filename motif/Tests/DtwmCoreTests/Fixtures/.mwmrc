@@ -1,0 +1,13 @@
+Menu DefaultWindowMenu
+{
+    Restore f.restore
+    Move f.move
+    Size f.resize
+    Minimize f.minimize
+    Maximize f.maximize
+    Close f.kill
+}
+Menu LocalWindowActions
+{
+    "Close Current Window" f.kill
+}

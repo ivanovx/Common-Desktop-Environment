@@ -11,24 +11,33 @@ public struct ResourceDatabase: Sendable {
     }
 
     private var entries: [Entry] = []
+    public private(set) var diagnostics: [String] = []
 
     public init() {}
 
-    public init(_ text: String) {
-        merge(text)
+    public init(_ text: String, source: String = "resource database") {
+        merge(text, source: source)
     }
 
     public var isEmpty: Bool { entries.isEmpty }
 
-    public mutating func merge(_ text: String) {
-        for (specification, value) in Self.logicalLines(text) {
-            guard let entry = Self.parseEntry(specification, value) else { continue }
+    public mutating func merge(_ text: String, source: String = "resource database") {
+        for line in Self.logicalLines(text) {
+            guard let specification = line.specification, let value = line.value else {
+                diagnostics.append("\(source):\(line.number): \(line.error ?? "malformed resource entry")")
+                continue
+            }
+            guard let entry = Self.parseEntry(specification, value) else {
+                diagnostics.append("\(source):\(line.number): invalid resource name '\(specification)'")
+                continue
+            }
             entries.append(entry)
         }
     }
 
     public mutating func merge(_ other: ResourceDatabase) {
         entries.append(contentsOf: other.entries)
+        diagnostics.append(contentsOf: other.diagnostics)
     }
 
     /// `names` and `classes` must have the same length; the last element of each is the resource.
@@ -99,6 +108,7 @@ public struct ResourceDatabase: Sendable {
         var current = ""
         var nextTight = true
         var sawBinding = false
+        var malformedBinding = false
         func flush() {
             guard !current.isEmpty else { return }
             components.append(current)
@@ -120,12 +130,22 @@ public struct ResourceDatabase: Sendable {
             }
             switch character {
             case ".":
-                flush()
-                if !sawBinding { nextTight = true }
+                if current.isEmpty {
+                    if components.isEmpty && !sawBinding { nextTight = true }
+                    else { malformedBinding = true }
+                } else {
+                    flush()
+                    nextTight = true
+                }
                 sawBinding = true
             case "*":
-                flush()
-                nextTight = false
+                if current.isEmpty {
+                    if components.isEmpty && !sawBinding { nextTight = false }
+                    else { malformedBinding = true }
+                } else {
+                    flush()
+                    nextTight = false
+                }
                 sawBinding = true
             case " ", "\t":
                 continue
@@ -135,16 +155,26 @@ public struct ResourceDatabase: Sendable {
         }
         if escaping { current.append("\\") }
         flush()
-        guard !components.isEmpty, !components.contains("") else { return nil }
+        guard !malformedBinding, !components.isEmpty else { return nil }
         return Entry(components: components, tight: tight, value: value)
     }
 
     /// Splits text into (specification, value) pairs, handling comments, continuations and escapes.
-    private static func logicalLines(_ text: String) -> [(String, String)] {
-        var result: [(String, String)] = []
+    private struct LogicalLine {
+        let number: Int
+        let specification: String?
+        let value: String?
+        let error: String?
+    }
+
+    private static func logicalLines(_ text: String) -> [LogicalLine] {
+        var result: [LogicalLine] = []
         var joined: [String] = []
+        var joinedNumbers: [Int] = []
         var pending = ""
-        for physical in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        var pendingNumber = 1
+        for (index, physical) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if pending.isEmpty { pendingNumber = index + 1 }
             let line = pending + physical
             var backslashes = 0
             for character in line.reversed() {
@@ -156,18 +186,34 @@ public struct ResourceDatabase: Sendable {
             }
             pending = ""
             joined.append(line)
+            // Preserve the start of a continued resource line for diagnostics.
+            joinedNumbers.append(pendingNumber)
         }
-        if !pending.isEmpty { joined.append(pending) }
+        if !pending.isEmpty {
+            joined.append(pending)
+            joinedNumbers.append(pendingNumber)
+        }
 
-        for rawLine in joined {
+        for (offset, rawLine) in joined.enumerated() {
             let line = rawLine.replacingOccurrences(of: "\r", with: "")
             let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
-            guard !trimmed.isEmpty, trimmed.first != "!", trimmed.first != "#",
-                  let colon = firstUnescapedColon(in: trimmed) else { continue }
+            guard !trimmed.isEmpty, trimmed.first != "!", trimmed.first != "#" else { continue }
+            guard let colon = firstUnescapedColon(in: trimmed) else {
+                result.append(LogicalLine(number: joinedNumbers[offset], specification: nil, value: nil,
+                                          error: "missing ':' separator"))
+                continue
+            }
             let specification = String(trimmed[..<colon]).replacingOccurrences(of: "\u{0}", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             let rawValue = trimmed[trimmed.index(after: colon)...]
                 .drop(while: { $0 == " " || $0 == "\t" })
-            result.append((specification, unescape(String(rawValue))))
+            guard !specification.isEmpty else {
+                result.append(LogicalLine(number: joinedNumbers[offset], specification: nil, value: nil,
+                                          error: "empty resource name"))
+                continue
+            }
+            result.append(LogicalLine(number: joinedNumbers[offset], specification: specification,
+                                      value: unescape(String(rawValue)), error: nil))
         }
         return result
     }

@@ -1,0 +1,3 @@
+mwm*keyboardFocusPolicy: explicit
+mwm*showFeedback: behavior move resize
+mwm*frameBorderWidth: 2

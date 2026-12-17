@@ -22,6 +22,8 @@ public struct MotifWindowPolicy: Equatable, Sendable {
 
     private let functions: Int
     private let decorations: Int
+    private let frameBorderWidth: Int?
+    private let resizeBorderWidth: Int?
     public let inputMode: MotifInputMode
 
     public init(
@@ -29,7 +31,9 @@ public struct MotifWindowPolicy: Equatable, Sendable {
         isTransient: Bool = false,
         systemModalAllowed: Bool = true,
         resourceFunctions: Int? = nil,
-        resourceDecorations: Int? = nil
+        resourceDecorations: Int? = nil,
+        frameBorderWidth: Int? = nil,
+        resizeBorderWidth: Int? = nil
     ) {
         let allFunctions = isTransient
             ? Self.resize | Self.move | Self.close
@@ -59,6 +63,8 @@ public struct MotifWindowPolicy: Equatable, Sendable {
         inputMode = requestedMode == .systemModal && !systemModalAllowed ? .modeless : requestedMode
         functions = inputMode == .systemModal ? allowedFunctions & ~Self.minimize : allowedFunctions
         decorations = allowedDecorations
+        self.frameBorderWidth = frameBorderWidth.map { max(0, $0) }
+        self.resizeBorderWidth = resizeBorderWidth.map { max(0, $0) }
     }
 
     private static func resolve(_ hints: Int?, all: Int) -> Int {
@@ -86,7 +92,11 @@ public struct MotifWindowPolicy: Equatable, Sendable {
     }
 
     public var metrics: FrameMetrics {
-        FrameMetrics(border: hasBorder ? 3 : 0, titleHeight: hasTitle ? 26 : 0)
+        FrameMetrics(
+            border: hasBorder ? (frameBorderWidth ?? 3) : 0,
+            resizeBorder: hasResizeHandles ? (resizeBorderWidth ?? frameBorderWidth ?? 3) : 0,
+            titleHeight: hasTitle ? 26 : 0
+        )
     }
 
     public static func resourceFunctions(_ value: String?) -> Int? {

@@ -27,13 +27,27 @@ def main() -> None:
         value.lower() for value in re.findall(r'case\s+([^:\n]+):', swift.split("private mutating func apply", 1)[-1])
         for value in re.findall(r'"([A-Za-z0-9]+)"', value)
     }
+    runtime_sources = "\n".join(
+        path.read_text(encoding="utf-8", errors="replace")
+        for path in (ROOT / "motif/Sources").rglob("*.swift")
+        if path.name != "MwmResources.swift"
+    )
+    property_aliases = {
+        "usedtlite": "dtLite", "dtlite": "dtLite", "windowmenu": "windowMenu",
+        "systemmenu": "windowMenu", "wmenubuttonclick": "systemButtonClick",
+        "wmenubuttonclick2": "systemButtonClick2", "sessionclientdb": "sessionClientDatabase",
+        "showfeedback": "showFeedbackOptions",
+        "iconimage": "clientIconImage", "background": "appearanceBackground",
+        "foreground": "appearanceForeground", "activebackground": "activeAppearanceBackground",
+        "activeforeground": "activeAppearanceForeground",
+    }
     rows = []
     missing = set()
     for variant, names_path, resource_path in VARIANTS:
         header = names_path.read_text(encoding="utf-8", errors="replace")
         c_source = resource_path.read_text(encoding="utf-8", errors="replace")
         literals = dict(re.findall(r'#\s*define\s+(WmN\w+)\s+"([^"]+)"', header))
-        entries = {}
+        entries = []
         for match in re.finditer(r"\{\s*(WmN\w+)\s*,\s*(WmC\w+)\s*,\s*(XtR\w+)\s*,([\s\S]*?)\n\s*\}", c_source):
             name, _class, resource_type, rest = match.groups()
             default_match = re.search(r"XtRImmediate\s*,\s*\(XtPointer\)\s*([^\s,}]+)", rest)
@@ -41,13 +55,19 @@ def main() -> None:
             preceding = c_source[:match.start()]
             table = re.findall(r"(?:XtResource|XtResource\s*\*)\s+(\w+)", preceding)
             scope = table[-1] if table else "resource table"
-            entries[literals.get(name, name)] = (resource_type, default, scope)
-        for resource, (resource_type, default, scope) in entries.items():
+            entries.append((literals.get(name, name), resource_type, default, scope))
+        for resource, resource_type, default, scope in entries:
             swift_known = resource.lower() in swift_names
             applied = resource.lower() in apply_names
             if not swift_known:
                 missing.add(resource)
-            rows.append((variant, resource, resource_type, default, scope, swift_known, applied))
+            property_name = property_aliases.get(resource.lower(), resource[0].lower() + resource[1:])
+            runtime_used = bool(re.search(
+                rf"\b(?:resources|clientResources|windowResources)\s*\.\s*{re.escape(property_name)}\b",
+                runtime_sources,
+                re.IGNORECASE,
+            ))
+            rows.append((variant, resource, resource_type, default, scope, swift_known, applied, runtime_used))
 
     lines = [
         "# MWM resource parity inventory", "",
@@ -55,16 +75,16 @@ def main() -> None:
         "C defaults marked `converter/constant` are assigned by an Xt converter or a shared constant rather than a literal `XtRImmediate` value.",
         "The table name is the legacy scope; component scopes such as client, icon, feedback, and menu are kept distinct where present.",
         "",
-        "| Variant | Resource | Xt type | C default | Legacy scope | Swift retained | Swift converted |",
+        "| Variant | Resource | Xt type | C default | Legacy scope | Swift retained | Explicit converter | Runtime referenced |",
         "|---|---|---|---|---|---|---|",
     ]
-    for variant, name, resource_type, default, scope, retained, applied in rows:
-        lines.append(f"| {variant} | `{name}` | `{resource_type}` | `{default}` | `{scope}` | {'yes' if retained else 'no'} | {'yes' if applied else 'raw/pending'} |")
+    for variant, name, resource_type, default, scope, retained, converted, runtime_used in rows:
+        lines.append(f"| {variant} | `{name}` | `{resource_type}` | `{default}` | `{scope}` | {'yes' if retained else 'no'} | {'yes' if converted else 'no'} | {'yes' if runtime_used else 'no'} |")
     lines += [
         "", "## Xrm source order",
-        "", "The Swift loader merges system app-default search results, user search results, `XAPPLRESDIR`, `.Xdefaults` fallback when `RESOURCE_MANAGER` is empty, the server database, then `XENVIRONMENT` (or host-specific `.Xdefaults-host`). Command-line `-xrm` entries are appended after the loaded database. Higher-priority sources are later in the merged database.",
+        "", "The Swift loader follows Xt merge precedence from lower to higher priority: the first readable class app-default file from `XFILESEARCHPATH`; the first readable user file from `XUSERFILESEARCHPATH` (or the Xt-style `XAPPLRESDIR`/home defaults); `.Xdefaults` only when the server resource database is absent; the screen resource string; `RESOURCE_MANAGER`; then `XENVIRONMENT` or `.Xdefaults-host`. Each search path stops at its first readable file. Parsed command-line `-xrm` entries are merged last and therefore override the files. The resource lookup includes app name/class, screen name/index, and client instance/class components.",
         "", "## Converter coverage notes",
-        "", "`MwmResources.diagnostics` reports invalid booleans, integers, enums, size values, and feedback policy lists while leaving the initialized default in place. `MotifWindowPolicy` converts `clientFunctions` and `clientDecoration` masks. Raw values in the inventory are not represented as fully converted or applied.",
+        "", "`MwmResources.diagnostics` reports malformed Xrm lines and invalid boolean, integer, enum, size, feedback, and Motif policy-list values; invalid conversions keep the initialized default. The runtime-reference column is a static use-site scan, not proof of full semantic parity. A resource marked retained or converted can still lack a runtime consumer.",
         "", "Regenerate with `python3 motif/tools/mwm-resource-parity.py`; use `--check` to fail on resource names missing from the Swift inventory.",
     ]
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)

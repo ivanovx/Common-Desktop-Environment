@@ -6,6 +6,9 @@ import Foundation
 public enum WSMProtocol {
     public static let format: Int32 = 8
     public static let windowMask: UInt32 = 0x1FFF_FFFF
+    /// `WmWsmLib` reserves the upper three XID bits to mark icon-window data;
+    /// `_WSMGetConfigFormatType` treats any bit outside `windowMask` as icon.
+    public static let iconWindowTag: UInt32 = 0x2000_0000
     public static let targetNames = [
         "_MOTIF_WSM_CONNECT",
         "_MOTIF_WM_EXTENSIONS",
