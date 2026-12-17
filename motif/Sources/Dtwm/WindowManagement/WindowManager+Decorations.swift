@@ -30,6 +30,7 @@ extension WindowManager {
     /// Expose handler: repaint from the cached strips.
     func present(_ managed: ManagedWindow) {
         guard !managed.decorationDirty, managed.decoration.renderedKey != nil else {
+            managed.decoration.contentsLost()
             invalidateDecoration(managed)
             return
         }

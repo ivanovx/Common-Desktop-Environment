@@ -85,6 +85,8 @@ final class WindowManager {
     var windowOrder: [Window] = []
     var clientListOrder: [Window] = []
     var desktopWindows: Set<Window> = []
+    /// The members of `desktopWindows` that are docks (kept above windows).
+    var externalDocks: Set<Window> = []
     var wsmBackgroundWindow: Window = 0
     var clientForFrame: [Window: Window] = [:]
     var clientForIcon: [Window: Window] = [:]

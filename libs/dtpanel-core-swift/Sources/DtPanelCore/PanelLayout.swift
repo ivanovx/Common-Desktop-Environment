@@ -156,7 +156,9 @@ public struct PanelLayout: Equatable, Sendable {
         let clockWidth = 104
         let workspaceCount = max(1, workspaceCount)
         let workspaceColumns = max(1, (workspaceCount + 1) / 2)
-        let workspaceWidth = min(width / 3, max(52, workspaceColumns * 22 + 8))
+        // Full names on a wide screen, numbers on a narrow one.
+        let preferredWorkspaceButton = width >= 1280 ? 92 : 24
+        let workspaceWidth = min(width / 3, max(52, workspaceColumns * preferredWorkspaceButton + 8))
         let clockX = max(startWidth, width - clockWidth)
         let workspaceX = max(startWidth, clockX - workspaceWidth)
 
@@ -240,7 +242,8 @@ public struct PanelLayout: Equatable, Sendable {
             }
         }
 
-        let workspaceButtonWidth = max(14, min(22, (workspaceWidth - 8) / workspaceColumns))
+        let workspaceButtonWidth = max(14, min(preferredWorkspaceButton,
+                                               (workspaceWidth - 8) / workspaceColumns))
         for index in 0..<workspaceCount {
             let column = index % workspaceColumns
             let row = index / workspaceColumns

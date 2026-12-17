@@ -15,10 +15,27 @@ final class PanelState: @unchecked Sendable {
     private var monitors: [String: FileStatus] = [:]
     private var stats = SystemStats()
     private var dirty = true
+    /// Wakes the X loop; set once, before the collectors start.
+    var onDirty: () -> Void = {}
 
-    func setNow(_ d: Date) { lock.lock(); now = d; dirty = true; lock.unlock() }
-    func setMonitor(_ key: String, _ s: FileStatus) { lock.lock(); monitors[key] = s; dirty = true; lock.unlock() }
-    func setStats(_ s: SystemStats) { lock.lock(); stats = s; dirty = true; lock.unlock() }
+    func setNow(_ d: Date) { update { now = d; return true } }
+    func setMonitor(_ key: String, _ s: FileStatus) {
+        // The monitors report every few seconds; repaint only on a change.
+        update {
+            let changed = monitors[key]?.hasContent != s.hasContent
+            monitors[key] = s
+            return changed
+        }
+    }
+    func setStats(_ s: SystemStats) { update { stats = s; return true } }
+
+    private func update(_ change: () -> Bool) {
+        lock.lock()
+        let changed = change()
+        if changed { dirty = true }
+        lock.unlock()
+        if changed { onDirty() }
+    }
 
     func snapshot() -> Snapshot {
         lock.lock(); defer { lock.unlock() }

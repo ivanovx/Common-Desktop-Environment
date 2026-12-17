@@ -43,6 +43,12 @@ public struct ActionRegistry: Sendable {
         if let def = definitions[name], let exec = def.execString {
             return Self.substitute(exec, args: args)
         }
+        // TT_MSG actions (Dtmail, LockDisplay, Trash, ...) have no command of
+        // their own: dtaction sends the ToolTalk request they describe.
+        if let def = definitions[name], def.type == "TT_MSG" {
+            return (["/usr/dt/bin/dtaction", Self.shellQuote(name)] + args.map(Self.shellQuote))
+                .joined(separator: " ")
+        }
         return ([Self.shellQuote(name)] + args.map(Self.shellQuote)).joined(separator: " ")
     }
 

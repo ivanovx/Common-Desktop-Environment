@@ -14,6 +14,8 @@ extension WindowManager {
     func handleButtonPress(_ event: XButtonEvent) {
         lastUserTime = event.time
         if drag?.interactivePlacement == true { return }
+        // A button the panel itself ignores propagates to the root window.
+        if event.window == root, externalDocks.contains(event.subwindow) { return }
         if replayedButtonEvent, resources.rootButtonClick, event.window == root,
            let binding = configuredButtonBinding(for: event, context: .root),
            case .postRootMenu = binding.action {
@@ -578,32 +580,15 @@ extension WindowManager {
         }
     }
 
+    /// Root bindings listen on the root window like C mwm. A passive grab
+    /// there would activate before every window below it and take the button
+    /// away from all panels and popups this manager does not own.
     func installConfiguredButtonBindings() {
-        let ignoredModifiers: [UInt32] = [0, 1 << 1, 1 << 4, (1 << 1) | (1 << 4)]
-        for binding in configuration.buttonBindings where binding.contexts.contains(.root) {
-            let needsRelease = configuration.buttonBindings.contains {
-                $0.contexts.contains(.root) && $0.button == binding.button
-                    && $0.modifiers == binding.modifiers && $0.kind != .press
-            }
-            let eventMask = UInt32(
-                XEventMask.buttonPress | (needsRelease ? XEventMask.buttonRelease : 0)
-            )
-            for ignored in ignoredModifiers {
-                XGrabButton(
-                    display,
-                    UInt32(binding.button),
-                    binding.modifiers | ignored,
-                    root,
-                    0,
-                    eventMask,
-                    1,
-                    1,
-                    0,
-                    0
-                )
-            }
-
-        }
+        guard configuration.buttonBindings.contains(where: { $0.contexts.contains(.root) }) else { return }
+        var attributes = XWindowAttributes()
+        guard XGetWindowAttributes(display, root, &attributes) != 0 else { return }
+        XSelectInput(display, root,
+                     attributes.your_event_mask | XEventMask.buttonPress | XEventMask.buttonRelease)
     }
 
     func configuredButtonBinding(

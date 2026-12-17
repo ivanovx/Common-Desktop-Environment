@@ -226,6 +226,7 @@ extension WindowManager {
             managed.clientWidth = max(1, geometry.width - metrics.border * 2)
             managed.clientHeight = max(1, geometry.height - metrics.titleHeight - metrics.border * 2)
             applyGeometry(managed, frame: geometry)
+            raiseDocks()
         }
         publishFrameExtents(managed)
         publishAllowedActions(managed)

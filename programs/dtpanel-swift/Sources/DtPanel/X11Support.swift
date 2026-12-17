@@ -61,17 +61,7 @@ struct RGB: Hashable {
 /// Споделена JDS / GNOME 2 палитра за панела и прозоречните рамки.
 enum Palette {
     static let background = RGB(JDSTheme.panelMiddle)
-    static let activeWorkspace = RGB(JDSTheme.workspaceActive)
-    static let launch = RGB(JDSTheme.launch)
     static let text = RGB(JDSTheme.panelText)
-    static let barTop = RGB(JDSTheme.panelTop)
-    static let barBottom = RGB(JDSTheme.panelBottom)
-    static let taskTop = RGB(JDSTheme.taskTop)
-    static let taskBottom = RGB(JDSTheme.taskBottom)
-    static let taskActiveTop = RGB(JDSTheme.taskActiveTop)
-    static let taskActiveBottom = RGB(JDSTheme.taskActiveBottom)
-    static let trayTop = RGB(JDSTheme.panelTop)
-    static let trayBottom = RGB(JDSTheme.panelBottom)
     static let clockFace = RGB(0xF2F2F2)
     static let busyIdle = RGB(0x3C9A50)
     static let busyActive = RGB(0xE0A020)

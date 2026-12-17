@@ -45,17 +45,17 @@ public final class CascadeMenuEntry {
 /// Look of the cascading (start) menu: a light body, a blue gradient
 /// selection and, on the first level only, a vertical banner.
 public struct CascadeMenuStyle: Sendable {
-    public var background = RGBColor(hex: 0xEDECEB)
-    public var border = RGBColor(hex: 0x7F8285)
+    public var background = RGBColor(hex: 0xFFFFFF)
+    public var border = RGBColor(hex: 0x0855DD)
     public var light = RGBColor(hex: 0xFFFFFF)
     public var text = RGBColor(hex: 0x1C1E21)
     public var selectedText = RGBColor(hex: 0xFFFFFF)
-    public var selectionTop = RGBColor(hex: 0x7C97D6)
-    public var selectionBottom = RGBColor(hex: 0x4462AE)
-    public var selectionBorder = RGBColor(hex: 0x37528F)
+    public var selectionTop = RGBColor(hex: 0x3F8CF3)
+    public var selectionBottom = RGBColor(hex: 0x1F5FD0)
+    public var selectionBorder = RGBColor(hex: 0x0A3DA8)
     public var separatorDark = RGBColor(hex: 0xB9BABB)
-    public var bannerLeft = RGBColor(hex: 0x23365E)
-    public var bannerRight = RGBColor(hex: 0x4B67A3)
+    public var bannerLeft = RGBColor(hex: 0x0046C8)
+    public var bannerRight = RGBColor(hex: 0x288EFF)
     public var bannerText = RGBColor(hex: 0xFFFFFF)
     public var fontFamily = "Sans"
     public var fontSize = 12.0
@@ -404,7 +404,7 @@ public final class CascadeMenu {
         cairo_save(context)
         cairo_translate(context, Double(width) / 2 + style.bannerFontSize * 0.36, Double(height) - 10)
         cairo_rotate(context, -Double.pi / 2)
-        CairoDrawing.setSource(context, RGBColor(hex: 0x101A30))
+        CairoDrawing.setSource(context, RGBColor(hex: 0x0F1089))
         CairoDrawing.showText(context, text, x: 1, y: 1)
         CairoDrawing.setSource(context, style.bannerText)
         CairoDrawing.showText(context, text, x: 0, y: 0)

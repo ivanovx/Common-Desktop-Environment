@@ -79,6 +79,7 @@ extension WindowManager {
                           colormap: XDefaultColormap(display, screen))
         )
         guard frame != 0 else { return }
+        placeBelowDocks(frame)
         // Keep frame pixels on resize: only newly exposed area is cleared
         // and repainted, instead of the whole frame flashing per step.
         var frameAttributes = XSetWindowAttributes()
@@ -247,6 +248,10 @@ extension WindowManager {
 
     func registerDesktopWindow(_ window: Window) {
         guard desktopWindows.insert(window).inserted else { return }
+        if readLongs(from: window, property: netWmWindowType, type: Atom(4), limit: 32)
+            .contains(Int(netWmWindowTypeDock)) {
+            externalDocks.insert(window)
+        }
         // Add to our selection, never replace it: the built-in front panel
         // is registered too, and replacing its mask dropped its ButtonPress
         // and Expose selection (the panel stopped reacting to clicks).

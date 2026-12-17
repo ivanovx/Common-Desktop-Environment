@@ -98,6 +98,7 @@ extension WindowManager {
             if let managed = windows[event.xdestroywindow.window] {
                 unmanage(managed, destroyed: true)
             } else if desktopWindows.remove(event.xdestroywindow.window) != nil {
+                externalDocks.remove(event.xdestroywindow.window)
                 if wsmBackgroundWindow == event.xdestroywindow.window { wsmBackgroundWindow = 0 }
                 publishClientList()
                 updateWorkarea()
@@ -237,6 +238,8 @@ extension WindowManager {
                 }
             }
             XConfigureWindow(display, managed.frame, configureMask, &changes)
+            // TopIf and Opposite may have put the frame over the panel.
+            if managed.fullscreenGeometry == nil, request.detail == 2 || request.detail == 4 { raiseDocks() }
             if request.detail == 0 || request.detail == 1 {
                 let leader = transientLeader(of: managed)
                 let family = transientTree(of: leader)
@@ -385,6 +388,7 @@ extension WindowManager {
 
     func handleUnmap(_ event: XUnmapEvent) {
         if event.event == root, desktopWindows.remove(event.window) != nil {
+            externalDocks.remove(event.window)
             publishClientList()
             updateWorkarea()
             return

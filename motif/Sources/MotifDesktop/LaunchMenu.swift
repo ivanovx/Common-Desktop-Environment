@@ -45,7 +45,7 @@ public final class LaunchMenuModel {
             item("Mail", icon: "Dtmail|DtMail|mail-send-receive", .command([bin("dtmail")])),
             item("Terminal", icon: "Dtterm|Fpterm|utilities-terminal", .command([bin("dtterm")])),
             item("File Manager", icon: "Fphome|Dthome|system-file-manager|user-home",
-                 .command([bin("dtfile"), "-folder", home])),
+                 .command([bin("dtfile"), "-dir", home])),
             item("Text Editor", icon: "Dtpenpd|Fppenpd|accessories-text-editor", .command([bin("dtpad")])),
             .separator(),
             applicationsMenu(applications),
@@ -145,7 +145,10 @@ public enum DesktopLauncher {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
             process.arguments = command
         }
-        if let directory {
+        // A stale Path= in a .desktop file must not stop the program.
+        var isDirectory: ObjCBool = false
+        if let directory, FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory),
+           isDirectory.boolValue {
             process.currentDirectoryURL = URL(fileURLWithPath: directory, isDirectory: true)
         }
         process.standardInput = FileHandle.nullDevice

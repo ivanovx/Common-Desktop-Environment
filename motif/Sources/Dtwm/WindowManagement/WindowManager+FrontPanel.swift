@@ -67,7 +67,13 @@ extension WindowManager {
         case .workspace(let index):
             selectWorkspace(index)
         case .window(let client):
-            if let managed = windows[client] { activate(managed, timestamp: event.time) }
+            guard event.button == 1, let managed = windows[client] else { break }
+            // The button of the active window minimizes it, like dtpanel's.
+            if managed.active && !managed.minimized {
+                minimize(managed)
+            } else {
+                activate(managed, timestamp: event.time)
+            }
         case .clock:
             break
         case .launch(let command):

@@ -205,14 +205,6 @@ final class XCanvas {
         XFillPolygon(display, backing, gc, &pts, 3, XConst.convex, XConst.coordModeOrigin)
     }
 
-    /// Запълнен многоъгълник за контури на бутони с извита форма.
-    func polygon(_ points: [(Int, Int)], _ c: RGB) {
-        guard let gc = gc, backing != 0, points.count >= 3 else { return }
-        setFG(c)
-        var pts = points.map { XPoint(x: Int16($0.0), y: Int16($0.1)) }
-        XFillPolygon(display, backing, gc, &pts, Int32(pts.count), XConst.convex, XConst.coordModeOrigin)
-    }
-
     /// CDE „shadow“ рамка: издигната (raised) или вдлъбната (sunken).
     func bevel(_ r: Rect, base: RGB, raised: Bool, thickness: Int = 2) {
         let hi = raised ? base.lighter : base.darker
@@ -246,37 +238,12 @@ final class XCanvas {
 
     // MARK: Изображения
 
-    /// Изобразява RGBA изображение върху `background` (прозрачните пиксели се смесват).
-    func draw(_ image: RGBAImage, at x: Int, _ y: Int, over background: RGB) {
-        guard let gc = gc, backing != 0, image.width > 0, image.height > 0 else { return }
-        // Поддържаме 24/32-битови TrueColor визуали (стандартът днес).
-        let rMask = visual.pointee.red_mask, gMask = visual.pointee.green_mask, bMask = visual.pointee.blue_mask
-        guard rMask != 0, gMask != 0, bMask != 0 else { return }
-        func shiftBits(_ m: UInt) -> (shift: Int, bits: Int) { (m.trailingZeroBitCount, m.nonzeroBitCount) }
-        let rs = shiftBits(rMask), gs = shiftBits(gMask), bs = shiftBits(bMask)
-        func scale(_ v: Int, _ bits: Int) -> UInt32 { UInt32(v >> (8 - min(bits, 8))) }
-
-        let count = image.width * image.height
-        // XDestroyImage освобождава data с free(), затова буферът е от malloc.
-        guard let raw = malloc(count * 4) else { return }
-        let buf = raw.assumingMemoryBound(to: UInt32.self)
-        for i in 0..<count {
-            let p = image.pixels[i]
-            let a = Int(p.a)
-            let r = (Int(p.r) * a + background.r * (255 - a)) / 255
-            let g = (Int(p.g) * a + background.g * (255 - a)) / 255
-            let b = (Int(p.b) * a + background.b * (255 - a)) / 255
-            buf[i] = scale(r, rs.bits) << UInt32(rs.shift) | scale(g, gs.bits) << UInt32(gs.shift)
-                | scale(b, bs.bits) << UInt32(bs.shift)
+    /// Рисува иконата върху вече нарисуваното (прозрачността се запазва).
+    func draw(_ image: IconSurface, at x: Int, _ y: Int) {
+        withCairo { context in
+            cairo_set_source_surface(context, image.surface, Double(x), Double(y))
+            cairo_paint(context)
         }
-        guard let img = XCreateImage(display, visual, UInt32(depth), XConst.zPixmap, 0,
-                                     raw.assumingMemoryBound(to: CChar.self),
-                                     UInt32(image.width), UInt32(image.height), 32, 0) else {
-            free(raw)
-            return
-        }
-        XPutImage(display, backing, gc, img, 0, 0, Int32(x), Int32(y), UInt32(image.width), UInt32(image.height))
-        _ = img.pointee.f.destroy_image?(img)
     }
 
     // MARK: Свойства / съобщения
@@ -314,6 +281,20 @@ final class XCanvas {
                                 Int32(request.utf8.count + 1))
         }
         XFlush(display)
+    }
+
+    /// Asks dtsession for a session operation; false without a session.
+    func sendSessionRequest(_ request: String) -> Bool {
+        guard let info = longs(of: root, "_DT_SM_WINDOW_INFO"), info.count >= 2, info[1] > 0 else { return false }
+        var ev = XEvent()
+        ev.xclient.type = XConst.clientMessage
+        ev.xclient.window = Window(info[1])
+        ev.xclient.message_type = atom("_DT_SM_WM_PROTOCOL")
+        ev.xclient.format = 32
+        ev.xclient.data.l = (Int(atom(request)), 0, 0, 0, 0)
+        let sent = XSendEvent(display, ev.xclient.window, 0, 0, &ev)
+        XFlush(display)
+        return sent != 0
     }
 
     func setCardinals(_ win: Window, _ prop: String, _ values: [Int]) {
@@ -389,4 +370,44 @@ final class XCanvas {
         XSendEvent(display, root, 0, XConst.substructureNotifyMask | XConst.substructureRedirectMask, &ev)
         XFlush(display)
     }
+}
+
+enum SessionRequest {
+    static let lock = "_DT_WM_LOCK_DISPLAY"
+    static let exit = "_DT_WM_EXIT_SESSION"
+}
+
+/// Decoded icon as a premultiplied Cairo surface: converted once, then
+/// composited over whatever the panel has painted below it.
+final class IconSurface {
+    let surface: OpaquePointer
+    let width: Int
+    let height: Int
+
+    init?(_ image: RGBAImage) {
+        guard image.width > 0, image.height > 0,
+              let surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, Int32(image.width), Int32(image.height))
+        else { return nil }
+        guard let data = cairo_image_surface_get_data(surface) else {
+            cairo_surface_destroy(surface)
+            return nil
+        }
+        let stride = Int(cairo_image_surface_get_stride(surface))
+        for y in 0..<image.height {
+            let row = UnsafeMutableRawPointer(data + y * stride).assumingMemoryBound(to: UInt32.self)
+            for x in 0..<image.width {
+                let pixel = image.pixels[y * image.width + x]
+                let alpha = UInt32(pixel.a)
+                func premultiplied(_ value: UInt8) -> UInt32 { (UInt32(value) * alpha + 127) / 255 }
+                row[x] = alpha << 24 | premultiplied(pixel.r) << 16 | premultiplied(pixel.g) << 8
+                    | premultiplied(pixel.b)
+            }
+        }
+        cairo_surface_mark_dirty(surface)
+        self.surface = surface
+        width = image.width
+        height = image.height
+    }
+
+    deinit { cairo_surface_destroy(surface) }
 }

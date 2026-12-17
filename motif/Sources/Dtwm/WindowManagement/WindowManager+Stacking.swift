@@ -61,13 +61,48 @@ extension WindowManager {
             // XRestackWindows takes a top-to-bottom list. transientTree is
             // parent-first, so reverse it to keep each transient above its
             // parent while raising the complete family.
-            var frames = unique.reversed().map(\.frame)
-            frames.withUnsafeMutableBufferPointer { buffer in
-                guard let base = buffer.baseAddress else { return }
+            //
+            // XRestackWindows never moves the first window of the list, it
+            // only stacks the others below it, so the head is raised first.
+            // Docks head the list: an ordinary window must not cover the
+            // panel, or clicks on Launch go to that window. Fullscreen
+            // families are the exception and go above the docks.
+            let frames = unique.reversed().map(\.frame)
+            guard !frames.isEmpty else { return }
+            let coversDocks = unique.contains { $0.fullscreenGeometry != nil }
+            var order = (coversDocks ? [] : dockWindows()) + frames
+            XRaiseWindow(display, order[0])
+            order.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress, buffer.count > 1 else { return }
                 XRestackWindows(display, base, Int32(buffer.count))
             }
         }
         publishClientStackingList()
+    }
+
+    /// Panels: the built-in one first, then external _NET_WM_WINDOW_TYPE_DOCK clients.
+    func dockWindows() -> [Window] {
+        var docks = externalDocks.sorted()
+        if let panel = frontPanel?.window, panel != 0 {
+            docks.removeAll { $0 == panel }
+            docks.insert(panel, at: 0)
+        }
+        return docks
+    }
+
+    /// New frames are created on top of the stack; tuck them under the panel.
+    func placeBelowDocks(_ frame: Window) {
+        var order = dockWindows()
+        guard !order.isEmpty else { return }
+        order.append(frame)
+        order.withUnsafeMutableBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            XRestackWindows(display, base, Int32(buffer.count))
+        }
+    }
+
+    func raiseDocks() {
+        for dock in dockWindows().reversed() { XRaiseWindow(display, dock) }
     }
 
     func moveWindowsToStackEnd(_ clients: [Window]) {

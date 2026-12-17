@@ -20,13 +20,22 @@ public struct LaunchButtonStyle: Sendable {
     public init() {}
 
     public static let standard = LaunchButtonStyle()
+
+    /// Vertical gradient of the released button.
+    public var faceStops: [GradientStop] {
+        [GradientStop(0, top), GradientStop(0.48, middle), GradientStop(1, bottom)]
+    }
 }
 
-/// Colors of the two-line LCD clock.
+/// Colors of the two-line LCD clock: dark segments on the orange of the
+/// Launch button.
 public struct LCDClockStyle: Sendable {
-    public var segment = RGBColor(hex: 0x212529)
+    public var backgroundStops = LaunchButtonStyle.standard.faceStops
+    public var border = LaunchButtonStyle.standard.border
+    public var segment = RGBColor(hex: 0x2A1203)
     public var unlitAlpha = 0.10
-    public var date = RGBColor(hex: 0x33383F)
+    public var date = RGBColor(hex: 0xFFFFFF)
+    public var dateShadow = RGBColor(hex: 0x6B2C05)
     public var fontFamily = "Sans"
     public var dateFontSize = 9.5
 
@@ -35,10 +44,119 @@ public struct LCDClockStyle: Sendable {
     public static let standard = LCDClockStyle()
 }
 
+/// Colors of the panel bar and its buttons: the blue of the window frames.
+public struct PanelStyle: Sendable {
+    /// Same gradient as the active title bar.
+    public var barStops = WindowPalette.active.titleStops
+    public var buttonStops = [
+        GradientStop(0, 0x6BA7FF), GradientStop(0.12, 0x4A8FFB), GradientStop(0.55, 0x3A7CF0),
+        GradientStop(1, 0x2C68DC),
+    ]
+    /// Active window, current workspace, pressed button: sunken and darker.
+    public var activeStops = [
+        GradientStop(0, 0x123A94), GradientStop(0.18, 0x1A479F), GradientStop(1, 0x2257BE),
+    ]
+    public var buttonBorder = RGBColor(hex: 0x0A3DA8)
+    public var text = RGBColor(hex: 0xFFFFFF)
+    public var textShadow = RGBColor(hex: 0x0F2F7A)
+    public var fontFamily = "Sans"
+    public var fontSize = 11.0
+
+    public init() {}
+
+    public static let standard = PanelStyle()
+}
+
 /// Panel widgets shared by the window manager's built-in front panel and
 /// the standalone dtpanel: both draw them with these functions, so they
 /// look identical.
 public enum PanelControls {
+    // MARK: Bar and buttons
+
+    /// Background of the whole panel.
+    public static func bar(_ context: OpaquePointer, _ rect: PixelRect, style: PanelStyle = .standard) {
+        cairo_rectangle(context, Double(rect.x), Double(rect.y), Double(rect.width), Double(rect.height))
+        CairoDrawing.verticalGradient(context, top: Double(rect.y), bottom: Double(rect.maxY), stops: style.barStops)
+    }
+
+    /// Task, launcher or workspace button. The label is centered, or starts
+    /// after `leading` pixels (icon column), and is cut with an ellipsis so
+    /// it never leaves the button; `trailing` is kept free for an arrow.
+    public static func button(_ context: OpaquePointer, _ rect: PixelRect, label: String = "", active: Bool,
+                              leading: Int = 0, trailing: Int = 0, centered: Bool = true,
+                              style: PanelStyle = .standard) {
+        guard rect.width > 2, rect.height > 2 else { return }
+        let x = Double(rect.x)
+        let y = Double(rect.y)
+        let width = Double(rect.width)
+        let height = Double(rect.height)
+        CairoDrawing.roundedRectangle(context, x: x + 0.5, y: y + 0.5, width: width - 1, height: height - 1,
+                                      radius: 3)
+        CairoDrawing.verticalGradient(context, top: y, bottom: y + height,
+                                      stops: active ? style.activeStops : style.buttonStops)
+        CairoDrawing.roundedRectangle(context, x: x + 0.5, y: y + 0.5, width: width - 1, height: height - 1,
+                                      radius: 3)
+        cairo_set_line_width(context, 1)
+        CairoDrawing.setSource(context, style.buttonBorder)
+        cairo_stroke(context)
+        guard !label.isEmpty else { return }
+
+        CairoDrawing.font(context, style.fontFamily, size: style.fontSize, bold: active)
+        let available = width - 8 - Double(leading + trailing)
+        let text = fitted(context, label, width: available)
+        guard !text.isEmpty else { return }
+        let advance = CairoDrawing.extents(context, text).x_advance
+        let slack = centered ? max(0, (available - advance) / 2) : 0
+        let textX = (x + 4 + Double(leading) + slack).rounded()
+        let baseline = (y + height / 2 + style.fontSize * 0.36).rounded()
+        CairoDrawing.setSource(context, style.textShadow)
+        CairoDrawing.showText(context, text, x: textX + 1, y: baseline + 1)
+        CairoDrawing.setSource(context, style.text)
+        CairoDrawing.showText(context, text, x: textX, y: baseline)
+    }
+
+    public enum ArrowDirection {
+        case up, down, left, right
+    }
+
+    /// Small filled arrow centered at (`x`, `y`).
+    public static func arrow(_ context: OpaquePointer, x: Double, y: Double, _ direction: ArrowDirection,
+                             size: Double = 3.5, style: PanelStyle = .standard) {
+        let points: [(Double, Double)]
+        switch direction {
+        case .up: points = [(-size, size / 2), (size, size / 2), (0, -size / 2)]
+        case .down: points = [(-size, -size / 2), (size, -size / 2), (0, size / 2)]
+        case .left: points = [(size / 2, -size), (size / 2, size), (-size / 2, 0)]
+        case .right: points = [(-size / 2, -size), (-size / 2, size), (size / 2, 0)]
+        }
+        cairo_new_path(context)
+        for point in points { cairo_line_to(context, x + point.0, y + point.1) }
+        cairo_close_path(context)
+        CairoDrawing.setSource(context, style.text)
+        cairo_fill(context)
+    }
+
+    /// Longest prefix of `text` that fits `width`, with an ellipsis if cut.
+    static func fitted(_ context: OpaquePointer, _ text: String, width: Double) -> String {
+        guard CairoDrawing.extents(context, text).x_advance > width else { return text }
+        let characters = Array(text.prefix(256))
+        var low = 0
+        var high = characters.count
+        // Invariant: `low` characters plus the ellipsis fit (or low is 0).
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if CairoDrawing.extents(context, String(characters[..<middle]) + "…").x_advance <= width {
+                low = middle
+            } else {
+                high = middle - 1
+            }
+        }
+        if low > 0 { return String(characters[..<low]) + "…" }
+        // Too narrow even for "X…": the first letter alone, if it fits.
+        let first = String(characters.prefix(1))
+        return CairoDrawing.extents(context, first).x_advance <= width ? first : ""
+    }
+
     // MARK: Launch button
 
     /// Path of the Launch button: straight left edge, and a right edge that
@@ -144,12 +262,20 @@ public enum PanelControls {
     }
 
     /// Time as a seven-segment read-out on the first line, the date below.
-    /// Draws only the content: the caller draws the container.
     public static func lcdClock(_ context: OpaquePointer, _ rect: PixelRect, time: String, date: String,
                                 style: LCDClockStyle = .standard) {
         let x = Double(rect.x)
         let width = Double(rect.width)
         let height = Double(rect.height)
+        CairoDrawing.roundedRectangle(context, x: x + 0.5, y: Double(rect.y) + 0.5, width: width - 1,
+                                      height: height - 1, radius: 3)
+        CairoDrawing.verticalGradient(context, top: Double(rect.y), bottom: Double(rect.maxY),
+                                      stops: style.backgroundStops)
+        CairoDrawing.roundedRectangle(context, x: x + 0.5, y: Double(rect.y) + 0.5, width: width - 1,
+                                      height: height - 1, radius: 3)
+        cairo_set_line_width(context, 1)
+        CairoDrawing.setSource(context, style.border)
+        cairo_stroke(context)
         let digitsWidth = SevenSegment.width(of: time)
         let originX = (x + (width - digitsWidth) / 2).rounded()
         let digitsTop = (Double(rect.y) + max(3, (height - SevenSegment.digitHeight - 14) / 2)).rounded()
@@ -162,9 +288,12 @@ public enum PanelControls {
 
         CairoDrawing.font(context, style.fontFamily, size: style.dateFontSize)
         let extents = CairoDrawing.extents(context, date)
+        let dateX = (x + (width - extents.x_advance) / 2).rounded()
+        let baseline = digitsTop + SevenSegment.digitHeight + 12
+        CairoDrawing.setSource(context, style.dateShadow)
+        CairoDrawing.showText(context, date, x: dateX + 1, y: baseline + 1)
         CairoDrawing.setSource(context, style.date)
-        CairoDrawing.showText(context, date, x: (x + (width - extents.x_advance) / 2).rounded(),
-                              y: digitsTop + SevenSegment.digitHeight + 12)
+        CairoDrawing.showText(context, date, x: dateX, y: baseline)
     }
 }
 

@@ -136,8 +136,9 @@ final class PanelApp {
         return formatter
     }()
     private var animations: [String: (start: Date, animation: Animation)] = [:]
-    private var busyUntil = Date.distantPast
-    private var iconCache: [String: RGBAImage?] = [:]
+    /// When the busy light goes off; nil while it is off.
+    private var busyEnd: Date?
+    private var iconCache: [String: IconSurface?] = [:]
     private var tasks: [Task<Void, Never>] = []
     private var running = true
     private var needsRedraw = true
@@ -222,9 +223,12 @@ final class PanelApp {
             if let mailboxDescriptor = mailbox.fileDescriptor {
                 descriptors.append(pollfd(fd: mailboxDescriptor, events: Int16(POLLIN), revents: 0))
             }
-            let timeout = XPending(canvas.display) > 0 ? 0 : (animations.isEmpty ? 200 : 40)
-            _ = poll(&descriptors, nfds_t(descriptors.count), Int32(timeout))
+            _ = poll(&descriptors, nfds_t(descriptors.count), pollTimeout())
             if !animations.isEmpty { needsRedraw = true }
+            if let end = busyEnd, end <= Date() {
+                busyEnd = nil
+                needsRedraw = true
+            }
         }
         for t in tasks { t.cancel() }
         closePopup()
@@ -235,6 +239,16 @@ final class PanelApp {
         }
         canvas.close()
         XCloseDisplay(canvas.display)
+    }
+
+    /// Milliseconds until the next self-inflicted work; -1 sleeps until X
+    /// input or the mailbox (clock, monitors, icons) wakes the loop.
+    private func pollTimeout() -> Int32 {
+        if XPending(canvas.display) > 0 || needsRedraw { return 0 }
+        if !animations.isEmpty { return 40 }
+        if mailbox.fileDescriptor == nil || options.screenshotAfter != nil { return 200 }
+        if let busyEnd { return Int32(min(60_000, max(1, busyEnd.timeIntervalSinceNow * 1000 + 1))) }
+        return -1
     }
 
     private func setupWindow() {
@@ -294,6 +308,8 @@ final class PanelApp {
 
     private func startCollectors() {
         let st = state
+        let mailbox = mailbox
+        st.onDirty = { mailbox.post {} }
         let clock = ClockCollector()
         tasks.append(Task.detached { for await d in clock.updates() { st.setNow(d) } })
 
@@ -399,6 +415,9 @@ final class PanelApp {
         var listedWindows: Set<Window> = []
         for id in ids where seen.insert(id).inserted {
             let window = Window(id)
+            // dtwm lists docks too. Selecting PropertyNotify on our own
+            // window would replace its event mask and end all mouse input.
+            guard !isMenuWindow(window), window != cdeWmWindow else { continue }
             listedWindows.insert(window)
             if observedClientWindows.insert(window).inserted {
                 // Subscribe before reading the title/state so a newly mapped
@@ -650,7 +669,7 @@ final class PanelApp {
         if action == nil, c.type == .file, let f = c.fileName { action = PanelAction(name: "Open", arguments: [f]) }
         guard let a = action else { return }
         launch(a)
-        busyUntil = Date().addingTimeInterval(3)
+        busyEnd = Date().addingTimeInterval(3)
         if let key = key, let name = c.pushAnimation, let anim = config.animations[name], !anim.frames.isEmpty {
             animations[key] = (Date(), anim)
         }
@@ -670,10 +689,12 @@ final class PanelApp {
                 return
             }
         }
+        if a.name == "LockDisplay" { requestSession(SessionRequest.lock); return }
+        if a.name == "ExitSession" { requestSession(SessionRequest.exit); return }
         if cdeWmWindow != nil {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            p.arguments = ["dtaction", a.name] + a.arguments
+            p.arguments = [LaunchMenuModel.desktopBinary("dtaction"), a.name] + a.arguments
             p.standardInput = FileHandle.nullDevice
             do { try p.run() } catch {
                 FileHandle.standardError.write(Data("dtpanel: неуспешно CDE действие '\(a.name)': \(error)\n".utf8))
@@ -695,79 +716,36 @@ final class PanelApp {
     }
 
     private func launchFileManager(at path: String) {
-        let process = Process()
-        let environment = ProcessInfo.processInfo.environment
-        let installedPath = environment["CDE_INSTALLATION_TOP"]
-            .map { URL(fileURLWithPath: $0).appendingPathComponent("bin/dtfile").path }
-        let executable = [installedPath, "/usr/dt/bin/dtfile"]
-            .compactMap { $0 }
-            .first { FileManager.default.isExecutableFile(atPath: $0) }
-        if let executable {
-            process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = ["-dir", path]
-        } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["dtfile", "-dir", path]
-        }
-        process.standardInput = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            FileHandle.standardError.write(
-                Data("dtpanel: неуспешно стартиране на dtfile за \(path): \(error)\n".utf8)
-            )
-        }
+        start([LaunchMenuModel.desktopBinary("dtfile"), "-dir", path])
     }
 
     private func launchTextEditor() {
-        let process = Process()
-        let environment = ProcessInfo.processInfo.environment
-        let installedPath = environment["CDE_INSTALLATION_TOP"]
-            .map { URL(fileURLWithPath: $0).appendingPathComponent("bin/dtpad").path }
-        let executable = [installedPath, "/usr/dt/bin/dtpad"]
-            .compactMap { $0 }
-            .first { FileManager.default.isExecutableFile(atPath: $0) }
-        if let executable {
-            process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = []
-        } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["dtpad"]
-        }
-        process.standardInput = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            FileHandle.standardError.write(Data("dtpanel: неуспешно стартиране на dtpad: \(error)\n".utf8))
+        start([LaunchMenuModel.desktopBinary("dtpad")])
+    }
+
+    private func start(_ command: [String]) {
+        if let error = DesktopLauncher.run(command) {
+            report("неуспешно стартиране на \(command.joined(separator: " ")): \(error)")
         }
     }
 
     private func launch(_ application: DesktopApplication) {
-        guard let executable = application.command.first else { return }
-        var command = application.command
-        if application.runsInTerminal {
-            command = ["x-terminal-emulator", "-e"] + command
+        if let error = DesktopLauncher.launch(
+            application, terminal: [LaunchMenuModel.desktopBinary("dtterm"), "-e"]
+        ) {
+            report("неуспешно стартиране на '\(application.name)': \(error)")
         }
+    }
 
-        let process = Process()
-        if command[0].contains("/") {
-            process.executableURL = URL(fileURLWithPath: command[0])
-            process.arguments = Array(command.dropFirst())
-        } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = command
+    /// Lock and log out go to dtsession, exactly as dtwm sends them.
+    private func requestSession(_ request: String) {
+        if !canvas.sendSessionRequest(request) {
+            report("няма CDE сесия (dtsession), която да изпълни \(request)")
         }
-        if let directory = application.workingDirectory {
-            process.currentDirectoryURL = URL(fileURLWithPath: directory, isDirectory: true)
-        }
-        process.standardInput = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            FileHandle.standardError.write(
-                Data("dtpanel: неуспешно стартиране на '\(application.name)' (\(executable)): \(error)\n".utf8)
-            )
-        }
+    }
+
+    private func report(_ message: String) {
+        FileHandle.standardError.write(Data("dtpanel: \(message)\n".utf8))
     }
 
     // MARK: - Подпанел
@@ -817,11 +795,10 @@ final class PanelApp {
         }
         closePopup()
         let model = LaunchMenuModel()
-        let bin = LaunchMenuModel.desktopBinary
         let entries = model.standardEntries(
             applications: applicationGroups, workspace: nil, about: nil,
-            lockScreen: .command([bin("dtaction"), "LockDisplay"]),
-            logOut: .command([bin("dtaction"), "ExitSession"])
+            lockScreen: .custom(0),
+            logOut: .custom(1)
         )
         let menu = CascadeMenu(blitter: blitter, root: canvas.root, router: router, entries: entries,
                                banner: LaunchMenuModel.bannerTitle,
@@ -834,7 +811,10 @@ final class PanelApp {
         var child: Window = 0
         XTranslateCoordinates(canvas.display, canvas.window, canvas.root, 0, 0, &rootX, &rootY, &child)
         if !menu.open(x: Int(rootX) + item.rect.x, bottom: Int(rootY)) {
-            FileHandle.standardError.write(Data("dtpanel: не мога да прихвана показалеца за Launch менюто\n".utf8))
+            // Without the grab the menu could neither be used nor dismissed.
+            report("не мога да прихвана показалеца за Launch менюто")
+            closeStartMenu()
+            return
         }
         preloadMenuIcons(entries)
         needsRedraw = true
@@ -902,11 +882,10 @@ final class PanelApp {
             case .application(let application):
                 launch(application)
             case .command(let command):
-                if let error = DesktopLauncher.run(command) {
-                    FileHandle.standardError.write(
-                        Data("dtpanel: неуспешно стартиране на \(command.joined(separator: " ")): \(error)\n".utf8))
-                }
-            case .custom, .none:
+                start(command)
+            case .custom(let index):
+                requestSession(index == 0 ? SessionRequest.lock : SessionRequest.exit)
+            case .none:
                 break
             }
         }
@@ -938,7 +917,7 @@ final class PanelApp {
 
     // MARK: - Рисуване
 
-    private func image(named name: String, size: Int? = nil) -> RGBAImage? {
+    private func image(named name: String, size: Int? = nil) -> IconSurface? {
         let targetSize = size ?? metrics.iconSize
         let key = "\(name)|\(targetSize)"
         if let cached = iconCache[key] { return cached }
@@ -948,7 +927,8 @@ final class PanelApp {
         case 28...: resolution = .medium
         default: resolution = .low
         }
-        let img = locator.load(name, resolution: resolution)?.resized(toFit: targetSize)
+        let decoded = locator.load(name, resolution: resolution)?.resized(toFit: targetSize)
+        let img = decoded.flatMap { IconSurface($0) }
         iconCache[key] = img
         return img
     }
@@ -956,8 +936,7 @@ final class PanelApp {
     private func drawIcon(named name: String?, in r: Rect, on c: XCanvas, fallbackLabel: String,
                           imageSize: Int? = nil) {
         if let name = name, let img = image(named: name, size: imageSize) {
-            c.draw(img, at: r.x + (r.width - img.width) / 2, r.y + (r.height - img.height) / 2,
-                   over: Palette.background)
+            c.draw(img, at: r.x + (r.width - img.width) / 2, r.y + (r.height - img.height) / 2)
         } else {
             // липсваща икона: вдлъбната кутия с първата буква
             c.fill(r, Palette.background.darker.scaled(1.4))
@@ -970,10 +949,9 @@ final class PanelApp {
         needsRedraw = false
         let snap = state.snapshot()
         let bg = Palette.background
-        let full = Rect(x: 0, y: 0, width: windowWidth, height: windowHeight)
-        canvas.verticalGradient(full, top: Palette.barTop, middle: bg, bottom: Palette.barBottom)
-        canvas.line(0, 0, windowWidth - 1, 0, RGB(JDSTheme.panelTextLight))
-
+        canvas.withCairo { context in
+            PanelControls.bar(context, PixelRect(x: 0, y: 0, width: windowWidth, height: windowHeight))
+        }
         for item in layout.items { draw(item, snap) }
 
         if options.stats, statusHeight > 0 {
@@ -981,8 +959,22 @@ final class PanelApp {
             canvas.fill(strip, bg.darker.scaled(1.3))
             canvas.text(snap.stats.summary, x: 6, baseline: strip.y + statusHeight - 3, Palette.text)
         }
-        canvas.bevel(full, base: bg, raised: true)
         canvas.present()
+    }
+
+    /// Panel button, one pixel inside its cell so neighbours stay apart.
+    private func drawButton(_ r: Rect, label: String = "", active: Bool, centered: Bool = true) {
+        canvas.withCairo { context in
+            PanelControls.button(context, PixelRect(x: r.x + 1, y: r.y + 1, width: r.width - 2, height: r.height - 2),
+                                 label: label, active: active, centered: centered)
+        }
+    }
+
+    private func drawArrow(in r: Rect, _ direction: PanelControls.ArrowDirection) {
+        canvas.withCairo { context in
+            PanelControls.arrow(context, x: Double(r.x) + Double(r.width) / 2,
+                                y: Double(r.y) + Double(r.height) / 2, direction)
+        }
     }
 
     private func draw(_ item: LayoutItem, _ snap: PanelState.Snapshot) {
@@ -1009,8 +1001,7 @@ final class PanelApp {
             }
 
         case .fileManager, .textEditor:
-            canvas.fill(r, bg)
-            canvas.bevel(r, base: bg, raised: pressed != item.kind, thickness: 1)
+            if pressed == item.kind { drawButton(r, active: true) }
             let iconName = item.kind == .fileManager ? "Fphome" : "Dtpenpd"
             let label = item.kind == .fileManager ? "File Manager" : "Text Editor"
             let iconSize = min(42, min(r.width - 2, r.height - 2))
@@ -1022,57 +1013,24 @@ final class PanelApp {
 
         case .activeWindow(let index):
             guard clients.indices.contains(index) else { return }
-            canvas.verticalGradient(r, top: clients[index].isActive ? Palette.taskActiveTop : Palette.taskTop,
-                                    bottom: clients[index].isActive ? Palette.taskActiveBottom : Palette.taskBottom)
-            canvas.bevel(r, base: clients[index].isActive ? Palette.taskActiveTop : Palette.taskTop,
-                         raised: !clients[index].isActive && pressed != item.kind, thickness: 1)
-            let title = clients[index].title
-            let maxWidth = max(r.width - 12, 0)
-            var fitted = title
-            while !fitted.isEmpty && canvas.textWidth(fitted) > maxWidth {
-                fitted.removeLast()
-            }
-            if fitted != title, !fitted.isEmpty {
-                while !fitted.isEmpty && canvas.textWidth(fitted + "...") > maxWidth {
-                    fitted.removeLast()
-                }
-                fitted += "..."
-            }
-            if clients[index].isActive {
-                canvas.line(r.x + 1, r.y + 1, r.maxX - 2, r.y + 1, RGB(JDSTheme.taskActiveBottom))
-                canvas.line(r.x + 1, r.y + 1, r.x + 1, r.maxY - 2, RGB(JDSTheme.taskActiveBottom))
-                canvas.line(r.x + 1, r.maxY - 2, r.maxX - 2, r.maxY - 2, RGB(JDSTheme.panelTextLight))
-                canvas.line(r.maxX - 2, r.y + 1, r.maxX - 2, r.maxY - 2, RGB(JDSTheme.panelTextLight))
-            }
-            canvas.centeredText(fitted, in: r, clients[index].isActive
-                                 ? RGB(JDSTheme.panelTextLight) : Palette.text)
+            let client = clients[index]
+            drawButton(r, label: client.isMinimized ? "· \(client.title)" : client.title,
+                       active: client.isActive || pressed == item.kind, centered: false)
 
         case .taskPage(let backward):
-            canvas.bevel(r, base: bg, raised: pressed != item.kind, thickness: 1)
-            let cx = r.x + r.width / 2
-            let cy = r.y + r.height / 2
-            let points = backward
-                ? [(cx + 3, cy - 5), (cx + 3, cy + 5), (cx - 3, cy)]
-                : [(cx - 3, cy - 5), (cx - 3, cy + 5), (cx + 3, cy)]
-            canvas.triangle(points, Palette.text)
+            drawButton(r, active: pressed == item.kind)
+            drawArrow(in: r, backward ? .left : .right)
 
         case .clock:
             drawLCDClock(r, snap.now)
 
         case .subpanelArrow:
-            let isOpen = popup?.owner == item.kind
-            canvas.bevel(r, base: bg, raised: !isOpen, thickness: 1)
-            let cx = r.x + r.width / 2, cy = r.y + r.height / 2
-            canvas.triangle([(cx - 6, cy + 3), (cx + 6, cy + 3), (cx, cy - 4)], Palette.text)
+            drawArrow(in: r, .up)
 
         case .workspace(let i):
             let active = i == currentWorkspace
-            let base = active ? Palette.activeWorkspace : RGB(JDSTheme.workspaceInactive)
-            canvas.fill(r, base)
-            canvas.bevel(r, base: base, raised: !active, thickness: 2)
             let name = i < workspaceNames.count ? workspaceNames[i] : "\(i + 1)"
-            let label = r.width < 40 || canvas.textWidth(name) > r.width - 4 ? "\(i + 1)" : name
-            canvas.centeredText(label, in: r, active ? RGB(0xFFFFFF) : Palette.text)
+            drawButton(r, label: r.width < 60 ? "\(i + 1)" : name, active: active)
 
         case .control(let b, let i):
             drawControl(config.boxes[b].controls[i].control, rect: r, pressed: pressed == item.kind,
@@ -1089,9 +1047,8 @@ final class PanelApp {
     private func drawControl(_ c: ControlSpec, rect r: Rect, pressed isPressed: Bool, key: String,
                              _ snap: PanelState.Snapshot) {
         let bg = Palette.background
-        canvas.fill(r, bg)
         if c.type == .blank { return }
-        canvas.bevel(r, base: bg, raised: !isPressed, thickness: 2)
+        if isPressed { drawButton(r, active: true) }
 
         let off = isPressed ? 1 : 0
         let iconRect = Rect(
@@ -1106,7 +1063,7 @@ final class PanelApp {
         case .date:
             drawDate(iconRect, snap.now, format: c.dateFormat)
         case .busy:
-            let busy = Date() < busyUntil
+            let busy = busyEnd.map { Date() < $0 } ?? false
             let d = metrics.iconSize / 2
             let light = Rect(x: iconRect.x + (iconRect.width - d) / 2, y: iconRect.y + (iconRect.height - d) / 2,
                              width: d, height: d)
@@ -1166,8 +1123,6 @@ final class PanelApp {
     /// Two-line clock shared with dtwm: LCD time above weekday, date, year.
     private func drawLCDClock(_ r: Rect, _ now: Date) {
         let face = Rect(x: r.x + 3, y: 3, width: max(1, r.width - 6), height: r.height - 6)
-        canvas.verticalGradient(face, top: RGB(0xF0F1F2), bottom: RGB(0xC5C8CB))
-        canvas.bevel(face, base: RGB(0xA6A9A5), raised: true, thickness: 1)
         let time = clockFormatter.string(from: now)
         let date = dateFormatter.string(from: now)
         canvas.withCairo { context in

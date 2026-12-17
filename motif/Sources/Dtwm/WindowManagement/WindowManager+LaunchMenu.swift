@@ -19,6 +19,9 @@ extension WindowManager {
             mailbox.post {
                 guard let self else { return }
                 self.applicationGroups = groups
+                // An open menu's tags index the current model; the next open
+                // rebuilds it with the catalog.
+                guard self.launchMenu == nil else { return }
                 let (_, entries) = self.buildLaunchMenu()
                 self.preloadLaunchIcons(entries)
             }
@@ -43,7 +46,10 @@ extension WindowManager {
         frontPanel.setLaunchPressed(true)
         let bottom = Int(XDisplayHeight(display, screen)) - frontPanel.height
         if !menu.open(x: 0, bottom: bottom, time: time) {
+            // Without the grab the menu could neither be used nor dismissed.
             report("cannot grab the pointer for the Launch menu")
+            closeLaunchMenu()
+            return
         }
         preloadLaunchIcons(entries)
     }

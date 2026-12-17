@@ -403,19 +403,7 @@ final class FrontPanel {
     }
 
     private func drawPanel(_ context: OpaquePointer, width: Int) {
-        let gradient = cairo_pattern_create_linear(0, 0, 0, Double(height))
-        cairo_pattern_add_color_stop_rgb(gradient, 0, 0.84, 0.85, 0.86)
-        cairo_pattern_add_color_stop_rgb(gradient, 0.45, 0.76, 0.78, 0.80)
-        cairo_pattern_add_color_stop_rgb(gradient, 1, 0.62, 0.65, 0.68)
-        cairo_rectangle(context, 0, 0, Double(width), Double(height))
-        cairo_set_source(context, gradient)
-        cairo_fill(context)
-        cairo_pattern_destroy(gradient)
-        cairo_set_source_rgb(context, 0.98, 0.98, 0.98)
-        cairo_move_to(context, 0, 1)
-        cairo_line_to(context, Double(width), 1)
-        cairo_set_line_width(context, 1)
-        cairo_stroke(context)
+        PanelControls.bar(context, PixelRect(x: 0, y: 0, width: width, height: height))
         for button in buttons { draw(button, in: context) }
     }
 
@@ -426,12 +414,12 @@ final class FrontPanel {
         ]
         let clockX = availableWidth - clockWidth - 8
         var x = launchWidth + 8
-        let launcherEnd = min(420, availableWidth / 3)
+        let launcherEnd = min(560, availableWidth * 2 / 5)
         for box in controller.configuration?.boxes ?? [] where !box.spec.delete {
             for node in box.controls where !node.control.delete {
                 guard node.control.pushAction != nil || node.control.dropAction != nil
                     || node.subpanel != nil else { continue }
-                let width = 76
+                let width = node.subpanel == nil ? 106 : 110
                 guard x + width <= launcherEnd else { break }
                 let title = node.control.label
                     ?? node.control.pushAction.flatMap { controller.label(for: $0) }
@@ -444,16 +432,17 @@ final class FrontPanel {
                     controlSpec: node.control,
                     identity: "main:\(box.spec.name):\(node.control.name)"
                 ))
-                x += width + 4
+                x += width + 3
             }
         }
-        let workspaceWidths = workspaceNames.map { min(76, max(48, $0.count * 7 + 20)) }
+        // Workspace switcher: two rows, so four workspaces make a 2x2 grid.
+        let workspaceColumns = (workspaceNames.count + 1) / 2
         let workspaceGap = 2
-        let workspaceTotal = workspaceWidths.reduce(0, +)
-            + max(0, workspaceWidths.count - 1) * workspaceGap
-        let workspaceStart = clockX - workspaceTotal - 6
+        let workspaceWidth = min(88, max(48, (workspaceNames.map(\.count).max() ?? 0) * 7 + 14))
+        let workspaceTotal = workspaceColumns * (workspaceWidth + workspaceGap)
+        let workspaceStart = clockX - workspaceTotal - 4
         let taskStart = min(x + 4, workspaceStart)
-        let taskAreaWidth = max(0, workspaceStart - taskStart)
+        let taskAreaWidth = max(0, workspaceStart - taskStart - 4)
         // Keep every managed top-level window reachable from the panel. The
         // old cap silently dropped tasks once the task area filled up, which
         // made open windows impossible to restore from the panel.
@@ -465,28 +454,19 @@ final class FrontPanel {
         for (index, task) in windowTasks.enumerated() {
             let column = index / 2
             let row = index % 2
-            let maximumTitleLength = max(1, taskButtonWidth / 7)
-            let title = task.title.count > maximumTitleLength
-                ? (maximumTitleLength > 1
-                    ? String(task.title.prefix(maximumTitleLength - 1)) + "…"
-                    : String(task.title.prefix(1)))
-                : task.title
             result.append(Button(
                 x: taskStart + column * (taskButtonWidth + taskGap), width: taskButtonWidth,
-                title: title, control: .window(task.window), active: task.active,
+                title: task.title, control: .window(task.window), active: task.active,
                 identity: "window:\(task.window)", y: 2 + row * 21, height: 20
             ))
         }
-        var workspaceX = workspaceStart
         for index in workspaceNames.indices {
-            let title = workspaceNames[index]
-            let width = workspaceWidths[index]
             result.append(Button(
-                x: workspaceX, width: width, title: title,
+                x: workspaceStart + index % workspaceColumns * (workspaceWidth + workspaceGap),
+                width: workspaceWidth, title: workspaceNames[index],
                 control: .workspace(index), active: index == currentWorkspace,
-                iconPath: nil, subpanel: nil, controlSpec: nil, identity: "workspace:\(index)"
+                identity: "workspace:\(index)", y: 2 + index / workspaceColumns * 21, height: 20
             ))
-            workspaceX += width + workspaceGap
         }
         result.append(Button(
             x: clockX, width: clockWidth,
@@ -498,55 +478,22 @@ final class FrontPanel {
     }
 
     private func draw(_ button: Button, in context: OpaquePointer) {
-        let x = Double(button.x)
-        let y = Double(button.y)
-        let width = Double(button.width)
-        let height = Double(button.height)
-        let top = button.active ? RGBColor(hex: 0x637D98) : RGBColor(hex: 0xF0F1F2)
-        let bottom = button.active ? RGBColor(hex: 0x405A75) : RGBColor(hex: 0xC5C8CB)
-        let gradient = cairo_pattern_create_linear(0, y, 0, y + height)
-        cairo_pattern_add_color_stop_rgb(gradient, 0, top.red, top.green, top.blue)
-        cairo_pattern_add_color_stop_rgb(gradient, 1, bottom.red, bottom.green, bottom.blue)
-        if case .rootMenu = button.control {
-            cairo_pattern_destroy(gradient)
-            PanelControls.launchButton(context, PixelRect(x: button.x, y: button.y, width: button.width,
-                                                          height: button.height),
-                                       label: button.title, pressed: button.active)
-            return
-        }
-        cairo_rectangle(context, x, y, width, height)
-        cairo_set_source(context, gradient)
-        cairo_fill_preserve(context)
-        cairo_pattern_destroy(gradient)
-        cairo_set_source_rgb(context, 0.38, 0.41, 0.44)
-        cairo_set_line_width(context, 1)
-        cairo_stroke(context)
-        if case .clock = button.control {
-            PanelControls.lcdClock(context, PixelRect(x: button.x, y: button.y, width: button.width,
-                                                      height: button.height), time: clockText, date: dateText)
-            return
-        }
-        CairoFonts.select(context, "Sans", bold: button.active)
-        cairo_set_font_size(context, 11)
-        var extents = cairo_text_extents_t()
-        button.title.withCString { cairo_text_extents(context, $0, &extents) }
-        cairo_set_source_rgb(
-            context,
-            button.active ? 1 : 0.15,
-            button.active ? 1 : 0.16,
-            button.active ? 1 : 0.17
-        )
-        button.title.withCString {
-            cairo_move_to(context, x + max(button.iconPath == nil ? 6 : 28, (width - extents.width) / 2),
-                          y + height * 0.63)
-            cairo_show_text(context, $0)
-        }
-        if button.subpanel != nil {
-            cairo_move_to(context, x + width - 12, y + height * 0.32)
-            cairo_line_to(context, x + width - 5, y + height * 0.32)
-            cairo_line_to(context, x + width - 8.5, y + height * 0.58)
-            cairo_close_path(context)
-            cairo_fill(context)
+        let rect = PixelRect(x: button.x, y: button.y, width: button.width, height: button.height)
+        switch button.control {
+        case .rootMenu:
+            PanelControls.launchButton(context, rect, label: button.title, pressed: button.active)
+        case .clock:
+            PanelControls.lcdClock(context, rect, time: clockText, date: dateText)
+        default:
+            let hasArrow = button.subpanel != nil
+            var isTask = false
+            if case .window = button.control { isTask = true }
+            PanelControls.button(context, rect, label: button.title, active: button.active,
+                                 leading: button.iconPath == nil ? 0 : 24, trailing: hasArrow ? 12 : 0,
+                                 centered: !isTask && button.iconPath == nil)
+            if hasArrow {
+                PanelControls.arrow(context, x: Double(rect.maxX) - 9, y: Double(rect.y) + 16, .up)
+            }
         }
     }
 
@@ -560,23 +507,10 @@ final class FrontPanel {
     }
 
     private func drawSubpanel(_ context: OpaquePointer) {
-        cairo_set_source_rgb(context, 0.88, 0.89, 0.90)
-        cairo_paint(context)
+        PanelControls.bar(context, PixelRect(x: 0, y: 0, width: popupWidth, height: popupHeight))
         for (index, button) in popupButtons.enumerated() {
-            let y = Double(index * 32 + 2)
-            cairo_set_source_rgb(context, 0.94, 0.95, 0.96)
-            cairo_rectangle(context, 2, y, Double(popupWidth - 4), 30)
-            cairo_fill_preserve(context)
-            cairo_set_source_rgb(context, 0.35, 0.38, 0.41)
-            cairo_set_line_width(context, 1)
-            cairo_stroke(context)
-            CairoFonts.select(context, "Sans", bold: false)
-            cairo_set_font_size(context, 11)
-            cairo_set_source_rgb(context, 0.12, 0.13, 0.14)
-            button.title.withCString {
-                cairo_move_to(context, 34, y + 19)
-                cairo_show_text(context, $0)
-            }
+            PanelControls.button(context, PixelRect(x: 2, y: index * 32 + 2, width: popupWidth - 4, height: 30),
+                                 label: button.title, active: false, leading: 28, centered: false)
         }
     }
 

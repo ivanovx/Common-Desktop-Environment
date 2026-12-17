@@ -241,11 +241,12 @@ final class FpResolverTests: XCTestCase {
                                       displayWidth: 1000, activeWindowCount: 5)
 
         XCTAssertEqual(layout.width, 1000)
-        let frames = layout.items.compactMap { item -> Rect? in
-            if case .sideFrame = item.kind { return item.rect }
+        let workspaces = layout.items.compactMap { item -> Rect? in
+            if case .workspace = item.kind { return item.rect }
             return nil
         }
-        XCTAssertEqual(frames.map(\.width), [50, 50])
+        XCTAssertEqual(Set(workspaces.map(\.x)).count, 2, "four workspaces make two columns")
+        XCTAssertEqual(Set(workspaces.map(\.y)).count, 2, "and two rows")
 
         let windows = layout.items.compactMap { item -> (Int, Rect)? in
             if case .activeWindow(let index) = item.kind { return (index, item.rect) }
@@ -269,6 +270,21 @@ final class FpResolverTests: XCTestCase {
 }
 
 final class ActionAndIconTests: XCTestCase {
+    func testToolTalkActionRunsThroughDtaction() {
+        var diagnostics: [FpDiagnostic] = []
+        let records = FpReader().parse("""
+        ACTION Dtmail
+        {
+            TYPE TT_MSG
+            TT_OPERATION Display
+        }
+        """, source: "test.dt", diagnostics: &diagnostics)
+        let registry = ActionRegistry(records: records)
+        XCTAssertEqual(registry.shellCommand(for: PanelAction(name: "Dtmail", arguments: ["a b"])),
+                       "/usr/dt/bin/dtaction 'Dtmail' 'a b'")
+        XCTAssertEqual(registry.shellCommand(for: PanelAction(name: "xterm", arguments: [])), "'xterm'")
+    }
+
     func testActionSubstitution() {
         let reg = ActionRegistry(records: [
             FpRecord(kind: "ACTION", name: "Edit", fields: [

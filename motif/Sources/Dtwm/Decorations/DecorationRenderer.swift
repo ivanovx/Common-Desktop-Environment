@@ -125,10 +125,14 @@ final class DecorationRaster {
         )
     }
 
-    /// True when some strip must be repainted for `key`.
-    func needsRender(_ key: DecorationKey) -> Bool {
-        guard renderedKey != key else { return false }
-        return strips(for: key).contains { stripKeys[$0.role.rawValue] != stripKey($0, key) }
+    /// True when `render` has to run for `key`. It repaints only the strips
+    /// that differ, but must also run when none do (a fullscreen frame has
+    /// no strips): `renderedKey` has to describe the current frame.
+    func needsRender(_ key: DecorationKey) -> Bool { renderedKey != key }
+
+    /// The server lost the frame's pixels: the next upload sends every strip.
+    func contentsLost() {
+        needsUpload = Array(repeating: true, count: Role.allCases.count)
     }
 
     func render(_ key: DecorationKey) {
