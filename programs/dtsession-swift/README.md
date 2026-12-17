@@ -46,8 +46,10 @@ swift build -c release --product dtsession-swift
 .build/release/dtsession-swift --dry-run
 ```
 
-The CDE integrated build installs this executable as
-`$CDE_INSTALLATION_TOP/bin/dtsession-swift`, alongside C `dtsession`. With no
+The CDE integrated build installs this executable as both
+`$CDE_INSTALLATION_TOP/bin/dtsession-swift` and the default `dtsession` command.
+It also installs `config/dtsession-swift.resources`; user X resources override
+those factory defaults. With no
 `wmStartupCommand` resource, it prefers sibling `dtwm-swift`, then
 `mwm-swift`, and falls back to C `dtwm` and `mwm` only when neither Swift WM
 is available. The Swift panel's application menu discovers the Swift file
@@ -61,7 +63,7 @@ Dtsession*panelStartupCommand: /usr/dt/bin/dtpanel
 ```
 
 The installed CDE login `Xsession` starts `dtsession-swift` by default for a
-normal session. To select the C implementation for a user, add this line to
+normal session and exports `DT_CONFIG_PATH` for the Swift window manager. To select the C implementation for a user, add this line to
 `~/.dtprofile`:
 
 ```sh

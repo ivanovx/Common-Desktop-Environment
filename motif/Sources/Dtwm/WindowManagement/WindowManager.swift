@@ -575,7 +575,8 @@ final class WindowManager {
     private static func systemConfigurationFiles(
         environment: [String: String], applicationIdentity: String
     ) -> [URL] {
-        let roots = (environment["DT_CONFIG_PATH"] ?? "/usr/dt/config /etc/dt/config")
+        let prefix = environment["CDE_INSTALLATION_TOP"] ?? "/usr/dt"
+        let roots = (environment["DT_CONFIG_PATH"] ?? "\(prefix)/config /etc/dt/config")
             .split(whereSeparator: \.isWhitespace)
             .map(String.init)
         let locale = environment["LC_ALL"] ?? environment["LC_MESSAGES"] ?? environment["LANG"] ?? "C"
@@ -596,17 +597,18 @@ final class WindowManager {
         let filenames = applicationIdentity == "mwm"
             ? ["sys.mwmrc", "sys.dtwmrc"]
             : ["sys.dtwmrc", "sys.mwmrc"]
-        var paths: [String] = []
+        var paths = ["/etc/X11/mwm/system.mwmrc"]
         for root in roots {
-            for name in locales {
-                for filename in filenames { paths.append("\(root)/\(name)/\(filename)") }
+            let candidates = [root] + locales.map { "\(root)/\($0)" }
+            for directory in candidates {
+                if let path = filenames
+                    .map({ "\(directory)/\($0)" })
+                    .first(where: { FileManager.default.fileExists(atPath: $0) }) {
+                    paths.append(path)
+                }
             }
-            for filename in filenames { paths.append("\(root)/\(filename)") }
         }
-        paths.append("/etc/X11/mwm/system.mwmrc")
-        return paths.map(URL.init(fileURLWithPath:)).filter {
-            FileManager.default.fileExists(atPath: $0.path)
-        }
+        return paths.map(URL.init(fileURLWithPath:))
     }
 
     deinit {

@@ -85,8 +85,12 @@ func configFiles() -> [URL] {
         ?? executablePath(CommandLine.arguments.first ?? "dtsession-swift")
             .map { URL(fileURLWithPath: $0).deletingLastPathComponent().deletingLastPathComponent().path }
         ?? "/usr/dt"
-    files.append(URL(fileURLWithPath: prefix)
-        .appendingPathComponent("config/dtsession-swift.resources"))
+    let configRoots = (environment["DT_CONFIG_PATH"] ?? "")
+        .split(whereSeparator: \.isWhitespace).map(String.init).reversed()
+    for root in configRoots {
+        files.append(URL(fileURLWithPath: root).appendingPathComponent("dtsession-swift.resources"))
+    }
+    files.append(URL(fileURLWithPath: prefix).appendingPathComponent("config/dtsession-swift.resources"))
     return files
 }
 

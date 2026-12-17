@@ -59,8 +59,7 @@ $ sudo make install
 ```
 
 The build requires Swift 5.9 or newer and the Swift packages in the sibling
-`ude/` directory, `../programs/dticon-swift`, `../libs/tt-swift`,
-`../libs/pam-swift`, and `../motif`. The normal top-level `make` builds these
+`../programs/` and `../libs/` directories, plus `../motif`. The normal top-level `make` builds these
 Swift products along with the CDE programs: `dtfile`, `dtfile_copy`, `dtpad`,
 `dtpanel`, `dticon-swift`, `dtwm-swift`, `mwm-swift`, `dtsession-swift`,
 `ttsession-swift`, and `libpam-swift.so`. `make install` installs them too.
@@ -82,13 +81,19 @@ and start `dtpanel` after Swift `dtwm` sends its CDE-ready notification.
 Swift `dtwm` also implements `.mwmrc` `f.exit_session` and `f.lock_display`
 requests through `_DT_SM_WM_PROTOCOL`; C `dtsession` handles both. Swift
 `dtsession` handles exit requests, while its display-lock UI is still pending.
-The Swift session manager is installed as `dtsession-swift` beside the original
-C `dtsession`. CDE login now starts `dtsession-swift` by default; set
+The Swift session manager is installed as both `dtsession-swift` and the default
+`dtsession` command. CDE login starts `dtsession-swift` by default; set
 `DTSESSION_IMPLEMENTATION=c` in `~/.dtprofile` to select the C implementation.
 If the Swift executable is missing, login falls back to C `dtsession`. Named
 session requests also use C until Swift session restore is implemented. The
 Swift implementation does not yet include XSMP save/restore, CDE lock/logout
-UI, or all legacy startup behavior; see `../ude/dtsession-swift/README.md`.
+UI, or all legacy startup behavior; see `../programs/dtsession-swift/README.md`.
+`make install` also installs `config/dtsession-swift.resources` with the Swift
+window-manager, panel, and ready-timeout defaults. User values in X resources
+override these factory defaults. `Xsession` exports `DT_CONFIG_PATH`; Swift
+`dtwm`/`mwm` loads the installed locale-specific `sys.dtwmrc`/`sys.mwmrc` and
+then the administrator configuration, followed by the user `~/.mwmrc`.
+
 The installed `dtfile` command is the Swift file manager: CDE's `OpenFolder`,
 `DtfileHome`, and Trash actions resolve to it, and the panel launches it for
 directory-open requests. Its windows carry `WM_CLASS=Dtfile`, so the selected
@@ -103,8 +108,9 @@ Dtsession*wmStartupCommand: /usr/dt/bin/dtwm-swift
 ```
 
 Run `make check` to execute the unit tests for all three Swift replacements.
-The tests can also be run directly with `swift test` in each package directory
-under `ude/dtfile-swift`, `ude/dtpad-swift`, and `ude/dtpanel-swift`.
+The tests can also be run directly with `swift test` in the package directories
+under `../programs/dtfile-swift`, `../programs/dtpad-swift`, and
+`../programs/dtpanel-swift`.
 
 These are simplified ports, not feature-complete replacements. In particular,
 ToolTalk, session restoration, drag and drop, and international text input have
