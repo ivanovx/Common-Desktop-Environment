@@ -34,6 +34,9 @@ public struct MwmContext: OptionSet, Hashable, Sendable {
     public static let minimize = Self(rawValue: 1 << 8)
     public static let maximize = Self(rawValue: 1 << 9)
     public static let resize = Self(rawValue: 1 << 10)
+    /// CDE WSM conditional key context. It qualifies a binding but is not a
+    /// pointer/window context used by event dispatch.
+    public static let ifkey = Self(rawValue: 1 << 11)
 }
 
 public enum MwmAction: Hashable, Sendable {
@@ -154,12 +157,20 @@ public struct MwmMenuItem: Hashable, Sendable {
     public let mnemonic: String?
     public let accelerator: String?
     public let action: MwmAction
+    public let sourceLocation: String?
 
-    public init(label: String, mnemonic: String?, accelerator: String?, action: MwmAction) {
+    public init(
+        label: String,
+        mnemonic: String?,
+        accelerator: String?,
+        action: MwmAction,
+        sourceLocation: String? = nil
+    ) {
         self.label = label
         self.mnemonic = mnemonic
         self.accelerator = accelerator
         self.action = action
+        self.sourceLocation = sourceLocation
     }
 }
 
@@ -257,12 +268,26 @@ public struct MwmConfiguration: Sendable {
             guard FileManager.default.fileExists(atPath: file.path) else { continue }
             let parsed = try parse(
                 String(contentsOf: file, encoding: .utf8),
-                baseDirectory: file.deletingLastPathComponent(),
-                sourceURL: file
+                // Legacy ConfigStackPush opens relative include names from
+                // the WM process working directory, not beside the including
+                // file. Keep this explicit for nested include blocks too.
+                baseDirectory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
+                sourceURL: file,
+                deferReferenceValidation: true
             )
             configuration = configuration.merging(parsed)
         }
-        return configuration
+        var menus = configuration.menus
+        var diagnostics = configuration.diagnostics
+        validateMenuReferences(menus: &menus, diagnostics: &diagnostics)
+        return MwmConfiguration(
+            menus: menus,
+            keyBindings: configuration.keyBindings,
+            buttonBindings: configuration.buttonBindings,
+            keyBindingSets: configuration.keyBindingSets,
+            buttonBindingSets: configuration.buttonBindingSets,
+            diagnostics: diagnostics
+        )
     }
 
     /// Returns the configuration with the named binding sets active. The accelerators of
@@ -272,8 +297,7 @@ public struct MwmConfiguration: Sendable {
         buttonBindings buttonName: String = MwmConfiguration.defaultButtonBindingsName,
         windowMenu: String? = nil
     ) -> MwmConfiguration {
-        var keys = keyBindingSets[keyName]
-            ?? keyBindingSets[Self.defaultKeyBindingsName] ?? []
+        var keys = keyBindingSets[keyName] ?? []
         var pendingMenus = windowMenu.map { [$0] } ?? []
         var visitedMenus: Set<String> = []
         while let menuName = pendingMenus.popLast() {
@@ -307,15 +331,24 @@ public struct MwmConfiguration: Sendable {
                 }
             }
         }
-        let buttons = buttonBindingSets[buttonName]
-            ?? buttonBindingSets[Self.defaultButtonBindingsName] ?? []
+        let buttons = buttonBindingSets[buttonName] ?? []
+        var selectionDiagnostics = diagnostics
+        if keyBindingSets[keyName] == nil {
+            selectionDiagnostics.append("<resources>: key binding set '\(keyName)' was not defined")
+        }
+        if buttonBindingSets[buttonName] == nil {
+            selectionDiagnostics.append("<resources>: button binding set '\(buttonName)' was not defined")
+        }
+        if let windowMenu, menus[windowMenu] == nil {
+            selectionDiagnostics.append("<resources>: window menu '\(windowMenu)' was not defined")
+        }
         return MwmConfiguration(
             menus: menus,
             keyBindings: keys,
             buttonBindings: buttons,
             keyBindingSets: keyBindingSets,
             buttonBindingSets: buttonBindingSets,
-            diagnostics: diagnostics
+            diagnostics: selectionDiagnostics
         )
     }
 
@@ -357,10 +390,26 @@ public struct MwmConfiguration: Sendable {
         "\(line.source):\(line.number): \(message)"
     }
 
+    private static func hasUnterminatedQuote(_ text: String) -> Bool {
+        var quoted = false
+        var escaped = false
+        for character in text {
+            if escaped {
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "\"" {
+                quoted.toggle()
+            }
+        }
+        return quoted
+    }
+
     public static func parse(
         _ text: String,
         baseDirectory: URL? = nil,
-        sourceURL: URL? = nil
+        sourceURL: URL? = nil,
+        deferReferenceValidation: Bool = false
     ) throws -> MwmConfiguration {
         let source = sourceURL?.standardizedFileURL.path ?? "<string>"
         let initialStack = sourceURL.map { Set([$0.standardizedFileURL]) } ?? []
@@ -420,6 +469,9 @@ public struct MwmConfiguration: Sendable {
                 break
             }
             let name = headerTokens.count >= 2 ? headerTokens[1].text : ""
+            if ["menu", "keys", "buttons"].contains(keyword), name.isEmpty {
+                diagnostics.append(diagnostic(header, "\(keyword) block has no name; skipping contents"))
+            }
             switch keyword {
             case "menu" where !name.isEmpty:
                 menus[name] = MwmMenu(
@@ -434,6 +486,9 @@ public struct MwmConfiguration: Sendable {
                 // CDE blocks (Controls, Set, ...) are handled by the dtwm layer.
                 break
             }
+        }
+        if !deferReferenceValidation {
+            validateMenuReferences(menus: &menus, diagnostics: &diagnostics)
         }
         return MwmConfiguration(
             menus: menus,
@@ -480,13 +535,21 @@ public struct MwmConfiguration: Sendable {
             } else if let start = argumentStart {
                 argument = String(line[start...]).trimmingCharacters(in: .whitespaces)
             }
-        } else if !rest.isEmpty {
+        } else if ["f.cci", "f.next_key", "f.prev_key"].contains(name), !rest.isEmpty {
             argument = rest.map(\.text).joined(separator: " ")
+        } else if let first = rest.first {
+            // Legacy ParseWmFuncStrArg/GetString consumes one quoted or bare
+            // argument. Preserve spaces within one quoted token only.
+            argument = first.text
         }
         return action(name: name, argument: argument)
     }
 
     private static func parseMenuItem(_ line: Line, diagnostics: inout [String]) -> MwmMenuItem? {
+        guard !hasUnterminatedQuote(line.text) else {
+            diagnostics.append(diagnostic(line, "unterminated quoted string in menu item"))
+            return nil
+        }
         let tokens = tokenize(line.text)
         if let first = tokens.first, !first.quoted,
            ["<", "->", "=", "~"].contains(where: { first.text.hasPrefix($0) }) {
@@ -511,12 +574,18 @@ public struct MwmConfiguration: Sendable {
                 diagnostics.append(diagnostic(line, "invalid client command specification"))
                 return nil
             }
-            return MwmMenuItem(label: "DEFAULT_NAME", mnemonic: nil, accelerator: nil, action: action)
+            return MwmMenuItem(
+                label: "DEFAULT_NAME", mnemonic: nil, accelerator: nil, action: action,
+                sourceLocation: "\(line.source):\(line.number)"
+            )
         }
         guard let functionIndex = tokens.firstIndex(where: isFunctionToken) else {
             diagnostics.append(diagnostic(line, "menu item has no function; using f.nop"))
             let label = tokens.first.map { $0.text == "no-label" && !$0.quoted ? "" : $0.text } ?? ""
-            return MwmMenuItem(label: label, mnemonic: nil, accelerator: nil, action: .nop)
+            return MwmMenuItem(
+                label: label, mnemonic: nil, accelerator: nil, action: .nop,
+                sourceLocation: "\(line.source):\(line.number)"
+            )
         }
         var label = ""
         var mnemonic: String?
@@ -524,47 +593,105 @@ public struct MwmConfiguration: Sendable {
         for (offset, token) in tokens[..<functionIndex].enumerated() {
             if offset == 0 {
                 label = token.text == "no-label" && !token.quoted ? "" : token.text
-            } else if !token.quoted, token.text.hasPrefix("_"), token.text.count == 2 {
+            } else if !token.quoted, token.text.hasPrefix("_") {
                 let candidate = String(token.text.dropFirst())
-                if label.localizedCaseInsensitiveContains(candidate) {
+                if candidate.count == 1, label.contains(candidate) {
                     mnemonic = candidate
                 } else {
-                    diagnostics.append(diagnostic(line, "mnemonic '\(candidate)' is not present in label '\(label)'"))
+                    diagnostics.append(diagnostic(line, "invalid mnemonic specification '\(token.text)' for label '\(label)'"))
                 }
             } else {
                 acceleratorParts.append(token.text)
             }
         }
         let accelerator = acceleratorParts.joined(separator: " ")
-        if !accelerator.isEmpty, parseKeyChord(accelerator) == nil {
+        let parsedAccelerator = accelerator.isEmpty ? nil : parseKeyChord(accelerator)
+        if !accelerator.isEmpty, parsedAccelerator == nil {
             diagnostics.append(diagnostic(line, "invalid menu accelerator '\(accelerator)'"))
+            return nil
         }
-        let action = parsedFunction(tokens, at: functionIndex, in: line, diagnostics: &diagnostics)
+        guard let action = parsedFunction(tokens, at: functionIndex, in: line, diagnostics: &diagnostics) else {
+            return nil
+        }
         return MwmMenuItem(
             label: label,
             mnemonic: mnemonic,
-            accelerator: parseKeyChord(accelerator) == nil ? nil : accelerator,
-            action: action
+            accelerator: parsedAccelerator == nil ? nil : accelerator,
+            action: action,
+            sourceLocation: "\(line.source):\(line.number)"
         )
+    }
+
+    private static func validateMenuReferences(
+        menus: inout [String: MwmMenu],
+        diagnostics: inout [String]
+    ) {
+        func reaches(_ start: String, _ target: String, visited: inout Set<String>) -> Bool {
+            guard visited.insert(start).inserted, let menu = menus[start] else { return false }
+            for item in menu.items {
+                guard case .menu(let next) = item.action else { continue }
+                if next == target || reaches(next, target, visited: &visited) { return true }
+            }
+            return false
+        }
+
+        for menuName in menus.keys.sorted() {
+            guard let menu = menus[menuName] else { continue }
+            var items = menu.items
+            for index in items.indices {
+                guard case .menu(let target) = items[index].action else { continue }
+                let location = items[index].sourceLocation ?? "<configuration>"
+                if menus[target] == nil {
+                    diagnostics.append("\(location): menu '\(menuName)' references missing cascade menu '\(target)'")
+                    items[index] = MwmMenuItem(
+                        label: items[index].label, mnemonic: items[index].mnemonic,
+                        accelerator: items[index].accelerator, action: .nop,
+                        sourceLocation: items[index].sourceLocation
+                    )
+                    continue
+                }
+                var visited: Set<String> = []
+                if target == menuName || reaches(target, menuName, visited: &visited) {
+                    diagnostics.append("\(location): cyclic cascade '\(menuName)' -> '\(target)'")
+                    items[index] = MwmMenuItem(
+                        label: items[index].label, mnemonic: items[index].mnemonic,
+                        accelerator: items[index].accelerator, action: .nop,
+                        sourceLocation: items[index].sourceLocation
+                    )
+                }
+            }
+            menus[menuName] = MwmMenu(name: menuName, items: items)
+        }
     }
 
     /// Splits "mods<Event>detail contexts function" into the chord, contexts and function index.
     private static func splitBinding(
         _ line: Line,
         diagnostics: inout [String]
-    ) -> (tokens: [Token], chord: String, contexts: MwmContext, function: Int)? {
+    ) -> (tokens: [Token], chord: String, contexts: MwmContext, function: Int?)? {
+        guard !hasUnterminatedQuote(line.text) else {
+            diagnostics.append(diagnostic(line, "unterminated quoted string in binding"))
+            return nil
+        }
         let tokens = tokenize(line.text)
-        guard let chordIndex = tokens.firstIndex(where: { $0.text.contains("<") }),
-              let functionIndex = tokens.firstIndex(where: isFunctionToken),
-              functionIndex > chordIndex else {
+        guard let chordIndex = tokens.firstIndex(where: { $0.text.contains("<") }) else {
             diagnostics.append(diagnostic(line, "malformed binding"))
             return nil
         }
+        let functionIndex = tokens.indices.first(where: { $0 > chordIndex && isFunctionToken(tokens[$0]) })
         let chord = tokens[...chordIndex].map(\.text).joined(separator: " ")
-        let contextText = tokens[(chordIndex + 1)..<functionIndex].map(\.text).joined()
+        let contextEnd = functionIndex ?? tokens.endIndex
+        guard contextEnd > chordIndex + 1 else {
+            diagnostics.append(diagnostic(line, "binding is missing a context"))
+            return nil
+        }
+        let contextText = tokens[(chordIndex + 1)..<contextEnd].map(\.text).joined()
         guard let contexts = parseContexts(contextText) else {
             diagnostics.append(diagnostic(line, "unknown or invalid context '\(contextText)'"))
             return nil
+        }
+        if functionIndex == nil {
+            diagnostics.append(diagnostic(line, "binding has no function; using f.nop"))
         }
         return (tokens, chord, contexts, functionIndex)
     }
@@ -575,7 +702,13 @@ public struct MwmConfiguration: Sendable {
             diagnostics.append(diagnostic(line, "invalid key specification '\(parts.chord)'"))
             return nil
         }
-        let action = parsedFunction(parts.tokens, at: parts.function, in: line, diagnostics: &diagnostics)
+        let action: MwmAction
+        if let function = parts.function {
+            guard let parsed = parsedFunction(parts.tokens, at: function, in: line, diagnostics: &diagnostics) else {
+                return nil
+            }
+            action = parsed
+        } else { action = .nop }
         return MwmKeyBinding(
             key: key.name,
             modifiers: key.modifiers,
@@ -593,7 +726,13 @@ public struct MwmConfiguration: Sendable {
             diagnostics.append(diagnostic(line, "invalid button specification '\(parts.chord)'"))
             return nil
         }
-        let action = parsedFunction(parts.tokens, at: parts.function, in: line, diagnostics: &diagnostics)
+        let action: MwmAction
+        if let function = parts.function {
+            guard let parsed = parsedFunction(parts.tokens, at: function, in: line, diagnostics: &diagnostics) else {
+                return nil
+            }
+            action = parsed
+        } else { action = .nop }
         return MwmButtonBinding(
             button: chord.button,
             modifiers: chord.modifiers,
@@ -608,19 +747,24 @@ public struct MwmConfiguration: Sendable {
         at index: Int,
         in line: Line,
         diagnostics: inout [String]
-    ) -> MwmAction {
+    ) -> MwmAction? {
         let functionName = tokens[index].text.lowercased()
         let argumentExists = tokens.count > index + 1
         let requiresArgument: Set<String> = [
-            "f.menu", "f.goto_workspace", "f.create_workspace", "f.delete_workspace",
+            "f.exec", "f.menu", "f.goto_workspace", "f.create_workspace", "f.delete_workspace",
             "f.change_workspace_title", "f.screen", "f.invoke_command", "f.action",
+            "f.send_msg", "f.cci",
         ]
         if requiresArgument.contains(functionName), !argumentExists {
-            diagnostics.append(diagnostic(line, "missing argument for '\(functionName)'; using f.nop"))
-            return .nop
+            diagnostics.append(diagnostic(line, "missing argument for '\(functionName)'; skipping record"))
+            return nil
         }
         let parsed = parseFunction(tokens, at: index, in: line.text)
         if case .unknown(let name, _) = parsed {
+            if ["f.send_msg", "f.cci"].contains(name) {
+                diagnostics.append(diagnostic(line, "invalid argument for '\(name)'; skipping record"))
+                return nil
+            }
             diagnostics.append(diagnostic(line, "unknown or invalid function '\(name)'; using f.nop"))
             return .nop
         }
@@ -762,6 +906,7 @@ public struct MwmConfiguration: Sendable {
             case "title": result.insert(.title)
             case "app": result.insert(.client)
             case "border": result.insert(.resize)
+            case "ifkey": result.insert(.ifkey)
             default: return nil
             }
         }
@@ -823,9 +968,10 @@ public struct MwmConfiguration: Sendable {
         var pending = ""
         var pendingNumber = 0
         var pendingSource = "<string>"
+        var continuing = false
         for physical in input {
             var line = physical.text.replacingOccurrences(of: "\r", with: "")
-            if pending.isEmpty {
+            if !continuing {
                 pendingNumber = physical.number
                 pendingSource = physical.source
             }
@@ -834,10 +980,12 @@ public struct MwmConfiguration: Sendable {
                 let lastNonWhitespace = line.lastIndex(where: { !$0.isWhitespace })!
                 line.remove(at: lastNonWhitespace)
                 pending += line
+                continuing = true
                 continue
             }
             line = pending + line
             pending = ""
+            continuing = false
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty || trimmed.hasPrefix("!") || trimmed.hasPrefix("#") { continue }
             result.append(Line(source: pendingSource, number: pendingNumber, text: trimmed))
@@ -986,7 +1134,7 @@ public struct MwmConfiguration: Sendable {
                 }
                 let nested = expandIncludes(
                     nestedLines,
-                    baseDirectory: url.deletingLastPathComponent(),
+                    baseDirectory: baseDirectory,
                     includeStack: nestedStack,
                     depth: depth + 1
                 )
