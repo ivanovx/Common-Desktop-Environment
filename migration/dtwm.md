@@ -14,29 +14,6 @@ Motif window manager. Swift изпълнимият код е в `motif/Sources/D
 наличието на Swift тип, property или UI контрол само по себе си не доказва
 поведенчески паритет.
 
-## P0 — WSM двоичен протокол и workspace семантика
-
-- [x] Пренеси X11 selection transport слоя на `WmWsmLib`: Swift обработва
-  `WM_Sn`/`WSM_Sn`, target/property/format проверка, TARGETS/MULTIPLE/TIMESTAMP,
-  асинхронно изпращане и получаване, reply callback lifecycle, timeout и
-  конверсионни откази. Нужен е последващ wire-level differential тест срещу
-  Motif UTM/C `WmWsmLib`.
-- [x] Свържи `DtwmCore.WSMProtocol` codec-а и selection transport-а със Swift
-  `dtwm` event loop-а. Transport-ът dispatch-ва през `onWsmRequest` hook;
-  dtwm-specific request handler/state mapping остава отделна задача.
-- [ ] Реализирай/сравни семантиката за CONNECT/version negotiation, EXTENSIONS,
-  CONFIG_FORMAT, GET_STATE, SET_STATE и REGISTER_WINDOW; запази screen-local
-  negotiation state и legacy error codes.
-- [ ] Реализирай WM-specific WSM targets: get/set background window, windows
-  query, focus и pointer; провери location flags, property matching,
-  allowed/prohibited атрибути и резултатните window/property списъци.
-- [ ] Свържи WSM state с реалните workspace, frame, client/icon и stacking
-  данни. Провери special/icon window ID mask, global/window/icon data format,
-  partial config diffs и window property updates.
-- [ ] Сравни workspace protocol properties/actions ба C `WmWsm.c`,
-  `WmProtocol.c` и `WmWsmLib/*.c`; C `WmWsm.c` съдържа и `GetPCD` ancestry
-  lookup, който трябва да има Swift еквивалент и проверка при frame/icon дерева.
-
 ## P0 — прозорци във workspaces и CDE състояния
 
 - [ ] Съпостави `WmWrkspace.c`, `WmWinState.c`, `WmWinList.c`, `WmWinInfo.c` и
