@@ -205,7 +205,7 @@ enum SessionDatabase {
               session.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) }) else {
             throw SessionDatabaseError.invalidSessionName
         }
-        return FileManager.default.homeDirectoryForCurrentUser
+        return userHomeDirectory()
             .appendingPathComponent(".dt/sessions", isDirectory: true)
             .appendingPathComponent(session, isDirectory: true)
     }

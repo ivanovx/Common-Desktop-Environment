@@ -79,6 +79,12 @@ public final class TrashCan {
         }
     }
 
+    /// Без да създава кошчето – ползва се за иконата на десктопа.
+    public var isEmpty: Bool {
+        guard let names = try? fm.contentsOfDirectory(atPath: directory) else { return true }
+        return !names.contains { $0 != ".trashinfo" && $0 != ".trashinfo.new" }
+    }
+
     private func write(_ items: [Item]) throws {
         try ensureDirectory()
         let tmp = infoFile + ".new"

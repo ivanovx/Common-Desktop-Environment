@@ -63,8 +63,18 @@ final class XCanvas {
         colorCache.removeAll(keepingCapacity: false)
     }
 
-    var screenWidth: Int { Int(XDisplayWidth(display, screen)) }
-    var screenHeight: Int { Int(XDisplayHeight(display, screen)) }
+    /// Xlib keeps the size from the start of the connection; a resolution
+    /// change is reported by the root window and recorded here.
+    private(set) lazy var screenWidth = Int(XDisplayWidth(display, screen))
+    private(set) lazy var screenHeight = Int(XDisplayHeight(display, screen))
+
+    /// Returns whether the size really changed.
+    func screenResized(width: Int, height: Int) -> Bool {
+        guard width > 0, height > 0, width != screenWidth || height != screenHeight else { return false }
+        screenWidth = width
+        screenHeight = height
+        return true
+    }
     var fontHeight: Int { font.map { Int($0.pointee.ascent + $0.pointee.descent) } ?? 12 }
 
     // MARK: Прозорци

@@ -1,6 +1,8 @@
 // `_Tt_pattern` (lib/mp/mp_pattern.C) and the static type database: signatures,
 // ptypes, otypes (slib/mp_signature.C, mp_ptype.C, mp_otype.C, mp_typedb.C).
 
+import Foundation
+
 /// A pattern as registered by a client. Every list is an object pointer on
 /// the wire, so `nil` and `[]` are distinct there but equivalent for matching.
 public struct TtPattern: Sendable {
@@ -260,11 +262,13 @@ public struct TtTypeDatabase: Sendable {
         }
         r.version = version
         var db = TtTypeDatabase()
-        _ = try r.pointer { reader -> Void in
-            for _ in 0..<(try reader.count()) { db.insert(try TtPtype.decode(from: &reader)) }
+        // The file holds a typedb *pointer*, then two table pointers.
+        guard try r.int() == 0 else { return db }
+        if try r.int() == 0 {
+            for _ in 0..<(try r.count()) { db.insert(try TtPtype.decode(from: &r)) }
         }
-        _ = try r.pointer { reader -> Void in
-            for _ in 0..<(try reader.count()) { db.insert(try TtOtype.decode(from: &reader)) }
+        if try r.int() == 0 {
+            for _ in 0..<(try r.count()) { db.insert(try TtOtype.decode(from: &r)) }
         }
         return db
     }
@@ -272,6 +276,7 @@ public struct TtTypeDatabase: Sendable {
     public func encode(version: Int32 = TtProtocol.typesDBDefaultXDRVersion) -> [UInt8] {
         var w = XDRWriter(version: version)
         w.int(version)
+        w.int(0)
         w.int(0)
         w.list(ptypeOrder) { $0.encode(ptypes[$1]!) }
         w.int(0)
@@ -281,12 +286,56 @@ public struct TtTypeDatabase: Sendable {
 
     /// The database search path of `_tt_map_xdr_dbpaths`: user, system,
     /// network. `TTPATH` (colon separated `user:system:network`) overrides.
-    public static func defaultPaths(home: String?, dataTop: String = "/usr/dt") -> [String] {
-        var paths: [String] = []
-        if let home { paths.append(home + "/.tt/types.xdr") }
-        paths.append("/etc/tt/types.xdr")
-        paths.append(dataTop + "/appconfig/tttypes/types.xdr")
-        return paths
+    public static func searchPaths(environment: [String: String] = ProcessInfo.processInfo.environment,
+                                   dataTop: String = "/usr/dt") -> [String] {
+        if let configured = environment["TTPATH"], !configured.isEmpty {
+            return configured.split(separator: ":", omittingEmptySubsequences: true).map { part in
+                var isDirectory: ObjCBool = false
+                let path = String(part)
+                let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+                return exists && isDirectory.boolValue ? path + "/types.xdr" : path
+            }
+        }
+        let openWindows = environment["OPENWINHOME"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/openwin"
+        return [(environment["HOME"] ?? "") + "/.tt/types.xdr", "/etc/tt/types.xdr",
+                dataTop + "/appconfig/tttypes/types.xdr", openWindows + "/etc/tt/types.xdr"]
+    }
+
+    /// Loads and merges files. They are read right to left, so a database
+    /// nearer the front of the path shadows the later ones. A missing or
+    /// empty file is fine; a damaged one is reported and skipped.
+    public static func load(paths: [String] = searchPaths(), report: (String) -> Void = { _ in }) -> TtTypeDatabase {
+        var db = TtTypeDatabase()
+        for path in paths.reversed() {
+            guard let data = FileManager.default.contents(atPath: path), !data.isEmpty else { continue }
+            do { db.merge(try decode([UInt8](data))) } catch { report("\(path): \(error)") }
+        }
+        return db
+    }
+
+    public mutating func removePtype(_ id: String) -> Bool {
+        ptypeOrder.removeAll { $0 == id }
+        return ptypes.removeValue(forKey: id) != nil
+    }
+
+    public mutating func removeOtype(_ id: String) -> Bool {
+        otypeOrder.removeAll { $0 == id }
+        return otypes.removeValue(forKey: id) != nil
+    }
+
+    /// Lowest XDR version able to represent every signature.
+    public var requiredVersion: Int32 {
+        var version = TtProtocol.typesDBDefaultXDRVersion
+        var signatures: [TtSignature] = []
+        for p in ptypes.values { signatures += (p.handleSignatures ?? []) + (p.observeSignatures ?? []) }
+        for o in otypes.values { signatures += (o.handleSignatures ?? []) + (o.observeSignatures ?? []) }
+        for s in signatures {
+            if !(s.contexts ?? []).isEmpty { version = max(version, TtProtocol.contextsXDRVersion) }
+            if s.category == .handlePush || s.category == .handleRotate {
+                version = max(version, TtProtocol.pushRotateXDRVersion)
+            }
+        }
+        return version
     }
 }
 

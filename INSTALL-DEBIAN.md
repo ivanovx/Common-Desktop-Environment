@@ -75,7 +75,7 @@ cd ~/Common-Desktop-Environment/cde
 bash -o pipefail -c 'make -j"$(nproc)" 2>&1 | tee "$HOME/cde-build.log"'
 ```
 
-`make` изгражда CDE и Swift компонентите, включени в `cde/programs/Makefile.am`, включително Swift window manager от `../motif` и Swift библиотеките от `../libs`. Изходът се записва в `~/cde-build.log`, а `pipefail` запазва кода за грешка от `make`.
+`make` изгражда CDE и Swift компонентите, включени в `cde/programs/Makefile.am`, включително Swift window manager от `../libs/motif` и Swift библиотеките от `../libs`. Изходът се записва в `~/cde-build.log`, а `pipefail` запазва кода за грешка от `make`.
 
 След успешен build инсталирайте:
 

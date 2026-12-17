@@ -11,6 +11,9 @@ public extension TtEnumeration {
     var bit: Int32 { rawValue >= 0 && rawValue < 31 ? Int32(1) << rawValue : 0 }
 }
 
+/// Lets `catch TtStatus.errNoMP` name a single value.
+public func ~= <E: TtEnumeration & Error>(pattern: E, error: any Error) -> Bool { (error as? E) == pattern }
+
 public struct TtState: TtEnumeration {
     public let rawValue: Int32
     public init(rawValue: Int32) { self.rawValue = rawValue }
@@ -105,7 +108,7 @@ public struct TtMode: TtEnumeration {
     public static let undefined = TtMode(rawValue: 0)
     public static let `in` = TtMode(rawValue: 1)
     public static let out = TtMode(rawValue: 2)
-    public static let inout = TtMode(rawValue: 3)
+    public static let `inout` = TtMode(rawValue: 3)
     public var isOutput: Bool { self == .out || self == .inout }
     public var description: String {
         ["TT_MODE_UNDEFINED", "TT_IN", "TT_OUT", "TT_INOUT"][safe: rawValue] ?? "Tt_mode(\(rawValue))"
@@ -270,14 +273,14 @@ public enum TtProtocol {
     public static let xatomName = "_SUN_TT_SESSION"
     public static let cdeXatomName = "TT_SESSION"
     public static let startToken = "_SUN_TT_TOKEN"
-    public static let cdeStartToken = "_TT_TOKEN"
+    public static let cdeStartToken = "TT_TOKEN"
     public static let fileHint = "_SUN_TT_FILE"
-    public static let cdeFileHint = "_TT_FILE"
+    public static let cdeFileHint = "TT_FILE"
     public static let startSID = "_SUN_TT_SID"
     public static let cdeStartSID = "_TT_SID"
 }
 
-extension Array {
+public extension Array {
     subscript(safe index: Int32) -> Element? {
         index >= 0 && Int(index) < count ? self[Int(index)] : nil
     }

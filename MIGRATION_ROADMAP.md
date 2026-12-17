@@ -30,9 +30,9 @@
 
 ## Състояние в репозитория
 
-- `motif/Sources/Dtwm` и `motif/Sources/DtwmCore` съдържат частична Swift
+- `libs/motif/Sources/Dtwm` и `libs/motif/Sources/DtwmCore` съдържат частична Swift
   реализация на `mwm`/`dtwm`; подробностите и пропуските са в
-  [`motif/MIGRATION_STATUS.md`](motif/MIGRATION_STATUS.md).
+  [`libs/motif/MIGRATION_STATUS.md`](libs/motif/MIGRATION_STATUS.md).
 - `ude/dtpanel-swift` е Swift панел; `ude/dtfile-swift` и `ude/dtpad-swift`
   са Swift приложения с отделни бележки за поведението и ограниченията.
 - `ude/dtpanel-swift-classic-old` е отделна стара итерация и трябва да се

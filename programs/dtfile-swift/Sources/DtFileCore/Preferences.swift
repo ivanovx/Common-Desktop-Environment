@@ -24,6 +24,8 @@ public struct DtFileOptions: Equatable, Sendable {
     public struct Location: Equatable, Sendable { public var host: String?; public var path: String }
 
     public var noView = false
+    /// `-desktop`: управлява десктопа (икони, тапет, меню) вместо да отваря прозорец.
+    public var desktop = false
     public var session: String?
     public var directories: [Location] = []
     public var view: ViewMode = .largeIcon
@@ -74,6 +76,7 @@ public struct DtFileOptions: Equatable, Sendable {
         while let a = it.next() {
             switch a {
             case "-noview": o.noView = true
+            case "-desktop": o.desktop = true
             case "-session": o.session = try value(a)
             case "-dir", "-directory": o.directories += parseLocations(try value(a))
             case "-view":

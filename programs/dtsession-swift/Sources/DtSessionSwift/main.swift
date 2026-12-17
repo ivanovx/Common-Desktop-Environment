@@ -11,6 +11,8 @@ import Darwin
 struct SessionOptions {
     var windowManager: String?
     var panel: String?
+    /// Background and desktop icons; "none" switches them off.
+    var desktop: String?
     var display: String?
     var windowManagerTimeout = 15
     var windowManagerTimeoutExplicit = false
@@ -75,7 +77,7 @@ func currentXResourceDatabase() -> String? {
 }
 
 func configFiles() -> [URL] {
-    let home = FileManager.default.homeDirectoryForCurrentUser
+    let home = userHomeDirectory()
     var files = [home.appendingPathComponent(".Xresources"), home.appendingPathComponent(".Xdefaults")]
     if let xauthority = ProcessInfo.processInfo.environment["XENVIRONMENT"] {
         files.insert(URL(fileURLWithPath: xauthority), at: 0)
@@ -103,13 +105,14 @@ func parseArguments(_ args: [String]) throws -> SessionOptions {
         switch option {
         case "--help", "-h": result.help = true
         case "--dry-run": result.dryRun = true
-        case "--wm", "--panel", "--display", "--wm-timeout":
+        case "--wm", "--panel", "--desktop", "--display", "--wm-timeout":
             guard index < args.count else { throw SessionError.usage("\(option) requires a value") }
             let value = args[index]
             index += 1
             switch option {
             case "--wm": result.windowManager = value
             case "--panel": result.panel = value
+            case "--desktop": result.desktop = value
             case "--display": result.display = value
             default:
                 guard let seconds = Int(value), (1...300).contains(seconds) else {
@@ -203,7 +206,7 @@ final class SessionSupervisor {
     private var xsmpServer: XSMPSessionServer?
     private let sessionScripts = SessionScriptRunner()
 
-    func run(windowManager: [String], panel: [String]?, readyTimeout: Int) throws -> Int32 {
+    func run(windowManager: [String], panel: [String]?, desktop: [String]?, readyTimeout: Int) throws -> Int32 {
         if let display = ProcessInfo.processInfo.environment["DISPLAY"], !display.isEmpty {
             print("dtsession-swift: display \(display)")
         }
@@ -265,6 +268,11 @@ final class SessionSupervisor {
             } else if wm.isRunning {
                 fputs("dtsession-swift: timed out waiting for _DT_WM_READY\n", stderr)
             }
+        }
+        // Before the panel, which is then mapped above it.
+        if let desktop, wmReady {
+            do { _ = try launch(name: "desktop", command: desktop, endsSessionOnExit: false) }
+            catch { fputs("dtsession-swift: could not start desktop: \(error)\n", stderr) }
         }
         if let panel {
             if wmReady {
@@ -599,7 +607,7 @@ private final class SessionScriptRunner {
     }
 
     func run(_ name: String) {
-        let home = FileManager.default.homeDirectoryForCurrentUser
+        let home = userHomeDirectory()
         let session = ProcessInfo.processInfo.environment["DTSESSION_SESSION"] ?? "current"
         let root = home.appendingPathComponent(".dt/sessions", isDirectory: true)
         let paths = [session, "current", "home"].reduce(into: [String]()) { result, item in
@@ -633,10 +641,11 @@ private final class SessionScriptRunner {
 let usage = """
 dtsession-swift — Swift session process supervisor (CDE)
 
-Usage: dtsession-swift [--wm COMMAND] [--panel COMMAND] [--display NAME]
-                       [--wm-timeout SECONDS] [--dry-run]
+Usage: dtsession-swift [--wm COMMAND] [--panel COMMAND] [--desktop COMMAND]
+                       [--display NAME] [--wm-timeout SECONDS] [--dry-run]
 
-Reads Dtsession*wmStartupCommand and Dtsession*panelStartupCommand from
+Reads Dtsession*wmStartupCommand, Dtsession*panelStartupCommand and
+Dtsession*desktopStartupCommand ("none" for no desktop icons) from
 $XENVIRONMENT, the X resource database, ~/.Xresources, and ~/.Xdefaults.
 Defaults to dtwm-swift, then mwm-swift, and starts dtpanel only after the CDE _DT_WM_READY handshake. Commands
 are launched directly (without a shell).
@@ -678,6 +687,11 @@ do {
 
     let wm = splitCommand(options.windowManager ?? defaultWindowManager())
     let panel = options.panel.map(splitCommand)
+    if options.desktop == nil {
+        options.desktop = resourceValue("Dtsession*desktopStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
+            ?? resourceValue("Dtsession.desktopStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
+    }
+    let desktop = options.desktop.map(splitCommand).flatMap { $0.isEmpty || $0 == ["none"] ? nil : $0 }
     guard !wm.isEmpty, panel?.isEmpty != true else { throw SessionError.usage("empty startup command") }
     var selectedWM = wm
     if executablePath(wm[0]) == nil {
@@ -691,12 +705,13 @@ do {
         print("window manager: \(selectedWM.joined(separator: " "))")
         if let panel { print("panel: \(panel.joined(separator: " "))") }
         else { print("panel: not configured") }
+        print("desktop: \(desktop?.joined(separator: " ") ?? "not configured")")
         print("resources: \(resources.map(\.path).joined(separator: ", "))")
         print("X resource database: \(xResourceDatabase == nil ? "unavailable" : "loaded")")
         print("window manager ready timeout: \(options.windowManagerTimeout)s")
         exit(0)
     }
-    exit(try SessionSupervisor().run(windowManager: selectedWM, panel: panel,
+    exit(try SessionSupervisor().run(windowManager: selectedWM, panel: panel, desktop: desktop,
                                      readyTimeout: options.windowManagerTimeout))
 } catch {
     FileHandle.standardError.write(Data("dtsession-swift: \(error)\n\(usage)\n".utf8))

@@ -59,7 +59,7 @@ $ sudo make install
 ```
 
 The build requires Swift 5.9 or newer and the Swift packages in the sibling
-`../programs/` and `../libs/` directories, plus `../motif`. The normal top-level `make` builds these
+`../programs/` and `../libs/` directories (including `../libs/motif`). The normal top-level `make` builds these
 Swift products along with the CDE programs: `dtfile`, `dtfile_copy`, `dtpad`,
 `dtpanel`, `dticon-swift`, `dtwm-swift`, `mwm-swift`, `dtsession-swift`,
 `ttsession-swift`, and `libpam-swift.so`. `make install` installs them too.

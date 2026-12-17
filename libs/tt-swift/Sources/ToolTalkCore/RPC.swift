@@ -132,12 +132,17 @@ public enum RPCReply {
         guard try r.uint() == 1 else { throw XDRError("not an RPC reply") }
         if try r.uint() != 0 {
             let reject = try r.uint()
-            throw XDRError(reject == 1 ? "RPC authentication error \(try r.uint())" : "RPC version mismatch")
+            throw reject == 1 ? TtStatus.errAuthorization : TtStatus.errVersionMismatch
         }
         _ = try r.uint()
         _ = try r.opaque()
         let status = try r.uint()
-        guard status == 0 else { throw XDRError("RPC call not accepted (status \(status))") }
+        switch status {
+        case 0: break
+        case RPCAcceptStatus.programMismatch.rawValue: throw TtStatus.errVersionMismatch
+        case RPCAcceptStatus.procedureUnavailable.rawValue: throw TtStatus.errUnimp
+        default: throw TtStatus.errInternal
+        }
         return record[r.offset...]
     }
 }

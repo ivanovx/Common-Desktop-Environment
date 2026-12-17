@@ -1,79 +1,201 @@
+// ttsession: the ToolTalk message server (bin/ttsession/mp_server.C).
+
 import Foundation
-import ToolTalkSwift
-#if canImport(Glibc)
-import Glibc
-#else
-import Darwin
-#endif
+import ToolTalkCore
+import ToolTalkServer
 
-let args = CommandLine.arguments
-func option(_ name: String) -> String? {
-    guard let index = args.firstIndex(of: name), args.indices.contains(index + 1) else { return nil }
-    return args[index + 1]
+let program = (CommandLine.arguments.first as NSString?)?.lastPathComponent ?? "ttsession"
+
+func complain(_ text: String) { FileHandle.standardError.write(Data("\(program): \(text)\n".utf8)) }
+
+func usage() -> Never {
+    FileHandle.standardError.write(Data("""
+
+    Usage: ttsession [-a cookie|unix|none][-d display][-spStvhNX][-c command]
+     -c [command]   start a process tree session, and run command in it.
+                    Subsequent options are passed to command. Default: $SHELL
+     -p             start a process tree session, and print its id
+     -d display     start an X session on display
+
+     -a cookie|unix|none   set server authentication level
+     -s             silent. Don't print out any warnings
+     -S             don't fork into the background
+     -N             maximize the number of clients allowed
+     -t             turn on message tracing
+     -X             use XDR databases for static types (default)
+
+     -v             print out version number
+     -h             print out this message
+
+    Signal interface:
+     kill -USR1 ttsession_pid   toggle message tracing
+     kill -USR2 ttsession_pid   re-read static types
+
+    """.utf8))
+    exit(1)
 }
 
-let brokerPath: String
-if let configured = option("--socket") {
-    brokerPath = configured
-} else if let configured = ProcessInfo.processInfo.environment["TOOLTALK_SOCKET"] {
-    brokerPath = configured
-} else if let runtime = ProcessInfo.processInfo.environment["XDG_RUNTIME_DIR"] {
-    brokerPath = "\(runtime)/tooltalk-\(getuid()).sock"
-} else {
-    brokerPath = "\(NSHomeDirectory())/.tt/session.sock"
-}
+/// Names the pipe on which a background child reports that it serves.
+let readyVariable = "TT_SESSION_READY_FD"
 
-do {
-    let uid = getuid()
-    let pid = Int(getpid())
-    let defaultProgram = UInt32(0x20000000 + (pid & 0x0fffffff))
-    let program = UInt32(option("--rpc-program") ?? ProcessInfo.processInfo.environment["TOOLTALK_RPC_PROGRAM"] ?? "\(defaultProgram)") ?? 0
-    guard program != 0 else { throw ToolTalkError.protocolError("invalid --rpc-program") }
-    var hostname = [CChar](repeating: 0, count: 256)
-    let hostnameResult = hostname.withUnsafeMutableBufferPointer { buffer in
-        gethostname(buffer.baseAddress!, buffer.count)
-    }
-    guard hostnameResult == 0 else {
-        throw ToolTalkError.connectionFailed("gethostname failed")
-    }
-    let host = String(cString: hostname)
-    let authStore = try ToolTalkICEAuthStore(program: program, authLevel: 1, host: host, rpcVersion: 4)
-    defer { authStore.revoke() }
-    let sessionID = ProcessInfo.processInfo.environment["TOOLTALK_SESSION_ID"]
-        ?? "01 \(pid) \(program) 1 1 \(uid) \(host) 4"
-    let rpcPath = option("--rpc-socket") ?? ToolTalkLegacySocketAddress.path(sessionID: sessionID)
-    let service = ToolTalkRPCService(sessionID: sessionID)
-    let rpcServer = try ToolTalkRPCServer(socketPath: rpcPath, sessionID: sessionID,
-                                           program: program, version: 4,
-                                           authentication: .iceAuth(cookie: authStore.cookie),
-                                           typedHandler: service.dispatch)
-    let broker = try ToolTalkBroker(socketPath: brokerPath)
+let environment = ProcessInfo.processInfo.environment
+var display = environment["DISPLAY"].flatMap { $0.isEmpty ? nil : $0 }
+var processTree = false, printID = false, background = true, silent = false, traceAtStart = false
+var maximizeClients = false
+var command: [String]?
+var auth = environment["TOOLTALK_AUTH_LEVEL"]
 
-    // Keep the legacy ONC-RPC endpoint and the interim Swift client endpoint
-    // alive in the same session process. The session string is the value CDE
-    // clients discover through the _SUN_TT_SESSION root property.
-    Thread.detachNewThread {
-        do { try rpcServer.run() }
-        catch { FileHandle.standardError.write(Data("ttsession-swift: RPC listener: \(error.localizedDescription)\n".utf8)) }
-    }
-    Thread.detachNewThread {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xprop")
-        process.arguments = ["-root", "-f", "_SUN_TT_SESSION", "8s", "-set", "_SUN_TT_SESSION", sessionID,
-                             "-f", "TT_SESSION", "8s", "-set", "TT_SESSION", sessionID]
-        do {
-            try process.run()
-            process.waitUntilExit()
-            if process.terminationStatus != 0 {
-                FileHandle.standardError.write(Data("ttsession-swift: could not publish _SUN_TT_SESSION (xprop exit \(process.terminationStatus))\n".utf8))
-            }
-        } catch {
-            FileHandle.standardError.write(Data("ttsession-swift: could not publish _SUN_TT_SESSION: \(error.localizedDescription)\n".utf8))
+var arguments = Array(CommandLine.arguments.dropFirst())
+parsing: while let argument = arguments.first, argument.count > 1, argument.hasPrefix("-") {
+    arguments.removeFirst()
+    if argument == "--" { break }
+    var letters = Substring(argument.dropFirst())
+    while let letter = letters.popFirst() {
+        /// The value of an option that takes one: the rest or the next word.
+        func value() -> String {
+            defer { letters = "" }
+            if !letters.isEmpty { return String(letters) }
+            guard !arguments.isEmpty else { usage() }
+            return arguments.removeFirst()
+        }
+        switch letter {
+        case "A": _ = value() // the limit on messages was never enforced
+        case "a": auth = value()
+        case "S": background = false
+        case "s": silent = true
+        case "v":
+            print("\(program) (Swift) ToolTalk RPC version \(TtProtocol.rpcVersion), XDR version \(TtProtocol.xdrVersion)")
+            exit(0)
+        case "c":
+            processTree = true
+            background = false
+            command = arguments.isEmpty ? [environment["SHELL"] ?? "/bin/sh"] : arguments
+            arguments = []
+            break parsing
+        case "d": display = value()
+        case "t": traceAtStart = true
+        case "p": processTree = true; printID = true
+        case "X", "E": break // the Classing Engine never existed here
+        case "N": maximizeClients = true
+        default: usage()
         }
     }
-    FileHandle.standardError.write(Data("ttsession-swift: session=\(sessionID) RPC=\(rpcPath) broker=\(brokerPath)\n".utf8))
-    try broker.run()
+}
+
+let authLevel: TtAuthLevel
+switch auth {
+case nil, "cookie": authLevel = .iceAuth
+case "unix": authLevel = .unix
+case "none": authLevel = .none
+default:
+    if auth == "des" { complain("DES authentication is not supported") }
+    usage()
+}
+guard processTree || display != nil else {
+    complain("No scope to manage. Use -c, -p, -d, or set $DISPLAY.")
+    exit(1)
+}
+if processTree, !background, !printID, command == nil { usage() }
+
+// Background mode: a second copy becomes the server, this one waits for word
+// that it is ready. (A process with threads cannot simply fork.)
+if background, environment[readyVariable] == nil {
+    var pipeFDs: [Int32] = [0, 0]
+    guard pipe(&pipeFDs) == 0 else { complain("pipe: \(String(cString: strerror(errno)))"); exit(1) }
+    _ = fcntl(pipeFDs[0], F_SETFD, FD_CLOEXEC)
+    let executable = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? CommandLine.arguments[0]
+    guard let child = ChildProcess.spawn([executable] + CommandLine.arguments.dropFirst(),
+                                         adding: [readyVariable: String(pipeFDs[1])],
+                                         searchPath: true, newGroup: true, passing: pipeFDs[1]) else {
+        complain("cannot start the server process")
+        exit(1)
+    }
+    close(pipeFDs[1])
+    let message = FileHandle(fileDescriptor: pipeFDs[0]).readDataToEndOfFile()
+    if !message.isEmpty {
+        if printID { FileHandle.standardOutput.write(message) }
+        exit(0)
+    }
+    let status = ChildProcess.wait(child)
+    // 2 means that a session was running already; that is not an error.
+    if status != 2 { complain("child ttsession exited with status \(status)") }
+    exit(status)
+}
+
+let readyFD = environment[readyVariable].flatMap { Int32($0) }
+if let readyFD { _ = fcntl(readyFD, F_SETFD, FD_CLOEXEC) }
+unsetenv(readyVariable)
+
+if maximizeClients {
+    var limit = rlimit()
+    getrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &limit)
+    limit.rlim_cur = limit.rlim_max
+    if setrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &limit) != 0, !silent {
+        complain("cannot maximize clients because \(String(cString: strerror(errno)))")
+    }
+}
+
+// Signals are taken by one thread with sigwait, so block them before any
+// other thread exists.
+signal(SIGPIPE, SIG_IGN)
+var handled = sigset_t()
+sigemptyset(&handled)
+for number in [SIGHUP, SIGINT, SIGTERM, SIGUSR1, SIGUSR2] { sigaddset(&handled, number) }
+pthread_sigmask(SIG_BLOCK, &handled, nil)
+if !background, command == nil { setpgid(0, 0) }
+
+let session: ToolTalkSession
+do {
+    session = try ToolTalkSession(scope: processTree ? .processTree : .x11(display: display!), authLevel: authLevel)
+} catch let status as TtStatus where status == .errSession {
+    if !silent { complain("Found another session running on \(display ?? "this display")") }
+    exit(2)
 } catch {
-    FileHandle.standardError.write(Data("ttsession-swift: \(error.localizedDescription)\n".utf8))
-    exit(EXIT_FAILURE)
+    complain("\(error)")
+    exit(1)
+}
+
+let quiet = silent
+session.start { if !quiet { complain($0) } }
+if traceAtStart { session.router.trace.configure(environment["_SUN_TTSESSION_TRACE_SCRIPT"] ?? "") }
+
+let sessionEnvironment = [TtProtocol.cdeXatomName: session.address, TtProtocol.xatomName: session.address]
+var commandPID: pid_t = 0
+if let readyFD {
+    let line = Array((session.address + "\n").utf8)
+    _ = write(readyFD, line, line.count)
+    close(readyFD)
+} else if printID {
+    print(session.address)
+    fflush(stdout)
+}
+if let command {
+    guard let pid = ChildProcess.spawn(command, adding: sessionEnvironment, searchPath: true) else {
+        complain("cannot run \(command[0])")
+        session.stop()
+        exit(1)
+    }
+    commandPID = pid
+    ChildProcess.onExit(of: pid) { status in
+        session.stop()
+        exit(status)
+    }
+}
+session.onDesktopExit {
+    session.stop()
+    exit(0)
+}
+
+while true {
+    var number: Int32 = 0
+    guard sigwait(&handled, &number) == 0 else { continue }
+    switch number {
+    case SIGUSR1: session.router.trace.toggle()
+    case SIGUSR2: session.reloadTypes()
+    case SIGHUP: break
+    default:
+        if commandPID > 0 { kill(commandPID, SIGINT) }
+        session.stop()
+        exit(1)
+    }
 }

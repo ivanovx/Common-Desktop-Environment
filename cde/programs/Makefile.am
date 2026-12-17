@@ -8,7 +8,7 @@ SUBDIRS = backdrops icons dsdm dtmail dtpad dtfile dtwm dtlogin		\
         dtpdm dtsr dtpdmd dtinfo types tttypes util dtopen localized	\
         dthelp dtdocbook
 
-swift_wm_srcdir = $(abs_top_srcdir)/../motif
+swift_wm_srcdir = $(abs_top_srcdir)/../libs/motif
 swift_programs_srcdir = $(abs_top_srcdir)/../programs
 swift_icon_srcdir = $(abs_top_srcdir)/../programs/dticon-swift
 swift_pam_srcdir = $(abs_top_srcdir)/../libs/pam-swift
@@ -18,6 +18,14 @@ swift_terminal_srcdir = $(abs_top_srcdir)/../programs/dtterm-swift
 swift_session_srcdir = $(swift_programs_srcdir)/dtsession-swift
 swift_session_config = $(swift_session_srcdir)/dtsession-swift.resources
 swift_builddir = $(abs_top_builddir)/swift-build
+# Desktop backgrounds. The whole collection is about 700 MB, so only a
+# selection is installed; "make install SWIFT_WALLPAPERS=all" takes them all.
+swift_wallpaper_srcdir = $(abs_top_srcdir)/../wallpapers
+SWIFT_WALLPAPERS = default.jpg explorer_green_day.jpg explorer_orange_sunset.jpg \
+	northern-night.jpg mountain-with-snow.jpg lake-mcdonald.jpg nature.jpg \
+	fantasy-mountain2.jpg lofoten1.jpg sand-dunes.jpg deer_and_sunset.jpg \
+	stars-as-minimal.jpg blackhole.jpg space-city.jpg orange-desert.jpg \
+	frequency.jpg dunes-sun.jpg sunset_layers.png minimal-boxes.jpg tree.jpg
 global_icon_categories = actions categories devices emblems emotes mimetypes places status
 global_svg_icons = $(foreach category,$(global_icon_categories),$(wildcard $(swift_icon_srcdir)/icons/$(category)/*.svg))
 swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
@@ -146,6 +154,13 @@ install-data-hook:
 		cd $(DESTDIR)$(CDE_INSTALLATION_TOP) && $(LN_S) $(bindir) bin ; fi
 	$(MKDIR_P) "$(DESTDIR)$(CDE_INSTALLATION_TOP)/config"
 	$(INSTALL_DATA) "$(swift_session_config)" "$(DESTDIR)$(CDE_INSTALLATION_TOP)/config/dtsession-swift.resources"
+	$(MKDIR_P) "$(DESTDIR)$(CDE_INSTALLATION_TOP)/wallpapers"
+	@set -e; names="$(SWIFT_WALLPAPERS)"; \
+	test "$$names" != all || names=`cd "$(swift_wallpaper_srcdir)" && ls`; \
+	for name in $$names; do \
+		test -f "$(swift_wallpaper_srcdir)/$$name" || continue; \
+		$(INSTALL_DATA) "$(swift_wallpaper_srcdir)/$$name" "$(DESTDIR)$(CDE_INSTALLATION_TOP)/wallpapers/$$name"; \
+	done
 	@set -e; iconroot="$(DESTDIR)$(CDE_DATA_TOP)/appconfig/icons/C"; \
 	for category in $(global_icon_categories); do \
 		$(MKDIR_P) "$$iconroot/$$category"; \

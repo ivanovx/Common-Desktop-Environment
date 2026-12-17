@@ -8,6 +8,7 @@ dtfile – файлов мениджър на CDE, реализиран на Swi
                  [-order alphabetical|file_type|date|size] [-direction ascending|descending]
                  [-grid on|off] [-restricted] [-title ИМЕ] [-hidden] [-help_volume ТОМ]
        dtfile -list ПАПКА [същите опции]     (текстов изход, без X)
+       dtfile -desktop                       (десктоп: тапет, икони и меню; стартира се от сесията)
 ПАПКИ: път,път,... или хост:път (само локалният хост се поддържа)\n
 """
 
@@ -31,6 +32,18 @@ if let path = listPath {
         let entries = try DirectoryListing.read(path, filter: f, sort: SortSpec(order: options.order, direction: options.direction))
         for e in entries { print(options.view == .attributes ? AttributeFormatter.line(e) : "\(e.type.rawValue)\t\(e.name)") }
     } catch { FileHandle.standardError.write(Data("dtfile: \(error)\n".utf8)); exit(1) }
+    exit(0)
+}
+
+if options.desktop {
+    guard let context = AppContext() else {
+        FileHandle.standardError.write(Data("dtfile: не мога да отворя X дисплея\n".utf8))
+        exit(1)
+    }
+    // A second desktop on the same screen has nothing to do.
+    guard let desktop = DesktopView(context: context) else { exit(0) }
+    if let exitAfter { context.after(exitAfter) { context.stopped = true } }
+    withExtendedLifetime(desktop) { context.run() }
     exit(0)
 }
 

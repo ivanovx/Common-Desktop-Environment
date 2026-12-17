@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "DtTermCore", targets: ["DtTermCore"]),
     ],
     dependencies: [
-        .package(path: "../../motif"),
+        .package(path: "../../libs/motif"),
     ],
     targets: [
         .systemLibrary(name: "DtTermSystem", path: "SwiftSystem", pkgConfig: "x11",

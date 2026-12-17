@@ -1,16 +1,10 @@
 import CX11
 import DtFileCore
 import Foundation
-
-private enum Keys {
-    static let backSpace: UInt = 0xff08
-    static let returnKey: UInt = 0xff0d
-    static let delete: UInt = 0xffff
-    static let f5: UInt = 0xffc6
-    static let escape: UInt = 0xff1b
-    static let controlMask: UInt32 = 4
-    static let shiftMask: UInt32 = 1
-}
+import MotifControls
+import MotifDesktop
+import MotifGraphics
+import MotifX11
 
 private struct Button {
     var id: String
@@ -27,10 +21,19 @@ private struct TreeRow {
 }
 
 /// Един файлов изглед (еквивалент на „file view window“ в dtfile).
-final class FileView {
+final class FileView: XEventTarget, FileDropTarget {
+    private enum Press {
+        case item(index: Int, x: Int, y: Int, wasSelected: Bool)
+        /// Избиране с правоъгълник; `base` е избраното преди това (Ctrl).
+        case band(x: Int, y: Int, base: Set<String>)
+    }
+
+    private let context: AppContext
+    private let actions: FileActions
+    private let surface: ControlWindow
     private let canvas: XCanvas
     private let options: DtFileOptions
-    private let trash = TrashCan()
+    private var trash: TrashCan { actions.trash }
 
     private(set) var currentPath: String
     private let restrictedRoot: String?
@@ -43,17 +46,19 @@ final class FileView {
     private var scroll = 0
     private var treeScroll = 0
     private var status = ""
-    private var clipboard: (paths: [String], move: Bool)?
     private var backHistory: [String] = []
     private var forwardHistory: [String] = []
-    private var lastClick: (index: Int, time: Date)?
-    private var running = true
+    private var lastClick: (index: Int, time: Time)?
     private var needsRedraw = true
-    private var wmDelete: Atom = 0
-    private var lastReload = Date()
+    private var press: Press?
+    private var pointer = (x: 0, y: 0)
+    private var dropHighlight: String?
+    private var rename: (name: String, editor: TextEditor)?
+    private var watcher: FolderWatcher?
+    private var closing = false
     private var activeMenu: String?
     private var locationEditing = false
-    private var locationInput = ""
+    private var location = TextEditor()
     private var treeExpanded = true
 
     // геометрия
@@ -62,61 +67,83 @@ final class FileView {
     private var width: Int, height: Int
     private var buttons: [Button] = []
     private var menuButtons: [Button] = []
-    private var menuItems: [Button] = []
     private var treeButtons: [(rect: Rect, path: String, twisty: Rect?, current: Bool)] = []
     private var locationRect = Rect(x: 0, y: 0, width: 0, height: 0)
     private var showAllRect = Rect(x: 0, y: 0, width: 0, height: 0)
 
     init?(options: DtFileOptions, startPath: String) {
         self.options = options
-        guard let display = XOpenDisplay(nil), let c = XCanvas(display: display) else {
+        guard let context = AppContext() else {
             FileHandle.standardError.write(Data("dtfile: не мога да отворя X дисплея\n".utf8))
             return nil
         }
-        canvas = c
+        self.context = context
+        actions = FileActions(context: context)
+        width = options.dirWidth
+        height = options.dirHeight
+        surface = ControlWindow(
+            blitter: context.blitter, parent: context.root, x: 100, y: 100, width: width, height: height,
+            eventMask: XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.buttonMotion
+                | XEventMask.structureNotify | XEventMask.keyPress | XEventMask.focusChange,
+            background: 0xFFFFFF, overrideRedirect: false
+        )
+        guard surface.isAlive else { return nil }
+        canvas = XCanvas(context: context, window: surface.window, width: width, height: height)
         currentPath = (startPath as NSString).standardizingPath
-        locationInput = currentPath
         restrictedRoot = options.restricted ? currentPath : nil
         filter.showHidden = options.showHidden
         sort = SortSpec(order: options.order, direction: options.direction)
         view = options.view
-        width = options.dirWidth
-        height = options.dirHeight
     }
 
     // MARK: - Цикъл
 
-    func run(exitAfter: Double? = nil, onTitle: (String) -> Void = { _ in }) {
-        let mask = XConst.buttonPressMask | XConst.buttonReleaseMask | XConst.exposureMask
-            | XConst.structureNotifyMask | XConst.keyPressMask
-        let win = canvas.makeWindow(x: 100, y: 100, width: width, height: height, overrideRedirect: false, eventMask: mask)
-        canvas.attach(window: win, width: width, height: height)
-        var classHint = XClassHint(res_name: strdup("dtfile"), res_class: strdup("Dtfile"))
-        XSetClassHint(canvas.display, win, &classHint)
-        free(classHint.res_name)
-        free(classHint.res_class)
-        wmDelete = canvas.atom("WM_DELETE_WINDOW")
-        XSetWMProtocols(canvas.display, win, &wmDelete, 1)
-        XMapRaised(canvas.display, win)
-        reload()
-
-        let started = Date()
-        let fd = XConnectionNumber(canvas.display)
-        while running {
-            while XPending(canvas.display) > 0 {
-                var ev = XEvent()
-                XNextEvent(canvas.display, &ev)
-                handle(&ev)
-            }
-            if options.rereadTime > 0, Date().timeIntervalSince(lastReload) >= Double(options.rereadTime) {
-                lastReload = Date()
-                reload(keepScroll: true, silent: true)
-            }
-            if needsRedraw { redraw() }
-            if let t = exitAfter, Date().timeIntervalSince(started) > t { running = false }
-            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            _ = poll(&pfd, 1, 250)
+    func run(exitAfter: Double? = nil) {
+        let window = surface.window
+        context.describe(window, title: windowTitle, instance: "dtfile", className: "Dtfile")
+        context.router.register(window, self)
+        context.drag.register(window, self)
+        context.beforeWait.append { [unowned self] in if needsRedraw, !closing { redraw() } }
+        context.iconsChanged.append { [unowned self] in needsRedraw = true }
+        context.clipboard.changed.append { [unowned self] in
+            needsRedraw = true
+            // Затворен прозорец чака само докато клипбордът е негов.
+            if closing, context.clipboard.owned == nil { context.stopped = true }
         }
+        actions.report = { [unowned self] in status = $0; needsRedraw = true }
+        actions.openFolder = { [unowned self] in navigate(to: $0) }
+        actions.changed = { [unowned self] created in
+            reload(keepScroll: true, silent: true)
+            let names = created.filter { ($0 as NSString).deletingLastPathComponent == currentPath }
+                .map { ($0 as NSString).lastPathComponent }
+            if !names.isEmpty {
+                selected = Set(names)
+                if let last = names.last { reveal(last) }
+            }
+            needsRedraw = true
+        }
+        watcher = FolderWatcher(context: context) { [unowned self] in reload(keepScroll: true, silent: true) }
+        reload()
+        // Мрежови файлови системи нямат inotify: там папката се препрочита.
+        if options.rereadTime > 0 { poll() }
+        surface.show()
+        if let exitAfter { context.after(exitAfter) { [unowned self] in context.stopped = true } }
+        context.run()
+    }
+
+    private func poll() {
+        context.after(Double(options.rereadTime)) { [unowned self] in
+            if watcher?.isWorking != true, !closing { reload(keepScroll: true, silent: true) }
+            poll()
+        }
+    }
+
+    /// Копираното тук трябва да може да се постави и след затварянето:
+    /// прозорецът изчезва, а процесът остава, докато клипбордът е негов.
+    private func close() {
+        guard context.clipboard.owned != nil else { context.stopped = true; return }
+        closing = true
+        XWithdrawWindow(context.display, surface.window, context.screen)
     }
 
     var windowTitle: String { options.title ?? (currentPath == "/" ? "ROOT" : (currentPath as NSString).lastPathComponent) }
@@ -134,13 +161,15 @@ final class FileView {
             status = "\(error)"
             needsRedraw = true
         }
-        XStoreName(canvas.display, canvas.window, windowTitle)
+        if let current = rename, !entries.contains(where: { $0.name == current.name }) { rename = nil }
+        context.setTitle(surface.window, windowTitle)
+        watcher?.watch([currentPath])
         clampScroll()
     }
 
     func navigate(to path: String, recordHistory: Bool = true) {
         let expandedPath = path.hasPrefix("~/")
-            ? (NSHomeDirectory() as NSString).appendingPathComponent(String(path.dropFirst(2)))
+            ? ((ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()) as NSString).appendingPathComponent(String(path.dropFirst(2)))
             : path
         var isDir: ObjCBool = false
         let p = (expandedPath as NSString).standardizingPath
@@ -156,8 +185,8 @@ final class FileView {
             forwardHistory = []
         }
         currentPath = p
-        locationInput = p
         locationEditing = false
+        rename = nil
         treeScroll = 0
         selected = []; anchor = nil
         reload()
@@ -190,28 +219,21 @@ final class FileView {
     private func open(_ e: FileEntry) {
         if e.isDirectory { navigate(to: e.name == ".." ? (currentPath as NSString).deletingLastPathComponent
                                     .isEmpty ? "/" : (currentPath as NSString).deletingLastPathComponent : e.path) ; return }
-        if e.type == .brokenLink { status = "Broken link: \(e.linkTarget ?? "")"; needsRedraw = true; return }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "xdg-open " + shellQuote(e.path)]
-        p.standardInput = FileHandle.nullDevice
-        do { try p.run(); status = "Opening: \(e.name)" } catch { status = "\(error)" }
+        actions.open(e)
         needsRedraw = true
     }
-
-    private func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
     private var selectedEntries: [FileEntry] { entries.filter { selected.contains($0.name) && $0.name != ".." } }
     private var inTrash: Bool { currentPath == trash.directory || currentPath.hasPrefix(trash.directory + "/") }
 
     // MARK: - Действия
 
-    private func perform(_ id: String) {
+    private func perform(_ id: String, time: Time = 0) {
         switch id {
         case "back": goBack()
         case "forward": goForward()
         case "up": goUp()
-        case "home": navigate(to: NSHomeDirectory())
+        case "home": navigate(to: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory())
         case "hidden": filter.showHidden.toggle(); reload(keepScroll: true)
         case "view": view = view.next; clampScroll()
         case "view-icon": view = .largeIcon; clampScroll()
@@ -225,115 +247,93 @@ final class FileView {
         case "sort-date": sort.order = .date; reload(keepScroll: true)
         case "sort-size": sort.order = .size; reload(keepScroll: true)
         case "trash": navigate(to: trash.directory)
-        case "mkdir": newFolder()
+        case "mkdir": actions.newFolder(in: currentPath).map(startRename)
+        case "mkfile": actions.newFile(in: currentPath).map(startRename)
         case "reread": reload(keepScroll: true)
-        case "delete": moveToTrash()
-        case "restore": restoreSelected()
-        case "empty": emptyTrash()
-        case "open":
-            if let entry = selectedEntries.first { open(entry) }
-        case "copy": copyOrCut(move: false)
-        case "cut": copyOrCut(move: true)
-        case "paste": paste()
+        case "delete": if inTrash { actions.deleteForever(selectedPaths) } else { actions.moveToTrash(selectedPaths) }
+        case "restore": actions.restore(selectedPaths)
+        case "empty": actions.emptyTrash()
+        case "open": selectedEntries.prefix(16).forEach(open)
+        case "rename": if let entry = selectedEntries.first { startRename(entry.path) }
+        case "properties": actions.showProperties(selectedPaths.isEmpty ? [currentPath] : selectedPaths)
+        case "terminal": actions.openTerminal(in: currentPath)
+        case "background": actions.chooseBackground()
+        case "copy": actions.copy(selectedPaths, cut: false, time: time)
+        case "cut": actions.copy(selectedPaths, cut: true, time: time)
+        case "paste": actions.paste(into: currentPath, time: time)
         case "select-all": selected = Set(entries.filter { $0.name != ".." }.map(\.name))
-        case "quit": running = false
+        case "quit": close()
         case "about": status = "dtfile - CDE file manager"
         default: break
         }
         needsRedraw = true
     }
 
-    private func newFolder() {
-        var name = (currentPath as NSString).appendingPathComponent("NewFolder")
-        var st = stat()
-        if lstat(name, &st) == 0 { name = SyncEngine.generateNewPath(name) }
-        do { try FileOps.makeDirectory(name); status = "Created folder \((name as NSString).lastPathComponent)"; reload(keepScroll: true, silent: true) }
-        catch { status = "\(error)" }
+    private var selectedPaths: [String] { selectedEntries.map(\.path) }
+
+    private func startRename(_ path: String) {
+        guard let index = entries.firstIndex(where: { $0.path == path && $0.name != ".." }) else { return }
+        selected = [entries[index].name]
+        anchor = index
+        reveal(entries[index].name)
+        rename = (entries[index].name, TextEditor(fileName: entries[index].name, isDirectory: entries[index].isDirectory))
+        needsRedraw = true
     }
 
-    private func moveToTrash() {
-        let sel = selectedEntries
-        guard !sel.isEmpty, !inTrash else { return }
-        do {
-            try trash.trash(sel.map(\.path))
-            status = "Moved to trash: \(sel.count)"
-            selected = []
-            reload(keepScroll: true, silent: true)
-        } catch { status = "\(error)" }
+    private func commitRename() {
+        guard let current = rename else { return }
+        rename = nil
+        needsRedraw = true
+        let name = current.editor.text
+        guard !name.isEmpty, name != current.name else { return }
+        _ = actions.rename((currentPath as NSString).appendingPathComponent(current.name), to: name)
     }
 
-    private func restoreSelected() {
-        guard inTrash, let items = try? trash.items() else { return }
-        var n = 0
-        for e in selectedEntries {
-            if let item = items.first(where: { $0.internalName == e.name }) {
-                do { try trash.restore(item); n += 1 } catch { status = "\(error)" }
-            }
-        }
-        if n > 0 { status = "Restored: \(n)" }
-        reload(keepScroll: true, silent: true)
-    }
-
-    private func emptyTrash() {
-        guard inTrash else { return }
-        do { try trash.empty(); status = "Trash emptied"; reload(silent: true) } catch { status = "\(error)" }
-    }
-
-    private func copyOrCut(move: Bool) {
-        let sel = selectedEntries
-        guard !sel.isEmpty else { return }
-        clipboard = (sel.map(\.path), move)
-        status = (move ? "Cut: " : "Copied: ") + "\(sel.count)"
-    }
-
-    private func paste() {
-        guard let cb = clipboard else { return }
-        var total = SyncReport()
-        for p in cb.paths {
-            var o = SyncOptions()
-            o.dontDelete = true            // „merge“ като в dtfile
-            o.defaultOverwrite = .rename   // без диалог: старото се запазва като име_N
-            o.move = cb.move
-            let engine = SyncEngine(options: o)
-            var isDir: ObjCBool = false
-            _ = FileManager.default.fileExists(atPath: p, isDirectory: &isDir)
-            // копираме СЪС същото име в текущата папка (target = папка + име)
-            let dest = (currentPath as NSString).appendingPathComponent((p as NSString).lastPathComponent)
-            var st = stat()
-            let finalDest = (lstat(dest, &st) == 0 && dest != p) ? dest : (dest == p ? SyncEngine.generateNewPath(dest) : dest)
-            let r = engine.run(from: p, to: finalDest)
-            total.files += r.files; total.directories += r.directories; total.errors += r.errors
-        }
-        if cb.move { clipboard = nil }
-        status = total.ok ? "Pasted: \(total.files) files, \(total.directories) folders" : total.errors.joined(separator: "; ")
-        reload(keepScroll: true, silent: true)
+    /// Превърта така, че елементът да се вижда.
+    private func reveal(_ name: String) {
+        guard let index = entries.firstIndex(where: { $0.name == name }) else { return }
+        let rect = itemRect(index)
+        if rect.y < contentRect.y { scroll -= contentRect.y - rect.y }
+        if rect.maxY > contentRect.maxY { scroll += rect.maxY - contentRect.maxY }
+        clampScroll()
+        needsRedraw = true
     }
 
     // MARK: - Събития
 
-    private func handle(_ ev: inout XEvent) {
+    func handle(_ ev: inout XEvent) -> Bool {
         switch ev.type {
-        case XConst.expose:
+        case XEventKind.expose:
             if ev.xexpose.count == 0 { needsRedraw = true }
-        case XConst.configureNotify:
+        case XEventKind.configureNotify:
             let w = Int(ev.xconfigure.width), h = Int(ev.xconfigure.height)
             if w != width || h != height {
                 width = w; height = h
+                surface.sizeChanged(width: w, height: h)
                 canvas.resizeBuffer(width: w, height: h)
                 clampScroll(); needsRedraw = true
             }
-        case XConst.clientMessage:
-            if ev.xclient.data.l.0 == Int(wmDelete) { running = false }
-        case XConst.buttonPress:
+        case XEventKind.clientMessage where context.isDeleteRequest(ev):
+            close()
+        case XEventKind.buttonPress:
             onClick(ev.xbutton)
-        case XConst.keyPress:
+        case XEventKind.motionNotify:
+            onMotion(ev.xmotion)
+        case XEventKind.buttonRelease where ev.xbutton.button == 1:
+            onRelease(ev.xbutton)
+        case XEventKind.keyPress:
             onKey(&ev)
-        default: break
+        case XEventKind.focusOut where ev.xfocus.mode == 0:
+            commitRename()
+        default:
+            return false
         }
+        return true
     }
 
     private func onClick(_ e: XButtonEvent) {
         let x = Int(e.x), y = Int(e.y)
+        pointer = (x, y)
         if e.button == 4 || e.button == 5 {
             let delta = e.button == 4 ? -40 : 40
             if contentRect.contains(x, y), x < treeWidth {
@@ -345,27 +345,23 @@ final class FileView {
             needsRedraw = true
             return
         }
+        if let rename, renameRect(rename.name, rename.editor)?.contains(x, y) == true { return }
+        commitRename()
+        if locationEditing, !locationRect.contains(x, y) { locationEditing = false; needsRedraw = true }
+        if e.button == 3 { return openContextMenu(e) }
         guard e.button == 1 else { return }
 
-        if let item = menuItems.first(where: { $0.rect.contains(x, y) }) {
-            activeMenu = nil
-            perform(item.id)
-            return
-        }
         if let menu = menuButtons.first(where: { $0.rect.contains(x, y) }) {
-            activeMenu = activeMenu == menu.id ? nil : menu.id
-            needsRedraw = true
+            openMenu(menu, rootX: Int(e.x_root) - x, rootY: Int(e.y_root) - y, time: e.time)
             return
         }
-        if activeMenu != nil {
-            activeMenu = nil
-            needsRedraw = true
-        }
-        if let b = buttons.first(where: { $0.rect.contains(x, y) }) { perform(b.id); return }
+        if let b = buttons.first(where: { $0.rect.contains(x, y) }) { perform(b.id, time: e.time); return }
         if locationRect.contains(x, y) {
-            locationEditing = true
-            locationInput = currentPath
-            XSetInputFocus(canvas.display, canvas.window, 2, 0)
+            if !locationEditing {
+                location = TextEditor(currentPath)
+                location.selectAll()
+                locationEditing = true
+            }
             needsRedraw = true
             return
         }
@@ -383,74 +379,311 @@ final class FileView {
             return
         }
 
+        let control = e.state & Keys.controlMask != 0
         guard let idx = itemIndex(atX: x, y: y) else {
-            if filePaneRect.contains(x, y) { selected = []; anchor = nil; needsRedraw = true }
+            lastClick = nil
+            if filePaneRect.contains(x, y) {
+                if !control { selected = []; anchor = nil }
+                press = .band(x: x, y: y, base: selected)
+                needsRedraw = true
+            }
             return
         }
         let entry = entries[idx]
-        let now = Date()
-        if let last = lastClick, last.index == idx, now.timeIntervalSince(last.time) < 0.4 {
+        let was = selected.contains(entry.name)
+        if control {
+            selected.insert(entry.name)
+            press = .item(index: idx, x: x, y: y, wasSelected: was)
             lastClick = nil
-            open(entry)
-            return
-        }
-        lastClick = (idx, now)
-
-        if e.state & Keys.controlMask != 0 {
-            if selected.contains(entry.name) { selected.remove(entry.name) } else { selected.insert(entry.name) }
-            anchor = idx
-        } else if e.state & Keys.shiftMask != 0, let a = anchor {
+        } else if e.state & Keys.shiftMask != 0, let a = anchor, entries.indices.contains(a) {
             for i in min(a, idx)...max(a, idx) { selected.insert(entries[i].name) }
+            lastClick = nil
+            needsRedraw = true
+            return
         } else {
-            selected = [entry.name]
-            anchor = idx
+            if !was { selected = [entry.name] }
+            if let last = lastClick, last.index == idx, e.time &- last.time < 400 {
+                lastClick = nil
+                press = nil
+                selected = [entry.name]
+                open(entry)
+                return
+            }
+            lastClick = (idx, e.time)
+            press = .item(index: idx, x: x, y: y, wasSelected: false)
         }
+        anchor = idx
         needsRedraw = true
     }
 
-    private func onKey(_ ev: inout XEvent) {
-        var k = ev.xkey
-        let sym = XLookupKeysym(&k, (k.state & Keys.shiftMask) == 0 ? 0 : 1)
-        let ctrl = k.state & Keys.controlMask != 0
-        if locationEditing {
-            switch sym {
-            case Keys.backSpace:
-                if !locationInput.isEmpty { locationInput.removeLast() }
-            case Keys.returnKey:
-                let path = locationInput
-                locationEditing = false
-                navigate(to: path)
-            case Keys.escape:
-                locationEditing = false
-                locationInput = currentPath
-            case 0x61 where ctrl:
-                locationInput = ""
-            default:
-                if !ctrl, sym >= 0x20, sym <= 0x7e,
-                   let scalar = UnicodeScalar(UInt32(sym)) {
-                    locationInput.unicodeScalars.append(scalar)
-                }
-            }
+    private func onMotion(_ e: XMotionEvent) {
+        let x = Int(e.x), y = Int(e.y)
+        switch press {
+        case .item(let index, let startX, let startY, _):
+            guard abs(x - startX) > 5 || abs(y - startY) > 5 else { return }
+            press = nil
+            lastClick = nil
+            guard entries.indices.contains(index), !selectedPaths.isEmpty else { return }
+            context.drag.begin(selectedPaths, icon: FileIcon.key(for: entries[index], home: actions.home),
+                               from: surface.window, rootX: Int(e.x_root), rootY: Int(e.y_root), time: e.time)
+        case .band(let startX, let startY, let base):
+            pointer = (x, y)
+            let band = bandRect(startX, startY)
+            selected = base.union(entries.indices.filter { itemRect($0).intersects(band) && entries[$0].name != ".." }
+                .map { entries[$0].name })
             needsRedraw = true
+        case nil:
+            break
+        }
+    }
+
+    private func onRelease(_ e: XButtonEvent) {
+        if case .item(let index, _, _, let wasSelected) = press, entries.indices.contains(index) {
+            let name = entries[index].name
+            if e.state & Keys.controlMask == 0 { selected = [name] } else if wasSelected { selected.remove(name) }
+        }
+        press = nil
+        needsRedraw = true
+    }
+
+    private func bandRect(_ x: Int, _ y: Int) -> Rect {
+        Rect(x: min(x, pointer.x), y: min(y, pointer.y), width: abs(x - pointer.x) + 1, height: abs(y - pointer.y) + 1)
+    }
+
+    // MARK: - Менюта
+
+    private func openContextMenu(_ e: XButtonEvent) {
+        let x = Int(e.x), y = Int(e.y), time = e.time
+        var menu: [MenuItem]
+        if let row = treeButtons.first(where: { $0.rect.contains(x, y) }) {
+            guard let entry = FileClassifier.entry(atPath: row.path) else { return }
+            menu = actions.menu(for: [entry], time: time) { [unowned self] in startRename($0.path) }
+            // Преименуване и кошче само за това, което се вижда в изгледа.
+            if !entries.contains(where: { $0.path == row.path && $0.name != ".." }) {
+                menu.removeAll { ["Rename", "Move to Trash", "Cut"].contains($0.label) }
+            }
+        } else if let index = itemIndex(atX: x, y: y), entries[index].name != ".." {
+            if !selected.contains(entries[index].name) { selected = [entries[index].name]; anchor = index }
+            menu = actions.menu(for: selectedEntries, time: time) { [unowned self] in startRename($0.path) }
+        } else if filePaneRect.contains(x, y) {
+            selected = []
+            menu = backgroundMenu(time)
+        } else {
             return
         }
-        switch sym {
-        case Keys.escape where activeMenu != nil:
+        needsRedraw = true
+        context.openMenu(menu, x: Int(e.x_root), y: Int(e.y_root), time: time)
+    }
+
+    private func command(_ id: String, _ label: String, icon: String? = nil, shortcut: String? = nil,
+                         enabled: Bool = true, checked: Bool = false, time: Time = 0) -> MenuItem {
+        MenuItem(label, icon: icon, shortcut: shortcut, enabled: enabled, checked: checked) { [unowned self] in
+            perform(id, time: time)
+        }
+    }
+
+    private var viewItems: [MenuItem] {
+        [command("view-icon", "Icons", checked: view == .largeIcon),
+         command("view-brief", "Brief", checked: view == .smallIcon),
+         command("view-detailed", "Detailed", checked: view == .attributes),
+         command("view-custom", "Names Only", checked: view == .noIcon)]
+    }
+
+    private var sortItems: [MenuItem] {
+        [command("sort-name", "By Name", checked: sort.order == .alphabetical),
+         command("sort-type", "By Type", checked: sort.order == .fileType),
+         command("sort-size", "By Size", checked: sort.order == .size),
+         command("sort-date", "By Date", checked: sort.order == .date),
+         .separator,
+         command("dir", "Descending", checked: sort.direction == .descending)]
+    }
+
+    private func backgroundMenu(_ time: Time) -> [MenuItem] {
+        var menu: [MenuItem]
+        if inTrash {
+            menu = [command("empty", "Empty Trash", icon: "user-trash", enabled: !trash.isEmpty)]
+        } else {
+            menu = actions.creationMenu(in: currentPath, time: time) { [unowned self] in startRename($0) }
+        }
+        menu += [
+            .separator,
+            MenuItem("View", icon: "view-grid", children: viewItems),
+            MenuItem("Sort", icon: "view-sort-ascending", children: sortItems),
+            command("hidden", "Show Hidden Files", checked: filter.showHidden),
+            command("select-all", "Select All", icon: "edit-select-all", shortcut: "Ctrl+A"),
+            command("reread", "Refresh", icon: "view-refresh", shortcut: "F5"),
+            .separator,
+            command("terminal", "Open in Terminal", icon: "utilities-terminal|Dtterm"),
+            command("properties", "Properties", icon: "document-properties", shortcut: "Alt+Enter"),
+        ]
+        return menu
+    }
+
+    private func openMenu(_ button: Button, rootX: Int, rootY: Int, time: Time) {
+        activeMenu = button.id
+        needsRedraw = true
+        redraw()
+        context.openMenu(menuEntries(button.id, time), x: rootX + button.rect.x, y: rootY + menuH, time: time) {
+            [unowned self] in
             activeMenu = nil
+            needsRedraw = true
+        }
+    }
+
+    private func menuEntries(_ id: String, _ time: Time) -> [MenuItem] {
+        let any = !selectedEntries.isEmpty, one = selectedEntries.count == 1
+        switch id {
+        case "file":
+            return [
+                command("open", "Open", icon: "document-open", shortcut: "Enter", enabled: any),
+                command("mkdir", "New Folder", icon: "folder-new|folder", enabled: !inTrash),
+                command("mkfile", "New Text File", icon: "document-new", enabled: !inTrash),
+                .separator,
+                command("rename", "Rename", icon: "edit|document-edit", shortcut: "F2", enabled: one && !inTrash),
+                inTrash ? command("restore", "Restore", icon: "edit-undo", enabled: any)
+                    : command("delete", "Move to Trash", icon: "user-trash", shortcut: "Del", enabled: any),
+                command("properties", "Properties", icon: "document-properties", shortcut: "Alt+Enter"),
+                .separator,
+                command("quit", "Close", icon: "application-exit", shortcut: "Ctrl+W"),
+            ]
+        case "edit":
+            return [
+                command("cut", "Cut", icon: "edit-cut", shortcut: "Ctrl+X", enabled: any, time: time),
+                command("copy", "Copy", icon: "edit-copy", shortcut: "Ctrl+C", enabled: any, time: time),
+                command("paste", "Paste", icon: "edit-paste", shortcut: "Ctrl+V",
+                        enabled: context.clipboard.hasContent && !inTrash, time: time),
+                .separator,
+                command("select-all", "Select All", icon: "edit-select-all", shortcut: "Ctrl+A"),
+            ]
+        case "layout":
+            return viewItems + [.separator] + sortItems
+                + [.separator, command("hidden", "Show Hidden Files", checked: filter.showHidden)]
+        case "commands":
+            return [
+                command("back", "Back", icon: "go-previous", enabled: !backHistory.isEmpty),
+                command("forward", "Forward", icon: "go-next", enabled: !forwardHistory.isEmpty),
+                command("up", "Up", icon: "go-up", shortcut: "Backspace"),
+                command("home", "Home", icon: "user-home"),
+                command("reread", "Rescan", icon: "view-refresh", shortcut: "F5"),
+                .separator,
+                command("terminal", "Open in Terminal", icon: "utilities-terminal|Dtterm"),
+                command("trash", "Trash", icon: "user-trash"),
+                command("empty", "Empty Trash", enabled: !trash.isEmpty),
+                .separator,
+                command("background", "Desktop Background…", icon: "image-x-generic"),
+            ]
+        case "help": return [command("about", "About dtfile", icon: "help-about")]
+        default: return []
+        }
+    }
+
+    // MARK: - Влачене и пускане
+
+    func dragMoved(rootX: Int, rootY: Int, mode: FileTransfer.Mode, isLocal: Bool) -> FileTransfer.Mode? {
+        let target = dropFolder(rootX, rootY, isLocal: isLocal)
+        if target?.name != dropHighlight { dropHighlight = target?.name; needsRedraw = true }
+        guard let target, access(target.path, W_OK) == 0 else { return nil }
+        // В кошчето влиза само с преместване, а местене на същото място е безсмислено.
+        if target.path == trash.directory { return inTrash && isLocal ? nil : .move }
+        return isLocal && target.path == currentPath && mode == .move ? nil : mode
+    }
+
+    func dragLeft() { dropHighlight = nil; needsRedraw = true }
+
+    func dropped(_ paths: [String], mode: FileTransfer.Mode, rootX: Int, rootY: Int, isLocal: Bool) {
+        guard let target = dropFolder(rootX, rootY, isLocal: isLocal) else { return }
+        if target.path == trash.directory { return actions.moveToTrash(paths) }
+        actions.transfer(paths, into: target.path, mode: mode)
+    }
+
+    /// Папката под показалеца: елемент, ред от дървото или текущата.
+    private func dropFolder(_ rootX: Int, _ rootY: Int, isLocal: Bool) -> (path: String, name: String?)? {
+        var x: Int32 = 0, y: Int32 = 0
+        var child: Window = 0
+        XTranslateCoordinates(context.display, context.root, surface.window, Int32(rootX), Int32(rootY), &x, &y, &child)
+        if let row = treeButtons.first(where: { $0.rect.contains(Int(x), Int(y)) }) { return (row.path, nil) }
+        guard filePaneRect.contains(Int(x), Int(y)) else { return nil }
+        if let index = itemIndex(atX: Int(x), y: Int(y)), entries[index].isDirectory,
+           !(isLocal && selected.contains(entries[index].name)) {
+            return (entries[index].path, entries[index].name)
+        }
+        return (currentPath, nil)
+    }
+
+    private func onKey(_ ev: inout XEvent) {
+        let key = KeyStroke(&ev)
+        defer { needsRedraw = true }
+        if locationEditing {
+            switch location.handle(key) {
+            case .editing: break
+            case .commit:
+                locationEditing = false
+                navigate(to: location.text)
+            case .cancel: locationEditing = false
+            }
+            return
+        }
+        if var current = rename {
+            switch current.editor.handle(key) {
+            case .editing: rename = current
+            case .commit: commitRename()
+            case .cancel: rename = nil
+            }
+            return
+        }
+        switch key.symbol {
         case Keys.backSpace: goUp()
-        case Keys.returnKey: if let e = selectedEntries.first ?? entries.first(where: { selected.contains($0.name) }) { open(e) }
-        case Keys.delete: moveToTrash()
-        case Keys.f5: reload(keepScroll: true)
+        case Keys.returnKey where key.alt: perform("properties")
+        case Keys.returnKey:
+            if let entry = selectedEntries.first ?? entries.first(where: { selected.contains($0.name) }) { open(entry) }
+        case Keys.delete where key.shift: actions.deleteForever(selectedPaths)
+        case Keys.delete: perform("delete")
+        case Keys.f2: perform("rename")
+        case Keys.f5: perform("reread")
         case Keys.escape: selected = []
-        case 0x62 where ctrl: goBack()
-        case 0x66 where ctrl: goForward()
-        case 0x61 where ctrl: selected = Set(entries.filter { $0.name != ".." }.map(\.name))   // Ctrl+A
-        case 0x63 where ctrl: copyOrCut(move: false)                                          // Ctrl+C
-        case 0x78 where ctrl: copyOrCut(move: true)                                           // Ctrl+X
-        case 0x76 where ctrl: paste()                                                         // Ctrl+V
+        case Keys.left: step(-1, key)
+        case Keys.right: step(1, key)
+        case Keys.up: step(-columns, key)
+        case Keys.down: step(columns, key)
+        case Keys.home: step(-entries.count, key)
+        case Keys.end: step(entries.count, key)
+        case Keys.pageUp: scroll -= contentRect.height; clampScroll()
+        case Keys.pageDown: scroll += contentRect.height; clampScroll()
+        case Keys.menu, Keys.f10 where key.shift: openKeyboardMenu(key.time)
+        case 0x62 where key.control: goBack()
+        case 0x66 where key.control: goForward()
+        case 0x68 where key.control: perform("hidden")
+        case 0x6C where key.control:
+            location = TextEditor(currentPath)
+            location.selectAll()
+            locationEditing = true
+        case 0x77 where key.control: close()
+        case 0x61 where key.control: perform("select-all")
+        case 0x63 where key.control: perform("copy", time: key.time)
+        case 0x78 where key.control: perform("cut", time: key.time)
+        case 0x76 where key.control: perform("paste", time: key.time)
         default: break
         }
-        needsRedraw = true
+    }
+
+    private func step(_ distance: Int, _ key: KeyStroke) {
+        guard !entries.isEmpty else { return }
+        let index = anchor.map { max(0, min(entries.count - 1, $0 + distance)) } ?? 0
+        anchor = index
+        if key.shift { selected.insert(entries[index].name) } else { selected = [entries[index].name] }
+        reveal(entries[index].name)
+    }
+
+    private func openKeyboardMenu(_ time: Time) {
+        var x: Int32 = 0, y: Int32 = 0
+        var child: Window = 0
+        let index = anchor.flatMap { entries.indices.contains($0) && selected.contains(entries[$0].name) ? $0 : nil }
+        let place = index.map(itemRect) ?? filePaneRect
+        XTranslateCoordinates(context.display, surface.window, context.root, Int32(place.x + 30), Int32(place.y + 16),
+                              &x, &y, &child)
+        let menu = selectedEntries.isEmpty ? backgroundMenu(time)
+            : actions.menu(for: selectedEntries, time: time) { [unowned self] in startRename($0.path) }
+        context.openMenu(menu, x: Int(x), y: Int(y), time: time)
     }
 
     // MARK: - Разположение на елементите
@@ -469,7 +702,7 @@ final class FileView {
 
     private var cell: (w: Int, h: Int) {
         switch view {
-        case .largeIcon: return (96, 74)
+        case .largeIcon: return (100, 88)
         case .smallIcon: return (176, 22)
         case .noIcon: return (150, 18)
         case .attributes: return (max(filePaneRect.width - 16, 100), 20)
@@ -498,7 +731,7 @@ final class FileView {
 
     private let chrome = RGB(0xBEBEBE)
     private let area = RGB(0xFFFFFF)
-    private let selection = RGB(0x203A9B)
+    private let selection = RGB(0x316AC5)
     private let treeBackground = RGB(0xF5F5F5)
 
     private func redraw() {
@@ -506,10 +739,16 @@ final class FileView {
         canvas.fill(Rect(x: 0, y: 0, width: width, height: height), area)
 
         // The file pane is kept white while the surrounding controls use classic gray chrome.
-        for i in entries.indices {
-            let r = itemRect(i)
-            if r.maxY < contentRect.y || r.y > contentRect.maxY { continue }
-            drawItem(entries[i], r)
+        canvas.clipped(filePaneRect) {
+            for i in entries.indices {
+                let r = itemRect(i)
+                if r.maxY < contentRect.y || r.y > contentRect.maxY { continue }
+                drawItem(entries[i], r)
+            }
+            if case .band(let x, let y, _) = press { canvas.band(bandRect(x, y), selection) }
+            if let rename, let r = renameRect(rename.name, rename.editor), let cairo = canvas.cairo {
+                RenameField.paint(cairo, rename.editor, in: PixelRect(x: r.x, y: r.y, width: r.width, height: r.height))
+            }
         }
         drawTree()
         drawScrollbar()
@@ -517,61 +756,62 @@ final class FileView {
         drawToolbar()
         drawPathBar()
         drawStatus()
-        drawMenuPopup()
         canvas.present()
     }
 
-    private func fit(_ s: String, _ maxW: Int) -> String {
-        if canvas.textWidth(s) <= maxW { return s }
-        var t = s
-        while !t.isEmpty && canvas.textWidth(t + "..") > maxW { t.removeLast() }
-        return t + ".."
+    private func fit(_ s: String, _ maxW: Int) -> String { TextLayout.fit(s, width: maxW, size: XCanvas.fontSize) }
+
+    private func renameRect(_ name: String, _ editor: TextEditor) -> Rect? {
+        guard let index = entries.firstIndex(where: { $0.name == name }) else { return nil }
+        let r = itemRect(index)
+        let wanted = Int(TextLayout.width(editor.text, size: 11)) + 18
+        if view == .largeIcon {
+            let w = min(filePaneRect.width - 4, min(260, max(r.width - 6, wanted)))
+            let x = max(filePaneRect.x + 2, min(filePaneRect.maxX - w - 2, r.x + (r.width - w) / 2))
+            return Rect(x: x, y: r.y + 55, width: w, height: 21)
+        }
+        let x = r.x + (view == .noIcon ? 0 : 20)
+        return Rect(x: x, y: r.y - 1, width: min(max(filePaneRect.maxX - x - 12, 40), max(150, wanted)), height: r.height)
     }
 
     private func drawItem(_ e: FileEntry, _ r: Rect) {
         let isSel = selected.contains(e.name)
-        let label = e.name
+        let opacity = context.clipboard.isCut(e.path) && e.name != ".." ? 0.45 : 1
+        let white = RGB(0xFFFFFF)
+        let key = e.name == ".." ? "go-up|folder" : FileIcon.key(for: e, home: actions.home)
         switch view {
         case .largeIcon:
-            if isSel { canvas.fill(Rect(x: r.x + 2, y: r.y + 1, width: r.width - 4, height: r.height - 2), selection) }
-            glyph(e, x: r.x + (r.width - 32) / 2, y: r.y + 4, size: 32)
-            canvas.centeredText(fit(label, r.width - 6), in: Rect(x: r.x, y: r.y + 40, width: r.width, height: 28),
-                                isSel ? RGB(0xFFFFFF) : Palette.text)
+            if dropHighlight == e.name { canvas.band(Rect(x: r.x + 2, y: r.y + 1, width: r.width - 4, height: r.height - 2), selection) }
+            canvas.icon(key, x: r.x + (r.width - 48) / 2, y: r.y + 4, size: 48, opacity: opacity)
+            if e.isSymlink { linkMark(x: r.x + (r.width - 48) / 2, y: r.y + 40) }
+            if rename?.name == e.name { return }
+            let lines = TextLayout.wrap(e.name, width: r.width - 8, size: XCanvas.fontSize, lines: 2)
+            if isSel {
+                let w = (lines.map(canvas.textWidth).max() ?? 0) + 8
+                canvas.fill(Rect(x: r.x + (r.width - w) / 2, y: r.y + 55, width: w, height: lines.count * 14 + 3), selection)
+            }
+            for (i, line) in lines.enumerated() {
+                canvas.centeredText(line, in: Rect(x: r.x, y: r.y + 56 + i * 14, width: r.width, height: 14),
+                                    isSel ? white : Palette.text)
+            }
         case .smallIcon, .noIcon, .attributes:
             if isSel { canvas.fill(Rect(x: r.x, y: r.y, width: r.width - 2, height: r.height - 1), selection) }
+            if dropHighlight == e.name { canvas.band(Rect(x: r.x, y: r.y, width: r.width - 2, height: r.height - 1), selection) }
             var tx = r.x + 4
-            if view != .noIcon { glyph(e, x: r.x + 2, y: r.y + 2, size: 16); tx = r.x + 24 }
-            let text = view == .attributes ? AttributeFormatter.line(e) : label
-            canvas.text(fit(text, r.width - (tx - r.x) - 6), x: tx, baseline: r.y + r.height - 6,
-                        isSel ? RGB(0xFFFFFF) : Palette.text)
+            if view != .noIcon {
+                canvas.icon(key, x: r.x + 3, y: r.y + (r.height - 16) / 2, size: 16, opacity: opacity)
+                if e.isSymlink { linkMark(x: r.x + 3, y: r.y + r.height - 9) }
+                tx = r.x + 24
+            }
+            if rename?.name == e.name { return }
+            let text = view == .attributes ? AttributeFormatter.line(e) : e.name
+            canvas.text(fit(text, r.width - (tx - r.x) - 6), x: tx, baseline: r.y + r.height / 2 + 4,
+                        isSel ? white : Palette.text)
         }
     }
 
-    /// Прости глифове вместо CDE икони: папка, лист, изпълним файл, връзка.
-    private func glyph(_ e: FileEntry, x: Int, y: Int, size s: Int) {
-        let k = Double(s) / 32
-        func px(_ v: Double) -> Int { Int(v * k) }
-        switch e.type {
-        case .folder, .nonWritableFolder, .dotFolder, .currentFolder, .recursiveLink, .trash:
-            let col = e.type == .nonWritableFolder ? RGB(0xB09040) : RGB(0xE8C860)
-            canvas.fill(Rect(x: x + px(2), y: y + px(6), width: px(12), height: px(4)), col.darker)
-            canvas.fill(Rect(x: x + px(2), y: y + px(9), width: px(28), height: px(19)), col)
-            canvas.bevel(Rect(x: x + px(2), y: y + px(9), width: px(28), height: px(19)), base: col, raised: true, thickness: 1)
-            if e.name == ".." { canvas.triangle([(x + px(16), y + px(13)), (x + px(10), y + px(21)), (x + px(22), y + px(21))], RGB(0x604010)) }
-        default:
-            let page = Rect(x: x + px(7), y: y + px(2), width: px(18), height: px(27))
-            canvas.fill(page, RGB(0xF4F4F4))
-            canvas.bevel(page, base: RGB(0xF4F4F4), raised: true, thickness: 1)
-            for i in 0..<3 where s >= 24 { canvas.line(x + px(10), y + px(9 + 4 * Double(i)), x + px(22), y + px(9 + 4 * Double(i)), RGB(0x808080)) }
-            if e.type == .executable { canvas.fill(Rect(x: x + px(12), y: y + px(18), width: px(8), height: px(8)), RGB(0x3C9A50)) }
-            if e.type == .brokenLink {
-                canvas.line(x + px(8), y + px(4), x + px(24), y + px(27), RGB(0xD04040))
-                canvas.line(x + px(24), y + px(4), x + px(8), y + px(27), RGB(0xD04040))
-            }
-        }
-        if e.isSymlink && e.type != .brokenLink {
-            canvas.triangle([(x + px(2), y + px(30)), (x + px(12), y + px(30)), (x + px(2), y + px(20))], RGB(0x2040A0))
-        }
+    private func linkMark(x: Int, y: Int) {
+        canvas.triangle([(x, y + 8), (x + 8, y + 8), (x, y)], RGB(0x2040A0))
     }
 
     private func drawScrollbar() {
@@ -671,41 +911,6 @@ final class FileView {
         }
     }
 
-    private func menuEntries(_ id: String) -> [(String, String)] {
-        switch id {
-        case "file": return [("open", "Open"), ("mkdir", "New Folder"), ("delete", "Move to Trash"), ("quit", "Close")]
-        case "edit": return [("copy", "Copy"), ("cut", "Cut"), ("paste", "Paste"), ("select-all", "Select All")]
-        case "layout":
-            return [("view-icon", "Icon"), ("view-brief", "Brief"), ("view-detailed", "Detailed"),
-                    ("view-custom", "Custom"), ("sort-name", "Sort by Name"), ("sort-type", "Sort by Type"),
-                    ("sort-date", "Sort by Date"), ("sort-size", "Sort by Size")]
-        case "commands":
-            return [("back", "Back"), ("up", "Up"), ("forward", "Forward"), ("reread", "Rescan"),
-                    ("home", "Home"), ("trash", "Trash")]
-        case "help": return [("about", "About dtfile")]
-        default: return []
-        }
-    }
-
-    private func drawMenuPopup() {
-        guard let activeMenu, let parent = menuButtons.first(where: { $0.id == activeMenu }) else {
-            menuItems = []
-            return
-        }
-        let entries = menuEntries(activeMenu)
-        let menuWidth = min(width, max(150, (entries.map { canvas.textWidth($0.1) }.max() ?? 0) + 24))
-        let panel = Rect(x: min(parent.rect.x, max(0, width - menuWidth)), y: menuH,
-                         width: menuWidth, height: entries.count * 22 + 4)
-        canvas.fill(panel, RGB(0xE5E5E5))
-        canvas.bevel(panel, base: RGB(0xE5E5E5), raised: true, thickness: 2)
-        menuItems = []
-        for (index, entry) in entries.enumerated() {
-            let rect = Rect(x: panel.x + 3, y: panel.y + 2 + index * 22, width: panel.width - 6, height: 22)
-            canvas.text(entry.1, x: rect.x + 8, baseline: rect.y + 15, Palette.text)
-            menuItems.append(Button(id: entry.0, label: entry.1, rect: rect))
-        }
-    }
-
     private func drawTree() {
         let pane = Rect(x: 0, y: contentRect.y, width: treeWidth, height: contentRect.height)
         canvas.fill(pane, treeBackground)
@@ -751,12 +956,12 @@ final class FileView {
         locationRect = Rect(x: 70, y: barY + 3, width: max(1, width - 76), height: pathH - 6)
         canvas.fill(locationRect, RGB(0xFFFFFF))
         canvas.bevel(locationRect, base: RGB(0xFFFFFF), raised: false, thickness: 1)
-        let shownPath = locationEditing ? locationInput : currentPath
-        let fittedPath = fit(shownPath, locationRect.width - 10)
-        canvas.text(fittedPath, x: locationRect.x + 5, baseline: locationRect.y + 15, Palette.text)
-        if locationEditing {
-            let cursorX = locationRect.x + 5 + canvas.textWidth(fittedPath)
-            canvas.line(cursorX, locationRect.y + 4, cursorX, locationRect.maxY - 4, Palette.text)
+        if locationEditing, let cairo = canvas.cairo {
+            RenameField.paint(cairo, location, in: PixelRect(x: locationRect.x, y: locationRect.y,
+                                                             width: locationRect.width, height: locationRect.height))
+        } else {
+            canvas.text(fit(currentPath, locationRect.width - 10), x: locationRect.x + 5, baseline: locationRect.y + 14,
+                        Palette.text)
         }
         canvas.line(0, bar.maxY - 1, width, bar.maxY - 1, chrome.darker)
     }

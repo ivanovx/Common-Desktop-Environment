@@ -3,4 +3,6 @@
 ! take precedence over these values.
 Dtsession*wmStartupCommand: dtwm-swift
 Dtsession*panelStartupCommand: dtpanel
+! Background, desktop icons and their menus. "none" switches them off.
+Dtsession*desktopStartupCommand: dtfile -desktop
 Dtsession*waitWmTimeout: 15

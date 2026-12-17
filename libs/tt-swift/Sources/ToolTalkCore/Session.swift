@@ -53,12 +53,12 @@ public struct TtSessionAddress: Hashable, Sendable {
             self.uid = uid
             host = fields[6]
             rpcVersion = version
-        } else if let version = Int32(fields[3]), let auth = Int32(fields[4]), let uid = UInt32(fields[5]) {
+        } else if Int32(fields[3]) != nil, let auth = Int32(fields[4]), let uid = UInt32(fields[5]) {
             // fcs1 format without the trailing version.
             authLevel = TtAuthLevel(rawValue: auth) ?? .unix
             self.uid = uid
             host = fields[6]
-            rpcVersion = version == 0 ? 1 : 1
+            rpcVersion = 1
         } else {
             return nil
         }
@@ -90,54 +90,6 @@ public enum TtSessionNaming {
     /// `_Tt_session::local_socket_name`.
     public static func unixSocketPath(sessionID: String) -> String {
         "/tmp/.TT" + sessionID.replacingOccurrences(of: " ", with: "_")
-    }
-}
-
-/// Minimal PMAP v2 client (program 100000), spoken to the local rpcbind.
-public enum Portmapper {
-    public static let program: UInt32 = 100000
-    public static let tcp: UInt32 = 6
-    public static let udp: UInt32 = 17
-
-    private static func call(_ procedure: UInt32, _ args: [UInt32]) throws -> UInt32 {
-        let socket = try StreamSocket.connectTCP(host: "127.0.0.1", port: 111)
-        defer { socket.close() }
-        var w = XDRWriter()
-        for value in args { w.uint(value) }
-        let xid = UInt32.random(in: 1...UInt32.max)
-        let credential = RPCCall.unixCredential(machine: LocalHost.name, uid: UInt32(getuid()), gid: UInt32(getgid()))
-        let call = RPCCall(xid: xid, program: program, version: 2, procedure: procedure,
-                           credentialFlavor: RPCAuthFlavor.unix.rawValue, credential: credential)
-        try socket.writeRecord(call.encode(arguments: w.bytes))
-        guard let reply = try RPCRecord.read(from: socket) else { throw SocketError(message: "portmapper closed") }
-        var r = XDRReader(Array(try RPCReply.results(reply, xid: xid)))
-        return try r.uint()
-    }
-
-    public static func port(program: UInt32, version: UInt32, protocol proto: UInt32 = tcp) throws -> UInt16 {
-        UInt16(truncatingIfNeeded: try call(3, [program, version, proto, 0]))
-    }
-
-    public static func set(program: UInt32, version: UInt32, protocol proto: UInt32 = tcp, port: UInt16) throws -> Bool {
-        try call(1, [program, version, proto, UInt32(port)]) != 0
-    }
-
-    @discardableResult
-    public static func unset(program: UInt32, version: UInt32) -> Bool {
-        (try? call(2, [program, version, 0, 0])) ?? 0 != 0
-    }
-
-    /// `gettransient`: claims the first free number at 0x4fffffff + n.
-    public static func registerTransient(version: UInt32, port: UInt16, attempts: UInt32 = 50) throws -> UInt32 {
-        for program in UInt32(0x4fff_ffff)...(0x4fff_ffff + attempts) {
-            let udpPort = (try? self.port(program: program, version: version, protocol: udp)) ?? 0
-            let tcpPort = (try? self.port(program: program, version: version, protocol: tcp)) ?? 0
-            guard udpPort == 0, tcpPort == 0 else { continue }
-            guard try set(program: program, version: version, port: port) else { continue }
-            if version != 1 { _ = try? set(program: program, version: 1, port: port) }
-            return program
-        }
-        throw SocketError(message: "no free transient RPC program number")
     }
 }
 

@@ -275,7 +275,7 @@ final class PanelApp {
         canvas.setCdeWorkspaceHints(win)
 
         XSelectInput(canvas.display, canvas.root,
-                     XConst.propertyChangeMask | XConst.substructureNotifyMask)
+                     XConst.propertyChangeMask | XConst.substructureNotifyMask | XConst.structureNotifyMask)
         XMapRaised(canvas.display, win)
         publishStrut(x: x)
         XFlush(canvas.display)
@@ -490,7 +490,11 @@ final class PanelApp {
             else if let p = popup, ev.xexpose.window == p.canvas.window { drawPopup(); }
 
         case XConst.configureNotify:
-            if ev.xconfigure.window == canvas.window {
+            if ev.xconfigure.window == canvas.root {
+                if canvas.screenResized(width: Int(ev.xconfigure.width), height: Int(ev.xconfigure.height)) {
+                    relayoutIfNeeded(force: true)
+                }
+            } else if ev.xconfigure.window == canvas.window {
                 let expectedY = Int32(canvas.screenHeight - windowHeight)
                 if ev.xconfigure.x != 0 || ev.xconfigure.y != expectedY
                     || ev.xconfigure.width != Int32(windowWidth)
@@ -615,7 +619,7 @@ final class PanelApp {
                 relayoutIfNeeded(force: true)
             }
         case .fileManager:
-            if was == item.kind { launchFileManager(at: NSHomeDirectory()) }
+            if was == item.kind { launchFileManager(at: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()) }
         case .textEditor:
             if was == item.kind { launchTextEditor() }
         case .workspace(let i):

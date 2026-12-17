@@ -86,6 +86,22 @@ public enum FileOps {
         }
     }
 
+    /// Създава празен файл; съществуващ файл никога не се пипа (O_EXCL).
+    public static func makeFile(_ path: String) throws {
+        let descriptor = open(path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else {
+            throw OpError(description: "\(path): \(String(cString: strerror(errno)))")
+        }
+        close(descriptor)
+    }
+
+    /// `directory/name`, а при заето име – `name_1`, `name_2`, ...
+    public static func freePath(in directory: String, name: String) -> String {
+        let path = (directory as NSString).appendingPathComponent(name)
+        var st = stat()
+        return lstat(path, &st) == 0 ? SyncEngine.generateNewPath(path) : path
+    }
+
     /// Преименуване в същата папка; отказва, ако името съдържа '/' или целта съществува.
     @discardableResult
     public static func rename(_ path: String, to newName: String) throws -> String {

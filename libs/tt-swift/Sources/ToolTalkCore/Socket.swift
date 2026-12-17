@@ -1,5 +1,6 @@
 // Thin, blocking BSD socket wrappers for the ToolTalk transports.
 
+import Foundation
 #if canImport(Glibc)
 import Glibc
 #elseif canImport(Musl)
@@ -113,12 +114,28 @@ public final class StreamSocket: @unchecked Sendable {
         }
     }
 
+    /// One byte without blocking. A full buffer counts as sent: the reader
+    /// has something to wake up for anyway.
+    public func sendByte(_ byte: UInt8) -> Bool {
+        var byte = byte
+        #if os(Linux)
+        let flags = Int32(MSG_NOSIGNAL) | Int32(MSG_DONTWAIT)
+        #else
+        let flags = Int32(MSG_DONTWAIT)
+        #endif
+        while true {
+            if send(fd, &byte, 1, flags) == 1 { return true }
+            if errno == EINTR { continue }
+            return errno == EAGAIN || errno == EWOULDBLOCK
+        }
+    }
+
     public func writeRecord(_ payload: [UInt8]) throws { try write(RPCRecord.frame(payload)) }
 
     // MARK: construction
 
     public static func connectTCP(host: String, port: UInt16) throws -> StreamSocket {
-        let fd = socket(AF_INET, Int32(SOCK_STREAM_VALUE), 0)
+        let fd = streamSocket(AF_INET)
         guard fd >= 0 else { throw SocketError("socket") }
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
@@ -143,7 +160,7 @@ public final class StreamSocket: @unchecked Sendable {
     }
 
     public static func connectUnix(path: String) throws -> StreamSocket {
-        let fd = socket(AF_UNIX, Int32(SOCK_STREAM_VALUE), 0)
+        let fd = streamSocket(AF_UNIX)
         guard fd >= 0 else { throw SocketError("socket") }
         var address = try unixAddress(path)
         let result = withUnsafePointer(to: &address) {
@@ -183,6 +200,7 @@ public final class ListeningSocket: @unchecked Sendable {
         self.fd = fd
         self.port = port
         self.path = path
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
     }
 
     deinit {
@@ -192,7 +210,7 @@ public final class ListeningSocket: @unchecked Sendable {
 
     /// TCP on INADDR_ANY (or loopback only), port 0 = any free port.
     public static func tcp(port: UInt16 = 0, loopbackOnly: Bool = false, backlog: Int32 = 64) throws -> ListeningSocket {
-        let fd = socket(AF_INET, Int32(SOCK_STREAM_VALUE), 0)
+        let fd = streamSocket(AF_INET)
         guard fd >= 0 else { throw SocketError("socket") }
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         var one: Int32 = 1
@@ -217,7 +235,7 @@ public final class ListeningSocket: @unchecked Sendable {
     }
 
     public static func unix(path: String, backlog: Int32 = 64) throws -> ListeningSocket {
-        let fd = socket(AF_UNIX, Int32(SOCK_STREAM_VALUE), 0)
+        let fd = streamSocket(AF_UNIX)
         guard fd >= 0 else { throw SocketError("socket") }
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         _ = unlink(path)
@@ -237,12 +255,28 @@ public final class ListeningSocket: @unchecked Sendable {
     }
 
     /// Blocks for the next connection; nil once the listener is shut down.
-    public func accept() -> StreamSocket? {
+    /// `timeout` in milliseconds, -1 for none.
+    public func accept(timeout: Int32 = -1) -> StreamSocket? {
         while true {
+            var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            guard poll(&entry, 1, timeout) > 0 else {
+                if errno == EINTR { continue }
+                return nil
+            }
+            descriptorLock.lock()
             let client = Glibc_accept(fd, nil, nil)
-            if client >= 0 { return StreamSocket(fd: client) }
-            if errno == EINTR || errno == ECONNABORTED { continue }
-            return nil
+            let code = errno
+            let accepted = client >= 0 ? StreamSocket(fd: client) : nil
+            descriptorLock.unlock()
+            if let accepted {
+                accepted.setNonBlocking(false)
+                return accepted
+            }
+            switch code {
+            case EINTR, ECONNABORTED, EAGAIN: continue
+            case EMFILE, ENFILE: usleep(100_000) // until a client leaves
+            default: return nil
+            }
         }
     }
 
@@ -253,6 +287,19 @@ public final class ListeningSocket: @unchecked Sendable {
 @inline(__always) func Glibc_close(_ fd: Int32) -> Int32 { close(fd) }
 @inline(__always) func Glibc_accept(_ fd: Int32, _ a: UnsafeMutablePointer<sockaddr>?,
                                     _ l: UnsafeMutablePointer<socklen_t>?) -> Int32 { accept(fd, a, l) }
+
+/// Held while an accepted descriptor is not marked close-on-exec yet, and
+/// while a program is started, so that no child inherits a connection.
+public let descriptorLock = NSLock()
+
+/// Close-on-exec from birth, so a ptype launched by another thread never inherits it.
+func streamSocket(_ family: Int32) -> Int32 {
+    #if os(Linux)
+    return socket(family, Int32(SOCK_STREAM.rawValue | SOCK_CLOEXEC.rawValue), 0)
+    #else
+    return socket(family, SOCK_STREAM, 0)
+    #endif
+}
 @inline(__always) func Glibc_shutdown(_ fd: Int32, _ how: Int32) -> Int32 { shutdown(fd, how) }
 
 #if os(Linux)

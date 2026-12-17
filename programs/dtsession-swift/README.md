@@ -11,7 +11,9 @@ This package currently implements the session process-supervision slice:
 - reads `Dtsession*wmStartupCommand` and `Dtsession*panelStartupCommand` from
   `$XENVIRONMENT`, the live X resource database (`xrdb -query`),
   `~/.Xresources`, and `~/.Xdefaults`;
-- accepts explicit `--wm`, `--panel`, `--display`, and `--wm-timeout` options;
+- starts the desktop (`Dtsession*desktopStartupCommand`, by default
+  `dtfile -desktop`; `none` switches it off) once the window manager is ready;
+- accepts explicit `--wm`, `--panel`, `--desktop`, `--display`, and `--wm-timeout` options;
 - starts configured commands without a shell and shuts sibling processes down
   when the window manager or a termination signal ends the session;
 - publishes the CDE `_DT_SM_WINDOW_INFO` root property, waits for the

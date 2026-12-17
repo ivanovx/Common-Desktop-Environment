@@ -229,3 +229,77 @@ public struct TtSessionRef: Hashable, Sendable {
         return false
     }
 }
+
+/// `_Tt_qmsg_info`: static observers for which the sender must queue a
+/// file-scoped message in the file's database. Always in XDR version 1.
+public struct TtQueuedMessageInfo: Sendable {
+    public var version: Int32 = 1
+    public var id: Int32 = 0
+    public var parts: Int32 = 0
+    public var size: Int32 = 0
+    public var messageID: Int32 = 0
+    public var sender: String?
+    public var categories: [Int32] = []
+    public var ptypes: [String?] = []
+
+    public init() {}
+
+    public func encode(to w: inout XDRWriter) {
+        var inner = XDRWriter(version: 1)
+        for value in [version, id, parts, size] { inner.int(value) }
+        inner.pointer(categories) { $0.list($1) { $0.int($1) } }
+        inner.pointer(ptypes) { $0.stringList($1) }
+        inner.int(messageID)
+        inner.ttString(sender)
+        w.raw(inner.bytes)
+    }
+
+    public static func decode(from r: inout XDRReader) throws -> TtQueuedMessageInfo {
+        let outer = r.version
+        r.version = 1
+        defer { r.version = outer }
+        var info = TtQueuedMessageInfo()
+        info.version = try r.int()
+        info.id = try r.int()
+        info.parts = try r.int()
+        info.size = try r.int()
+        info.categories = try r.pointer { try $0.list { try $0.int() } } ?? []
+        info.ptypes = try r.pointer { try $0.stringList() } ?? []
+        info.messageID = try r.int()
+        info.sender = try r.ttString()
+        return info
+    }
+}
+
+/// `_Tt_rpc_result`.
+public struct TtRPCResult: Sendable {
+    public var status: TtStatus = .ok
+    /// Property values are binary; everything else here is text.
+    public var bytes: [UInt8]? = []
+    public var integer: Int32 = 0
+    public init(status: TtStatus = .ok, bytes: [UInt8]?, integer: Int32 = 0) {
+        self.status = status; self.bytes = bytes; self.integer = integer
+    }
+    public init(status: TtStatus = .ok, string: String? = "", integer: Int32 = 0) {
+        self.init(status: status, bytes: string.map { Array($0.utf8) }, integer: integer)
+    }
+    public var string: String? { bytes.map { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) } }
+    public func encode(to w: inout XDRWriter) { w.enum(status); w.ttBytes(bytes); w.int(integer) }
+    public static func decode(from r: inout XDRReader) throws -> TtRPCResult {
+        TtRPCResult(status: try r.enum(), bytes: try r.ttBytes(), integer: try r.int())
+    }
+}
+
+/// `_tt_base64_encode`: most significant digit first, no leading zeroes.
+public func ttBase64(_ value: UInt64) -> String {
+    let digits = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-")
+    var rest = value, out: [Character] = []
+    repeat { out.append(digits[Int(rest & 63)]); rest >>= 6 } while rest != 0
+    return String(out.reversed())
+}
+
+/// `host:/path` (the network form used on the wire) to a local path.
+public func ttLocalPath(fromNetwork path: String) -> String {
+    guard let colon = path.firstIndex(of: ":"), !path[..<colon].contains("/") else { return path }
+    return String(path[path.index(after: colon)...])
+}

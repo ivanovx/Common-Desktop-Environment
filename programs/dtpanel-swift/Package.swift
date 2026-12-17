@@ -11,7 +11,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../../libs/dtpanel-core-swift"),
-        .package(path: "../../motif"),
+        .package(path: "../../libs/motif"),
     ],
     targets: [
         .executableTarget(name: "DtPanel", dependencies: [

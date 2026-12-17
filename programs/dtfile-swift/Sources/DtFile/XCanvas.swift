@@ -1,126 +1,72 @@
+import CCairo
 import CX11
 import Foundation
+import MotifGraphics
+import MotifTheme
 
-/// Тънка обвивка около Xlib: цветове, 3D рамки, текст, изображения.
-/// Рисува в Pixmap (двоен буфер) и го копира в прозореца при Expose.
+/// Рисуване за файловия изглед: правоъгълници, 3D рамки, текст и икони.
+/// Картината се прави с Cairo в паметта (UTF-8 имена, гладък текст) и се
+/// качва в прозореца наведнъж от `present()`.
 final class XCanvas {
-    let display: OpaquePointer
-    let screen: Int32
-    let root: Window
-    let visual: UnsafeMutablePointer<Visual>
-    let depth: Int32
-    let colormap: Colormap
-    private var colorCache: [RGB: UInt] = [:]
-    private var font: UnsafeMutablePointer<XFontStruct>?
+    private let context: AppContext
+    let window: Window
+    private let raster = RasterSurface()
+    private(set) var cairo: OpaquePointer?
 
-    private(set) var window: Window = 0
-    private(set) var gc: GC?
-    private(set) var backing: Pixmap = 0
-    private(set) var width = 1
-    private(set) var height = 1
+    static let fontSize = 11.0
 
-    init?(display: OpaquePointer) {
-        self.display = display
-        screen = XDefaultScreen(display)
-        root = XRootWindow(display, screen)
-        guard let v = XDefaultVisual(display, screen) else { return nil }
-        visual = v
-        depth = XDefaultDepth(display, screen)
-        colormap = XDefaultColormap(display, screen)
-        for name in ["-*-helvetica-medium-r-normal-*-12-*-*-*-*-*-iso8859-1",
-                     "-*-*-medium-r-normal-*-12-*-*-*-*-*-*-*", "fixed", "6x13"] {
-            if let f = XLoadQueryFont(display, name) { font = f; break }
-        }
+    init(context: AppContext, window: Window, width: Int, height: Int) {
+        self.context = context
+        self.window = window
+        resizeBuffer(width: width, height: height)
     }
 
-    var screenWidth: Int { Int(XDisplayWidth(display, screen)) }
-    var screenHeight: Int { Int(XDisplayHeight(display, screen)) }
-    var fontHeight: Int { font.map { Int($0.pointee.ascent + $0.pointee.descent) } ?? 12 }
+    deinit { if let cairo { cairo_destroy(cairo) } }
 
-    // MARK: Прозорци
-
-    /// Създава прозорец, който се показва след `map()`; `overrideRedirect` е за изскачащи менюта.
-    func makeWindow(x: Int, y: Int, width w: Int, height h: Int, overrideRedirect: Bool,
-                    eventMask: Int) -> Window {
-        let win = XCreateSimpleWindow(display, root, Int32(x), Int32(y), UInt32(max(w, 1)), UInt32(max(h, 1)),
-                                      0, 0, UInt(Palette.background.value))
-        if overrideRedirect {
-            var attrs = XSetWindowAttributes()
-            attrs.override_redirect = 1
-            XChangeWindowAttributes(display, win, XConst.cwOverrideRedirect, &attrs)
-        }
-        XSelectInput(display, win, eventMask)
-        return win
-    }
-
-    /// Свързва този canvas с даден прозорец (създава GC и буфер).
-    func attach(window win: Window, width w: Int, height h: Int) {
-        window = win
-        gc = XCreateGC(display, win, 0, nil)
-        if let f = font, let gc = gc { XSetFont(display, gc, f.pointee.fid) }
-        resizeBuffer(width: w, height: h)
-    }
-
-    func resizeBuffer(width w: Int, height h: Int) {
-        if backing != 0 { XFreePixmap(display, backing) }
-        width = max(w, 1)
-        height = max(h, 1)
-        backing = XCreatePixmap(display, window, UInt32(width), UInt32(height), UInt32(depth))
+    func resizeBuffer(width: Int, height: Int) {
+        if let cairo { cairo_destroy(cairo) }
+        cairo = nil
+        guard raster.prepare(width: max(width, 1), height: max(height, 1)), let surface = raster.surface else { return }
+        cairo = cairo_create(surface)
     }
 
     func present() {
-        guard let gc = gc else { return }
-        XCopyArea(display, backing, window, gc, 0, 0, UInt32(width), UInt32(height), 0, 0)
-        XFlush(display)
-    }
-
-    // MARK: Цветове
-
-    func pixel(_ c: RGB) -> UInt {
-        if let p = colorCache[c] { return p }
-        var xc = XColor()
-        xc.red = UInt16(c.r * 257)
-        xc.green = UInt16(c.g * 257)
-        xc.blue = UInt16(c.b * 257)
-        xc.flags = 7 // DoRed | DoGreen | DoBlue
-        _ = XAllocColor(display, colormap, &xc)
-        colorCache[c] = xc.pixel
-        return xc.pixel
-    }
-
-    private func setFG(_ c: RGB) {
-        if let gc = gc { XSetForeground(display, gc, pixel(c)) }
+        guard let surface = raster.surface else { return }
+        cairo_surface_flush(surface)
+        context.blitter.put(raster, to: window)
     }
 
     // MARK: Примитиви
 
+    private func color(_ c: RGB) {
+        if let cairo { CairoDrawing.setSource(cairo, RGBColor(hex: c.value)) }
+    }
+
     func fill(_ r: Rect, _ c: RGB) {
-        guard let gc = gc, r.width > 0, r.height > 0 else { return }
-        setFG(c)
-        XFillRectangle(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height))
+        guard let cairo, r.width > 0, r.height > 0 else { return }
+        color(c)
+        cairo_rectangle(cairo, Double(r.x), Double(r.y), Double(r.width), Double(r.height))
+        cairo_fill(cairo)
     }
 
     func line(_ x1: Int, _ y1: Int, _ x2: Int, _ y2: Int, _ c: RGB) {
-        guard let gc = gc else { return }
-        setFG(c)
-        XDrawLine(display, backing, gc, Int32(x1), Int32(y1), Int32(x2), Int32(y2))
-    }
-
-    func ellipse(_ r: Rect, fill filled: Bool, _ c: RGB) {
-        guard let gc = gc else { return }
-        setFG(c)
-        if filled {
-            XFillArc(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height), 0, 360 * 64)
-        } else {
-            XDrawArc(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height), 0, 360 * 64)
-        }
+        guard let cairo else { return }
+        color(c)
+        cairo_set_line_width(cairo, 1)
+        cairo_set_line_cap(cairo, CAIRO_LINE_CAP_SQUARE)
+        cairo_move_to(cairo, Double(x1) + 0.5, Double(y1) + 0.5)
+        cairo_line_to(cairo, Double(x2) + 0.5, Double(y2) + 0.5)
+        cairo_stroke(cairo)
     }
 
     func triangle(_ p: [(Int, Int)], _ c: RGB) {
-        guard let gc = gc, p.count == 3 else { return }
-        setFG(c)
-        var pts = p.map { XPoint(x: Int16($0.0), y: Int16($0.1)) }
-        XFillPolygon(display, backing, gc, &pts, 3, XConst.convex, XConst.coordModeOrigin)
+        guard let cairo, p.count == 3 else { return }
+        color(c)
+        cairo_move_to(cairo, Double(p[0].0), Double(p[0].1))
+        cairo_line_to(cairo, Double(p[1].0), Double(p[1].1))
+        cairo_line_to(cairo, Double(p[2].0), Double(p[2].1))
+        cairo_close_path(cairo)
+        cairo_fill(cairo)
     }
 
     /// CDE „shadow“ рамка: издигната (raised) или вдлъбната (sunken).
@@ -135,89 +81,47 @@ final class XCanvas {
         }
     }
 
+    /// Прозрачен правоъгълник с рамка (избиране с влачене).
+    func band(_ r: Rect, _ c: RGB) {
+        guard let cairo else { return }
+        let color = RGBColor(hex: c.value)
+        cairo_rectangle(cairo, Double(r.x) + 0.5, Double(r.y) + 0.5, Double(r.width - 1), Double(r.height - 1))
+        cairo_set_source_rgba(cairo, color.red, color.green, color.blue, 0.25)
+        cairo_fill_preserve(cairo)
+        CairoDrawing.setSource(cairo, color)
+        cairo_set_line_width(cairo, 1)
+        cairo_stroke(cairo)
+    }
+
+    /// Ограничава рисуването в `r`, докато трае `body`.
+    func clipped(_ r: Rect, _ body: () -> Void) {
+        guard let cairo else { return }
+        cairo_save(cairo)
+        cairo_rectangle(cairo, Double(r.x), Double(r.y), Double(r.width), Double(r.height))
+        cairo_clip(cairo)
+        body()
+        cairo_restore(cairo)
+    }
+
+    func icon(_ key: String, x: Int, y: Int, size: Int, opacity: Double = 1) {
+        guard let cairo, let image = context.icon(key, size: size) else { return }
+        cairo_set_source_surface(cairo, image, Double(x), Double(y))
+        cairo_paint_with_alpha(cairo, opacity)
+    }
+
     // MARK: Текст
 
-    func textWidth(_ s: String) -> Int {
-        guard let f = font, !s.isEmpty else { return 0 }
-        return Int(XTextWidth(f, s, Int32(s.utf8.count)))
-    }
+    func textWidth(_ s: String) -> Int { Int(TextLayout.width(s, size: Self.fontSize).rounded(.up)) }
 
     /// `y` е базовата линия.
     func text(_ s: String, x: Int, baseline y: Int, _ c: RGB) {
-        guard let gc = gc, font != nil, !s.isEmpty else { return }
-        setFG(c)
-        XDrawString(display, backing, gc, Int32(x), Int32(y), s, Int32(s.utf8.count))
+        guard let cairo, !s.isEmpty else { return }
+        CairoDrawing.font(cairo, size: Self.fontSize)
+        color(c)
+        CairoDrawing.showText(cairo, s, x: Double(x), y: Double(y))
     }
 
     func centeredText(_ s: String, in r: Rect, _ c: RGB) {
-        let w = textWidth(s)
-        text(s, x: r.x + max(0, (r.width - w) / 2), baseline: r.y + (r.height + fontHeight) / 2 - 2, c)
-    }
-
-    // MARK: Свойства / съобщения
-
-    func atom(_ name: String) -> Atom { XInternAtom(display, name, 0) }
-
-    func setCardinals(_ win: Window, _ prop: String, _ values: [Int]) {
-        var data = values
-        data.withUnsafeMutableBytes { raw in
-            _ = XChangeProperty(display, win, atom(prop), XConst.xaCardinal, 32, XConst.propModeReplace,
-                                raw.baseAddress?.assumingMemoryBound(to: UInt8.self), Int32(values.count))
-        }
-    }
-
-    func setAtoms(_ win: Window, _ prop: String, _ names: [String]) {
-        var data = names.map { Int(atom($0)) }
-        data.withUnsafeMutableBytes { raw in
-            _ = XChangeProperty(display, win, atom(prop), XConst.xaAtom, 32, XConst.propModeReplace,
-                                raw.baseAddress?.assumingMemoryBound(to: UInt8.self), Int32(names.count))
-        }
-    }
-
-    /// Чете свойство с формат 32 (CARDINAL/ATOM...) като масив от Int.
-    func longs(of win: Window, _ prop: String, max: Int = 64) -> [Int]? {
-        var type: Atom = 0
-        var format: Int32 = 0
-        var nitems: UInt = 0
-        var after: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(display, win, atom(prop), 0, max, 0, 0 /* AnyPropertyType */,
-                                        &type, &format, &nitems, &after, &data)
-        defer { if let d = data { XFree(d) } }
-        guard status == 0, format == 32, nitems > 0, let d = data else { return nil }
-        let p = d.withMemoryRebound(to: Int.self, capacity: Int(nitems)) { $0 }
-        return (0..<Int(nitems)).map { p[$0] }
-    }
-
-    /// Чете `UTF8_STRING` списък (разделен с NUL), напр. `_NET_DESKTOP_NAMES`.
-    func stringList(of win: Window, _ prop: String) -> [String]? {
-        var type: Atom = 0
-        var format: Int32 = 0
-        var nitems: UInt = 0
-        var after: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(display, win, atom(prop), 0, 4096, 0, 0,
-                                        &type, &format, &nitems, &after, &data)
-        defer { if let d = data { XFree(d) } }
-        guard status == 0, format == 8, nitems > 0, let d = data else { return nil }
-        let bytes = UnsafeBufferPointer(start: d, count: Int(nitems))
-        return bytes.split(separator: 0, omittingEmptySubsequences: false)
-            .map { String(decoding: $0, as: UTF8.self) }
-            .filter { !$0.isEmpty }
-    }
-
-    func sendRootMessage(_ type: String, data: [Int]) {
-        var ev = XEvent()
-        ev.xclient.type = XConst.clientMessage
-        ev.xclient.window = root
-        ev.xclient.message_type = atom(type)
-        ev.xclient.format = 32
-        var l = (0, 0, 0, 0, 0)
-        if data.count > 0 { l.0 = data[0] }
-        if data.count > 1 { l.1 = data[1] }
-        if data.count > 2 { l.2 = data[2] }
-        ev.xclient.data.l = l
-        XSendEvent(display, root, 0, XConst.substructureNotifyMask | XConst.substructureRedirectMask, &ev)
-        XFlush(display)
+        text(s, x: r.x + max(0, (r.width - textWidth(s)) / 2), baseline: r.y + r.height / 2 + 4, c)
     }
 }

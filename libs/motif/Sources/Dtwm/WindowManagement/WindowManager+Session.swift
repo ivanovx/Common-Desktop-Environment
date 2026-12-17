@@ -1,0 +1,139 @@
+import CX11
+import MotifGraphics
+import MotifX11
+import DtwmCore
+import Foundation
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+// Window-manager session persistence.
+extension WindowManager {
+    func loadSession() {
+        do {
+            guard let state = try sessionStore.load() else { return }
+            restoredSessionWindows = state.windows
+            if workspaces.contains(state.currentWorkspace) {
+                if workspaces.select(state.currentWorkspace) {
+                    // The root properties were published before the restore.
+                    writeCardinal(workspaces.current, to: root, property: netCurrentDesktop)
+                    cdeBridge?.publishCurrent(workspaces.current)
+                }
+            }
+        } catch {
+            report("cannot load session \(sessionStore.fileURL.path): \(error)")
+        }
+    }
+
+    /// Synchronous save, for XSMP SaveYourself and shutdown where the caller
+    /// must know the result. Runs on the I/O queue so it is ordered after
+    /// any background save still in flight.
+    @discardableResult
+    func saveSession() -> Bool {
+        sessionSavePending = false
+        scheduler.cancel("session-save")
+        let state = sessionSnapshot()
+        let store = sessionStore
+        let failure: Error? = ioQueue.sync {
+            do {
+                try store.save(state)
+                return nil
+            } catch {
+                return error
+            }
+        }
+        if let failure {
+            report("cannot save session \(sessionStore.fileURL.path): \(failure)")
+            return false
+        }
+        return true
+    }
+
+    /// Batched save (window closed, geometry changed): snapshot on the X
+    /// thread, encode and write the JSON on the I/O queue so the WM never
+    /// blocks on the disk.
+    func saveSessionInBackground() {
+        sessionSavePending = false
+        let state = sessionSnapshot()
+        let store = sessionStore
+        ioQueue.async { [mailbox] in
+            do {
+                try store.save(state)
+            } catch {
+                let message = "cannot save session \(store.fileURL.path): \(error)"
+                mailbox.post { FileHandle.standardError.write(Data("dtwm: \(message)\n".utf8)) }
+            }
+        }
+    }
+
+    /// Session state built from cached values only: frame geometry from the
+    /// last applied configuration and per-client identity cached until the
+    /// client changes SM_CLIENT_ID/WM_CLIENT_ID/WM_COMMAND. The old path
+    /// issued four to six X round trips per window on every save.
+    func sessionSnapshot() -> WmSessionState {
+        let states = windows.values.compactMap { managed -> WindowSessionState? in
+            let geometry = managed.lastAppliedGeometry?.frame ?? currentFrameRect(managed)
+            let identity = sessionIdentity(of: managed)
+            guard !identity.identifier.isEmpty else { return nil }
+            return WindowSessionState(
+                clientIdentifier: identity.identifier,
+                title: managed.title,
+                command: identity.command,
+                x: geometry.x,
+                y: geometry.y,
+                width: managed.clientWidth,
+                height: managed.clientHeight,
+                workspace: managed.workspace,
+                occupiedWorkspaces: managed.occupiedWorkspaces?.sorted(),
+                minimized: managed.minimized,
+                maximized: managed.restoreGeometry != nil
+            )
+        }
+        return WmSessionState(currentWorkspace: workspaces.current, windows: states)
+    }
+
+    func sessionIdentity(of managed: ManagedWindow) -> (identifier: String, command: [String]) {
+        if let cached = managed.cachedSessionIdentity { return cached }
+        let command = readCommand(from: managed.client)
+        let identifier = readStringProperty(smClientId, from: managed.client)
+            ?? readStringProperty(wmClientId, from: managed.client)
+            ?? command.joined(separator: "\0")
+        let identity = (identifier, command)
+        managed.cachedSessionIdentity = identity
+        return identity
+    }
+
+    func restoreSessionState(for managed: ManagedWindow) {
+        // Nothing left to restore: skip the property round trips entirely.
+        guard !restoredSessionWindows.isEmpty else { return }
+        let identity = sessionIdentity(of: managed)
+        let identifier = identity.identifier
+        guard let index = restoredSessionWindows.firstIndex(where: {
+            (!$0.clientIdentifier.isEmpty && $0.clientIdentifier == identifier)
+                || (!$0.command.isEmpty && $0.command == identity.command)
+                || (!$0.title.isEmpty && $0.title == managed.title)
+        }) else { return }
+        let state = restoredSessionWindows.remove(at: index)
+        managed.restoredFromSession = true
+        managed.workspace = state.workspace
+        managed.occupiedWorkspaces = state.occupiedWorkspaces.map(Set.init) ?? state.workspace.map { Set([$0]) }
+        managed.minimized = state.minimized
+        managed.clientWidth = max(1, state.width)
+        managed.clientHeight = max(1, state.height)
+        let metrics = managed.policy.metrics
+        applyGeometry(
+            managed,
+            frame: FrameRect(
+                x: state.x,
+                y: state.y,
+                width: managed.clientWidth + metrics.border * 2,
+                height: managed.clientHeight + metrics.titleHeight + metrics.border * 2
+            )
+        )
+        if state.maximized && !state.minimized {
+            maximize(managed)
+        }
+    }
+}
