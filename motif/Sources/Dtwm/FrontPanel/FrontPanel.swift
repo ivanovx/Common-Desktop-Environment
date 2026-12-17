@@ -48,7 +48,7 @@ final class FrontPanel {
         let minimized: Bool
     }
 
-    let window: Window
+    private(set) var window: Window
     let height = 45
     private let display: OpaquePointer
     private let root: Window
@@ -106,7 +106,7 @@ final class FrontPanel {
             visual, 1 << 9, &attributes
         )
         bitmapCache = IconBitmapCache(display: display, root: root, screen: screen, bitmapDirectory: nil)
-        iconGC = XCreateGC(display, window, 0, nil)
+        iconGC = window == 0 ? nil : XCreateGC(display, window, 0, nil)
         xdndAware = XInternAtom(display, "XdndAware", 0)
         xdndEnter = XInternAtom(display, "XdndEnter", 0)
         xdndPosition = XInternAtom(display, "XdndPosition", 0)
@@ -119,17 +119,20 @@ final class FrontPanel {
         uriList = XInternAtom(display, "text/uri-list", 0)
         actionCopy = XInternAtom(display, "XdndActionCopy", 0)
         let version = [5]
-        version.withUnsafeBufferPointer { buffer in
-            _ = XChangeProperty(
-                display, window, xdndAware, Atom(4), 32, 0,
-                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                1
-            )
+        if window != 0 {
+            version.withUnsafeBufferPointer { buffer in
+                _ = XChangeProperty(
+                    display, window, xdndAware, Atom(4), 32, 0,
+                    buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
+                    1
+                )
+            }
+            XSelectInput(display, window, (1 << 2) | (1 << 15) | (1 << 17))
         }
-        XSelectInput(display, window, (1 << 2) | (1 << 15) | (1 << 17))
     }
 
     func show(workspaces: [String], current: Int) {
+        guard window != 0 else { return }
         workspaceNames = workspaces
         currentWorkspace = current
         updateClock()
@@ -139,6 +142,7 @@ final class FrontPanel {
     }
 
     func toggleVisibility() {
+        guard window != 0 else { return }
         // This desktop keeps its front panel fixed and visible. Legacy action
         // bindings may request a toggle, but they cannot hide the panel.
         XMapRaised(display, window)
@@ -320,17 +324,18 @@ final class FrontPanel {
         closeSubpanel()
         if let iconGC { XFreeGC(display, iconGC) }
         XDestroyWindow(display, window)
+        window = 0
     }
 
     func render() {
+        guard window != 0 else { return }
         let width = Int(XDisplayWidth(display, screen))
-        guard let surface = cairo_xlib_surface_create(display, window, visual, Int32(width), Int32(height)),
-              cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
-              let context = cairo_create(surface) else { return }
-        defer {
-            cairo_destroy(context)
-            cairo_surface_destroy(surface)
-        }
+        guard let drawing = CairoXlibContext(
+            display: display, drawable: window, visual: visual,
+            width: Int32(width), height: Int32(height)
+        ) else { return }
+        let surface = drawing.surface
+        let context = drawing.context
         let gradient = cairo_pattern_create_linear(0, 0, 0, Double(height))
         cairo_pattern_add_color_stop_rgb(gradient, 0, 0.84, 0.85, 0.86)
         cairo_pattern_add_color_stop_rgb(gradient, 0.45, 0.76, 0.78, 0.80)
@@ -480,14 +485,12 @@ final class FrontPanel {
 
     private func renderSubpanel() {
         guard popupWindow != 0,
-              let surface = cairo_xlib_surface_create(display, popupWindow, visual,
-                                                       Int32(popupWidth), Int32(popupHeight)),
-              cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
-              let context = cairo_create(surface) else { return }
-        defer {
-            cairo_destroy(context)
-            cairo_surface_destroy(surface)
-        }
+              let drawing = CairoXlibContext(
+                display: display, drawable: popupWindow, visual: visual,
+                width: Int32(popupWidth), height: Int32(popupHeight)
+              ) else { return }
+        let surface = drawing.surface
+        let context = drawing.context
         cairo_set_source_rgb(context, 0.88, 0.89, 0.90)
         cairo_paint(context)
         for (index, button) in popupButtons.enumerated() {

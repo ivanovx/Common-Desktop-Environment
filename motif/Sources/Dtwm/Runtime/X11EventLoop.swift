@@ -23,7 +23,8 @@ final class X11EventLoop {
         self.processSessionMessages = processSessionMessages
     }
 
-    func run(while shouldContinue: () -> Bool, onTimer: () -> Void = {}) {
+    func run(while shouldContinue: () -> Bool, nextDeadline: () -> Date? = { nil },
+             onDeadline: () -> Void = {}, onTimer: () -> Void = {}) {
         var nextTimer = Date().addingTimeInterval(1)
         while shouldContinue() {
             if XPending(display) == 0 {
@@ -35,7 +36,9 @@ final class X11EventLoop {
                         fd: sessionFileDescriptor, events: Int16(POLLIN), revents: 0
                     ))
                 }
-                let timerDelay = max(0, nextTimer.timeIntervalSinceNow)
+                let auxiliaryDeadline = nextDeadline()
+                let wakeup = min(nextTimer, auxiliaryDeadline ?? nextTimer)
+                let timerDelay = max(0, wakeup.timeIntervalSinceNow)
                 let timerMilliseconds = min(1_000.0, (timerDelay * 1_000).rounded(.up))
                 let pollTimeout = Int32(timerMilliseconds)
                 _ = poll(&descriptors, nfds_t(descriptors.count), pollTimeout)
@@ -53,6 +56,9 @@ final class X11EventLoop {
                 XNextEvent(display, &event)
                 dispatch(event)
                 handledEvents += 1
+            }
+            if let deadline = nextDeadline(), Date() >= deadline {
+                onDeadline()
             }
             if Date() >= nextTimer {
                 onTimer()

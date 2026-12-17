@@ -13,7 +13,7 @@ final class IconBox {
         let background: String?
     }
 
-    let window: Window
+    private(set) var window: Window
     private let display: OpaquePointer
     private let visual: UnsafeMutablePointer<Visual>
     private let cellWidth = 112
@@ -53,6 +53,7 @@ final class IconBox {
             1 << 9,
             &attributes
         )
+        guard window != 0 else { return }
         XSelectInput(display, window, 1 << 2 | 1 << 15 | 1 << 17)
         XStoreName(display, window, "\(title) - Workspace \(workspace + 1)")
     }
@@ -123,29 +124,32 @@ final class IconBox {
     }
 
     func show() {
+        guard window != 0 else { return }
         XMapRaised(display, window)
         render()
     }
 
-    func hide() { XUnmapWindow(display, window) }
+    func hide() {
+        guard window != 0 else { return }
+        XUnmapWindow(display, window)
+    }
 
-    func close() { XDestroyWindow(display, window) }
+    func close() {
+        guard window != 0 else { return }
+        XDestroyWindow(display, window)
+        window = 0
+    }
 
     func render() {
+        guard window != 0 else { return }
         let height = titleHeight + visibleRows * cellHeight
         XResizeWindow(display, window, UInt32(width), UInt32(height + 4))
-        guard let surface = cairo_xlib_surface_create(
-            display,
-            window,
-            visual,
-            Int32(width),
-            Int32(height + 4)
-        ), cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
-           let context = cairo_create(surface) else { return }
-        defer {
-            cairo_destroy(context)
-            cairo_surface_destroy(surface)
-        }
+        guard let drawing = CairoXlibContext(
+            display: display, drawable: window, visual: visual,
+            width: Int32(width), height: Int32(height + 4)
+        ) else { return }
+        let surface = drawing.surface
+        let context = drawing.context
 
         cairo_set_source_rgb(context, 0.88, 0.89, 0.90)
         cairo_rectangle(context, 0, 0, Double(width), Double(height + 4))

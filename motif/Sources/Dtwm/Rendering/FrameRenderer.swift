@@ -4,6 +4,12 @@ import DtwmCore
 import MotifTheme
 
 final class FrameRenderer {
+    private enum FillStyle {
+        static let solid: Int32 = 0
+        static let tiled: Int32 = 1
+        static let opaqueStippled: Int32 = 3
+    }
+
     private let display: OpaquePointer
     private let visual: UnsafeMutablePointer<Visual>
     private let colormap: Colormap
@@ -41,13 +47,12 @@ final class FrameRenderer {
         pressedControl: FrameControl? = nil
     ) {
         guard width > 0, height > 0 else { return }
-        guard let surface = cairo_xlib_surface_create(display, pixmap, visual, Int32(width), Int32(height)) else {
-            return
-        }
-        defer { cairo_surface_destroy(surface) }
-        guard cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
-              let context = cairo_create(surface) else { return }
-        defer { cairo_destroy(context) }
+        guard let drawing = CairoXlibContext(
+            display: display, drawable: pixmap, visual: visual,
+            width: Int32(width), height: Int32(height)
+        ) else { return }
+        let surface = drawing.surface
+        let context = drawing.context
 
         drawFrame(
             context,
@@ -380,33 +385,22 @@ final class FrameRenderer {
         sourceDepth == 1 || sourceDepth == depth,
         sourceWidth > 0, sourceHeight > 0,
         let gc = tileGC else { return false }
+        // Let the X server repeat the tile. The old nested XCopyArea loop
+        // emitted one request per source tile; a 1x1 background pixmap on a
+        // large frame could therefore generate millions of requests.
         if sourceDepth == 1 {
             XSetForeground(display, gc, XBlackPixel(display, screen))
             XSetBackground(display, gc, XWhitePixel(display, screen))
+            XSetStipple(display, gc, source)
+            XSetFillStyle(display, gc, FillStyle.opaqueStippled)
+        } else {
+            XSetTile(display, gc, source)
+            XSetFillStyle(display, gc, FillStyle.tiled)
         }
-        var tileY = 0
-        while tileY < height {
-            let copyHeight = min(Int(sourceHeight), height - tileY)
-            var tileX = 0
-            while tileX < width {
-                let copyWidth = min(Int(sourceWidth), width - tileX)
-                if sourceDepth == 1 {
-                    XCopyPlane(
-                        display, source, destination, gc, 0, 0,
-                        UInt32(copyWidth), UInt32(copyHeight),
-                        Int32(x + tileX), Int32(y + tileY), 1
-                    )
-                } else {
-                    XCopyArea(
-                        display, source, destination, gc, 0, 0,
-                        UInt32(copyWidth), UInt32(copyHeight),
-                        Int32(x + tileX), Int32(y + tileY)
-                    )
-                }
-                tileX += copyWidth
-            }
-            tileY += copyHeight
-        }
+        XSetTSOrigin(display, gc, Int32(x), Int32(y))
+        XFillRectangle(display, destination, gc, Int32(x), Int32(y), UInt32(width), UInt32(height))
+        XSetFillStyle(display, gc, FillStyle.solid)
+        XSetTSOrigin(display, gc, 0, 0)
         return true
     }
 

@@ -1,6 +1,50 @@
 import DtPanelX11
 import DtPanelCore
 import Foundation
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+private var panelXErrorApplication = "dtpanel"
+private let panelXErrorLock = NSLock()
+private var panelXErrorCounts: [UInt8: Int] = [:]
+
+private func panelXErrorOccurrence(_ code: UInt8) -> (shouldLog: Bool, count: Int) {
+    panelXErrorLock.lock()
+    defer { panelXErrorLock.unlock() }
+    let count = panelXErrorCounts[code, default: 0] + 1
+    panelXErrorCounts[code] = count
+    return (count <= 8 || count.isMultiple(of: 100), count)
+}
+
+private func installPanelXErrorHandlers() {
+    _ = XSetErrorHandler { display, error in
+        guard let display, let error else { return 0 }
+        let occurrence = panelXErrorOccurrence(error.pointee.error_code)
+        guard occurrence.shouldLog else { return 0 }
+        var description = [CChar](repeating: 0, count: 256)
+        XGetErrorText(display, Int32(error.pointee.error_code), &description, Int32(description.count))
+        let report = """
+        \(panelXErrorApplication): X error: \(String(cString: description))
+          request=\(error.pointee.request_code).\(error.pointee.minor_code) resource=0x\(String(error.pointee.resourceid, radix: 16)) serial=\(error.pointee.serial) occurrence=\(occurrence.count)
+
+        """
+        FileHandle.standardError.write(Data(report.utf8))
+        return 0
+    }
+    _ = XSetIOErrorHandler { display in
+        let name: String
+        if let display, let value = XDisplayString(display) {
+            name = String(cString: value)
+        } else {
+            name = "(unknown)"
+        }
+        FileHandle.standardError.write(Data("dtpanel: X connection lost on display \(name)\n".utf8))
+        _exit(1)
+    }
+}
 
 struct Options {
     var fpFiles: [String] = []
@@ -68,7 +112,15 @@ final class PanelApp {
     private var workspaceNames: [String] = []
     private var cdeWmWindow: Window?
     private var cdeWorkspaces: [Int] = []
+    private var cdeWorkspaceInfoAtoms: Set<Atom> = []
     private var clients: [DesktopClient] = []
+    private var observedClientWindows: Set<Window> = []
+    private var workspaceRootAtoms: Set<Atom> = []
+    private var clientListRootAtoms: Set<Atom> = []
+    private var cdeWorkspaceAtoms: Set<Atom> = []
+    private var clientStateAtoms: Set<Atom> = []
+    private var workspaceRefreshPending = false
+    private var clientRefreshPending = false
     private var taskWindowOffset = 0
     private var lastActiveWindow: Int?
 
@@ -95,8 +147,26 @@ final class PanelApp {
             FileHandle.standardError.write(Data("dtpanel: не мога да отворя X дисплея\n".utf8))
             return nil
         }
-        guard let c = XCanvas(display: display) else { return nil }
+        panelXErrorApplication = "dtpanel"
+        installPanelXErrorHandlers()
+        guard let c = XCanvas(display: display) else {
+            XCloseDisplay(display)
+            return nil
+        }
         canvas = c
+        workspaceRootAtoms = Set([
+            "_MOTIF_WM_INFO", "_NET_NUMBER_OF_DESKTOPS", "_NET_CURRENT_DESKTOP", "_NET_DESKTOP_NAMES",
+        ].map { c.atom($0) })
+        clientListRootAtoms = Set([
+            "_NET_CLIENT_LIST", "_NET_CLIENT_LIST_STACKING", "_NET_ACTIVE_WINDOW",
+        ].map { c.atom($0) })
+        cdeWorkspaceAtoms = Set([
+            "_DT_WORKSPACE_LIST", "_DT_WORKSPACE_CURRENT",
+        ].map { c.atom($0) })
+        clientStateAtoms = Set([
+            "_NET_WM_VISIBLE_NAME", "_NET_WM_NAME", "WM_NAME", "_NET_WM_STATE",
+            "_NET_WM_DESKTOP", "_NET_WM_WINDOW_TYPE",
+        ].map { c.atom($0) })
         // The dock is fixed to 45 px; keep diagnostics from changing its geometry.
         statusHeight = 0
 
@@ -134,6 +204,7 @@ final class PanelApp {
                 handle(&ev)
                 handledEvents += 1
             }
+            flushPendingWindowRefresh()
             if state.takeDirty() { needsRedraw = true }
             if needsRedraw { redraw() }
             if let limit = options.screenshotAfter, Date().timeIntervalSince(started) > limit { running = false }
@@ -146,6 +217,12 @@ final class PanelApp {
         for t in tasks { t.cancel() }
         closePopup()
         closeStartMenu()
+        if canvas.window != 0 {
+            XDestroyWindow(canvas.display, canvas.window)
+            XFlush(canvas.display)
+        }
+        canvas.close()
+        XCloseDisplay(canvas.display)
     }
 
     private func setupWindow() {
@@ -238,6 +315,10 @@ final class PanelApp {
                 XSelectInput(canvas.display, wm, XConst.propertyChangeMask)
             }
             cdeWorkspaces = list
+            cdeWorkspaceInfoAtoms = Set(list.compactMap { id in
+                guard let name = canvas.atomName(Atom(id)) else { return nil }
+                return canvas.atom("_DT_WORKSPACE_INFO_\(name)")
+            })
             workspaceCount = list.count
             let current = canvas.longs(of: wm, "_DT_WORKSPACE_CURRENT")?.first
             currentWorkspace = current.flatMap { list.firstIndex(of: $0) } ?? 0
@@ -249,6 +330,7 @@ final class PanelApp {
         }
         cdeWmWindow = nil
         cdeWorkspaces = []
+        cdeWorkspaceInfoAtoms.removeAll()
         if options.workspaces == nil, let n = canvas.longs(of: canvas.root, "_NET_NUMBER_OF_DESKTOPS")?.first, n > 0 {
             workspaceCount = n
         }
@@ -302,8 +384,16 @@ final class PanelApp {
         var found: [DesktopClient] = []
 
         var seen: Set<Int> = []
+        var listedWindows: Set<Window> = []
         for id in ids where seen.insert(id).inserted {
             let window = Window(id)
+            listedWindows.insert(window)
+            if observedClientWindows.insert(window).inserted {
+                // Subscribe before reading the title/state so a newly mapped
+                // client with a late-arriving WM_NAME is observed as soon as
+                // that property is set.
+                XSelectInput(canvas.display, window, XConst.propertyChangeMask)
+            }
             let types = canvas.longs(of: window, "_NET_WM_WINDOW_TYPE") ?? []
             let states = canvas.longs(of: window, "_NET_WM_STATE") ?? []
             if types.contains(where: { dockTypes.contains($0) }) || states.contains(skipTaskbar) { continue }
@@ -315,11 +405,11 @@ final class PanelApp {
                 ?? canvas.stringList(of: window, "WM_NAME")?.first
                 ?? ""
             guard !title.isEmpty else { continue }
-            XSelectInput(canvas.display, window, XConst.propertyChangeMask)
             found.append(DesktopClient(window: window, title: title,
                                        isActive: activeWindow == id, isMinimized: states.contains(hidden)))
         }
         clients = found
+        observedClientWindows.formIntersection(listedWindows)
         if clients.isEmpty { taskWindowOffset = 0 }
         else { taskWindowOffset = min(taskWindowOffset, clients.count - 1) }
         if activeChanged, let activeWindow,
@@ -334,6 +424,28 @@ final class PanelApp {
             })
             taskWindowOffset = (activeIndex / pageSize) * pageSize
         }
+    }
+
+    private func scheduleWindowRefresh(workspaces: Bool = false) {
+        workspaceRefreshPending = workspaceRefreshPending || workspaces
+        clientRefreshPending = true
+    }
+
+    /// X property bursts commonly describe one logical state change (client
+    /// list, active window, desktop, and window state). Query the server once
+    /// after draining the current event batch instead of rescanning every
+    /// client for each individual notification.
+    private func flushPendingWindowRefresh() {
+        if workspaceRefreshPending {
+            workspaceRefreshPending = false
+            readWorkspaces()
+            clientRefreshPending = true
+        }
+        guard clientRefreshPending else { return }
+        clientRefreshPending = false
+        readClients()
+        relayoutIfNeeded()
+        needsRedraw = true
     }
 
     // MARK: - Събития
@@ -361,9 +473,7 @@ final class PanelApp {
             if ev.xmap.window == canvas.window {
                 XRaiseWindow(canvas.display, canvas.window)
             } else if !isMenuWindow(ev.xmap.window) {
-                readClients()
-                relayoutIfNeeded()
-                needsRedraw = true
+                scheduleWindowRefresh()
             }
 
         case XConst.unmapNotify:
@@ -373,30 +483,29 @@ final class PanelApp {
                             Int32(canvas.screenHeight - windowHeight))
                 XMapRaised(canvas.display, canvas.window)
             } else if !isMenuWindow(ev.xunmap.window) {
-                readClients()
-                relayoutIfNeeded()
-                needsRedraw = true
+                scheduleWindowRefresh()
             }
 
         case XConst.destroyNotify:
             if !isMenuWindow(ev.xdestroywindow.window) {
-                readClients()
-                relayoutIfNeeded()
-                needsRedraw = true
+                observedClientWindows.remove(ev.xdestroywindow.window)
+                scheduleWindowRefresh()
             }
 
         case XConst.propertyNotify:
-            if ev.xproperty.window == canvas.root || ev.xproperty.window == cdeWmWindow {
-                let oldCur = currentWorkspace, oldNames = workspaceNames
-                readWorkspaces()
-                readClients()
-                if oldCur != currentWorkspace || oldNames != workspaceNames { needsRedraw = true }
-                relayoutIfNeeded()
-                needsRedraw = true
-            } else if clients.contains(where: { $0.window == ev.xproperty.window }) {
-                readClients()
-                relayoutIfNeeded()
-                needsRedraw = true
+            if ev.xproperty.window == canvas.root {
+                if workspaceRootAtoms.contains(ev.xproperty.atom) {
+                    scheduleWindowRefresh(workspaces: true)
+                } else if clientListRootAtoms.contains(ev.xproperty.atom) {
+                    scheduleWindowRefresh()
+                }
+            } else if ev.xproperty.window == cdeWmWindow,
+                      cdeWorkspaceAtoms.contains(ev.xproperty.atom)
+                        || cdeWorkspaceInfoAtoms.contains(ev.xproperty.atom) {
+                scheduleWindowRefresh(workspaces: true)
+            } else if observedClientWindows.contains(ev.xproperty.window),
+                      clientStateAtoms.contains(ev.xproperty.atom) {
+                scheduleWindowRefresh()
             }
 
         case XConst.buttonPress:
@@ -691,6 +800,7 @@ final class PanelApp {
         XUngrabPointer(canvas.display, 0)
         XDestroyWindow(canvas.display, p.canvas.window)
         XFlush(canvas.display)
+        p.canvas.close()
         popup = nil
         needsRedraw = true
     }
@@ -743,9 +853,13 @@ final class PanelApp {
     private func closeStartMenu() {
         guard let menu = startMenu else { return }
         XUngrabPointer(canvas.display, 0)
-        if let submenu = menu.submenuCanvas { XDestroyWindow(canvas.display, submenu.window) }
+        if let submenu = menu.submenuCanvas {
+            XDestroyWindow(canvas.display, submenu.window)
+            submenu.close()
+        }
         XDestroyWindow(canvas.display, menu.canvas.window)
         XFlush(canvas.display)
+        menu.canvas.close()
         startMenu = nil
         needsRedraw = true
     }
@@ -753,6 +867,7 @@ final class PanelApp {
     private func closeStartSubmenu() {
         guard let submenu = startMenu?.submenuCanvas else { return }
         XDestroyWindow(canvas.display, submenu.window)
+        submenu.close()
         startMenu?.submenuCanvas = nil
         startMenu?.submenuOrigin = nil
         startMenu?.applicationRows = []

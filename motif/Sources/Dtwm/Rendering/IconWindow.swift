@@ -3,7 +3,7 @@ import CX11
 import Foundation
 
 final class IconWindow {
-    let window: Window
+    private(set) var window: Window
     private let display: OpaquePointer
     private let visual: UnsafeMutablePointer<Visual>
     private(set) var title: String
@@ -59,6 +59,7 @@ final class IconWindow {
             1 << 9,
             &attributes
         )
+        guard window != 0 else { return }
         XSelectInput(display, window, 1 << 2 | 1 << 3 | 1 << 6 | 1 << 15)
     }
 
@@ -68,13 +69,12 @@ final class IconWindow {
     }
 
     func render(active: Bool) {
-        guard let surface = cairo_xlib_surface_create(display, window, visual, 72, 74),
-              cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
-              let context = cairo_create(surface) else { return }
-        defer {
-            cairo_destroy(context)
-            cairo_surface_destroy(surface)
-        }
+        guard window != 0 else { return }
+        guard let drawing = CairoXlibContext(
+            display: display, drawable: window, visual: visual, width: 72, height: 74
+        ) else { return }
+        let surface = drawing.surface
+        let context = drawing.context
 
         cairo_set_source_rgb(context, active ? 0.36 : 0.82, active ? 0.47 : 0.83, active ? 0.60 : 0.84)
         cairo_rectangle(context, 0, 0, 72, 74)
@@ -136,13 +136,21 @@ final class IconWindow {
     }
 
     func show() {
+        guard window != 0 else { return }
         XMapRaised(display, window)
         render(active: false)
     }
 
-    func hide() { XUnmapWindow(display, window) }
+    func hide() {
+        guard window != 0 else { return }
+        XUnmapWindow(display, window)
+    }
 
-    func close() { XDestroyWindow(display, window) }
+    func close() {
+        guard window != 0 else { return }
+        XDestroyWindow(display, window)
+        window = 0
+    }
 
     private func drawIconPixmap() {
         guard iconPixmap != 0 else { return }

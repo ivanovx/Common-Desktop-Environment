@@ -9,7 +9,12 @@ import Darwin
 #endif
 
 private func displayScreenCount(_ name: String?) -> Int32? {
-    let display = name == nil ? XOpenDisplay(nil) : name!.withCString { XOpenDisplay($0) }
+    let display: OpaquePointer?
+    if let name {
+        display = name.withCString { XOpenDisplay($0) }
+    } else {
+        display = XOpenDisplay(nil)
+    }
     guard let display else { return nil }
     defer { XCloseDisplay(display) }
     return XScreenCount(display)
@@ -235,7 +240,12 @@ private final class ProcessControl {
 }
 
 private func XDefaultScreenOfDisplayName(_ name: String?) -> Int32 {
-    let display = name == nil ? XOpenDisplay(nil) : name!.withCString { XOpenDisplay($0) }
+    let display: OpaquePointer?
+    if let name {
+        display = name.withCString { XOpenDisplay($0) }
+    } else {
+        display = XOpenDisplay(nil)
+    }
     guard let display else { return 0 }
     defer { XCloseDisplay(display) }
     return XDefaultScreen(display)

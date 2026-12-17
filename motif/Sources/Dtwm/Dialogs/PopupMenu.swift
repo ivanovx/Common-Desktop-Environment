@@ -3,7 +3,7 @@ import CX11
 import DtwmCore
 
 final class PopupMenu {
-    let window: Window
+    private(set) var window: Window
     private let display: OpaquePointer
     private let visual: UnsafeMutablePointer<Visual>
     private let menu: MwmMenu
@@ -32,10 +32,11 @@ final class PopupMenu {
             1 << 9,
             &attributes
         )
-        XSelectInput(display, window, 1 << 0 | 1 << 2 | 1 << 6 | 1 << 15)
+        if window != 0 { XSelectInput(display, window, 1 << 0 | 1 << 2 | 1 << 6 | 1 << 15) }
     }
 
     func show(at x: Int, y: Int) -> Bool {
+        guard window != 0 else { return false }
         XMoveWindow(display, window, Int32(x), Int32(y))
         XMapRaised(display, window)
         keyboardGrabbed = XGrabKeyboard(display, window, 0, 1, 1, 0) == 0
@@ -44,16 +45,17 @@ final class PopupMenu {
     }
 
     func render(highlighted: Int? = nil) {
+        guard window != 0 else { return }
+        if let highlighted, selectedIndex == highlighted { return }
         if let highlighted { selectedIndex = highlighted }
         let highlighted = selectedIndex
         let height = menu.items.count * itemHeight + 4
-        guard let surface = cairo_xlib_surface_create(display, window, visual, Int32(width), Int32(height)),
-              cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
-              let context = cairo_create(surface) else { return }
-        defer {
-            cairo_destroy(context)
-            cairo_surface_destroy(surface)
-        }
+        guard let drawing = CairoXlibContext(
+            display: display, drawable: window, visual: visual,
+            width: Int32(width), height: Int32(height)
+        ) else { return }
+        let surface = drawing.surface
+        let context = drawing.context
 
         cairo_set_source_rgb(context, 0.91, 0.92, 0.93)
         cairo_rectangle(context, 0, 0, Double(width), Double(height))
@@ -177,11 +179,13 @@ final class PopupMenu {
     }
 
     func close() {
+        guard window != 0 else { return }
         if keyboardGrabbed {
             XUngrabKeyboard(display, 0)
             keyboardGrabbed = false
         }
         XDestroyWindow(display, window)
+        window = 0
     }
 
     private func displayShortcut(_ accelerator: String) -> String {

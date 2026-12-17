@@ -37,6 +37,7 @@ final class InstantTitleDialog {
                 display, root, 0, 0, UInt32(width), UInt32(height), 0, 0, X11WindowClass.inputOutput,
                 visual, 1 << 9, &attributes
             )
+            guard window != 0 else { return }
             XSelectInput(display, window, (1 << 0) | (1 << 2) | (1 << 15))
         }
         let positionX = max(8, min(x, screenWidth - width - 8))
@@ -49,13 +50,12 @@ final class InstantTitleDialog {
 
     func render() {
         guard window != 0,
-              let surface = cairo_xlib_surface_create(display, window, visual, Int32(width), Int32(height)),
-              cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
-              let context = cairo_create(surface) else { return }
-        defer {
-            cairo_destroy(context)
-            cairo_surface_destroy(surface)
-        }
+              let drawing = CairoXlibContext(
+                display: display, drawable: window, visual: visual,
+                width: Int32(width), height: Int32(height)
+              ) else { return }
+        let surface = drawing.surface
+        let context = drawing.context
         cairo_set_source_rgb(context, 0.91, 0.92, 0.93)
         cairo_paint(context)
         cairo_set_source_rgb(context, 0.99, 0.99, 0.99)

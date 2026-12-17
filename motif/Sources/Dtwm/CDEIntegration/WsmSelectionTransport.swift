@@ -58,6 +58,7 @@ final class WsmSelectionTransport {
     private var protocolSessions: [WSMProtocol.ClientType: WSMProtocol.Session] = [:]
     private var lastRequestTimestamp: Time = 0
     private var requestTimestampIncrement: Time = 0
+    private var isClosed = false
 
     init(display: OpaquePointer, screen: Int32, root: Window) {
         self.display = display
@@ -86,12 +87,20 @@ final class WsmSelectionTransport {
     }
 
     deinit {
+        close()
+    }
+
+    /// Releases X resources while the shared Display is still open.
+    /// WindowManager owns the display and must call this before XCloseDisplay.
+    func close() {
+        guard !isClosed else { return }
+        isClosed = true
         releaseAll()
         XDestroyWindow(display, requestor)
     }
 
-    var windowManagerSelection: Atom { selections[.windowManager]! }
-    var workspaceManagerSelection: Atom { selections[.workspaceManager]! }
+    var windowManagerSelection: Atom { selections[.windowManager] ?? 0 }
+    var workspaceManagerSelection: Atom { selections[.workspaceManager] ?? 0 }
     var supportedTargets: [Atom] {
         [targets, multiple, timestamp] + WSMProtocol.MessageType.allCases.compactMap { protocolAtoms[$0] }
     }
@@ -232,7 +241,10 @@ final class WsmSelectionTransport {
         let propertyName = "\(propertyPrefix)_\(nextPropertyID)"
         nextPropertyID &+= 1
         let property = propertyName.withCString { XInternAtom(display, $0, 0) }
-        let target = protocolAtoms[request.type]!
+        guard let target = protocolAtoms[request.type] else {
+            completion(.failure(.conversionFailed))
+            throw Failure.conversionFailed
+        }
         let wrote = payload.withUnsafeBytes { bytes in
             XChangeProperty(display, requestor, property, selection, WSMProtocol.format, 0,
                             bytes.baseAddress?.assumingMemoryBound(to: UInt8.self), Int32(payload.count))

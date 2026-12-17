@@ -11,8 +11,11 @@ final class XCanvas {
     let visual: UnsafeMutablePointer<Visual>
     let depth: Int32
     let colormap: Colormap
+    private var atoms: [String: Atom] = [:]
     private var colorCache: [RGB: UInt] = [:]
+    private var allocatedColorPixels: [UInt] = []
     private var font: UnsafeMutablePointer<XFontStruct>?
+    private var isClosed = false
 
     private(set) var window: Window = 0
     private(set) var gc: GC?
@@ -35,6 +38,27 @@ final class XCanvas {
         }
     }
 
+    deinit { close() }
+
+    /// Releases the X resources held by this canvas. The X window itself is
+    /// owned by PanelApp and is destroyed there before the canvas is closed.
+    func close() {
+        guard !isClosed else { return }
+        isClosed = true
+        if let gc { XFreeGC(display, gc); self.gc = nil }
+        if backing != 0 { XFreePixmap(display, backing); backing = 0 }
+        if let font { XFreeFont(display, font); self.font = nil }
+        if !allocatedColorPixels.isEmpty {
+            var pixels = allocatedColorPixels
+            pixels.withUnsafeMutableBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                XFreeColors(display, colormap, base, Int32(buffer.count), 0)
+            }
+            allocatedColorPixels.removeAll(keepingCapacity: false)
+        }
+        colorCache.removeAll(keepingCapacity: false)
+    }
+
     var screenWidth: Int { Int(XDisplayWidth(display, screen)) }
     var screenHeight: Int { Int(XDisplayHeight(display, screen)) }
     var fontHeight: Int { font.map { Int($0.pointee.ascent + $0.pointee.descent) } ?? 12 }
@@ -45,7 +69,8 @@ final class XCanvas {
     func makeWindow(x: Int, y: Int, width w: Int, height h: Int, overrideRedirect: Bool,
                     eventMask: Int) -> Window {
         let win = XCreateSimpleWindow(display, root, Int32(x), Int32(y), UInt32(max(w, 1)), UInt32(max(h, 1)),
-                                      0, 0, UInt(Palette.background.value))
+                                      0, 0, pixel(Palette.background))
+        guard win != 0 else { return 0 }
         if overrideRedirect {
             var attrs = XSetWindowAttributes()
             attrs.override_redirect = 1
@@ -57,21 +82,27 @@ final class XCanvas {
 
     /// Свързва този canvas с даден прозорец (създава GC и буфер).
     func attach(window win: Window, width w: Int, height h: Int) {
+        guard !isClosed, win != 0, let createdGC = XCreateGC(display, win, 0, nil) else { return }
         window = win
-        gc = XCreateGC(display, win, 0, nil)
+        gc = createdGC
         if let f = font, let gc = gc { XSetFont(display, gc, f.pointee.fid) }
         resizeBuffer(width: w, height: h)
     }
 
     func resizeBuffer(width w: Int, height h: Int) {
+        guard !isClosed, window != 0 else { return }
+        let newWidth = max(w, 1)
+        let newHeight = max(h, 1)
+        let replacement = XCreatePixmap(display, window, UInt32(newWidth), UInt32(newHeight), UInt32(depth))
+        guard replacement != 0 else { return }
         if backing != 0 { XFreePixmap(display, backing) }
-        width = max(w, 1)
-        height = max(h, 1)
-        backing = XCreatePixmap(display, window, UInt32(width), UInt32(height), UInt32(depth))
+        backing = replacement
+        width = newWidth
+        height = newHeight
     }
 
     func present() {
-        guard let gc = gc else { return }
+        guard let gc = gc, backing != 0 else { return }
         XCopyArea(display, backing, window, gc, 0, 0, UInt32(width), UInt32(height), 0, 0)
         XFlush(display)
     }
@@ -85,8 +116,13 @@ final class XCanvas {
         xc.green = UInt16(c.g * 257)
         xc.blue = UInt16(c.b * 257)
         xc.flags = 7 // DoRed | DoGreen | DoBlue
-        _ = XAllocColor(display, colormap, &xc)
+        guard XAllocColor(display, colormap, &xc) != 0 else {
+            let fallback = UInt(XBlackPixel(display, screen))
+            colorCache[c] = fallback
+            return fallback
+        }
         colorCache[c] = xc.pixel
+        allocatedColorPixels.append(xc.pixel)
         return xc.pixel
     }
 
@@ -97,7 +133,7 @@ final class XCanvas {
     // MARK: Примитиви
 
     func fill(_ r: Rect, _ c: RGB) {
-        guard let gc = gc, r.width > 0, r.height > 0 else { return }
+        guard let gc = gc, backing != 0, r.width > 0, r.height > 0 else { return }
         setFG(c)
         XFillRectangle(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height))
     }
@@ -120,13 +156,13 @@ final class XCanvas {
     }
 
     func line(_ x1: Int, _ y1: Int, _ x2: Int, _ y2: Int, _ c: RGB) {
-        guard let gc = gc else { return }
+        guard let gc = gc, backing != 0 else { return }
         setFG(c)
         XDrawLine(display, backing, gc, Int32(x1), Int32(y1), Int32(x2), Int32(y2))
     }
 
     func ellipse(_ r: Rect, fill filled: Bool, _ c: RGB) {
-        guard let gc = gc else { return }
+        guard let gc = gc, backing != 0 else { return }
         setFG(c)
         if filled {
             XFillArc(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height), 0, 360 * 64)
@@ -136,7 +172,7 @@ final class XCanvas {
     }
 
     func triangle(_ p: [(Int, Int)], _ c: RGB) {
-        guard let gc = gc, p.count == 3 else { return }
+        guard let gc = gc, backing != 0, p.count == 3 else { return }
         setFG(c)
         var pts = p.map { XPoint(x: Int16($0.0), y: Int16($0.1)) }
         XFillPolygon(display, backing, gc, &pts, 3, XConst.convex, XConst.coordModeOrigin)
@@ -144,7 +180,7 @@ final class XCanvas {
 
     /// Запълнен многоъгълник за контури на бутони с извита форма.
     func polygon(_ points: [(Int, Int)], _ c: RGB) {
-        guard let gc = gc, points.count >= 3 else { return }
+        guard let gc = gc, backing != 0, points.count >= 3 else { return }
         setFG(c)
         var pts = points.map { XPoint(x: Int16($0.0), y: Int16($0.1)) }
         XFillPolygon(display, backing, gc, &pts, Int32(pts.count), XConst.convex, XConst.coordModeOrigin)
@@ -171,7 +207,7 @@ final class XCanvas {
 
     /// `y` е базовата линия.
     func text(_ s: String, x: Int, baseline y: Int, _ c: RGB) {
-        guard let gc = gc, font != nil, !s.isEmpty else { return }
+        guard let gc = gc, backing != 0, font != nil, !s.isEmpty else { return }
         setFG(c)
         XDrawString(display, backing, gc, Int32(x), Int32(y), s, Int32(s.utf8.count))
     }
@@ -185,7 +221,7 @@ final class XCanvas {
 
     /// Изобразява RGBA изображение върху `background` (прозрачните пиксели се смесват).
     func draw(_ image: RGBAImage, at x: Int, _ y: Int, over background: RGB) {
-        guard let gc = gc, image.width > 0, image.height > 0 else { return }
+        guard let gc = gc, backing != 0, image.width > 0, image.height > 0 else { return }
         // Поддържаме 24/32-битови TrueColor визуали (стандартът днес).
         let rMask = visual.pointee.red_mask, gMask = visual.pointee.green_mask, bMask = visual.pointee.blue_mask
         guard rMask != 0, gMask != 0, bMask != 0 else { return }
@@ -218,7 +254,12 @@ final class XCanvas {
 
     // MARK: Свойства / съобщения
 
-    func atom(_ name: String) -> Atom { XInternAtom(display, name, 0) }
+    func atom(_ name: String) -> Atom {
+        if let atom = atoms[name] { return atom }
+        let atom = XInternAtom(display, name, 0)
+        atoms[name] = atom
+        return atom
+    }
 
     func atomName(_ value: Atom) -> String? {
         guard let name = XGetAtomName(display, value) else { return nil }

@@ -33,6 +33,63 @@ private enum XEventKind {
 }
 
 private var xErrorHandlerApplicationName = "dtwm"
+private let xErrorLogLock = NSLock()
+private var xErrorCounts: [UInt8: Int] = [:]
+
+private func shouldLogXError(_ code: UInt8) -> (log: Bool, count: Int) {
+    xErrorLogLock.lock()
+    defer { xErrorLogLock.unlock() }
+    let previous = xErrorCounts[code, default: 0]
+    let count = previous == Int.max ? Int.max : previous + 1
+    xErrorCounts[code] = count
+    return (count <= 8 || count.isMultiple(of: 100), count)
+}
+
+private func installWindowManagerXErrorHandler(applicationIdentity: String) {
+    xErrorHandlerApplicationName = applicationIdentity
+    _ = XSetErrorHandler { display, error in
+        guard let display, let error else { return 0 }
+        let code = error.pointee.error_code
+        // X errors never terminate the WM. Log the first occurrences of every
+        // code, including teardown races, then sample repeats to avoid stderr
+        // floods if a bad client keeps issuing requests against stale XIDs.
+        let occurrence = shouldLogXError(code)
+        guard occurrence.log else { return 0 }
+        var message = [CChar](repeating: 0, count: 256)
+        XGetErrorText(display, Int32(code), &message, Int32(message.count))
+        var requestName = [CChar](repeating: 0, count: 256)
+        let requestKey = String(Int(error.pointee.request_code))
+        _ = requestKey.withCString {
+            XGetErrorDatabaseText(display, "XRequest", $0, " ", &requestName, Int32(requestName.count))
+        }
+        let description = String(cString: message)
+        let request = String(cString: requestName).trimmingCharacters(in: .whitespaces)
+        let serial = XNextRequest(display) - 1
+        let report = """
+        \(xErrorHandlerApplicationName): X error occurred during window management operation
+          Description = '\(description)'
+          MajorCode = \(error.pointee.request_code) (\(request))
+          MinorCode = \(error.pointee.minor_code)
+          ResourceID = \(error.pointee.resourceid)
+          ErrorSerial = \(error.pointee.serial)
+          CurrentSerial = \(serial)
+          Occurrence = \(occurrence.count)
+
+        """
+        FileHandle.standardError.write(Data(report.utf8))
+        return 0
+    }
+    _ = XSetIOErrorHandler { display in
+        let displayName: String
+        if let display, let value = XDisplayString(display) {
+            displayName = String(cString: value)
+        } else {
+            displayName = "(unknown)"
+        }
+        FileHandle.standardError.write(Data("\(xErrorHandlerApplicationName): I/O error on display: \(displayName)\n".utf8))
+        _exit(1)
+    }
+}
 
 private func reraiseFatalSignal(_ signalNumber: Int32) {
     // Calling Xlib from a synchronous crash handler can deadlock if the crash
@@ -262,9 +319,7 @@ final class WindowManager {
     private var modalGrabWindows: Set<Window> = []
     private var colormapSubscriptions: [Window: (count: Int, addedMask: Bool)] = [:]
     private var focusPriority: UInt64 = 0
-    private var focusDelayWork: DispatchWorkItem?
-    private var focusDelaySerial: UInt32 = 0
-    private var pendingPointerFocus: (serial: UInt32, client: Window)?
+    private var pendingPointerFocus: (client: Window, deadline: Date)?
     private var iconBoxes: [Int: IconBox] = [:]
     private var workspaceForIconBox: [Window: Int] = [:]
     private let sessionStore: SessionStore
@@ -278,7 +333,6 @@ final class WindowManager {
     private let wmProtocols: Atom
     private let wmDeleteWindow: Atom
     private let wmTakeFocus: Atom
-    private let pointerFocusTimer: Atom
     private let wmChangeState: Atom
     private let wmSaveYourself: Atom
     private let signalShutdown: Atom
@@ -318,6 +372,7 @@ final class WindowManager {
     private let targets: Atom
     private let multiple: Atom
     private let timestampAtom: Atom
+    private let atomPair: Atom
     private let wsmTransport: WsmSelectionTransport
     private let wmNormalHints: Atom
     private let wmTransientFor: Atom
@@ -424,6 +479,10 @@ final class WindowManager {
             opened = XOpenDisplay(nil)
         }
         guard let display = opened else { throw WMError.displayUnavailable(displayName) }
+        // Install a non-terminating X error handler before constructing X
+        // resources. The old placement in prepare() left this initialization
+        // window exposed to Xlib's process-exiting default handler.
+        installWindowManagerXErrorHandler(applicationIdentity: self.applicationIdentity)
         if synchronous { _ = XSynchronize(display, 1) }
         self.display = display
         screen = screenNumber ?? XDefaultScreen(display)
@@ -449,7 +508,6 @@ final class WindowManager {
         wmProtocols = XInternAtom(display, "WM_PROTOCOLS", 0)
         wmDeleteWindow = XInternAtom(display, "WM_DELETE_WINDOW", 0)
         wmTakeFocus = XInternAtom(display, "WM_TAKE_FOCUS", 0)
-        pointerFocusTimer = XInternAtom(display, "_DTWM_SWIFT_POINTER_FOCUS_TIMER", 0)
         wmChangeState = XInternAtom(display, "WM_CHANGE_STATE", 0)
         wmSaveYourself = XInternAtom(display, "WM_SAVE_YOURSELF", 0)
         signalShutdown = XInternAtom(display, "_DTWM_SWIFT_SIGNAL_SHUTDOWN", 0)
@@ -489,6 +547,7 @@ final class WindowManager {
         targets = XInternAtom(display, "TARGETS", 0)
         multiple = XInternAtom(display, "MULTIPLE", 0)
         timestampAtom = XInternAtom(display, "TIMESTAMP", 0)
+        atomPair = XInternAtom(display, "ATOM_PAIR", 0)
         wmNormalHints = XInternAtom(display, "WM_NORMAL_HINTS", 0)
         wmTransientFor = XInternAtom(display, "WM_TRANSIENT_FOR", 0)
         wmHints = XInternAtom(display, "WM_HINTS", 0)
@@ -624,12 +683,16 @@ final class WindowManager {
         iconBitmapCache = nil
         feedback.close()
         renderer.close()
+        // WsmSelectionTransport shares this Display and its deinit destroys
+        // the requestor window. Close it before releasing the X connection;
+        // stored properties are destroyed only after this deinit body returns.
+        wsmTransport.close()
         XCloseDisplay(display)
     }
 
     func prepare() throws {
         try claimRootWindow()
-        installXErrorHandler()
+        installSignalHandlers()
         cdeBridge = try CdeWorkspaceBridge(display: display, root: root, workspaces: workspaces)
         claimSelections()
         publishSupportedAtoms()
@@ -710,7 +773,11 @@ final class WindowManager {
                 return true
             }
         )
-        .run(while: { !self.shouldQuit }, onTimer: {
+        .run(while: { !self.shouldQuit }, nextDeadline: {
+            self.pendingPointerFocus?.deadline
+        }, onDeadline: {
+            self.firePendingPointerFocusIfDue()
+        }, onTimer: {
             self.frontPanel?.tick()
             self.wsmTransport.expireRequests()
             self.expireSaveYourselfCloses()
@@ -767,51 +834,13 @@ final class WindowManager {
         renderer.close()
     }
 
-    private func installXErrorHandler() {
-        xErrorHandlerApplicationName = applicationIdentity
+    private func installSignalHandlers() {
         for signalNumber in [SIGILL, SIGFPE, SIGBUS, SIGSEGV] {
             _ = signal(signalNumber, reraiseFatalSignal)
         }
         #if canImport(Glibc)
         _ = signal(SIGSYS, reraiseFatalSignal)
         #endif
-        _ = XSetErrorHandler { display, error in
-            guard let display, let error else { return 0 }
-            let code = error.pointee.error_code
-            if code == 3 || code == 9 { return 0 }
-            var message = [CChar](repeating: 0, count: 256)
-            XGetErrorText(display, Int32(code), &message, Int32(message.count))
-            var requestName = [CChar](repeating: 0, count: 256)
-            let requestKey = String(Int(error.pointee.request_code))
-            _ = requestKey.withCString {
-                XGetErrorDatabaseText(display, "XRequest", $0, " ", &requestName, Int32(requestName.count))
-            }
-            let description = String(cString: message)
-            let request = String(cString: requestName).trimmingCharacters(in: .whitespaces)
-            let serial = XNextRequest(display) - 1
-            let report = """
-            \(xErrorHandlerApplicationName): X error occurred during window management operation
-              Description = '\(description)'
-              MajorCode = \(error.pointee.request_code) (\(request))
-              MinorCode = \(error.pointee.minor_code)
-              ResourceID = \(error.pointee.resourceid)
-              ErrorSerial = \(error.pointee.serial)
-              CurrentSerial = \(serial)
-
-            """
-            FileHandle.standardError.write(Data(report.utf8))
-            return 0
-        }
-        _ = XSetIOErrorHandler { display in
-            let displayName: String
-            if let display, let value = XDisplayString(display) {
-                displayName = String(cString: value)
-            } else {
-                displayName = "(unknown)"
-            }
-            FileHandle.standardError.write(Data("\(xErrorHandlerApplicationName): I/O error on display: \(displayName)\n".utf8))
-            _exit(1)
-        }
     }
 
     private func claimSelections() {
@@ -1710,18 +1739,6 @@ final class WindowManager {
     private func handleClientMessage(_ event: XClientMessageEvent) {
         if event.window == root, event.message_type == signalShutdown {
             shouldQuit = true
-            return
-        }
-        if event.window == root, event.message_type == pointerFocusTimer, event.format == 32 {
-            guard let pendingPointerFocus,
-                  pendingPointerFocus.serial == UInt32(truncatingIfNeeded: event.data.l.0) else { return }
-            self.pendingPointerFocus = nil
-            focusDelayWork = nil
-            guard focusConfiguration.keyboard == .pointer,
-                  let managed = windows[pendingPointerFocus.client],
-                  !managed.minimized, isVisible(managed) else { return }
-            let autoRaise = focusConfiguration.autoRaise || managed.clientResources.clientFocusAutoRaise
-            activate(managed, raise: autoRaise)
             return
         }
         if commandAtom(event.message_type) != nil {
@@ -3171,8 +3188,8 @@ final class WindowManager {
         }
         guard managed.iconPixmap != previousPixmap || managed.iconMask != previousMask else { return }
         if let icon = managed.icon {
-            icon.close()
             clientForIcon.removeValue(forKey: icon.window)
+            icon.close()
             managed.icon = nil
         }
         if managed.minimized, windows[managed.client] != nil { showIcon(for: managed) }
@@ -4413,22 +4430,27 @@ final class WindowManager {
             installActiveColormap()
         }
         guard focusConfiguration.keyboard == .pointer else { return }
-        focusDelayWork?.cancel()
-        let work = DispatchWorkItem { [weak self, weak managed] in
-            guard let self, let managed else { return }
-            let autoRaise = self.focusConfiguration.autoRaise
-                || managed.clientResources.clientFocusAutoRaise
-            self.activate(managed, raise: autoRaise)
-        }
-        focusDelayWork = work
+        pendingPointerFocus = (managed.client,
+                               Date().addingTimeInterval(Double(focusConfiguration.autoRaiseDelayMilliseconds) / 1_000))
         if focusConfiguration.autoRaiseDelayMilliseconds == 0 {
-            work.perform()
+            pendingPointerFocus = nil
+            let autoRaise = focusConfiguration.autoRaise
+                || managed.clientResources.clientFocusAutoRaise
+            activate(managed, raise: autoRaise)
         } else {
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + .milliseconds(focusConfiguration.autoRaiseDelayMilliseconds),
-                execute: work
-            )
+            // X11EventLoop shortens its poll timeout to this deadline and
+            // fires the focus transition on the X-owning thread.
         }
+    }
+
+    private func firePendingPointerFocusIfDue() {
+        guard let pending = pendingPointerFocus, Date() >= pending.deadline else { return }
+        pendingPointerFocus = nil
+        guard !shouldQuit, !isShuttingDown, focusConfiguration.keyboard == .pointer,
+              let managed = windows[pending.client], managed.lifecycle == .managed,
+              !managed.minimized, isVisible(managed) else { return }
+        let autoRaise = focusConfiguration.autoRaise || managed.clientResources.clientFocusAutoRaise
+        activate(managed, raise: autoRaise)
     }
 
     private func handlePointerLeave(_ event: XCrossingEvent) {
@@ -4438,8 +4460,7 @@ final class WindowManager {
             pointerColormapClient = nil
             installActiveColormap()
         }
-        focusDelayWork?.cancel()
-        focusDelayWork = nil
+        pendingPointerFocus = nil
     }
 
     private func installConfiguredKeyBindings() {
@@ -4967,7 +4988,9 @@ final class WindowManager {
         XSendEvent(display, client, 0, 0, &event)
     }
 
-    private func handleSelectionRequest(_ request: XSelectionRequestEvent) {
+    private func handleSelectionRequest(_ incoming: XSelectionRequestEvent) {
+        var request = incoming
+        if request.property == 0 { request.property = request.target }
         guard selectionOwners.contains(request.selection) else { return }
         if wsmTransport.handle(
             request,
@@ -4990,19 +5013,8 @@ final class WindowManager {
         let converted: Bool
         switch request.target {
         case targets:
-            converted = writeSelectionAtoms(
-                [
-                    targets, multiple, timestampAtom,
-                ] + wsmTransport.supportedTargets.filter {
-                    $0 != targets && $0 != multiple && $0 != timestampAtom
-                } + [
-                    motifWmDefineCommand, motifWmIncludeCommand,
-                    motifWmRemoveCommand, motifWmEnableCommand,
-                    motifWmDisableCommand, motifWmRenameCommand,
-                    motifWmInvokeCommand, motifWmRequestCommand,
-                ],
-                request: request
-            )
+            converted = writeSelectionAtoms(clientCommandSelectionTargets,
+                                            request: request, propertyType: Atom(4))
         case timestampAtom:
             converted = writeSelectionLongs([Int(request.time)], request: request)
         case multiple:
@@ -5225,14 +5237,15 @@ final class WindowManager {
         return (0..<Int(count)).map { UInt32(truncatingIfNeeded: values[$0]) }
     }
 
-    private func writeSelectionAtoms(_ atoms: [Atom], request: XSelectionRequestEvent) -> Bool {
+    private func writeSelectionAtoms(_ atoms: [Atom], request: XSelectionRequestEvent,
+                                     propertyType: Atom) -> Bool {
         let property = request.property == 0 ? request.target : request.property
         return atoms.withUnsafeBufferPointer { buffer in
             XChangeProperty(
-                display, request.requestor, property, Atom(4), 32, 0,
+                display, request.requestor, property, propertyType, 32, 0,
                 buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
                 Int32(buffer.count)
-            ) == 0
+            ) != 0
         }
     }
 
@@ -5243,7 +5256,7 @@ final class WindowManager {
                 display, request.requestor, property, Atom(19), 32, 0,
                 buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
                 Int32(buffer.count)
-            ) == 0
+            ) != 0
         }
     }
 
@@ -5256,19 +5269,36 @@ final class WindowManager {
             var nested = request
             nested.target = target
             nested.property = atoms[cursor + 1]
-            let converted = processSelectionCommand(nested)
+            let converted: Bool
+            if target == targets {
+                converted = writeSelectionAtoms(clientCommandSelectionTargets,
+                                                request: nested, propertyType: Atom(4))
+            } else if target == timestampAtom {
+                converted = writeSelectionLongs([Int(request.time)], request: nested)
+            } else {
+                converted = processSelectionCommand(nested)
+            }
             output.append(target)
             output.append(converted ? nested.property : 0)
             cursor += 2
         }
         let property = request.property == 0 ? request.target : request.property
-        return output.withUnsafeBufferPointer { buffer in
-            XChangeProperty(
-                display, request.requestor, property, Atom(4), 32, 0,
-                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                Int32(buffer.count)
-            ) == 0
-        }
+        var resultRequest = request
+        resultRequest.property = property
+        return writeSelectionAtoms(output, request: resultRequest, propertyType: atomPair)
+    }
+
+    private var clientCommandSelectionTargets: [Atom] {
+        [targets, multiple, timestampAtom]
+            + wsmTransport.supportedTargets.filter {
+                $0 != targets && $0 != multiple && $0 != timestampAtom
+            }
+            + [
+                motifWmDefineCommand, motifWmIncludeCommand,
+                motifWmRemoveCommand, motifWmEnableCommand,
+                motifWmDisableCommand, motifWmRenameCommand,
+                motifWmInvokeCommand, motifWmRequestCommand,
+            ]
     }
 
     private func processSelectionCommand(_ request: XSelectionRequestEvent) -> Bool {
@@ -5317,7 +5347,7 @@ final class WindowManager {
                     display, request.requestor,
                     request.property == 0 ? request.target : request.property,
                     utf8String, 8, 0, buffer.baseAddress, Int32(buffer.count)
-                ) == 0
+                ) != 0
             }
         default:
             return false
@@ -5337,16 +5367,27 @@ final class WindowManager {
             &type, &format, &count, &remaining, &pointer
         )
         defer { if let pointer { XFree(pointer) } }
-        guard status == 0, remaining == 0, format > 0, let pointer else { return nil }
-        return Array(UnsafeBufferPointer(start: pointer, count: Int(count) * Int(format / 8)))
+        guard status == 0, type == request.selection, remaining == 0,
+              format == 8, let pointer else { return nil }
+        return Array(UnsafeBufferPointer(start: pointer, count: Int(count)))
     }
 
     private func readSelectionAtoms(_ request: XSelectionRequestEvent) -> [Atom]? {
-        guard let bytes = readSelectionBytes(request) else { return nil }
-        var decoder = SelectionDecoder(bytes)
-        var atoms: [Atom] = []
-        while let value = decoder.card32() { atoms.append(Atom(value)) }
-        return atoms
+        let property = request.property == 0 ? request.target : request.property
+        var type: Atom = 0
+        var format: Int32 = 0
+        var count: UInt = 0
+        var remaining: UInt = 0
+        var pointer: UnsafeMutablePointer<UInt8>?
+        let status = XGetWindowProperty(
+            display, request.requestor, property, 0, 1 << 16, 1, atomPair,
+            &type, &format, &count, &remaining, &pointer
+        )
+        defer { if let pointer { XFree(pointer) } }
+        guard status == 0, type == atomPair, format == 32, remaining == 0,
+              count.isMultiple(of: 2), let pointer else { return nil }
+        let words = UnsafeRawPointer(pointer).assumingMemoryBound(to: CLong.self)
+        return (0..<Int(count)).map { Atom(truncatingIfNeeded: words[$0]) }
     }
 
     private struct SelectionDecoder {
@@ -5684,9 +5725,12 @@ final class WindowManager {
         screenNumber: Int32?,
         language: String? = nil
     ) -> String {
-        let display = displayName == nil
-            ? XOpenDisplay(nil)
-            : displayName!.withCString { XOpenDisplay($0) }
+        let display: OpaquePointer?
+        if let displayName {
+            display = displayName.withCString { XOpenDisplay($0) }
+        } else {
+            display = XOpenDisplay(nil)
+        }
         guard let display else { return "" }
         defer { XCloseDisplay(display) }
         let serverDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""

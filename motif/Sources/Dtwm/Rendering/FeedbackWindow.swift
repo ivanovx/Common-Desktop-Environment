@@ -40,6 +40,7 @@ final class FeedbackWindow {
         } else {
             XMoveWindow(display, window, Int32(positionX), Int32(positionY))
         }
+        guard window != 0 else { return }
         XMapRaised(display, window)
         render(position: "\(x),\(y)", size: "\(width)x\(height)")
     }
@@ -56,13 +57,12 @@ final class FeedbackWindow {
     }
 
     private func render(position: String, size: String) {
-        guard let surface = cairo_xlib_surface_create(display, window, visual, Int32(width), Int32(height)),
-              cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
-              let context = cairo_create(surface) else { return }
-        defer {
-            cairo_destroy(context)
-            cairo_surface_destroy(surface)
-        }
+        guard let drawing = CairoXlibContext(
+            display: display, drawable: window, visual: visual,
+            width: Int32(width), height: Int32(height)
+        ) else { return }
+        let surface = drawing.surface
+        let context = drawing.context
         cairo_set_source_rgb(context, 0.88, 0.89, 0.90)
         cairo_rectangle(context, 0, 0, Double(width), Double(height))
         cairo_fill(context)
