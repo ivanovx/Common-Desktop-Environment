@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import argparse
 import re
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 C_SOURCE = ROOT / "motif/clients/mwm/WmResParse.c"
@@ -47,28 +49,47 @@ ARG_KIND = {
 
 def get_entries(source: str) -> list[tuple[str, str, str, str]]:
     result = []
+    # This disabled compatibility fragment is not an entry in the active table.
+    source = re.sub(r"#ifdef OLD[\s\S]*?#endif\s*/\* OLD \*/", "", source)
     pattern = re.compile(r'\{"(f\.[^"\\]+)"([\s\S]*?)(ParseWmFunc\w+)\s*\}')
+    table_start = source.index("FunctionTableEntry functionTable[]")
     for match in pattern.finditer(source):
         body = match.group(2)
         parser = match.group(3).removeprefix("ParseWmFunc")
         fields = re.search(r",\s*([\s\S]*?),\s*(CRS_[^,\n]+),", body)
-        prefix = source[max(0, match.start() - 180):match.start()]
-        condition = "conditional" if re.search(r"#if|#ifdef|#ifndef", prefix) and "#endif" not in prefix else "always"
+        active = []
+        for directive in re.findall(r"^\s*#\s*((?:ifn?def|if|else|endif)\b[^\n]*)", source[table_start:match.start()], re.MULTILINE):
+            kind = directive.strip().split()[0]
+            if kind in {"if", "ifdef", "ifndef"}:
+                active.append("#" + directive.strip())
+            elif kind == "else" and active:
+                active[-1] = "#else of " + active[-1]
+            elif kind == "endif" and active:
+                active.pop()
+        condition = " / ".join(active) if active else "always"
         result.append((match.group(1), parser,
                        " ".join(fields.group(1).split()) if fields else "?", condition))
     return result
 
 
 def main() -> None:
+    argument_parser = argparse.ArgumentParser(description=__doc__)
+    argument_parser.add_argument("--check", action="store_true", help="exit nonzero if an active C entry lacks Swift parser/dispatch coverage")
+    arguments = argument_parser.parse_args()
     c_source = C_SOURCE.read_text(encoding="utf-8", errors="replace")
     config = CONFIG_SOURCE.read_text(encoding="utf-8", errors="replace")
     wm = WM_SOURCE.read_text(encoding="utf-8", errors="replace")
     parser_names = set(re.findall(r'case\s+"(f\.[a-z0-9_]+)"', config))
     enum_cases = set(re.findall(r"^\s*case\s+(\w+)", config, re.MULTILINE))
-    execute = wm.split("private func execute(_ action:", 1)[-1]
-    execute_cases = set(re.findall(r"^\s*case\s+\.([A-Za-z0-9_]+)", execute, re.MULTILINE))
+    execute_start = wm.index("private func execute(_ action:")
+    execute_end = wm.find("\n    private func ", execute_start + 1)
+    execute = wm[execute_start:execute_end if execute_end >= 0 else None]
+    execute_cases = set()
+    for case_group in re.findall(r"^\s*case\s+([^\n:]+):", execute, re.MULTILINE):
+        execute_cases.update(re.findall(r"\.([A-Za-z0-9_]+)", case_group))
 
     rows = get_entries(c_source)
+    incomplete = []
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     lines = [
         "# MWM function parity inventory",
@@ -82,11 +103,14 @@ def main() -> None:
     ]
     for name, parser, contexts, condition in rows:
         swift_case = CASE_MAP.get(name, "?")
-        parser_ok = name in parser_names or name in {"f.help", "f.help_mode", "f.marquee_selection", "f.set_context", "f.zz_debug"}
+        unsupported = name in {"f.help", "f.help_mode", "f.marquee_selection", "f.set_context", "f.zz_debug"}
+        parser_ok = name in parser_names
         case_ok = swift_case in enum_cases if swift_case not in {"help", "helpMode", "marqueeSelection", "setContext", "debug"} else False
         execute_ok = swift_case in execute_cases if case_ok else False
-        if name in {"f.help", "f.help_mode", "f.marquee_selection", "f.set_context", "f.zz_debug"}:
+        if unsupported:
             status = "dtwm/WSM unavailable: rejected to `f.nop` with diagnostic"
+        elif name in {"f.separator", "f.title"}:
+            status = "menu-only marker: rendered by PopupMenu, excluded from action dispatch"
         elif parser_ok and case_ok and execute_ok:
             status = "implemented"
         elif parser_ok and case_ok:
@@ -95,9 +119,11 @@ def main() -> None:
             status = "parser mapping missing"
         else:
             status = "not mapped"
+        if status in {"parsed; execution missing", "parser mapping missing", "not mapped"}:
+            incomplete.append(name)
         lines.append(
             f"| `{name}` | `{ARG_KIND.get(parser, parser)}` | `{contexts}` | {condition} | "
-            f"{'yes' if parser_ok else 'no'} | `{swift_case}` / {'yes' if execute_ok else 'no'} | {status} |"
+            f"{'rejects' if unsupported else ('yes' if parser_ok else 'no')} | `{swift_case}` / {'yes' if execute_ok else 'no'} | {status} |"
         )
     lines += [
         "",
@@ -117,6 +143,9 @@ def main() -> None:
     ]
     OUTPUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {OUTPUT.relative_to(ROOT)} ({len(rows)} C table entries)")
+    if arguments.check and incomplete:
+        print("missing Swift support: " + ", ".join(sorted(set(incomplete))), file=sys.stderr)
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

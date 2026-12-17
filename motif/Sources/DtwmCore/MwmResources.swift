@@ -141,6 +141,7 @@ public struct MwmResources: Sendable {
     public var helpDirectory: String?
     /// Retains recognized MWM resources whose rendering/runtime behavior is pending.
     public var additionalResources: [String: String] = [:]
+    public private(set) var diagnostics: [String] = []
 
     public init() {}
 
@@ -160,12 +161,8 @@ public struct MwmResources: Sendable {
         let applications = [("mwm", "Mwm"), ("dtwm", "Dtwm")]
             .filter { applicationIdentity == nil || $0.0 == applicationIdentity }
         for (application, applicationClass) in applications {
-            var names = [application]
+            var names = [applicationName ?? application]
             var classes = [applicationClass]
-            if let applicationName, applicationName != application {
-                names.insert(applicationName, at: 0)
-                classes.insert(applicationClass, at: 0)
-            }
             if let screen {
                 let name = screenName ?? String(screen)
                 names.append(name)
@@ -185,12 +182,8 @@ public struct MwmResources: Sendable {
                 for component in ["client", "icon", "feedback"] {
                     let componentClass = component.prefix(1).uppercased() + component.dropFirst()
                     for (resource, className) in Self.appearanceResources {
-                        var componentNames = [application]
+                        var componentNames = [applicationName ?? application]
                         var componentClasses = [applicationClass]
-                        if let applicationName, applicationName != application {
-                            componentNames.insert(applicationName, at: 0)
-                            componentClasses.insert(applicationClass, at: 0)
-                        }
                         if let screen {
                             componentNames.append(screenName ?? String(screen))
                             componentClasses.append(screenName ?? String(screen))
@@ -302,7 +295,7 @@ public struct MwmResources: Sendable {
         // build of dtwm. Keep them in the database even when this binary has no
         // Swift-side consumer yet, so resource matching and -xrm precedence
         // remain compatible and callers can inspect them through value(_:).
-        "geometry", "subpanelDecoration", "subpanelResources", "image",
+        "geometry", "subpanelDecoration", "subpanelResources", "image", "imageType",
         "imageBackground", "imageForeground", "colorSetId",
     ]
 
@@ -331,19 +324,32 @@ public struct MwmResources: Sendable {
         let flag = Self.parseBoolean(lower)
         let number = Int(value)
 
-        func set(_ target: inout Bool) { if let flag { target = flag } }
+        func invalid(_ expected: String) {
+            diagnostics.append("resource '\(name)' has invalid value '\(rawValue)'; expected \(expected)")
+        }
+        func set(_ target: inout Bool) {
+            guard let flag else { invalid("a boolean") ; return }
+            target = flag
+        }
         func set(_ target: inout Int, minimum: Int = 0) {
-            if let number { target = max(minimum, number) }
+            guard let number, number >= minimum else {
+                invalid("an integer >= \(minimum)")
+                return
+            }
+            target = number
         }
 
         switch name {
         case "keyboardfocuspolicy":
             if let policy = FocusPolicy(rawValue: lower) { keyboardFocusPolicy = policy }
+            else { invalid("explicit or pointer") }
         case "colormapfocuspolicy":
             if let policy = ColormapPolicy(rawValue: lower) {
                 colormapFocusPolicy = policy
             } else if lower == "explicit" {
                 colormapFocusPolicy = .keyboard
+            } else {
+                invalid("explicit, keyboard, or pointer")
             }
         case "autokeyfocus": set(&autoKeyFocus)
         case "deiconifykeyfocus": set(&deiconifyKeyFocus)
@@ -367,6 +373,10 @@ public struct MwmResources: Sendable {
                 showFeedback = true
             } else if lower == "none" {
                 showFeedback = false
+            } else if lower.split(whereSeparator: { $0.isWhitespace }).contains(where: {
+                !["behavior", "move", "resize", "kill", "quit", "restart", "workspace", "all", "none"].contains($0)
+            }) {
+                invalid("a feedback policy list")
             }
         case "limitresize": set(&limitResize)
         case "resizecursors": set(&resizeCursors)
@@ -382,7 +392,13 @@ public struct MwmResources: Sendable {
         case "keybindings": keyBindings = value
         case "buttonbindings": buttonBindings = value
         case "bitmapdirectory": bitmapDirectory = Self.expandPath(value)
-        case "iconplacement": iconPlacement = lower
+        case "iconplacement":
+            let tokens = lower.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            let valid = Set(["left", "right", "top", "bottom", "tight"])
+            let axes = tokens.filter { ["left", "right", "top", "bottom"].contains($0) }
+            let invalidTokens = tokens.filter { !valid.contains($0) }
+            if !invalidTokens.isEmpty { invalid("icon placement tokens left/right/top/bottom/tight") }
+            iconPlacement = axes.isEmpty ? "left bottom" : lower
         case "iconplacementmargin": set(&iconPlacementMargin)
         case "movethreshold": set(&moveThreshold)
         case "doubleclicktime": set(&doubleClickTime)
@@ -399,9 +415,17 @@ public struct MwmResources: Sendable {
         case "frameborderwidth": set(&frameBorderWidth)
         case "resizeborderwidth": set(&resizeBorderWidth)
         case "feedbackgeometry": feedbackGeometry = value
-        case "clientdecoration": clientDecoration = lower
-        case "clientfunctions": clientFunctions = lower
-        case "maximumclientsize": maximumClientSize = Self.parseSize(value)
+        case "clientdecoration":
+            let invalidTokens = MotifWindowPolicy.invalidResourcePolicyTokens(value, decorations: true)
+            if !invalidTokens.isEmpty { invalid("decoration names all/none/title/menu/minimize/maximize/border/resize") }
+            clientDecoration = lower
+        case "clientfunctions":
+            let invalidTokens = MotifWindowPolicy.invalidResourcePolicyTokens(value, decorations: false)
+            if !invalidTokens.isEmpty { invalid("function names all/none/move/resize/minimize/maximize/close") }
+            clientFunctions = lower
+        case "maximumclientsize":
+            if let size = Self.parseSize(value) { maximumClientSize = size }
+            else { invalid("<width>x<height>, vertical, or horizontal") }
         case "useclienticon": set(&useClientIcon)
         case "iconimage": clientIconImage = value
         case "iconimagebackground": iconImageBackground = value
@@ -412,9 +436,15 @@ public struct MwmResources: Sendable {
         case "matteforeground": matteForeground = value
         case "mattetopshadowcolor": matteTopShadowColor = value
         case "mattebottomshadowcolor": matteBottomShadowColor = value
-        case "maximummaximumsize": maximumMaximumSize = Self.parseSize(value)
-        case "iconimageminimum": iconImageMinimum = Self.parseSize(value)
-        case "iconimagemaximum": iconImageMaximum = Self.parseSize(value)
+        case "maximummaximumsize":
+            if let size = Self.parseSize(value) { maximumMaximumSize = size }
+            else { invalid("<width>x<height>, vertical, or horizontal") }
+        case "iconimageminimum":
+            if let size = Self.parseSize(value) { iconImageMinimum = size }
+            else { invalid("<width>x<height>") }
+        case "iconimagemaximum":
+            if let size = Self.parseSize(value) { iconImageMaximum = size }
+            else { invalid("<width>x<height>") }
         case "screens", "screenlist":
             screenNames = Dictionary(
                 uniqueKeysWithValues: value
@@ -431,6 +461,7 @@ public struct MwmResources: Sendable {
         case "iconexternalshadowwidth": set(&iconExternalShadowWidth)
         case "framestyle":
             if let style = FrameStyle(rawValue: lower) { frameStyle = style }
+            else { invalid("recessed or slab") }
         case "icondecoration": iconDecoration = lower
         case "iconboxgeometry": iconBoxGeometry = value
         case "iconboxlayout": iconBoxLayout = value
@@ -446,22 +477,25 @@ public struct MwmResources: Sendable {
         case "sessionclientdb": sessionClientDatabase = Self.expandPath(value)
         case "shownames":
             if let names = ShowNames(rawValue: lower) { showNames = names }
+            else { invalid("none, all, or title") }
         case "usefrontpanel": set(&useFrontPanel)
         case "usewindowoutline": set(&useWindowOutline)
         case "dtlite", "usedtlite": set(&dtLite)
         case "absentmapbehavior":
             if let behavior = AbsentMapBehavior(rawValue: lower) { absentMapBehavior = behavior }
+            else { invalid("add, move, or ignore") }
         case "ignorewmsavehints": set(&ignoreWMSaveHints)
         case "initialworkspace": initialWorkspace = value
         case "mattewidth": set(&matteWidth)
         case "usepposition":
             if ["on", "off", "nonzero"].contains(lower) { usePPosition = lower }
+            else { invalid("on, off, or nonzero") }
         case "workspacecount": set(&workspaceCount, minimum: 1)
         case "workspacelist":
             workspaceList = value.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
         case "helpdirectory": helpDirectory = Self.expandPath(value)
         case "geometry", "subpaneldecoration", "subpanelresources", "image",
-             "imagebackground", "imageforeground", "colorsetid":
+             "imagetype", "imagebackground", "imageforeground", "colorsetid":
             additionalResources[name] = value
         case "background": appearanceBackground = value
         case "foreground": appearanceForeground = value
@@ -493,9 +527,15 @@ public struct MwmResources: Sendable {
     }
 
     private static func parseSize(_ value: String) -> (width: Int, height: Int)? {
-        let values = value.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-        guard values.count >= 2 else { return nil }
-        return (max(1, values[0]), max(1, values[1]))
+        let lower = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower == "vertical" { return (0, 65_535) }
+        if lower == "horizontal" { return (65_535, 0) }
+        guard let match = lower.range(of: #"^\s*([0-9]+)\s*x\s*([0-9]+)\s*$"#, options: .regularExpression) else {
+            return nil
+        }
+        let parts = lower[match].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return (parts[0], parts[1])
     }
 
     private static func expandPath(_ value: String) -> String {

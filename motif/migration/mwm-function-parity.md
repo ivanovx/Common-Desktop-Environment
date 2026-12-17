@@ -6,64 +6,64 @@ The C table contains conditional WSM/PANELIST/QATS entries; the condition column
 
 | C function | C argument parser | C context policy | C variant | Swift parser | Swift action/dispatch | Status |
 |---|---|---|---|---|---|---|
-| `f.action` | `action descriptor` | `0` | conditional | yes | `desktopAction` / yes | implemented |
-| `f.action` | `string/shell` | `0` | conditional | yes | `desktopAction` / yes | implemented |
+| `f.action` | `action descriptor` | `0` | #ifdef WSM / #ifdef PANELIST | yes | `desktopAction` / yes | implemented |
+| `f.action` | `string/shell` | `0` | #ifdef WSM / #else of #ifdef PANELIST | yes | `desktopAction` / yes | implemented |
 | `f.beep` | `none` | `0` | always | yes | `beep` / yes | implemented |
-| `f.cci` | `CCI entries` | `0` | always | yes | `cci` / yes | implemented |
+| `f.cci` | `CCI entries` | `0` | #if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL)) | yes | `cci` / yes | implemented |
 | `f.circle_down` | `optional string/group` | `F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON` | always | yes | `circleDown` / yes | implemented |
 | `f.circle_up` | `optional string/group` | `F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON` | always | yes | `circleUp` / yes | implemented |
-| `f.create_workspace` | `none` | `0` | conditional | yes | `createWorkspace` / yes | implemented |
-| `f.delete_workspace` | `none` | `0` | conditional | yes | `deleteWorkspace` / yes | implemented |
+| `f.create_workspace` | `none` | `0` | #ifdef WSM | yes | `createWorkspace` / yes | implemented |
+| `f.delete_workspace` | `none` | `0` | #ifdef WSM | yes | `deleteWorkspace` / yes | implemented |
 | `f.exec` | `string/shell` | `0` | always | yes | `exec` / yes | implemented |
 | `f.focus_color` | `none` | `F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON` | always | yes | `focusColor` / yes | implemented |
 | `f.focus_key` | `none` | `F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON` | always | yes | `focusKey` / yes | implemented |
-| `f.goto_workspace` | `string/shell` | `0` | conditional | yes | `goToWorkspace` / yes | implemented |
-| `f.help` | `string/shell` | `0` | always | yes | `help` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
-| `f.help_mode` | `none` | `0` | always | yes | `helpMode` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
-| `f.invoke_command` | `string/shell` | `0` | always | yes | `invokeCommand` / yes | implemented |
+| `f.goto_workspace` | `string/shell` | `0` | #ifdef WSM | yes | `goToWorkspace` / yes | implemented |
+| `f.help` | `string/shell` | `0` | #ifdef WSM | rejects | `help` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
+| `f.help_mode` | `none` | `0` | #ifdef WSM | rejects | `helpMode` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
+| `f.invoke_command` | `string/shell` | `0` | #if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL)) | yes | `invokeCommand` / yes | implemented |
 | `f.kill` | `none` | `F_CONTEXT_ROOT` | always | yes | `kill` / yes | implemented |
 | `f.lower` | `optional string` | `F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON` | always | yes | `lower` / yes | implemented |
-| `f.marquee_selection` | `none` | `F_CONTEXT_WINDOW|F_CONTEXT_ICON|F_SUBCONTEXT_IB_IICON` | conditional | yes | `marqueeSelection` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
+| `f.marquee_selection` | `none` | `F_CONTEXT_WINDOW|F_CONTEXT_ICON|F_SUBCONTEXT_IB_IICON` | #ifdef WSM | rejects | `marqueeSelection` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
 | `f.maximize` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_MAXIMIZE| F_SUBCONTEXT_IB_WICON` | always | yes | `maximize` / yes | implemented |
 | `f.menu` | `string/shell` | `0` | always | yes | `menu` / yes | implemented |
 | `f.minimize` | `none` | `F_CONTEXT_ICON|F_CONTEXT_ROOT|F_SUBCONTEXT_IB_IICON` | always | yes | `minimize` / yes | implemented |
 | `f.move` | `none` | `F_CONTEXT_ROOT` | always | yes | `move` / yes | implemented |
 | `f.next_cmap` | `none` | `0` | always | yes | `nextColormap` / yes | implemented |
 | `f.next_key` | `optional string/group` | `0` | always | yes | `nextKey` / yes | implemented |
-| `f.next_workspace` | `none` | `0` | conditional | yes | `nextWorkspace` / yes | implemented |
+| `f.next_workspace` | `none` | `0` | #ifdef WSM | yes | `nextWorkspace` / yes | implemented |
 | `f.nop` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_ICON|F_CONTEXT_WINDOW| F_SUBCONTEXT_IB_WICON | F_SUBCONTEXT_IB_IICON` | always | yes | `nop` / yes | implemented |
 | `f.normalize` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_NORMAL|F_SUBCONTEXT_IB_WICON` | always | yes | `normalize` / yes | implemented |
-| `f.normalize_and_raise` | `optional string` | `F_CONTEXT_ROOT|F_CONTEXT_NORMAL` | conditional | yes | `normalizeAndRaise` / yes | implemented |
-| `f.normalize_and_raise` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_NORMAL` | always | yes | `normalizeAndRaise` / yes | implemented |
-| `f.occupy_all` | `none` | `F_CONTEXT_ICONBOX|F_CONTEXT_ROOT` | always | yes | `occupyAllWorkspaces` / yes | implemented |
+| `f.normalize_and_raise` | `optional string` | `F_CONTEXT_ROOT|F_CONTEXT_NORMAL` | #ifdef PANELIST | yes | `normalizeAndRaise` / yes | implemented |
+| `f.normalize_and_raise` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_NORMAL` | #else of #ifdef PANELIST | yes | `normalizeAndRaise` / yes | implemented |
+| `f.occupy_all` | `none` | `F_CONTEXT_ICONBOX|F_CONTEXT_ROOT` | #ifdef WSM | yes | `occupyAllWorkspaces` / yes | implemented |
 | `f.pack_icons` | `none` | `0` | always | yes | `packIcons` / yes | implemented |
 | `f.pass_keys` | `none` | `0` | always | yes | `passKeys` / yes | implemented |
-| `f.post_rmenu` | `none` | `0` | conditional | yes | `postRootMenu` / yes | implemented |
+| `f.post_rmenu` | `none` | `0` | #if ((!defined(WSM)) || defined(MWM_QATS_PROTOCOL)) | yes | `postRootMenu` / yes | implemented |
 | `f.post_wmenu` | `none` | `0` | always | yes | `postWindowMenu` / yes | implemented |
 | `f.prev_cmap` | `none` | `0` | always | yes | `previousColormap` / yes | implemented |
 | `f.prev_key` | `optional string/group` | `0` | always | yes | `previousKey` / yes | implemented |
-| `f.prev_workspace` | `none` | `0` | conditional | yes | `previousWorkspace` / yes | implemented |
+| `f.prev_workspace` | `none` | `0` | #ifdef WSM | yes | `previousWorkspace` / yes | implemented |
 | `f.quit_mwm` | `none` | `F_CONTEXT_ICON|F_CONTEXT_WINDOW` | always | yes | `quit` / yes | implemented |
 | `f.raise` | `optional string` | `F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON` | always | yes | `raise` / yes | implemented |
 | `f.raise_lower` | `none` | `F_CONTEXT_ROOT | F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON` | always | yes | `raiseLower` / yes | implemented |
 | `f.refresh` | `none` | `0` | always | yes | `refresh` / yes | implemented |
 | `f.refresh_win` | `none` | `F_CONTEXT_ICON|F_CONTEXT_ROOT` | always | yes | `refreshWindow` / yes | implemented |
-| `f.remove` | `none` | `F_CONTEXT_ROOT` | conditional | yes | `removeFromWorkspace` / yes | implemented |
+| `f.remove` | `none` | `F_CONTEXT_ROOT` | #ifdef WSM | yes | `removeFromWorkspace` / yes | implemented |
 | `f.resize` | `none` | `F_CONTEXT_ICON|F_CONTEXT_ROOT| F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON` | always | yes | `resize` / yes | implemented |
-| `f.restart` | `string/shell` | `F_CONTEXT_ICON|F_CONTEXT_WINDOW` | conditional | yes | `restart` / yes | implemented |
-| `f.restart` | `none` | `F_CONTEXT_ICON|F_CONTEXT_WINDOW` | conditional | yes | `restart` / yes | implemented |
+| `f.restart` | `string/shell` | `F_CONTEXT_ICON|F_CONTEXT_WINDOW` | #ifdef WSM | yes | `restart` / yes | implemented |
+| `f.restart` | `none` | `F_CONTEXT_ICON|F_CONTEXT_WINDOW` | #else of #ifdef WSM | yes | `restart` / yes | implemented |
 | `f.restore` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_NORMAL|F_SUBCONTEXT_IB_WICON` | always | yes | `restore` / yes | implemented |
-| `f.restore_and_raise` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_NORMAL` | always | yes | `restoreAndRaise` / no | parsed; execution missing |
+| `f.restore_and_raise` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_NORMAL` | always | yes | `restoreAndRaise` / yes | implemented |
 | `f.screen` | `string/shell` | `0` | always | yes | `screen` / yes | implemented |
 | `f.send_msg` | `unsigned numeric` | `F_CONTEXT_ROOT` | always | yes | `sendMessage` / yes | implemented |
-| `f.separator` | `none` | `0` | always | yes | `separator` / yes | implemented |
+| `f.separator` | `none` | `0` | always | yes | `separator` / yes | menu-only marker: rendered by PopupMenu, excluded from action dispatch |
 | `f.set_behavior` | `none` | `0` | always | yes | `setBehavior` / yes | implemented |
-| `f.set_context` | `unsigned numeric` | `0` | conditional | yes | `setContext` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
-| `f.title` | `none` | `0` | always | yes | `title` / no | parsed; execution missing |
-| `f.toggle_frontpanel` | `none` | `0` | always | yes | `toggleFrontPanel` / yes | implemented |
-| `f.version` | `none` | `0` | conditional | yes | `version` / yes | implemented |
-| `f.workspace_presence` | `none` | `F_CONTEXT_ICON|F_CONTEXT_ROOT|F_CONTEXT_ICONBOX| F_SUBCONTEXT_IB_IICON|F_SUBCONTEXT_IB_WICON, #endif /* OLD */ {"f.workspace_presence", F_CONTEXT_ROOT|F_CONTEXT_ICONBOX| F_SUBCONTEXT_IB_WICON` | always | yes | `workspacePresence` / yes | implemented |
-| `f.zz_debug` | `string/shell` | `0` | always | yes | `debug` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
+| `f.set_context` | `unsigned numeric` | `0` | #ifdef WSM | rejects | `setContext` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
+| `f.title` | `none` | `0` | always | yes | `title` / yes | menu-only marker: rendered by PopupMenu, excluded from action dispatch |
+| `f.toggle_frontpanel` | `none` | `0` | #if defined(PANELIST) | yes | `toggleFrontPanel` / yes | implemented |
+| `f.version` | `none` | `0` | #if defined(PANELIST) | yes | `version` / yes | implemented |
+| `f.workspace_presence` | `none` | `F_CONTEXT_ROOT|F_CONTEXT_ICONBOX| F_SUBCONTEXT_IB_WICON` | #ifdef WSM | yes | `workspacePresence` / yes | implemented |
+| `f.zz_debug` | `string/shell` | `0` | #if defined(DEBUG) && defined(WSM) | rejects | `debug` / no | dtwm/WSM unavailable: rejected to `f.nop` with diagnostic |
 
 ## Shell command handling
 

@@ -56,7 +56,7 @@ public enum MwmAction: Hashable, Sendable {
     case occupyAllWorkspaces
     case removeFromWorkspace
     case kill
-    case lower
+    case lower(String?)
     case maximize
     case menu(String)
     case minimize
@@ -68,14 +68,14 @@ public enum MwmAction: Hashable, Sendable {
     case exitSession
     case lockDisplay
     case normalize
-    case normalizeAndRaise
+    case normalizeAndRaise(String?)
     case postWindowMenu
     case postRootMenu
     case previousColormap
     case previousKey(MwmWindowGroup)
     case previousWorkspace
     case quit
-    case raise
+    case raise(String?)
     case raiseLower
     case refresh
     case refreshWindow
@@ -280,7 +280,7 @@ public struct MwmConfiguration: Sendable {
     public static func load(
         userFile: URL? = nil,
         systemFile: URL? = nil,
-        implementation: MwmImplementation = .dtwm
+        implementation: MwmImplementation = .mwm
     ) throws -> MwmConfiguration {
         var configuration = builtin
         for file in [systemFile, userFile].compactMap({ $0 }) {
@@ -614,6 +614,9 @@ public struct MwmConfiguration: Sendable {
             } else if let start = argumentStart {
                 argument = String(line[start...]).trimmingCharacters(in: .whitespaces)
             }
+        } else if ["f.lower", "f.raise", "f.normalize_and_raise"].contains(name),
+                  let start = argumentStart {
+            argument = String(line[start...]).trimmingCharacters(in: .whitespaces)
         } else if ["f.cci", "f.next_key", "f.prev_key"].contains(name), !rest.isEmpty {
             argument = rest.map(\.text).joined(separator: " ")
         } else if let first = rest.first {
@@ -896,7 +899,6 @@ public struct MwmConfiguration: Sendable {
     }
 
     private static func action(name: String, argument: String?) -> MwmAction {
-        let flags = argument?.lowercased() ?? ""
         switch name {
         case "f.beep": return .beep
         case "f.circle_down": return .circleDown(parseGroup(argument))
@@ -917,7 +919,7 @@ public struct MwmConfiguration: Sendable {
         case "f.delete_workspace": return .deleteWorkspace(argument ?? "")
         case "f.change_workspace_title": return .changeWorkspaceTitle(argument ?? "")
         case "f.kill": return .kill
-        case "f.lower": return .lower
+        case "f.lower": return .lower(argument)
         case "f.maximize": return .maximize
         case "f.menu": return .menu(argument ?? "")
         case "f.minimize": return .minimize
@@ -930,7 +932,7 @@ public struct MwmConfiguration: Sendable {
         case "f.nop": return .nop
         case "f.occupy_all": return .occupyAllWorkspaces
         case "f.normalize": return .normalize
-        case "f.normalize_and_raise": return .normalizeAndRaise
+        case "f.normalize_and_raise": return .normalizeAndRaise(argument)
         case "f.post_wmenu": return .postWindowMenu
         case "f.post_rmenu": return .postRootMenu
         case "f.pack_icons": return .packIcons
@@ -945,7 +947,7 @@ public struct MwmConfiguration: Sendable {
         case "f.prev_key": return .previousKey(parseGroup(argument))
         case "f.prev_workspace": return .previousWorkspace
         case "f.quit_mwm": return .quit
-        case "f.raise": return .raise
+        case "f.raise": return .raise(argument)
         case "f.raise_lower": return .raiseLower
         case "f.refresh": return .refresh
         case "f.refresh_win": return .refreshWindow
@@ -1197,7 +1199,7 @@ public struct MwmConfiguration: Sendable {
         while index < input.count {
             let line = input[index]
             index += 1
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let lower = trimmed.lowercased()
             let isInclude = lower == "include" || lower.hasPrefix("include ") || lower.hasPrefix("include\t")
             guard blockDepth == 0, isInclude else {

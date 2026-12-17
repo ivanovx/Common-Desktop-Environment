@@ -27,6 +27,10 @@ public struct ResourceDatabase: Sendable {
         }
     }
 
+    public mutating func merge(_ other: ResourceDatabase) {
+        entries.append(contentsOf: other.entries)
+    }
+
     /// `names` and `classes` must have the same length; the last element of each is the resource.
     public func value(names: [String], classes: [String]) -> String? {
         guard names.count == classes.count, !names.isEmpty else { return nil }

@@ -380,27 +380,20 @@ final class WindowManager {
         commandLineResourceDatabase = ResourceDatabase(commandLineResources)
         let environment = ProcessInfo.processInfo.environment
         var preliminaryResources = MwmResources()
-        let preliminaryDatabase = Self.openedResourceDatabase(
+        let preliminaryDatabaseText = Self.openedResourceDatabase(
             displayName: displayName,
             applicationIdentity: self.applicationIdentity
         )
+        var preliminaryDatabase = ResourceDatabase(preliminaryDatabaseText)
+        preliminaryDatabase.merge(commandLineResources)
+        preliminaryResources.merge(environment: environment)
         preliminaryResources.merge(
-            ResourceDatabase(preliminaryDatabase),
+            preliminaryDatabase,
             screen: Int(screenNumber ?? 0),
             screenName: screenName,
             applicationName: applicationName,
             applicationIdentity: self.applicationIdentity
         )
-        preliminaryResources.merge(environment: environment)
-        if !commandLineResources.isEmpty {
-            preliminaryResources.merge(
-                ResourceDatabase(commandLineResources),
-                screen: Int(screenNumber ?? 0),
-                screenName: screenName,
-                applicationName: applicationName,
-                applicationIdentity: self.applicationIdentity
-            )
-        }
         let userFile = (preliminaryResources.configFile
             ?? environment["MWMRC"]
             ?? environment["HOME"].map { "\($0)/.mwmrc" })
@@ -528,29 +521,18 @@ final class WindowManager {
         netWmStrutPartial = XInternAtom(display, "_NET_WM_STRUT_PARTIAL", 0)
         netWorkarea = XInternAtom(display, "_NET_WORKAREA", 0)
         wsmTransport = WsmSelectionTransport(display: display, screen: screen, root: root)
-        resourceDatabase = preliminaryDatabase
-        resources.merge(
-            ResourceDatabase(resourceDatabase),
-            applicationName: applicationName,
-            applicationIdentity: self.applicationIdentity
-        )
+        resourceDatabase = preliminaryDatabaseText
+        var effectiveResourceDatabase = ResourceDatabase(resourceDatabase)
+        effectiveResourceDatabase.merge(commandLineResources)
+        resources = MwmResources()
         resources.merge(environment: ProcessInfo.processInfo.environment)
         resources.merge(
-            ResourceDatabase(resourceDatabase),
+            effectiveResourceDatabase,
             screen: Int(screen),
-            screenName: screenName ?? resources.screenNames[Int(screen)],
+            screenName: screenName ?? preliminaryResources.screenNames[Int(screen)],
             applicationName: applicationName,
             applicationIdentity: self.applicationIdentity
         )
-        if !commandLineResources.isEmpty {
-            resources.merge(
-                ResourceDatabase(commandLineResources),
-                screen: Int(screen),
-                screenName: screenName ?? resources.screenNames[Int(screen)],
-                applicationName: applicationName,
-                applicationIdentity: self.applicationIdentity
-            )
-        }
         if resources.dtLite {
             let binDirectory = ProcessInfo.processInfo.environment["DT_BIN"] ?? "/usr/dt/bin"
             if FileManager.default.fileExists(atPath: binDirectory) {
@@ -1341,7 +1323,11 @@ final class WindowManager {
         let context = frameContext(for: event, managed: managed)
         if let binding = configuredButtonBinding(for: event, context: context) {
             execute(binding.action, for: managed, timestamp: event.time)
-            if binding.action != .raise || event.button != 1 { return }
+            if case .raise = binding.action, event.button == 1 {
+                // Continue into the built-in title-bar click handling after raise.
+            } else {
+                return
+            }
         }
         if beginConfiguredButtonAction(event, context: context, managed: managed) {
             return
@@ -3195,17 +3181,12 @@ final class WindowManager {
             if let resName = hints.res_name { XFree(resName) }
             if let resClass = hints.res_class { XFree(resClass) }
         }
-        var clientResources = resources.forClient(
-            database: ResourceDatabase(resourceDatabase),
-            instance: instance,
-            className: className,
-            screen: Int(screen),
-            screenName: resources.screenNames[Int(screen)],
-            applicationName: applicationName,
-            applicationIdentity: applicationIdentity
-        )
+        var effectiveDatabase = ResourceDatabase(resourceDatabase)
+        effectiveDatabase.merge(commandLineResourceDatabase)
+        var clientResources = MwmResources()
+        clientResources.merge(environment: ProcessInfo.processInfo.environment)
         clientResources.merge(
-            commandLineResourceDatabase,
+            effectiveDatabase,
             screen: Int(screen),
             screenName: resources.screenNames[Int(screen)],
             client: (instance, className),
@@ -3802,10 +3783,14 @@ final class WindowManager {
                 updateVisibility(managed)
                 reconcileActiveWindow()
             }
-        case .lower:
-            if let managed { lowerTransientFamily(managed) }
-        case .raise:
-            if let managed { raiseTransientFamily(managed) }
+        case .lower(let argument):
+            if let target = functionWindowTarget(argument, fallback: managed) {
+                lowerTransientFamily(target)
+            }
+        case .raise(let argument):
+            if let target = functionWindowTarget(argument, fallback: managed) {
+                raiseTransientFamily(target)
+            }
         case .raiseLower:
             if let managed {
                 var rootReturn: Window = 0
@@ -3835,19 +3820,24 @@ final class WindowManager {
             if let managed { maximize(managed) }
         case .normalize:
             if let managed { restore(managed) }
-        case .normalizeAndRaise, .restoreAndRaise:
+        case .normalizeAndRaise(let argument):
+            if let target = functionWindowTarget(argument, fallback: managed) {
+                restore(target)
+                activate(target, timestamp: timestamp)
+            }
+        case .restoreAndRaise:
             if let managed {
                 restore(managed)
                 activate(managed, timestamp: timestamp)
             }
         case .circleDown(let group):
-            cycleFocus(backward: false, timestamp: timestamp, group: group)
+            circleWindows(down: true, group: group)
         case .circleUp(let group):
-            cycleFocus(backward: true, timestamp: timestamp, group: group)
+            circleWindows(down: false, group: group)
         case .beep:
             XBell(display, 0)
         case .refresh:
-            XClearArea(display, root, 0, 0, 0, 0, 1)
+            refreshWorkspaceWindows()
         case .refreshWindow:
             if let managed {
                 XClearArea(display, managed.client, 0, 0, 0, 0, 1)
@@ -4144,7 +4134,6 @@ final class WindowManager {
                 || (group.contains(.transient) && hasTransientFlag)
             return isVisible(candidate)
                 && canReceiveFocus(candidate)
-                && !candidate.minimized
                 && isInRequestedGroup
         }
         guard !candidates.isEmpty else { return }
@@ -4156,6 +4145,70 @@ final class WindowManager {
             next = backward ? candidates.count - 1 : 0
         }
         activate(candidates[next], timestamp: timestamp)
+    }
+
+    private func circleWindows(down: Bool, group: MwmWindowGroup) {
+        var stack: [(managed: ManagedWindow, window: Window, geometry: FrameRect, isFrame: Bool)] = []
+        for candidate in windowOrder.compactMap({ windows[$0] }) {
+            guard isVisible(candidate) else { continue }
+            let hasTransient = candidate.transientFor != nil || windows.values.contains {
+                $0.transientFor == candidate.client
+            }
+            let target: Window
+            let isFrame: Bool
+            if candidate.minimized {
+                guard group.contains(.icon), let icon = candidate.icon else { continue }
+                target = icon.window
+                isFrame = false
+            } else {
+                guard group.contains(.window) || (group.contains(.transient) && hasTransient) else { continue }
+                target = candidate.frame
+                isFrame = true
+            }
+            var geometry = FrameRect(x: 0, y: 0, width: 0, height: 0)
+            var geometryRoot: Window = 0
+            var x: Int32 = 0
+            var y: Int32 = 0
+            var width: UInt32 = 0
+            var height: UInt32 = 0
+            var border: UInt32 = 0
+            var depth: UInt32 = 0
+            guard XGetGeometry(display, target, &geometryRoot, &x, &y, &width, &height, &border, &depth) != 0 else {
+                continue
+            }
+            var rootX: Int32 = 0
+            var rootY: Int32 = 0
+            var child: Window = 0
+            _ = XTranslateCoordinates(display, target, root, 0, 0, &rootX, &rootY, &child)
+            geometry = FrameRect(x: Int(rootX), y: Int(rootY), width: Int(width), height: Int(height))
+            stack.append((candidate, target, geometry, isFrame))
+        }
+        guard stack.count > 1 else { return }
+        func overlaps(_ lhs: FrameRect, _ rhs: FrameRect) -> Bool {
+            let a = lhs
+            let b = rhs
+            return a.x < b.x + b.width && b.x < a.x + a.width
+                && a.y < b.y + b.height && b.y < a.y + a.height
+        }
+        if down {
+            for index in stack.indices.reversed() {
+                let candidate = stack[index]
+                if stack[..<index].contains(where: { overlaps(candidate.geometry, $0.geometry) }) {
+                    if candidate.isFrame { lowerTransientFamily(candidate.managed) }
+                    else { XLowerWindow(display, candidate.window); publishClientStackingList() }
+                    return
+                }
+            }
+        } else {
+            for index in stack.indices {
+                let candidate = stack[index]
+                if stack.dropFirst(index + 1).contains(where: { overlaps(candidate.geometry, $0.geometry) }) {
+                    if candidate.isFrame { raiseTransientFamily(candidate.managed) }
+                    else { XRaiseWindow(display, candidate.window); publishClientStackingList() }
+                    return
+                }
+            }
+        }
     }
 
     private func handleFocusOut(_ event: XFocusChangeEvent) {
@@ -5138,6 +5191,41 @@ final class WindowManager {
         }
     }
 
+    private func functionWindowTarget(
+        _ specification: String?,
+        fallback: ManagedWindow?
+    ) -> ManagedWindow? {
+        guard let specification else { return fallback }
+        let value = specification.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty || value == "within" || value == "freeFamily" { return fallback }
+        guard value.hasPrefix("-client") else {
+            report("unsupported f.raise/f.lower client selector: \(value)")
+            return nil
+        }
+        let query = value.dropFirst("-client".count)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        guard !query.isEmpty,
+              let match = windows.values.first(where: {
+                  $0.title.localizedCaseInsensitiveCompare(query) == .orderedSame
+                    || $0.title.localizedCaseInsensitiveContains(query)
+              }) else {
+            report("f.raise/f.lower could not find client '\(query)'")
+            return nil
+        }
+        return match
+    }
+
+    private func refreshWorkspaceWindows() {
+        XClearArea(display, root, 0, 0, 0, 0, 1)
+        for managed in windows.values where isVisible(managed) && !managed.minimized {
+            XClearArea(display, managed.client, 0, 0, 0, 0, 1)
+            draw(managed)
+        }
+        for managed in windows.values { managed.icon?.render(active: managed.active) }
+        for box in iconBoxes.values { box.render() }
+    }
+
     private func beginInteractiveConfiguration(_ managed: ManagedWindow, resize: Bool) {
         guard resize ? managed.policy.canResize : managed.policy.canMove else { return }
         var rootWindow: Window = 0
@@ -5245,31 +5333,15 @@ final class WindowManager {
             : displayName!.withCString { XOpenDisplay($0) }
         guard let display else { return "" }
         defer { XCloseDisplay(display) }
-        let environment = ProcessInfo.processInfo.environment
         let serverDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""
-        var databases: [String] = []
-
-        func appendFile(_ path: String?) {
-            guard let path, let contents = try? String(contentsOfFile: path, encoding: .utf8) else { return }
-            databases.append(contents)
-        }
-
-        let applicationClass = applicationIdentity == "mwm" ? "Mwm" : "Dtwm"
-        if let applicationResourceDirectory = environment["XAPPLRESDIR"] {
-            appendFile(URL(fileURLWithPath: applicationResourceDirectory)
-                .appendingPathComponent(applicationClass).path)
-        }
-        for directory in ["/usr/share/X11/app-defaults", "/usr/lib/X11/app-defaults"] {
-            let path = URL(fileURLWithPath: directory).appendingPathComponent(applicationClass).path
-            appendFile(path)
-        }
-        if serverDatabase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           let home = environment["HOME"] {
-            appendFile(URL(fileURLWithPath: home).appendingPathComponent(".Xdefaults").path)
-        }
-        if !serverDatabase.isEmpty { databases.append(serverDatabase) }
-        appendFile(environment["XENVIRONMENT"])
-        return databases.joined(separator: "\n")
+        return MwmResourceSourceLoader.load(
+            applicationIdentity: applicationIdentity,
+            serverDatabase: serverDatabase,
+            hostName: displayName.flatMap { name in
+                let host = name.split(separator: ":", maxSplits: 1).first.map(String.init) ?? ""
+                return host.isEmpty || host == "unix" ? nil : host
+            } ?? ProcessInfo.processInfo.hostName
+        )
     }
 
     private func report(_ message: String) {

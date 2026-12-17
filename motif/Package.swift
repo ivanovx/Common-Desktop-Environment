@@ -39,6 +39,7 @@ let package = Package(
             providers: [.apt(["libsm-dev"])]
         ),
         .target(name: "CSMBridge", dependencies: ["CSM"]),
+        .target(name: "CEXrm", dependencies: ["CX11"]),
         .systemLibrary(
             name: "CICE",
             pkgConfig: "ice",
@@ -66,6 +67,6 @@ let package = Package(
                 .product(name: "DtPanelCore", package: "dtpanel-swift"),
             ]
         ),
-        .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore"]),
+        .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CEXrm"]),
     ]
 )
