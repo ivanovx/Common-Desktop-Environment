@@ -16,9 +16,6 @@ Swift версията вече има базова X11 рамка за проз
 - [ ] Сега част от Xt опциите само се консумират без да влияят на resource DB; свържи всяка опция със съответната стойност/поведение или изрично отхвърли само ако legacy `mwm` също я отхвърля.
 - [ ] Съпостави `-multiscreen`/`-screens`, screen selection, invalid screen handling, display error-и, app identity/class и startup defaults.
 - [ ] Съхрани exit code и текстовите грешки, които използват startup scripts, и провери `-help`/`-version` без X server.
-
-# P2 — приемане и замяна
-
 - [ ] Подготви fixtures от реални `system.mwmrc`, `.mwmrc`, app-defaults и `RESOURCE_MANAGER` свойства.
 - [ ] Създай differential suite за config parse tree, resolved resource values, actions, root/client properties, focus, geometry и menu behavior.
 
