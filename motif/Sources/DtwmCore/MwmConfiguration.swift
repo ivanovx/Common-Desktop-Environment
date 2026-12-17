@@ -184,7 +184,7 @@ public struct MwmConfiguration: Sendable {
     public let buttonBindings: [MwmButtonBinding]
     public let keyBindingSets: [String: [MwmKeyBinding]]
     public let buttonBindingSets: [String: [MwmButtonBinding]]
-    /// Lines that were rejected while parsing, as "line N: reason".
+    /// Recoverable parse diagnostics, qualified with their source file and line.
     public let diagnostics: [String]
 
     public init(
@@ -342,8 +342,19 @@ public struct MwmConfiguration: Sendable {
     }
 
     private struct Line {
+        let source: String
         let number: Int
         let text: String
+    }
+
+    private struct PhysicalLine {
+        let source: String
+        let number: Int
+        let text: String
+    }
+
+    private static func diagnostic(_ line: Line, _ message: String) -> String {
+        "\(line.source):\(line.number): \(message)"
     }
 
     public static func parse(
@@ -351,18 +362,22 @@ public struct MwmConfiguration: Sendable {
         baseDirectory: URL? = nil,
         sourceURL: URL? = nil
     ) throws -> MwmConfiguration {
+        let source = sourceURL?.standardizedFileURL.path ?? "<string>"
         let initialStack = sourceURL.map { Set([$0.standardizedFileURL]) } ?? []
-        let expanded = try expandIncludes(
-            text,
+        let physicalLines = text.components(separatedBy: .newlines).enumerated().map {
+            PhysicalLine(source: source, number: $0.offset + 1, text: $0.element)
+        }
+        let expanded = expandIncludes(
+            physicalLines,
             baseDirectory: baseDirectory,
             includeStack: initialStack,
             depth: 0
         )
-        let lines = logicalLines(expanded)
+        let lines = logicalLines(expanded.lines)
         var menus: [String: MwmMenu] = [:]
         var keySets: [String: [MwmKeyBinding]] = [:]
         var buttonSets: [String: [MwmButtonBinding]] = [:]
-        var diagnostics: [String] = []
+        var diagnostics = expanded.diagnostics
 
         var index = 0
         while index < lines.count {
@@ -380,7 +395,7 @@ public struct MwmConfiguration: Sendable {
                 index += 1
             }
             guard opened else {
-                diagnostics.append("line \(header.number): expected '{' after \(keyword)")
+                diagnostics.append(diagnostic(header, "expected '{' after \(keyword)"))
                 continue
             }
             var body: [Line] = []
@@ -400,7 +415,10 @@ public struct MwmConfiguration: Sendable {
                 }
                 body.append(line)
             }
-            guard closed else { throw MwmConfigurationError.unterminatedBlock(header.number) }
+            guard closed else {
+                diagnostics.append(diagnostic(header, "unterminated \(keyword) block"))
+                break
+            }
             let name = headerTokens.count >= 2 ? headerTokens[1].text : ""
             switch keyword {
             case "menu" where !name.isEmpty:
@@ -490,14 +508,15 @@ public struct MwmConfiguration: Sendable {
                 modifier = "none"
             }
             guard let action = parseCCI("\(modifier) \(specification)") else {
-                diagnostics.append("line \(line.number): invalid client command specification")
+                diagnostics.append(diagnostic(line, "invalid client command specification"))
                 return nil
             }
             return MwmMenuItem(label: "DEFAULT_NAME", mnemonic: nil, accelerator: nil, action: action)
         }
         guard let functionIndex = tokens.firstIndex(where: isFunctionToken) else {
-            diagnostics.append("line \(line.number): menu item has no function")
-            return nil
+            diagnostics.append(diagnostic(line, "menu item has no function; using f.nop"))
+            let label = tokens.first.map { $0.text == "no-label" && !$0.quoted ? "" : $0.text } ?? ""
+            return MwmMenuItem(label: label, mnemonic: nil, accelerator: nil, action: .nop)
         }
         var label = ""
         var mnemonic: String?
@@ -506,19 +525,21 @@ public struct MwmConfiguration: Sendable {
             if offset == 0 {
                 label = token.text == "no-label" && !token.quoted ? "" : token.text
             } else if !token.quoted, token.text.hasPrefix("_"), token.text.count == 2 {
-                mnemonic = String(token.text.dropFirst())
+                let candidate = String(token.text.dropFirst())
+                if label.localizedCaseInsensitiveContains(candidate) {
+                    mnemonic = candidate
+                } else {
+                    diagnostics.append(diagnostic(line, "mnemonic '\(candidate)' is not present in label '\(label)'"))
+                }
             } else {
                 acceleratorParts.append(token.text)
             }
         }
         let accelerator = acceleratorParts.joined(separator: " ")
         if !accelerator.isEmpty, parseKeyChord(accelerator) == nil {
-            diagnostics.append("line \(line.number): invalid menu accelerator '\(accelerator)'")
+            diagnostics.append(diagnostic(line, "invalid menu accelerator '\(accelerator)'"))
         }
-        let action = parseFunction(tokens, at: functionIndex, in: line.text)
-        if case .unknown(let name, _) = action {
-            diagnostics.append("line \(line.number): invalid or unsupported function '\(name)'")
-        }
+        let action = parsedFunction(tokens, at: functionIndex, in: line, diagnostics: &diagnostics)
         return MwmMenuItem(
             label: label,
             mnemonic: mnemonic,
@@ -536,13 +557,13 @@ public struct MwmConfiguration: Sendable {
         guard let chordIndex = tokens.firstIndex(where: { $0.text.contains("<") }),
               let functionIndex = tokens.firstIndex(where: isFunctionToken),
               functionIndex > chordIndex else {
-            diagnostics.append("line \(line.number): malformed binding")
+            diagnostics.append(diagnostic(line, "malformed binding"))
             return nil
         }
         let chord = tokens[...chordIndex].map(\.text).joined(separator: " ")
         let contextText = tokens[(chordIndex + 1)..<functionIndex].map(\.text).joined()
         guard let contexts = parseContexts(contextText) else {
-            diagnostics.append("line \(line.number): unknown context '\(contextText)'")
+            diagnostics.append(diagnostic(line, "unknown or invalid context '\(contextText)'"))
             return nil
         }
         return (tokens, chord, contexts, functionIndex)
@@ -551,13 +572,10 @@ public struct MwmConfiguration: Sendable {
     private static func parseKeyBinding(_ line: Line, diagnostics: inout [String]) -> MwmKeyBinding? {
         guard let parts = splitBinding(line, diagnostics: &diagnostics) else { return nil }
         guard let key = parseKeyChord(parts.chord) else {
-            diagnostics.append("line \(line.number): invalid key specification '\(parts.chord)'")
+            diagnostics.append(diagnostic(line, "invalid key specification '\(parts.chord)'"))
             return nil
         }
-        let action = parseFunction(parts.tokens, at: parts.function, in: line.text)
-        if case .unknown(let name, _) = action {
-            diagnostics.append("line \(line.number): invalid or unsupported function '\(name)'")
-        }
+        let action = parsedFunction(parts.tokens, at: parts.function, in: line, diagnostics: &diagnostics)
         return MwmKeyBinding(
             key: key.name,
             modifiers: key.modifiers,
@@ -572,13 +590,10 @@ public struct MwmConfiguration: Sendable {
     ) -> MwmButtonBinding? {
         guard let parts = splitBinding(line, diagnostics: &diagnostics) else { return nil }
         guard let chord = parseButtonChord(parts.chord) else {
-            diagnostics.append("line \(line.number): invalid button specification '\(parts.chord)'")
+            diagnostics.append(diagnostic(line, "invalid button specification '\(parts.chord)'"))
             return nil
         }
-        let action = parseFunction(parts.tokens, at: parts.function, in: line.text)
-        if case .unknown(let name, _) = action {
-            diagnostics.append("line \(line.number): invalid or unsupported function '\(name)'")
-        }
+        let action = parsedFunction(parts.tokens, at: parts.function, in: line, diagnostics: &diagnostics)
         return MwmButtonBinding(
             button: chord.button,
             modifiers: chord.modifiers,
@@ -586,6 +601,30 @@ public struct MwmConfiguration: Sendable {
             kind: chord.kind,
             action: action
         )
+    }
+
+    private static func parsedFunction(
+        _ tokens: [Token],
+        at index: Int,
+        in line: Line,
+        diagnostics: inout [String]
+    ) -> MwmAction {
+        let functionName = tokens[index].text.lowercased()
+        let argumentExists = tokens.count > index + 1
+        let requiresArgument: Set<String> = [
+            "f.menu", "f.goto_workspace", "f.create_workspace", "f.delete_workspace",
+            "f.change_workspace_title", "f.screen", "f.invoke_command", "f.action",
+        ]
+        if requiresArgument.contains(functionName), !argumentExists {
+            diagnostics.append(diagnostic(line, "missing argument for '\(functionName)'; using f.nop"))
+            return .nop
+        }
+        let parsed = parseFunction(tokens, at: index, in: line.text)
+        if case .unknown(let name, _) = parsed {
+            diagnostics.append(diagnostic(line, "unknown or invalid function '\(name)'; using f.nop"))
+            return .nop
+        }
+        return parsed
     }
 
     public static func parseAction(_ tokens: [String]) -> MwmAction {
@@ -717,10 +756,9 @@ public struct MwmConfiguration: Sendable {
             case "root": result.insert(.root)
             case "icon": result.insert(.icon)
             case "window": result.formUnion(frameParts.union([.window, .client]))
-            // In the C parser, `frame` is a distinct subcontext of a managed
-            // window. Include it alongside the title and frame controls so a
-            // binding applies to clicks on the frame itself as well.
-            case "frame": result.formUnion(frameParts)
+            // Legacy ParseContext maps `frame` to only the frame subcontext;
+            // `window` is the union of frame/title/border/app subcontexts.
+            case "frame": result.insert(.frame)
             case "title": result.insert(.title)
             case "app": result.insert(.client)
             case "border": result.insert(.resize)
@@ -731,25 +769,29 @@ public struct MwmConfiguration: Sendable {
     }
 
     private static let modifierMasks: [String: UInt32] = [
-        "none": 0, "shift": 1, "lock": 1 << 1, "ctrl": 1 << 2, "alt": 1 << 3,
-        "meta": 1 << 3, "mod1": 1 << 3, "mod2": 1 << 4, "mod3": 1 << 5,
-        "mod4": 1 << 6, "mod5": 1 << 7,
+        "none": 0, "shift": 1, "lock": 1 << 1, "ctrl": 1 << 2,
+        "alt": 1 << 3, "meta": 1 << 3, "mod1": 1 << 3, "mod2": 1 << 4,
+        "mod3": 1 << 5, "mod4": 1 << 6, "mod5": 1 << 7,
     ]
 
     private static func parseModifiers(_ text: String) -> UInt32? {
         var modifiers: UInt32 = 0
-        for name in text.lowercased().split(whereSeparator: { $0.isWhitespace }) {
-            guard let mask = modifierMasks[String(name)] else { return nil }
-            modifiers |= mask
+        for token in text.lowercased().split(whereSeparator: { $0.isWhitespace }) {
+            let negated = token.hasPrefix("~")
+            let name = String(negated ? token.dropFirst() : token[...])
+            guard let mask = modifierMasks[name] else { return nil }
+            if negated { modifiers &= ~mask } else { modifiers |= mask }
         }
         return modifiers
     }
 
     public static func parseKeyChord(_ text: String) -> (name: String, modifiers: UInt32)? {
-        guard let range = text.range(of: "<Key>", options: .caseInsensitive),
-              !text[range.upperBound...].isEmpty,
-              let modifiers = parseModifiers(String(text[..<range.lowerBound])) else { return nil }
-        let name = String(text[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+        guard let open = text.firstIndex(of: "<"), let close = text[ text.index(after: open)... ].firstIndex(of: ">"),
+              String(text[text.index(after: open)..<close]).lowercased() == "key",
+              let modifiers = parseModifiers(String(text[..<open])) else { return nil }
+        let detail = text[text.index(after: close)...]
+        guard !detail.isEmpty else { return nil }
+        let name = String(detail).trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, !name.contains(where: { $0.isWhitespace }) else { return nil }
         return (name, modifiers)
     }
@@ -775,15 +817,18 @@ public struct MwmConfiguration: Sendable {
         return (button, modifiers, kind)
     }
 
-    /// Joins backslash continuations and drops blank and comment lines (`!` or `#` at line start).
-    private static func logicalLines(_ text: String) -> [Line] {
+    /// Joins backslash continuations and drops legacy full-line comments.
+    private static func logicalLines(_ input: [PhysicalLine]) -> [Line] {
         var result: [Line] = []
         var pending = ""
         var pendingNumber = 0
-        for (offset, physical) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            var line = String(physical).replacingOccurrences(of: "\r", with: "")
-            if pending.isEmpty { pendingNumber = offset + 1 }
-            line = removingInlineComment(from: line)
+        var pendingSource = "<string>"
+        for physical in input {
+            var line = physical.text.replacingOccurrences(of: "\r", with: "")
+            if pending.isEmpty {
+                pendingNumber = physical.number
+                pendingSource = physical.source
+            }
             let continuation = line.trimmingCharacters(in: .whitespaces).hasSuffix("\\")
             if continuation {
                 let lastNonWhitespace = line.lastIndex(where: { !$0.isWhitespace })!
@@ -795,31 +840,13 @@ public struct MwmConfiguration: Sendable {
             pending = ""
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty || trimmed.hasPrefix("!") || trimmed.hasPrefix("#") { continue }
-            result.append(Line(number: pendingNumber, text: trimmed))
+            result.append(Line(source: pendingSource, number: pendingNumber, text: trimmed))
         }
         let trailing = pending.trimmingCharacters(in: .whitespaces)
-        if !trailing.isEmpty { result.append(Line(number: pendingNumber, text: trailing)) }
-        return result
-    }
-
-    /// `#` comments are accepted as an extension without treating the `!command`
-    /// execution form used by Motif menus as a comment.
-    private static func removingInlineComment(from line: String) -> String {
-        var quoted = false
-        var escaped = false
-        for index in line.indices {
-            let character = line[index]
-            if escaped {
-                escaped = false
-            } else if character == "\\" {
-                escaped = true
-            } else if character == "\"" {
-                quoted.toggle()
-            } else if !quoted && character == "#" {
-                return String(line[..<index])
-            }
+        if !trailing.isEmpty {
+            result.append(Line(source: pendingSource, number: pendingNumber, text: trailing))
         }
-        return line
+        return result
     }
 
     private static func tokenize(_ line: String) -> [Token] {
@@ -869,21 +896,26 @@ public struct MwmConfiguration: Sendable {
     }
 
     private static func expandIncludes(
-        _ text: String,
+        _ input: [PhysicalLine],
         baseDirectory: URL?,
         includeStack: Set<URL>,
         depth: Int
-    ) throws -> String {
-        var result: [String] = []
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    ) -> (lines: [PhysicalLine], diagnostics: [String]) {
+        var result: [PhysicalLine] = []
+        var diagnostics: [String] = []
         var index = 0
-        while index < lines.count {
-            let line = lines[index]
+        var blockDepth = 0
+        while index < input.count {
+            let line = input[index]
             index += 1
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             let lower = trimmed.lowercased()
-            guard lower == "include" || lower.hasPrefix("include ") || lower.hasPrefix("include\t") else {
+            let isInclude = lower == "include" || lower.hasPrefix("include ") || lower.hasPrefix("include\t")
+            guard blockDepth == 0, isInclude else {
                 result.append(line)
+                if trimmed == "{" { blockDepth += 1 }
+                else if trimmed == "}" { blockDepth = max(0, blockDepth - 1) }
+                else if trimmed.hasSuffix("{") { blockDepth += 1 }
                 continue
             }
 
@@ -891,64 +923,78 @@ public struct MwmConfiguration: Sendable {
             let inlinePath = trimmed.dropFirst("include".count)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !inlinePath.isEmpty {
-                // Retain the one-file inline spelling accepted by earlier Swift
-                // configurations, as well as CDE's canonical include { ... } form.
                 if let pathToken = tokenize(inlinePath).first {
                     includePaths.append(pathToken.text)
+                } else {
+                    diagnostics.append("\(line.source):\(line.number): include is missing a filename")
                 }
             } else {
-                while index < lines.count && isConfigurationCommentOrBlank(lines[index]) { index += 1 }
-                guard index < lines.count, lines[index].trimmingCharacters(in: .whitespaces) == "{" else {
-                    throw MwmConfigurationError.invalidInclude("expected '{' after include")
+                while index < input.count && isConfigurationCommentOrBlank(input[index].text) { index += 1 }
+                guard index < input.count, input[index].text.trimmingCharacters(in: .whitespaces) == "{" else {
+                    diagnostics.append("\(line.source):\(line.number): include block expected '{'")
+                    continue
                 }
                 index += 1
                 var closed = false
-                while index < lines.count {
-                    let includeLine = lines[index]
+                while index < input.count {
+                    let includeLine = input[index]
                     index += 1
-                    let entry = includeLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let entry = includeLine.text.trimmingCharacters(in: .whitespacesAndNewlines)
                     if entry == "}" {
                         closed = true
                         break
                     }
-                    guard !isConfigurationCommentOrBlank(includeLine) else { continue }
+                    guard !isConfigurationCommentOrBlank(includeLine.text) else { continue }
                     guard let pathToken = tokenize(entry).first else { continue }
                     includePaths.append(pathToken.text)
                 }
-                guard closed else {
-                    throw MwmConfigurationError.invalidInclude("unterminated include block")
+                if !closed {
+                    diagnostics.append("\(line.source):\(line.number): unterminated include block")
                 }
             }
             guard !includePaths.isEmpty else {
-                throw MwmConfigurationError.invalidInclude("no files specified")
+                diagnostics.append("\(line.source):\(line.number): include block has no filenames")
+                continue
             }
             for pathToken in includePaths {
                 let expandedPath = expandEnvironmentPath(pathToken)
                 let unresolvedURL = URL(fileURLWithPath: expandedPath, relativeTo: baseDirectory)
                 let url = unresolvedURL.standardizedFileURL
+                guard !expandedPath.isEmpty else {
+                    diagnostics.append("\(line.source):\(line.number): include filename '\(pathToken)' expanded to an empty path")
+                    continue
+                }
                 guard !includeStack.contains(url) else {
-                    throw MwmConfigurationError.includeCycle(url.path)
+                    diagnostics.append("\(line.source):\(line.number): cyclic include '\(url.path)'")
+                    continue
                 }
                 guard depth < 32 else {
-                    throw MwmConfigurationError.includeDepthExceeded(url.path)
+                    diagnostics.append("\(line.source):\(line.number): include nesting limit exceeded at '\(url.path)'")
+                    continue
                 }
                 let included: String
                 do {
                     included = try String(contentsOf: url, encoding: .utf8)
                 } catch {
-                    throw MwmConfigurationError.includeNotFound(url.path)
+                    diagnostics.append("\(line.source):\(line.number): cannot read include '\(url.path)': \(error.localizedDescription)")
+                    continue
                 }
                 var nestedStack = includeStack
                 nestedStack.insert(url)
-                result.append(try expandIncludes(
-                    included,
+                let nestedLines = included.components(separatedBy: .newlines).enumerated().map {
+                    PhysicalLine(source: url.path, number: $0.offset + 1, text: $0.element)
+                }
+                let nested = expandIncludes(
+                    nestedLines,
                     baseDirectory: url.deletingLastPathComponent(),
                     includeStack: nestedStack,
                     depth: depth + 1
-                ))
+                )
+                result.append(contentsOf: nested.lines)
+                diagnostics.append(contentsOf: nested.diagnostics)
             }
         }
-        return result.joined(separator: "\n")
+        return (result, diagnostics)
     }
 
     private static func isConfigurationCommentOrBlank(_ line: String) -> Bool {

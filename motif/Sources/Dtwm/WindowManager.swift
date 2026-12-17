@@ -128,7 +128,7 @@ private final class ManagedWindow {
     let client: Window
     let frame: Window
     let gc: GC
-    let originalBorderWidth: Int
+    var originalBorderWidth: Int
     var title: String
     var clientWidth: Int
     var clientHeight: Int
@@ -153,6 +153,7 @@ private final class ManagedWindow {
         }
     }
     var workspace: Int?
+    var hasExplicitWorkspace = false
     var occupiedWorkspaces: Set<Int>?
     var transientFor: Window?
     var restoreGeometry: FrameRect?
@@ -976,6 +977,8 @@ final class WindowManager {
             handlePointerEnter(event.xcrossing)
         case XEventKind.leaveNotify:
             handlePointerLeave(event.xcrossing)
+        case XEventKind.focusIn:
+            handleFocusIn(event.xfocus)
         case XEventKind.focusOut:
             handleFocusOut(event.xfocus)
         case XEventKind.propertyNotify:
@@ -1098,6 +1101,7 @@ final class WindowManager {
         managed.clientResources = clientResources
         let requestedWorkspace = readWorkspace(client)
         managed.workspace = requestedWorkspace.found ? requestedWorkspace.index : workspaces.current
+        managed.hasExplicitWorkspace = requestedWorkspace.found
         managed.occupiedWorkspaces = managed.workspace.map { Set([$0]) }
         managed.transientFor = policy.inputMode == .systemModal
             ? nil
@@ -1107,7 +1111,7 @@ final class WindowManager {
         }
         loadSizeHints(for: managed)
         loadColormapWindows(for: managed)
-        loadWMHints(for: managed)
+        loadWMHints(for: managed, applyInitialState: true)
         if readLongs(from: client, property: wmState, type: wmState, limit: 2).first == 3 {
             managed.minimized = true
         }
@@ -1123,6 +1127,7 @@ final class WindowManager {
         windowOrder.append(client)
         clientListOrder.append(client)
         clientForFrame[frame] = client
+        resolveTransientRelationships()
         installModalGrab()
         applyGeometry(managed, frame: FrameRect(x: Int(framePosition.x), y: Int(framePosition.y),
                                                 width: layout.frameWidth, height: layout.frameHeight))
@@ -1174,10 +1179,13 @@ final class WindowManager {
             | XConfigureMask.width | XConfigureMask.height
         if mask & geometryMask != 0 {
             let old = currentFrameRect(managed)
-            var x = old.x
-            var y = old.y
-            var width = managed.clientWidth
-            var height = managed.clientHeight
+            let savedGeometry = managed.fullscreenGeometry ?? managed.restoreGeometry
+            let metrics = managed.policy.metrics
+            let base = savedGeometry ?? old
+            var x = base.x
+            var y = base.y
+            var width = max(1, base.width - metrics.border * 2)
+            var height = max(1, base.height - metrics.titleHeight - metrics.border * 2)
             if mask & XConfigureMask.x != 0 {
                 x = resources.positionIsFrame
                     ? Int(request.x)
@@ -1191,13 +1199,22 @@ final class WindowManager {
             if mask & XConfigureMask.width != 0 { width = Int(request.width) }
             if mask & XConfigureMask.height != 0 { height = Int(request.height) }
             let constrained = managed.sizeConstraints.constrain(width: width, height: height)
-            managed.clientWidth = constrained.width
-            managed.clientHeight = constrained.height
-            let layout = managed.layout
-            let requested = resources.positionOnScreen
-                ? forceOnScreen(FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight))
-                : FrameRect(x: x, y: y, width: layout.frameWidth, height: layout.frameHeight)
-            if applyGeometry(managed, frame: requested) { draw(managed) }
+            let requested = FrameRect(
+                x: x,
+                y: y,
+                width: constrained.width + metrics.border * 2,
+                height: constrained.height + metrics.titleHeight + metrics.border * 2
+            )
+            if managed.fullscreenGeometry != nil {
+                managed.fullscreenGeometry = requested
+            } else if managed.restoreGeometry != nil {
+                managed.restoreGeometry = requested
+            } else {
+                managed.clientWidth = constrained.width
+                managed.clientHeight = constrained.height
+                let visibleRequest = resources.positionOnScreen ? forceOnScreen(requested) : requested
+                if applyGeometry(managed, frame: visibleRequest) { draw(managed) }
+            }
         }
         if mask & XConfigureMask.stackMode != 0 {
             // ConfigureRequest sibling IDs refer to client windows. The X
@@ -1206,18 +1223,39 @@ final class WindowManager {
             var changes = XWindowChanges()
             var configureMask = UInt32(1 << 6) // CWStackMode
             changes.stack_mode = request.detail
-            if mask & XConfigureMask.sibling != 0, request.above != 0 {
-                let sibling = clientForFrame[request.above].flatMap { windows[$0]?.frame }
-                    ?? windows[request.above]?.frame
-                    ?? request.above
-                if sibling != managed.frame {
+            if mask & XConfigureMask.sibling != 0 {
+                let sibling = windows[request.above]?.frame
+                    ?? clientForFrame[request.above].flatMap { windows[$0]?.frame }
+                    ?? (desktopWindows.contains(request.above) ? request.above : nil)
+                if let sibling, sibling != managed.frame {
                     changes.sibling = sibling
                     configureMask |= UInt32(XConfigureMask.sibling)
+                } else if request.above != 0 && request.above != managed.client {
+                    report("ignoring ConfigureRequest with invalid sibling \(request.above) for window \(managed.client)")
                 }
             }
             XConfigureWindow(display, managed.frame, configureMask, &changes)
+            if request.detail == 0 || request.detail == 1 {
+                let leader = transientLeader(of: managed)
+                let family = transientTree(of: leader)
+                let familyIDs = Set(family.map(\.client))
+                let siblingClient = windows[request.above]?.client ?? clientForFrame[request.above]
+                if let siblingClient, let sibling = windows[siblingClient], !familyIDs.contains(sibling.client) {
+                    restack(family, relativeTo: sibling, below: request.detail == 1)
+                } else if request.above == 0 || (siblingClient.map({ familyIDs.contains($0) }) == true) {
+                    if request.detail == 0 {
+                        raiseTransientFamily(leader)
+                    } else {
+                        lowerTransientFamily(leader)
+                    }
+                }
+            }
             publishClientStackingList()
         }
+        // The client is reparented inside a manager-owned frame and its X
+        // border is intentionally kept at zero. Keep the original border
+        // captured at manage time so unmanage restores the actual client
+        // decoration instead of a denied ConfigureRequest value.
     }
 
     private func handleExpose(_ event: XExposeEvent) {
@@ -1531,42 +1569,50 @@ final class WindowManager {
             }
         } else if event.atom == wmNormalHints {
             loadSizeHints(for: managed)
-            let constrained = managed.sizeConstraints.constrain(
-                width: managed.clientWidth,
-                height: managed.clientHeight
-            )
-            if constrained.width != managed.clientWidth || constrained.height != managed.clientHeight {
-                managed.clientWidth = constrained.width
-                managed.clientHeight = constrained.height
-                if managed.restoreGeometry != nil {
-                    resizeMaximized(managed)
-                } else {
-                    let frame = currentFrameRect(managed)
-                    applyGeometry(managed, frame: FrameRect(
-                        x: frame.x,
-                        y: frame.y,
-                        width: managed.layout.frameWidth,
-                        height: managed.layout.frameHeight
-                    ))
+            let metrics = managed.policy.metrics
+            if managed.fullscreenGeometry != nil || managed.restoreGeometry != nil {
+                if managed.fullscreenGeometry != nil && managed.restoreGeometry == nil,
+                   let saved = managed.fullscreenGeometry {
+                    managed.fullscreenGeometry = constrainedRestoreGeometry(saved, metrics: metrics,
+                                                                            constraints: managed.sizeConstraints,
+                                                                            gravity: managed.windowGravity)
+                } else if let saved = managed.restoreGeometry {
+                    managed.restoreGeometry = constrainedRestoreGeometry(saved, metrics: metrics,
+                                                                          constraints: managed.sizeConstraints,
+                                                                          gravity: managed.windowGravity)
                 }
+                if managed.fullscreenGeometry == nil { resizeMaximized(managed) }
                 draw(managed)
+            } else {
+                let old = currentFrameRect(managed)
+                let constrained = managed.sizeConstraints.constrain(
+                    width: managed.clientWidth,
+                    height: managed.clientHeight
+                )
+                if constrained.width != managed.clientWidth || constrained.height != managed.clientHeight {
+                    managed.clientWidth = constrained.width
+                    managed.clientHeight = constrained.height
+                    let width = managed.layout.frameWidth
+                    let height = managed.layout.frameHeight
+                    let adjusted = gravityAnchoredFrame(old, width: width, height: height,
+                                                        gravity: managed.windowGravity)
+                    applyGeometry(managed, frame: adjusted)
+                    draw(managed)
+                }
             }
+            publishAllowedActions(managed)
         } else if event.atom == wmHints {
             loadWMHints(for: managed)
+            repairActiveFocusIfNeeded(managed)
+        } else if event.atom == wmProtocols {
+            repairActiveFocusIfNeeded(managed)
         } else if event.atom == dtWorkspaceHints {
             loadWorkspaceHints(for: managed)
         } else if event.atom == motifWmHints {
             updateMotifPolicy(managed)
         } else if event.atom == wmTransientFor {
-            let transient = readTransientFor(managed.client)
-            managed.transientFor = validTransientParent(transient.parent, for: managed.client)
-            if let parent = managed.transientFor, let leader = windows[parent] {
-                managed.workspace = leader.workspace
-                publishWindowWorkspace(managed)
-                updateVisibility(managed)
-                reconcileActiveWindow()
-            }
             updateMotifPolicy(managed)
+            resolveTransientRelationships()
             if isVisible(managed) && !managed.minimized {
                 raiseTransientFamily(managed)
             }
@@ -1672,6 +1718,7 @@ final class WindowManager {
         if event.message_type == netRestackWindow {
             let detail = Int(event.data.l.2)
             if detail == 0 { raiseTransientFamily(managed) } else { XLowerWindow(display, managed.frame) }
+            publishClientStackingList()
             return
         }
         if event.message_type == netRequestFrameExtents {
@@ -1912,6 +1959,7 @@ final class WindowManager {
             activateModal(activationTarget, timestamp: timestamp)
             return
         }
+        guard canReceiveFocus(managed) else { return }
         let leader = transientLeader(of: managed)
         if let workspace = leader.workspace, workspace != workspaces.current {
             selectWorkspace(workspace, activateVisible: false)
@@ -1943,10 +1991,8 @@ final class WindowManager {
         let focusTime = timestamp == 0 ? lastUserTime : timestamp
         if clientAcceptsInput(managed.client) {
             XSetInputFocus(display, managed.client, 1, focusTime)
-        } else {
-            XSetInputFocus(display, managed.frame, 1, focusTime)
         }
-        if supportsProtocol(wmTakeFocus, client: managed.client), focusTime != 0 {
+        if supportsProtocol(wmTakeFocus, client: managed.client) {
             sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
         }
         installModalGrab()
@@ -1975,6 +2021,7 @@ final class WindowManager {
     }
 
     private func activateModal(_ managed: ManagedWindow, timestamp: Time) {
+        guard canReceiveFocus(managed) else { return }
         if managed.minimized {
             for member in transientTree(of: transientLeader(of: managed)) {
                 member.minimized = false
@@ -1995,9 +2042,10 @@ final class WindowManager {
         managed.active = true
         raiseTransientFamily(managed)
         let focusTime = timestamp == 0 ? lastUserTime : timestamp
-        let target = clientAcceptsInput(managed.client) ? managed.client : managed.frame
-        XSetInputFocus(display, target, 1, focusTime)
-        if supportsProtocol(wmTakeFocus, client: managed.client), focusTime != 0 {
+        if clientAcceptsInput(managed.client) {
+            XSetInputFocus(display, managed.client, 1, focusTime)
+        }
+        if supportsProtocol(wmTakeFocus, client: managed.client) {
             sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
         }
         installModalGrab()
@@ -2231,6 +2279,24 @@ final class WindowManager {
         return Int(hints.pointee.flags) & 1 == 0 || hints.pointee.input != 0
     }
 
+    private func canReceiveFocus(_ managed: ManagedWindow) -> Bool {
+        clientAcceptsInput(managed.client) || supportsProtocol(wmTakeFocus, client: managed.client)
+    }
+
+    private func repairActiveFocusIfNeeded(_ managed: ManagedWindow) {
+        guard activeClient == managed.client, !canReceiveFocus(managed) else { return }
+        managed.active = false
+        activeClient = nil
+        XDeleteProperty(display, root, netActiveWindow)
+        XSetInputFocus(display, root, 1, lastUserTime)
+        draw(managed)
+        if let next = bestPreviousFocus(excluding: [managed.client]) {
+            activate(next)
+        } else {
+            installActiveColormap()
+        }
+    }
+
     private func sendProtocol(_ protocolAtom: Atom, to client: Window, timestamp: Time) {
         var event = XEvent()
         event.xclient.type = XEventKind.clientMessage
@@ -2276,6 +2342,7 @@ final class WindowManager {
         var children: UnsafeMutablePointer<Window>?
         var count: UInt32 = 0
         var stacking: [Window] = []
+        var stackedClients: [Window] = []
         if XQueryTree(display, root, &rootReturn, &parentReturn, &children, &count) != 0 {
             if let children {
                 defer { XFree(children) }
@@ -2283,12 +2350,15 @@ final class WindowManager {
                     let child = children[index]
                     if let client = clientForFrame[child], windows[client] != nil {
                         stacking.append(client)
+                        stackedClients.append(client)
                     } else if desktopWindows.contains(child) {
                         stacking.append(child)
                     }
                 }
             }
         }
+        let stackedSet = Set(stackedClients)
+        windowOrder = stackedClients + windowOrder.filter { !stackedSet.contains($0) && windows[$0] != nil }
         writeWindowList(stacking, property: netClientListStacking)
     }
 
@@ -2627,7 +2697,7 @@ final class WindowManager {
         self.activeClient = nil
         XDeleteProperty(display, root, netActiveWindow)
         XSetInputFocus(display, root, 1, 0)
-        if let next = windows.values.first(where: { isVisible($0) && !$0.minimized }) {
+        if let next = bestPreviousFocus(excluding: []) {
             activate(next)
         } else {
             installActiveColormap()
@@ -2726,6 +2796,44 @@ final class WindowManager {
                 min($0, max(managed.sizeConstraints.minimumHeight, maximum.height))
             } ?? max(managed.sizeConstraints.minimumHeight, maximum.height)
         }
+    }
+
+    private func constrainedRestoreGeometry(
+        _ geometry: FrameRect,
+        metrics: FrameMetrics,
+        constraints: ClientSizeConstraints,
+        gravity: Int
+    ) -> FrameRect {
+        let clientWidth = max(1, geometry.width - metrics.border * 2)
+        let clientHeight = max(1, geometry.height - metrics.titleHeight - metrics.border * 2)
+        let constrained = constraints.constrain(width: clientWidth, height: clientHeight)
+        let frameWidth = constrained.width + metrics.border * 2
+        let frameHeight = constrained.height + metrics.titleHeight + metrics.border * 2
+        return gravityAnchoredFrame(geometry, width: frameWidth, height: frameHeight, gravity: gravity)
+    }
+
+    private func gravityAnchoredFrame(_ rect: FrameRect, width: Int, height: Int, gravity: Int) -> FrameRect {
+        let deltaX = width - rect.width
+        let deltaY = height - rect.height
+        let horizontalAnchor: Int
+        let verticalAnchor: Int
+        switch gravity {
+        case 2: horizontalAnchor = 1; verticalAnchor = 0       // North
+        case 3: horizontalAnchor = 2; verticalAnchor = 0       // NorthEast
+        case 4: horizontalAnchor = 0; verticalAnchor = 1       // West
+        case 5: horizontalAnchor = 1; verticalAnchor = 1       // Center
+        case 6: horizontalAnchor = 2; verticalAnchor = 1       // East
+        case 7: horizontalAnchor = 0; verticalAnchor = 2       // SouthWest
+        case 8: horizontalAnchor = 1; verticalAnchor = 2       // South
+        case 9: horizontalAnchor = 2; verticalAnchor = 2       // SouthEast
+        default: horizontalAnchor = 0; verticalAnchor = 0     // Unmap/NorthWest/Static
+        }
+        return FrameRect(
+            x: rect.x - deltaX * horizontalAnchor / 2,
+            y: rect.y - deltaY * verticalAnchor / 2,
+            width: width,
+            height: height
+        )
     }
 
     private func initialFramePosition(
@@ -2930,7 +3038,7 @@ final class WindowManager {
         managed.icon?.hide()
     }
 
-    private func loadWMHints(for managed: ManagedWindow) {
+    private func loadWMHints(for managed: ManagedWindow, applyInitialState: Bool = false) {
         let namedImage = managed.clientResources.clientIconImage
         let previousPixmap = managed.iconPixmap
         let previousMask = managed.iconMask
@@ -2939,7 +3047,7 @@ final class WindowManager {
         if let hints = XGetWMHints(display, managed.client) {
             defer { XFree(hints) }
             let flags = Int(hints.pointee.flags)
-            if flags & (1 << 1) != 0 {
+            if applyInitialState, flags & (1 << 1) != 0 {
                 let initialState = Int(hints.pointee.initial_state)
                 if initialState == 3 {
                     managed.minimized = true
@@ -3067,6 +3175,9 @@ final class WindowManager {
         )
         applyGeometry(managed, frame: newFrame)
         installModalGrab()
+        publishWindowState(managed)
+        publishAllowedActions(managed)
+        publishFrameExtents(managed)
         draw(managed)
     }
 
@@ -3114,10 +3225,38 @@ final class WindowManager {
                 report("ignoring cyclic WM_TRANSIENT_FOR relationship for window \(client)")
                 return nil
             }
-
-            current = windows[window]?.transientFor
+            guard windowAttributes(for: window) != nil else { return nil }
+            current = readTransientFor(window).parent
         }
         return parent
+    }
+
+    /// Re-evaluate the whole graph when a parent is mapped or a transient hint
+    /// changes. This handles children mapped before their parent and rejects
+    /// cycles even when one link belonged to a not-yet-managed client.
+    private func resolveTransientRelationships() {
+        var changed = false
+        for managed in windowOrder.compactMap({ windows[$0] }) {
+            let hint = readTransientFor(managed.client)
+            let parent = managed.policy.inputMode == .systemModal
+                ? nil
+                : validTransientParent(hint.parent, for: managed.client)
+            if managed.transientFor != parent {
+                managed.transientFor = parent
+                changed = true
+            }
+            if !managed.hasExplicitWorkspace, let parent, let leader = windows[parent],
+               managed.workspace != leader.workspace {
+                managed.workspace = leader.workspace
+                managed.occupiedWorkspaces = managed.workspace.map { Set([$0]) }
+                publishWindowWorkspace(managed)
+                updateVisibility(managed)
+                changed = true
+            }
+        }
+        guard changed else { return }
+        installModalGrab()
+        reconcileActiveWindow()
     }
 
     private func transientLeader(of managed: ManagedWindow) -> ManagedWindow {
@@ -3149,7 +3288,7 @@ final class WindowManager {
 
     private func focusTarget(allowing requested: ManagedWindow) -> ManagedWindow {
         if let systemModal = windowOrder.reversed().compactMap({ windows[$0] }).first(where: {
-            $0.policy.inputMode == .systemModal && !$0.minimized && isVisible($0)
+            $0.policy.inputMode == .systemModal && !$0.minimized && isVisible($0) && canReceiveFocus($0)
         }) {
             if transientTree(of: systemModal).contains(where: { $0.client == requested.client }) {
                 return requested
@@ -3163,6 +3302,7 @@ final class WindowManager {
             requestedTree.contains($0.client)
                 && !$0.minimized
                 && isVisible($0)
+                && canReceiveFocus($0)
                 && ($0.policy.inputMode == .primaryApplicationModal
                     || $0.policy.inputMode == .fullApplicationModal)
         }
@@ -3186,7 +3326,7 @@ final class WindowManager {
         let candidates = windows.values.filter {
             !$0.minimized
                 && isVisible($0)
-                && clientAcceptsInput($0.client)
+                && canReceiveFocus($0)
                 && !excluded.contains($0.client)
                 && focusTarget(allowing: $0) === $0
         }
@@ -3234,16 +3374,24 @@ final class WindowManager {
     ) {
         let unique = managed.reduce(into: [ManagedWindow]()) { result, window in
             if !result.contains(where: { $0.client == window.client }) { result.append(window) }
-        }.filter { isVisible($0) && !$0.minimized }
+        }.filter { isVisible($0) && !$0.minimized && $0.client != sibling?.client }
         if let sibling {
-            for (index, member) in unique.enumerated() {
+            // Each request is relative to the preceding window. For a Below
+            // stack, reverse the order so descendants remain above parents.
+            let ordered = below ? Array(unique.reversed()) : unique
+            var previous = sibling.frame
+            for member in ordered {
                 var changes = XWindowChanges()
-                changes.sibling = index == 0 ? sibling.frame : unique[index - 1].frame
+                changes.sibling = previous
                 changes.stack_mode = below ? Int32(1) : Int32(0)
                 XConfigureWindow(display, member.frame, UInt32(1 << 5 | 1 << 6), &changes)
+                previous = member.frame
             }
         } else {
-            var frames = unique.map(\.frame)
+            // XRestackWindows takes a top-to-bottom list. transientTree is
+            // parent-first, so reverse it to keep each transient above its
+            // parent while raising the complete family.
+            var frames = unique.reversed().map(\.frame)
             frames.withUnsafeMutableBufferPointer { buffer in
                 guard let base = buffer.baseAddress else { return }
                 XRestackWindows(display, base, Int32(buffer.count))
@@ -3299,9 +3447,16 @@ final class WindowManager {
         moveWindowsToStackEnd(tree.map(\.client))
     }
 
+    private func lowerTransientFamily(_ managed: ManagedWindow) {
+        let leader = transientLeader(of: managed)
+        let family = transientTree(of: leader).filter { isVisible($0) && !$0.minimized }
+        for member in family.reversed() { XLowerWindow(display, member.frame) }
+        publishClientStackingList()
+    }
+
     private func raiseTransientWindows(of client: Window) {
         guard let managed = windows[client] else { return }
-        restack(transientTree(of: managed), relativeTo: managed, below: false)
+        restack(transientTree(of: managed).dropFirst().map { $0 }, relativeTo: managed, below: false)
     }
 
     private func handleKeyPress(_ event: XKeyEvent) {
@@ -3975,6 +4130,7 @@ final class WindowManager {
         let treeLeader = activeClient.flatMap { windows[$0].map { transientLeader(of: $0) } }
         let candidates = windowOrder.compactMap { windows[$0] }.filter {
             isVisible($0)
+                && canReceiveFocus($0)
                 && (!transientOnly || !$0.minimized)
                 && (!transientOnly || (treeLeader != nil && transientLeader(of: $0).client == treeLeader?.client))
         }
@@ -3995,8 +4151,54 @@ final class WindowManager {
               let activeClient,
               let managed = windows[activeClient],
               event.window == managed.client,
-              event.detail != 4 else { return }
-        XSetInputFocus(display, managed.client, 1, lastUserTime)
+              event.mode == 0,
+              event.detail != 2 else { return }
+        var focusedWindow: Window = 0
+        var revertTo: Int32 = 0
+        XGetInputFocus(display, &focusedWindow, &revertTo)
+        let focusedClient = windows[focusedWindow]?.client ?? clientForFrame[focusedWindow]
+        if let focusedClient, let focused = windows[focusedClient], canReceiveFocus(focused) {
+            adoptFocus(focused)
+            return
+        }
+        if clientAcceptsInput(managed.client) {
+            XSetInputFocus(display, managed.client, 1, lastUserTime)
+        } else if supportsProtocol(wmTakeFocus, client: managed.client) {
+            sendProtocol(wmTakeFocus, to: managed.client, timestamp: lastUserTime)
+        }
+    }
+
+    private func handleFocusIn(_ event: XFocusChangeEvent) {
+        guard event.mode == 0, event.detail != 2,
+              let client = windows[event.window]?.client ?? clientForFrame[event.window],
+              let managed = windows[client], canReceiveFocus(managed) else { return }
+        let permitted = focusTarget(allowing: managed)
+        if permitted !== managed {
+            activateModal(permitted, timestamp: lastUserTime)
+            return
+        }
+        adoptFocus(managed)
+    }
+
+    private func adoptFocus(_ managed: ManagedWindow) {
+        guard activeClient != managed.client else { return }
+        if let activeClient, let previous = windows[activeClient], previous !== managed {
+            previous.active = false
+            draw(previous)
+        }
+        activeClient = managed.client
+        managed.active = true
+        focusPriority &+= 1
+        managed.focusPriority = focusPriority
+        managed.icon?.hide()
+        if focusConfiguration.colormap == .keyboard { installActiveColormap() }
+        draw(managed)
+        writeWindowList([managed.client], property: netActiveWindow)
+        frontPanel?.update(
+            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            current: workspaces.current,
+            windows: frontPanelTasks()
+        )
     }
 
     private func handlePointerEnter(_ event: XCrossingEvent) {
@@ -5084,14 +5286,15 @@ final class WindowManager {
         let children = windows.values
             .filter { $0.transientFor == managed.client }
             .sorted { $0.client < $1.client }
-        for child in children {
-            unmanage(child, destroyed: false)
-        }
         updateColormapSubscriptions(for: managed, new: [])
         let wasActive = activeClient == managed.client
         let hadPointerColormap = pointerColormapClient == managed.client
         if hadPointerColormap { pointerColormapClient = nil }
         windows.removeValue(forKey: managed.client)
+        // A transient hint describes a relationship; it does not transfer
+        // ownership of the child X window to its parent. Keep surviving child
+        // clients managed and orphan them if the parent withdraws or dies.
+        for child in children { child.transientFor = nil }
         pendingCloseDeadlines.removeValue(forKey: managed.client)
         let anyModifier = UInt32(1 << 15)
         for window in [managed.frame, managed.client] where modalGrabWindows.remove(window) != nil {

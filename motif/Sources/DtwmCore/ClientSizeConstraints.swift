@@ -42,11 +42,22 @@ public struct ClientSizeConstraints: Equatable, Sendable {
         self.baseHeight = max(baseHeight, 0)
         self.widthIncrement = max(widthIncrement, 1)
         self.heightIncrement = max(heightIncrement, 1)
-        self.minimumAspect = minimumAspect.flatMap {
+        let validMinimumAspect = minimumAspect.flatMap {
             $0.numerator > 0 && $0.denominator > 0 ? $0 : nil
         }
-        self.maximumAspect = maximumAspect.flatMap {
+        let validMaximumAspect = maximumAspect.flatMap {
             $0.numerator > 0 && $0.denominator > 0 ? $0 : nil
+        }
+        if let validMinimumAspect, let validMaximumAspect,
+           Double(validMinimumAspect.numerator) / Double(validMinimumAspect.denominator)
+            > Double(validMaximumAspect.numerator) / Double(validMaximumAspect.denominator) {
+            // Contradictory PAspect hints cannot be satisfied. Ignore the pair
+            // rather than oscillating between impossible width/height fixes.
+            self.minimumAspect = nil
+            self.maximumAspect = nil
+        } else {
+            self.minimumAspect = validMinimumAspect
+            self.maximumAspect = validMaximumAspect
         }
     }
 
