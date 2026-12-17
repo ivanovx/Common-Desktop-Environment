@@ -55,15 +55,12 @@ let package = Package(
             pkgConfig: "xpm",
             providers: [.apt(["libxpm-dev"])]
         ),
-        .target(
-            name: "DtwmCore",
-            dependencies: ["MotifTheme", .product(name: "DtPanelCore", package: "dtpanel-swift")]
-        ),
+        .target(name: "DtwmCore"),
         .target(name: "MotifTheme"),
         .executableTarget(
             name: "Dtwm",
             dependencies: [
-                "DtwmCore", "CX11", "CXT", "CXm", "CSM", "CSMBridge", "CICE", "CCairo", "CXpm",
+                "DtwmCore", "MotifTheme", "CX11", "CXT", "CXm", "CSM", "CSMBridge", "CICE", "CCairo", "CXpm",
                 .product(name: "DtPanelCore", package: "dtpanel-swift"),
             ]
         ),

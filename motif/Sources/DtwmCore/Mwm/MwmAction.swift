@@ -1,0 +1,60 @@
+import Foundation
+
+public enum MwmAction: Hashable, Sendable {
+    case beep
+    case circleDown(MwmWindowGroup)
+    case circleUp(MwmWindowGroup)
+    case exec(String)
+    case focusColor
+    case focusKey
+    case goToWorkspace(String)
+    case createWorkspace(String)
+    case deleteWorkspace(String)
+    case changeWorkspaceTitle(String)
+    case workspacePresence
+    case rename
+    case version
+    case occupyAllWorkspaces
+    case removeFromWorkspace
+    case kill
+    case lower(String?)
+    case maximize
+    case menu(String)
+    case minimize
+    case move
+    case nextColormap
+    case nextKey(MwmWindowGroup)
+    case nextWorkspace
+    case nop
+    case exitSession
+    case lockDisplay
+    case normalize
+    case normalizeAndRaise(String?)
+    case postWindowMenu
+    case postRootMenu
+    case previousColormap
+    case previousKey(MwmWindowGroup)
+    case previousWorkspace
+    case quit
+    case raise(String?)
+    case raiseLower
+    case refresh
+    case refreshWindow
+    case resize
+    case restart
+    case restore
+    case restoreAndRaise
+    case separator
+    case title
+    case unknown(String, String?)
+    case clientCommand(UInt32)
+    case packIcons
+    case passKeys
+    case screen(String)
+    case sendMessage(UInt32)
+    case setBehavior
+    case invokeCommand(String)
+    case desktopAction(String)
+    case toggleFrontPanel
+    case cci(modifier: String, entries: [String])
+}

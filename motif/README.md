@@ -30,6 +30,11 @@ aliases. Legacy C `mwm`/`dtwm` sources remain for reference but are excluded
 from default build/install. To build the C `mwm` reference with CMake, configure
 with `-DCDE_BUILD_LEGACY_MWM=ON`.
 
+Source ownership and dependency direction are documented in
+[`ARCHITECTURE.md`](ARCHITECTURE.md). Swift sources are grouped by MWM core,
+CDE extensions, runtime, window management, rendering, front panel, dialogs,
+and theme.
+
 The MWM CLI supports `-display`, named `-screens`, `-multiscreen`, `-name`,
 `-xrm`, common Xt color/synchronous flags, and `--screens` for explicit screen
 indices. Resource loading includes app-default files, `.Xdefaults` fallback,

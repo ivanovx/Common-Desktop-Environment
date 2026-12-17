@@ -28,14 +28,14 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_session_srcdir)/Package.resolved $(swift_session_srcdir)/Sources/*/* \
 	$(swift_session_srcdir)/Sources/*/*/* \
 	$(swift_programs_srcdir)/dtpanel-swift/Sources/*/*/* \
-	$(swift_wm_srcdir)/Sources/DtwmCore/Theme.swift \
+	$(swift_wm_srcdir)/Sources/MotifTheme/WindowPalette.swift \
 	$(swift_programs_srcdir)/dtpanel-swift/Package.swift \
 	$(swift_programs_srcdir)/dtpanel-swift/Sources/DtPanelCore/*.swift \
 	$(swift_wm_srcdir)/Package.swift $(swift_wm_srcdir)/Package.resolved \
 	$(swift_wm_srcdir)/Sources/CX11/* \
 	$(swift_wm_srcdir)/Sources/CSMBridge/* \
 	$(swift_wm_srcdir)/Sources/MotifTheme/*.swift \
-	$(swift_wm_srcdir)/Sources/Dtwm/*.swift $(swift_wm_srcdir)/Sources/DtwmCore/*.swift \
+	$(swift_wm_srcdir)/Sources/Dtwm/*/*.swift $(swift_wm_srcdir)/Sources/DtwmCore/*/*.swift \
 	$(swift_icon_srcdir)/Package.swift $(swift_icon_srcdir)/Sources/*/* \
 	$(swift_icon_srcdir)/Sources/*/*/* \
 	$(swift_pam_srcdir)/Package.swift $(swift_pam_srcdir)/Sources/*/*.swift \
