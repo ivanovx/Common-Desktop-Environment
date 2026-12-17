@@ -214,16 +214,39 @@ final class FrameRenderer {
 
         let layout = FrameLayout(clientWidth: width - metrics.border * 2, clientHeight: 1, metrics: metrics)
         let controlsLeft = layout.controlRect(.minimize).x - 6
-        let availableWidth = max(0, Double(controlsLeft - metrics.border - 8))
-        let x = Double(metrics.border + 10) + max(0, (availableWidth - extents.width) / 2)
+        let clipLeft = Double(metrics.border + 4)
+        let titleX = Double(metrics.border + 24)
+        let availableWidth = max(0, Double(controlsLeft) - titleX - 4)
         let baseline = Double(metrics.border) + (Double(titleHeight) - extents.height) / 2 - extents.y_bearing
         cairo_save(context)
-        cairo_rectangle(context, Double(metrics.border + 8), Double(metrics.border),
-                        availableWidth, Double(titleHeight))
+        cairo_rectangle(context, clipLeft, Double(metrics.border),
+                        Double(controlsLeft) - clipLeft - 4, Double(titleHeight))
         cairo_clip(context)
+        drawApplicationIcon(context, x: Double(metrics.border + 6),
+                            y: Double(metrics.border) + (Double(titleHeight) - 15) / 2)
         setSource(context, palette.titleText)
-        title.withCString { cairo_move_to(context, x, baseline); cairo_show_text(context, $0) }
+        title.withCString { cairo_move_to(context, titleX, baseline); cairo_show_text(context, $0) }
         cairo_restore(context)
+    }
+
+    private func drawApplicationIcon(_ context: OpaquePointer, x: Double, y: Double) {
+        let gradient = cairo_pattern_create_linear(x, y, x, y + 15)
+        cairo_pattern_add_color_stop_rgb(gradient, 0, 0.88, 0.94, 1.0)
+        cairo_pattern_add_color_stop_rgb(gradient, 1, 0.24, 0.42, 0.68)
+        roundedRectangle(context, x: x, y: y, width: 15, height: 15, radius: 2)
+        cairo_set_source(context, gradient)
+        cairo_fill_preserve(context)
+        cairo_pattern_destroy(gradient)
+        setSource(context, RGBColor(hex: 0x294D7B))
+        cairo_set_line_width(context, 0.8)
+        cairo_stroke(context)
+        setSource(context, RGBColor(hex: 0xF5FAFF))
+        cairo_rectangle(context, x + 3, y + 3, 9, 6)
+        cairo_fill(context)
+        cairo_rectangle(context, x + 5, y + 10, 5, 1)
+        cairo_fill(context)
+        cairo_rectangle(context, x + 4, y + 12, 7, 1)
+        cairo_fill(context)
     }
 
     private func drawControl(
@@ -239,25 +262,46 @@ final class FrameRenderer {
         let rect = layout.controlRect(control)
         let x = Double(rect.x) + Double(rect.width) / 2
         let y = Double(metrics.border + (titleHeight - rect.height) / 2) + Double(rect.height) / 2
-        let buttonWidth = max(11.0, Double(rect.width) - 5)
-        let buttonHeight = max(11.0, Double(rect.height) - 5)
+        let buttonWidth = max(11.0, Double(rect.width) - 2)
+        let buttonHeight = max(11.0, Double(rect.height) - 2)
         let buttonX = x - buttonWidth / 2
         let buttonY = y - buttonHeight / 2
-        let light = pressed ? RGBColor(hex: 0xADB2B8) : RGBColor(hex: 0xF1F2F3)
-        let dark = pressed ? RGBColor(hex: 0xD4D6D8) : RGBColor(hex: 0xC0C3C7)
+        let light: RGBColor
+        let dark: RGBColor
+        let outline: RGBColor
+        let symbol: RGBColor
+        switch control {
+        case .minimize, .maximize:
+            light = RGBColor(hex: pressed ? 0x5E84C8 : 0xD8E9FF)
+            dark = RGBColor(hex: pressed ? 0x355D9F : 0x78A1DD)
+            outline = RGBColor(hex: 0x315A96)
+            symbol = RGBColor(hex: 0x153A6D)
+        case .close:
+            light = RGBColor(hex: pressed ? 0xB73C3C : 0xF5A0A0)
+            dark = RGBColor(hex: pressed ? 0x852626 : 0xD95454)
+            outline = RGBColor(hex: 0x8B3030)
+            symbol = RGBColor(hex: 0x6E1717)
+        }
         let gradient = cairo_pattern_create_linear(buttonX, buttonY, buttonX, buttonY + buttonHeight)
         cairo_pattern_add_color_stop_rgb(gradient, 0, light.red, light.green, light.blue)
         cairo_pattern_add_color_stop_rgb(gradient, 1, dark.red, dark.green, dark.blue)
-        roundedRectangle(context, x: buttonX, y: buttonY, width: buttonWidth, height: buttonHeight, radius: 2)
+        cairo_rectangle(context, buttonX, buttonY, buttonWidth, buttonHeight)
         cairo_set_source(context, gradient)
         cairo_fill_preserve(context)
         cairo_pattern_destroy(gradient)
-        setSource(context, palette.border)
-        cairo_set_line_width(context, 0.7)
+        setSource(context, outline)
+        cairo_set_line_width(context, 0.8)
         cairo_stroke(context)
 
-        setSource(context, RGBColor(hex: 0x34383D))
-        cairo_set_line_width(context, 1.2)
+        setSource(context, RGBColor(hex: pressed ? 0x7894BD : 0xF5FAFF))
+        cairo_set_line_width(context, 1)
+        cairo_move_to(context, buttonX + 1, buttonY + buttonHeight - 1)
+        cairo_line_to(context, buttonX + 1, buttonY + 1)
+        cairo_line_to(context, buttonX + buttonWidth - 1, buttonY + 1)
+        cairo_stroke(context)
+
+        setSource(context, symbol)
+        cairo_set_line_width(context, 1.5)
         switch control {
         case .minimize:
             cairo_move_to(context, x - 3, y + 2)

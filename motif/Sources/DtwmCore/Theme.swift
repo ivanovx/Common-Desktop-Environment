@@ -33,9 +33,9 @@ public struct WindowPalette: Sendable {
         activeBottom: RGBColor = RGBColor(hex: MotifTheme.activeTitleBottom),
         inactiveTop: RGBColor = RGBColor(hex: MotifTheme.inactiveTitleTop),
         inactiveBottom: RGBColor = RGBColor(hex: MotifTheme.inactiveTitleBottom),
-        border: RGBColor = RGBColor(hex: MotifTheme.controlBorder),
-        highlight: RGBColor = RGBColor(hex: MotifTheme.controlHighlight),
-        shadow: RGBColor = RGBColor(hex: MotifTheme.controlBorder),
+        border: RGBColor = RGBColor(hex: 0x617A9E),
+        highlight: RGBColor = RGBColor(hex: 0xEAF3FF),
+        shadow: RGBColor = RGBColor(hex: 0x405777),
         titleText: RGBColor = RGBColor(hex: MotifTheme.titleText)
     ) {
         self.activeTop = activeTop

@@ -18,6 +18,31 @@ behavior belong in Swift.
   waits for the Swift manager's `_DT_WM_READY` notification.
 - The original Motif CMake build continues to provide the reference C `mwm`.
 
+## CDE source-to-Swift ownership map
+
+Use the following files as the parity reference set. The C files remain the
+behavioral reference; a similarly named Swift file is not evidence of parity.
+
+| C reference | Swift implementation | Main remaining checks |
+| --- | --- | --- |
+| `clients/dtwm/WmWrkspace.c`, `WmWinState.c`, `WmWinList.c`, `WmWinInfo.c`, `WmManage.c` | `DtwmCore/WorkspaceState.swift`, `Dtwm/WindowManager.swift`, `Dtwm/CdeWorkspaceBridge.swift`, `Dtwm/WorkspacePresenceDialog.swift` | Workspace lifecycle and occupancy, transient subtree operations, restart/adoption, property/list/taskbar/focus consistency, all workspace actions and failure cases |
+| `clients/mwm/WmWsmLib/{pack,recv,send,disp,util,free}.c`, `clients/dtwm/WmWsm.c`, `WmProtocol.c` | `DtwmCore/WsmProtocol.swift`, `Dtwm/WsmSelectionTransport.swift`, `Dtwm/WindowManager.swift` | Request/reply byte parity, screen-local negotiation, all targets and error paths, callback/timeout lifecycle, WM state mapping, CDE root properties/actions |
+| `clients/dtwm/{WmFP,PanelS,UI,Button,Clock}.c` | `Dtwm/FrontPanelController.swift`, `Dtwm/FrontPanel.swift`, `ude/dtpanel-swift/Sources/DtPanelCore` | Control-type and resource parity, panel modes/geometry/lock/autohide, full subpanel drops, help, session exit, slow/crashed panel behavior |
+| `clients/dtwm/WmXSMP.c`, `WmIPC.c` | `Dtwm/SessionInterop.swift`, `Dtwm/X11EventLoop.swift`, `Dtwm/WindowManager.swift` | Full XSMP phases and properties, client lifecycle/timeouts, CDE `_DT_SM_*` messages and IPC, no event-loop stalls |
+| `clients/dtwm/WmProtocol.c`, `WmHelp.c` | `Dtwm/WindowManager.swift`, `Dtwm/SessionInterop.swift` | CDE/Motif protocol targets, Help action/topic/locale/viewer fallback, TARGETS/MULTIPLE/TIMESTAMP semantics |
+| `clients/dtwm/WmMultiHead.c` | `Dtwm/main.swift`, `Dtwm/WindowManager.swift` | Current per-X-screen management is not Xinerama monitor-head support; compare screen geometry, visual/depth, independent resources, restart and partial-screen failure |
+| `clients/dtwm/WmOL.c` | No Swift equivalent | OpenLook hints/pushpin/decorations/menu interaction are unsupported; keep this explicit unless implementing the extension |
+| `clients/dtwm/{WmImage,WmGraphics,WmBackdrop,WmIDecor,WmIconBox}.c` | `Dtwm/FrameRenderer.swift`, `IconWindow.swift`, `IconBitmapCache.swift`, `IconBox.swift` | Pixmap visual/depth/colormap conversion, fallback and mask semantics, backdrop resource lifecycle, icon-box parity and recoverable allocation failures |
+| `clients/dtwm/{WmResParse,WmResource}.c` and related `WmResCvt.c`, `WmResNames.h`, `DataBaseLoad.c` | `DtwmCore/MwmConfiguration.swift`, `MwmResources.swift`, `MwmResourceSourceLoader.swift`, `ResourceDatabase.swift` | CDE resource names/converters/defaults, locale and per-screen/client precedence, dtwmrc extensions and malformed-input recovery |
+| `clients/dtwm/{WmError,WmSignal}.c` | `Dtwm/WindowManager.swift`, `Dtwm/main.swift` | X error/IO recovery, destruction races, signals during grabs, children and resource cleanup, stable shutdown |
+
+## Acceptance evidence required
+
+- [ ] Preserve C `dtwm` and run it alongside `dtwm-swift`; do not remove legacy C modules during comparison.
+- [ ] Add reproducible Xephyr scenarios for workspace lifecycle, WSM selection requests, panel startup/drop, XSMP save/restart, multiple screens, images/colormaps, Help and client destruction races.
+- [ ] Capture and compare root/client X properties, selection reply bytes, focus, stacking, geometry, visibility, subprocess lifecycle and CDE session database contents.
+- [ ] Record intentional differences and unsupported OpenLook extensions in `MIGRATION_STATUS.md`; mark a row complete only after its differential scenarios pass.
+
 ## Migration phases
 
 ### 1. Runtime selection and safe comparison
