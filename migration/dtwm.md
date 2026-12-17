@@ -14,29 +14,6 @@ Motif window manager. Swift изпълнимият код е в `motif/Sources/D
 наличието на Swift тип, property или UI контрол само по себе си не доказва
 поведенчески паритет.
 
-## P0 — WSM двоичен протокол и workspace семантика
-
-- [x] Пренеси X11 selection transport слоя на `WmWsmLib`: Swift обработва
-  `WM_Sn`/`WSM_Sn`, target/property/format проверка, TARGETS/MULTIPLE/TIMESTAMP,
-  асинхронно изпращане и получаване, reply callback lifecycle, timeout и
-  конверсионни откази. Нужен е последващ wire-level differential тест срещу
-  Motif UTM/C `WmWsmLib`.
-- [x] Свържи `DtwmCore.WSMProtocol` codec-а и selection transport-а със Swift
-  `dtwm` event loop-а. Transport-ът dispatch-ва през `onWsmRequest` hook;
-  dtwm-specific request handler/state mapping остава отделна задача.
-- [ ] Реализирай/сравни семантиката за CONNECT/version negotiation, EXTENSIONS,
-  CONFIG_FORMAT, GET_STATE, SET_STATE и REGISTER_WINDOW; запази screen-local
-  negotiation state и legacy error codes.
-- [ ] Реализирай WM-specific WSM targets: get/set background window, windows
-  query, focus и pointer; провери location flags, property matching,
-  allowed/prohibited атрибути и резултатните window/property списъци.
-- [ ] Свържи WSM state с реалните workspace, frame, client/icon и stacking
-  данни. Провери special/icon window ID mask, global/window/icon data format,
-  partial config diffs и window property updates.
-- [ ] Сравни workspace protocol properties/actions ба C `WmWsm.c`,
-  `WmProtocol.c` и `WmWsmLib/*.c`; C `WmWsm.c` съдържа и `GetPCD` ancestry
-  lookup, който трябва да има Swift еквивалент и проверка при frame/icon дерева.
-
 ## P0 — прозорци във workspaces и CDE състояния
 
 - [ ] Съпостави `WmWrkspace.c`, `WmWinState.c`, `WmWinList.c`, `WmWinInfo.c` и
@@ -49,11 +26,7 @@ Motif window manager. Swift изпълнимият код е в `motif/Sources/D
   провери `f.occupy`, `f.occupy_all`, `f.remove`, create/delete/title и
   `f.workspace_presence` срещу C поведение, включително грешки и edge cases.
 - [ ] Имплементирай липсващите CDE WM actions и context-и; action-и, разпознати
-  от parser-а, не трябва да завършват като no-op. Подробният общ MWM action
-  списък остава в `migrаtion/mwm.md`.
-
-## P1 — Front Panel, подпанели и desktop integration
-
+  от parser-а, не трябва да завършват като no-op.
 - [ ] Съпостави `WmFP.c`, `UI.c`, `PanelS.c`, `Button.c` и `Clock.c` с
   `FrontPanelController.swift`/`FrontPanel.swift` и `dtpanel-swift`: всички
   control типове, server/client panel режим, позиции/геометрия, auto-hide/lock,
@@ -67,9 +40,6 @@ Motif window manager. Swift изпълнимият код е в `motif/Sources/D
 - [ ] Съпостави desktop/backdrop/window icon и CDE application launch пътищата;
   провери глобалния icon lookup, legacy XPM/XBM fallback и пропуснати help,
   action database и ToolTalk hook-ове.
-
-## P1 — CDE протоколи, сесия и комуникация
-
 - [ ] Довърши `WmXSMP.c` parity за save-yourself фази, phase 2, save-complete,
   shutdown-cancelled, die, interaction request/grant/deny, restart/clone/
   discard properties, client ID и reconnect/timeout handling.
@@ -84,9 +54,6 @@ Motif window manager. Swift изпълнимият код е в `motif/Sources/D
 - [ ] Пренеси Help service integration от `WmHelp.c`: `f.help`/help mode,
   topic/context lookup, locale-aware volumes, fallback при липсващ viewer и
   keyboard help actions.
-
-## P1 — ресурси, парсери и locale
-
 - [ ] Съпостави `WmResParse.c`, `WmParse.c`, `WmParseP.c`, `Parse.c`,
   `WmResource.c`, `WmResCvt.c`, `WmResNames.h` и `DataBaseLoad.c`: dtwm
   resource names/defaults/converters, system/user precedence, screen/client
@@ -113,9 +80,6 @@ Motif window manager. Swift изпълнимият код е в `motif/Sources/D
   shutdown, child reaping, logging и стабилно освобождаване на grabs/selections.
 - [ ] Проверка на server grabs, colormap install/uninstall, focus transitions,
   keyboard/pointer grabs и startup/shutdown ordering спрямо C implementation.
-
-## P2 — build, install и parity acceptance
-
 - [ ] `configure`/`make`/`make install` да изграждат и инсталират `dtwm-swift`
   и всички Swift зависимости/resources без да подменят C `dtwm` по време на
   сравнителния етап; проверявай install paths и session selection.
