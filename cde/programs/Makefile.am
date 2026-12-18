@@ -1,7 +1,7 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-SUBDIRS = icons dsdm dtmail dtpad dtfile dtwm dtlogin		\
-        dtsession dthello dtstyle dtexec dtdbcache dticon dtterm	\
+SUBDIRS = icons dtpad dtfile dtwm dtlogin		\
+        dtsession dthello dtstyle dtexec dtdbcache dtterm	\
         dtcalc dtaction dtspcd dtscreen dtksh dtcm dtsearchpath		\
         dtappbuilder palettes dtappintegrate dtprintegrate dtconfig	\
         dtcreate dtprintinfo fontaliases dtdspmsg ttsnoop dtimsstart	\
@@ -17,6 +17,9 @@ swift_panel_core_srcdir = $(abs_top_srcdir)/../libs/dtpanel-core-swift
 swift_terminal_srcdir = $(abs_top_srcdir)/../programs/dtterm-swift
 swift_session_srcdir = $(swift_programs_srcdir)/dtsession-swift
 swift_session_config = $(swift_session_srcdir)/dtsession-swift.resources
+# Ported dtlogin modules (library and tests only; the C dtlogin stays installed
+# until the Swift login program exists).
+swift_login_srcdir = $(swift_programs_srcdir)/dtlogin-swift
 swift_builddir = $(abs_top_builddir)/swift-build
 # The Swift ToolTalk (libs/tt-swift). Installed next to the C ToolTalk with a
 # -swift suffix; the C libtt, ttsession and tools stay in use until the Swift
@@ -46,6 +49,7 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_session_srcdir)/Package.swift \
 	$(swift_session_srcdir)/Package.resolved $(swift_session_config) $(swift_session_srcdir)/Sources/*/* \
 	$(swift_session_srcdir)/Sources/*/*/* \
+	$(swift_login_srcdir)/Package.swift $(swift_login_srcdir)/Sources/*/* \
 	$(swift_programs_srcdir)/dtpanel-swift/Sources/*/*/* \
 	$(swift_wm_srcdir)/Sources/MotifTheme/WindowPalette.swift \
 	$(swift_panel_core_srcdir)/Package.swift $(swift_panel_core_srcdir)/Sources/*/* \
@@ -86,6 +90,7 @@ $(swift_builddir)/.built: $(swift_sources)
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_icon_srcdir)" --scratch-path "$(swift_builddir)/dticon"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_pam_srcdir)" --scratch-path "$(swift_builddir)/pam"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_session_srcdir)" --scratch-path "$(swift_builddir)/dtsession"
+	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_login_srcdir)" --scratch-path "$(swift_builddir)/dtlogin"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_tooltalk_srcdir)" --scratch-path "$(swift_builddir)/tooltalk"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_terminal_srcdir)" --scratch-path "$(swift_builddir)/dtterm"
 	$(SWIFT) build -c release --product mwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"
@@ -97,6 +102,7 @@ swift-check:
 	$(SWIFT) test --package-path "$(swift_programs_srcdir)/dtpad-swift" --scratch-path "$(swift_builddir)/dtpad-tests"
 	$(SWIFT) test --package-path "$(swift_panel_core_srcdir)" --scratch-path "$(swift_builddir)/dtpanel-core-tests"
 	$(SWIFT) test --package-path "$(swift_session_srcdir)" --scratch-path "$(swift_builddir)/dtsession-tests"
+	$(SWIFT) test --package-path "$(swift_login_srcdir)" --scratch-path "$(swift_builddir)/dtlogin-tests"
 
 # Make install usable on its own as well as after make: ensure all Swift
 # products exist before the hook copies them into the installation tree.

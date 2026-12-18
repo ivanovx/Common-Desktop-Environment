@@ -43,7 +43,7 @@ public final class ProtoDisplayList {
 
     public init() {}
 
-    private static func currentTime() -> Int { Int(time(nil)) }
+    @usableFromInline static func currentTime() -> Int { Int(time(nil)) }
 
     /// FindProtoDisplay
     public func find(address: NetAddress, displayNumber: UInt16) -> ProtoDisplay? {

@@ -786,7 +786,6 @@ programs/palettes/Makefile
 
 programs/icons/Makefile
 
-programs/dsdm/Makefile
 
 programs/dthelp/Makefile
 programs/dthelp/dthelpview/Makefile
@@ -813,13 +812,6 @@ programs/dthelp/parser/pass2/htag2/Makefile
 programs/dthelp/parser/pass2/parser/Makefile
 programs/dthelp/parser/helptag/Makefile
 
-programs/dtmail/Makefile
-programs/dtmail/dtmail/Makefile
-programs/dtmail/MotifApp/Makefile
-programs/dtmail/dtmailpr/Makefile
-programs/dtmail/libDtMail/Makefile
-programs/dtmail/libDtMail/RFC/Makefile
-programs/dtmail/libDtMail/Common/Makefile
 
 programs/dtpad/Makefile
 
@@ -842,7 +834,6 @@ programs/dtexec/Makefile
 
 programs/dtdbcache/Makefile
 
-programs/dticon/Makefile
 
 programs/dtterm/Makefile
 

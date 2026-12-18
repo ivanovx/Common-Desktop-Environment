@@ -63,7 +63,7 @@ func makeTemporaryFile(template: String) -> String? {
     return String(cString: bytes)
 }
 
-private func xauSleep(_ seconds: Int) { if seconds > 0 { _ = sleep(UInt32(seconds)) } }
+@usableFromInline func xauSleep(_ seconds: Int) { if seconds > 0 { _ = sleep(UInt32(seconds)) } }
 
 public enum XauLockStatus: Equatable { case success, error, timeout }
 
