@@ -1,5 +1,4 @@
 import CCairo
-import DtPanelCore
 import Foundation
 import MotifTheme
 #if canImport(Glibc)
@@ -25,11 +24,10 @@ public enum WallpaperMode: String, CaseIterable, Codable, Sendable {
 ///
 /// JPEG, WebP, PNG, SVG, ... go through gdk-pixbuf, loaded at run time, so
 /// neither the build nor the window manager depends on it; without it PNG
-/// and the CDE formats (XPM `.pm`, XBM `.bm`) still work. All functions are
-/// thread-safe. The caller owns the returned surfaces.
+/// still works. All functions are thread-safe. The caller owns the returned surfaces.
 public enum DesktopImage {
     public static let pictureExtensions: Set<String> = [
-        "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "tif", "tiff", "xpm", "pm", "bm",
+        "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "tif", "tiff", "xpm",
     ]
 
     public static func isPicture(_ path: String) -> Bool {
@@ -39,10 +37,8 @@ public enum DesktopImage {
     /// Pixel size of the picture, when it can be told without decoding it.
     public static func size(of path: String) -> (width: Int, height: Int)? { Pixbuf.shared?.size(of: path) }
 
-    /// A thumbnail that fits into `width` x `height`; never enlarged. CDE
-    /// patterns are shown repeated, in shades of `tint`.
-    public static func thumbnail(_ path: String, width: Int, height: Int, tint: RGBColor) -> OpaquePointer? {
-        if isCDEPattern(path) { return tiled(path, width: width, height: height, tint: tint) }
+    /// A thumbnail that fits into `width` x `height`; never enlarged.
+    public static func thumbnail(_ path: String, width: Int, height: Int) -> OpaquePointer? {
         if let pixbuf = Pixbuf.shared, let size = pixbuf.size(of: path), size.width > 0, size.height > 0 {
             let scale = min(1, min(Double(width) / Double(size.width), Double(height) / Double(size.height)))
             return pixbuf.load(path, width: max(1, Int(Double(size.width) * scale)),
@@ -61,15 +57,15 @@ public enum DesktopImage {
     /// A complete `width` x `height` background: `path` over `color`.
     public static func wallpaper(_ path: String?, mode: WallpaperMode, color: RGBColor,
                                  width: Int, height: Int) -> OpaquePointer? {
-        let picture = path.flatMap { load($0, mode: mode, width: width, height: height, tint: color) }
+        let picture = path.flatMap { load($0, mode: mode, width: width, height: height) }
         defer { if let picture { cairo_surface_destroy(picture) } }
         return canvas(width, height) { context in
             cairo_set_source_rgb(context, color.red, color.green, color.blue)
             cairo_paint(context)
-            guard let path, let picture else { return }
+            guard let picture else { return }
             let pictureWidth = Double(cairo_image_surface_get_width(picture))
             let pictureHeight = Double(cairo_image_surface_get_height(picture))
-            if mode == .tile || isCDEPattern(path) {
+            if mode == .tile {
                 cairo_set_source_surface(context, picture, 0, 0)
                 cairo_pattern_set_extend(cairo_get_source(context), CAIRO_EXTEND_REPEAT)
                 cairo_paint(context)
@@ -91,15 +87,8 @@ public enum DesktopImage {
 
     // MARK: Helpers
 
-    /// CDE backdrops are small patterns meant to be repeated.
-    static func isCDEPattern(_ path: String) -> Bool {
-        ["pm", "bm"].contains((path as NSString).pathExtension.lowercased())
-    }
-
     /// Decodes at about the size needed: JPEG skips most of the work then.
-    private static func load(_ path: String, mode: WallpaperMode, width: Int, height: Int,
-                             tint: RGBColor) -> OpaquePointer? {
-        if isCDEPattern(path) { return pattern(path, tint: tint) }
+    private static func load(_ path: String, mode: WallpaperMode, width: Int, height: Int) -> OpaquePointer? {
         if let pixbuf = Pixbuf.shared, let size = pixbuf.size(of: path), size.width > 0, size.height > 0 {
             let horizontal = Double(width) / Double(size.width)
             let vertical = Double(height) / Double(size.height)
@@ -117,35 +106,6 @@ public enum DesktopImage {
             return pixbuf.load(path, width: target.width, height: target.height)
         }
         return cairoPNG(path)
-    }
-
-    /// Backdrop files name palette roles instead of colours and decode to
-    /// greys. As in CDE the palette colours them: middle grey becomes
-    /// `tint`, darker and lighter greys its shadow and highlight.
-    private static func pattern(_ path: String, tint: RGBColor) -> OpaquePointer? {
-        guard var image = IconLocator(directories: []).load(path, resolution: .medium) else { return nil }
-        func shade(_ level: Double, _ base: Double) -> UInt8 {
-            let value = level < 0.5 ? base * (0.55 + 0.9 * level) : base + (1 - base) * (level - 0.5) * 0.7
-            return UInt8(max(0, min(255, (value * 255).rounded())))
-        }
-        for index in image.pixels.indices {
-            let pixel = image.pixels[index]
-            let grey = pixel.r == pixel.g && pixel.g == pixel.b
-            guard grey || pixel.a == 0 else { continue }
-            let level = pixel.a == 0 ? 0.5 : Double(pixel.r) / 255
-            image.pixels[index] = RGBA(r: shade(level, tint.red), g: shade(level, tint.green), b: shade(level, tint.blue))
-        }
-        return IconThemeResolver.surface(from: image)
-    }
-
-    private static func tiled(_ path: String, width: Int, height: Int, tint: RGBColor) -> OpaquePointer? {
-        guard let tile = pattern(path, tint: tint) else { return nil }
-        defer { cairo_surface_destroy(tile) }
-        return canvas(width, height) { context in
-            cairo_set_source_surface(context, tile, 0, 0)
-            cairo_pattern_set_extend(cairo_get_source(context), CAIRO_EXTEND_REPEAT)
-            cairo_paint(context)
-        }
     }
 
     private static func cairoPNG(_ path: String) -> OpaquePointer? {

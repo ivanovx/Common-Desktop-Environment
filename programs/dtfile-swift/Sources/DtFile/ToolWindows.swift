@@ -347,9 +347,6 @@ final class BackgroundWindow: ToolWindow {
         case ready(OpaquePointer)
     }
 
-    /// CDE's single-colour "patterns"; Plain Colour does the same.
-    private static let plain: Set<String> = ["NoBackdrop", "Background", "Foreground"]
-
     private let file: String
     private var settings: DesktopSettings
     private var pictures: [String] = []
@@ -372,7 +369,7 @@ final class BackgroundWindow: ToolWindow {
         let top = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"]
         for directory in DesktopFolder.wallpaperDirectories(home: home, installationTop: top) {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
-            pictures += names.filter { DesktopImage.isPicture($0) && !Self.plain.contains(($0 as NSString).deletingPathExtension) }
+            pictures += names.filter { DesktopImage.isPicture($0) }
                 .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
                 .map { directory + "/" + $0 }
         }
@@ -474,9 +471,9 @@ final class BackgroundWindow: ToolWindow {
 
     private func load(_ path: String) {
         thumbnails[path] = .loading
-        let mailbox = context.mailbox, color = RGBColor(hex: settings.color)
+        let mailbox = context.mailbox
         Self.queue.addOperation { [weak self] in
-            let image = DesktopImage.thumbnail(path, width: 160, height: 90, tint: color)
+            let image = DesktopImage.thumbnail(path, width: 160, height: 90)
             mailbox.post {
                 guard let self, self.surface.isAlive else {
                     if let image { cairo_surface_destroy(image) }

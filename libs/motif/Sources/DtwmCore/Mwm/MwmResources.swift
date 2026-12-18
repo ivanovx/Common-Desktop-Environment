@@ -122,7 +122,6 @@ public struct MwmResources: Sendable {
     public var activeTopShadowPixmap: String?
     public var activeBottomShadowPixmap: String?
 
-    public var backdropDirectories: String?
     public var blinkOnExec = false
     public var cleanText = true
     public var saveUnder = false
@@ -311,7 +310,7 @@ public struct MwmResources: Sendable {
         "matteBottomShadowColor", "matteTopShadowPixmap", "matteBottomShadowPixmap",
         "maximumMaximumSize", "helpResources",
         "iconImageMinimum", "iconImageMaximum", "screens", "screenList",
-        "backdropDirectories", "blinkOnExec", "cleanText", "cppCommand", "fadeNormalIcon",
+        "blinkOnExec", "cleanText", "cppCommand", "fadeNormalIcon",
         "frameExternalShadowWidth", "iconExternalShadowWidth", "frameStyle", "iconDecoration",
         "iconBoxGeometry", "iconBoxLayout", "iconBoxName", "iconBoxSBDisplayPolicy",
         "iconBoxScheme", "iconBoxTitle", "marqueeSelectGranularity", "quitTimeout",
@@ -498,7 +497,6 @@ public struct MwmResources: Sendable {
                     .enumerated()
                     .map { ($0.offset, String($0.element)) }
             )
-        case "backdropdirectories": backdropDirectories = value
         case "blinkonexec": set(&blinkOnExec)
         case "cleantext": set(&cleanText)
         case "saveunder": set(&saveUnder)

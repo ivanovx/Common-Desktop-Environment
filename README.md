@@ -15,6 +15,19 @@ systemctl status rpcbind
 
 Предлагам първо да пробваш написаното, а аз междувременно да направя етап 6. После етап 4.
 
+Най-просто е с копие, което пази правата и датите на файловете:
+
+
+cp -a ~/.dt/sessions ~/.dt/sessions.backup-$(date +%Y%m%d)
+Ако искаш един архивен файл:
+
+
+tar -czf ~/dt-sessions-$(date +%Y%m%d).tar.gz -C ~/.dt sessions
+Връщане, ако нещо се обърка:
+
+от копието: mv ~/.dt/sessions ~/.dt/sessions.broken && cp -a ~/.dt/sessions.backup-ДАТА ~/.dt/sessions
+от архива: mv ~/.dt/sessions ~/.dt/sessions.broken && tar -xzf ~/dt-sessions-ДАТА.tar.gz -C ~/.dt
+
 1. Проба на етапи 1–3 (ти, преди всичко останало)
 
 Написахме около 3 000 реда, които още не са пускани с истински X сървър. Понеже dtsession-swift се инсталира и като dtsession, грешка там би развалила входа в десктопа. По-безопасно е първо да се пробва във вложен X сървър:

@@ -197,11 +197,10 @@ public enum DesktopFolder {
         return fallback
     }
 
-    /// Backgrounds: the user's own, the installed pictures, CDE patterns.
+    /// Backgrounds: the user's own pictures, then the installed wallpapers.
     public static func wallpaperDirectories(home: String, installationTop: String?) -> [String] {
         let top = installationTop.flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/dt"
-        return [home + "/.dt/wallpapers", home + "/.dt/backdrops", top + "/wallpapers", "/etc/dt/backdrops",
-                top + "/backdrops"]
+        return [home + "/.dt/wallpapers", top + "/wallpapers"]
     }
 }
 
