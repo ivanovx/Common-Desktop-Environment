@@ -2,6 +2,7 @@ import CX11
 import MotifGraphics
 import MotifX11
 import CXpm
+import DtwmCore
 import Foundation
 
 final class IconBitmapCache {
