@@ -18,6 +18,12 @@ swift_terminal_srcdir = $(abs_top_srcdir)/../programs/dtterm-swift
 swift_session_srcdir = $(swift_programs_srcdir)/dtsession-swift
 swift_session_config = $(swift_session_srcdir)/dtsession-swift.resources
 swift_builddir = $(abs_top_builddir)/swift-build
+# The Swift ToolTalk (libs/tt-swift). Installed next to the C ToolTalk with a
+# -swift suffix; the C libtt, ttsession and tools stay in use until the Swift
+# one has passed the tests in libs/tt-swift/MIGRATION.md.
+swift_tooltalk_programs = ttsession-swift rpc.ttdbserver-swift tt_type_comp-swift \
+	ttauth-swift tttrace-swift tttar-swift ttdbck-swift \
+	ttcp-swift ttmv-swift ttrm-swift ttrmdir-swift
 # Desktop backgrounds. The whole collection is about 700 MB, so only a
 # selection is installed; "make install SWIFT_WALLPAPERS=all" takes them all.
 swift_wallpaper_srcdir = $(abs_top_srcdir)/../wallpapers
@@ -58,6 +64,7 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_pam_srcdir)/Sources/CPAM/* \
 	$(swift_pam_srcdir)/Include/security/* \
 	$(swift_tooltalk_srcdir)/Package.swift $(swift_tooltalk_srcdir)/Sources/*/*.swift \
+	$(swift_tooltalk_srcdir)/Sources/TttkConstants/*.c $(swift_tooltalk_srcdir)/Sources/TttkConstants/include/*.h \
 	$(swift_terminal_srcdir)/Package.swift $(swift_terminal_srcdir)/Sources/*/*.swift \
 	$(swift_terminal_srcdir)/SwiftSystem/* $(swift_terminal_srcdir)/SwiftPango/* \
 	$(swift_terminal_srcdir)/SwiftWideChar/*)
@@ -89,6 +96,7 @@ swift-check:
 	$(SWIFT) test --package-path "$(swift_programs_srcdir)/dtfile-swift" --scratch-path "$(swift_builddir)/dtfile-tests"
 	$(SWIFT) test --package-path "$(swift_programs_srcdir)/dtpad-swift" --scratch-path "$(swift_builddir)/dtpad-tests"
 	$(SWIFT) test --package-path "$(swift_panel_core_srcdir)" --scratch-path "$(swift_builddir)/dtpanel-core-tests"
+	$(SWIFT) test --package-path "$(swift_session_srcdir)" --scratch-path "$(swift_builddir)/dtsession-tests"
 
 # Make install usable on its own as well as after make: ensure all Swift
 # products exist before the hook copies them into the installation tree.
@@ -108,8 +116,12 @@ install-exec-hook: swift-applications
 		{ echo "Missing Swift session manager dtsession-swift; run make before make install" >&2; exit 1; }
 	test -f "$(swift_builddir)/pam/release/libpam-swift.so" || \
 		{ echo "Missing Swift PAM library; run make before make install" >&2; exit 1; }
-	test -x "$(swift_builddir)/tooltalk/release/ttsession-swift" || \
-		{ echo "Missing Swift ToolTalk broker; run make before make install" >&2; exit 1; }
+	@for tool in $(swift_tooltalk_programs); do \
+		test -x "$(swift_builddir)/tooltalk/release/$$tool" || \
+			{ echo "Missing Swift ToolTalk program $$tool; run make before make install" >&2; exit 1; }; \
+	done
+	test -f "$(swift_builddir)/tooltalk/release/libtt-swift.so" || \
+		{ echo "Missing Swift ToolTalk library; run make before make install" >&2; exit 1; }
 	test -x "$(swift_builddir)/dtterm/release/dtterm" || \
 		{ echo "Missing Swift terminal; run make before make install" >&2; exit 1; }
 	$(MKDIR_P) "$(DESTDIR)$(bindir)"
@@ -125,10 +137,14 @@ install-exec-hook: swift-applications
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/mwm-swift" "$(DESTDIR)$(bindir)/mwm"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtsession/release/dtsession-swift" "$(DESTDIR)$(bindir)/dtsession-swift"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtsession/release/dtsession-swift" "$(DESTDIR)$(bindir)/dtsession"
-	$(INSTALL_PROGRAM) "$(swift_builddir)/tooltalk/release/ttsession-swift" "$(DESTDIR)$(bindir)/ttsession-swift"
+	@for tool in $(swift_tooltalk_programs); do \
+		echo " $(INSTALL_PROGRAM) $$tool"; \
+		$(INSTALL_PROGRAM) "$(swift_builddir)/tooltalk/release/$$tool" "$(DESTDIR)$(bindir)/$$tool" || exit 1; \
+	done
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtterm/release/dtterm" "$(DESTDIR)$(bindir)/dtterm"
 	$(MKDIR_P) "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/pam-swift/security"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/pam/release/libpam-swift.so" "$(DESTDIR)$(libdir)/libpam-swift.so"
+	$(INSTALL_PROGRAM) "$(swift_builddir)/tooltalk/release/libtt-swift.so" "$(DESTDIR)$(libdir)/libtt-swift.so"
 	$(INSTALL_DATA) "$(swift_pam_srcdir)/Include/security/pam_appl.h" "$(DESTDIR)$(includedir)/pam-swift/security/pam_appl.h"
 	$(INSTALL_DATA) "$(swift_pam_srcdir)/Include/security/pam_modules.h" "$(DESTDIR)$(includedir)/pam-swift/security/pam_modules.h"
 
@@ -140,6 +156,17 @@ uninstall-hook:
 		"$(DESTDIR)$(bindir)/dtsession" "$(DESTDIR)$(bindir)/dtsession-swift" \
 		"$(DESTDIR)$(bindir)/dticon" "$(DESTDIR)$(bindir)/dticon-swift" \
 		"$(DESTDIR)$(bindir)/ttsession-swift" \
+		"$(DESTDIR)$(bindir)/rpc.ttdbserver-swift" \
+		"$(DESTDIR)$(bindir)/tt_type_comp-swift" \
+		"$(DESTDIR)$(bindir)/ttauth-swift" \
+		"$(DESTDIR)$(bindir)/tttrace-swift" \
+		"$(DESTDIR)$(bindir)/tttar-swift" \
+		"$(DESTDIR)$(bindir)/ttdbck-swift" \
+		"$(DESTDIR)$(bindir)/ttcp-swift" \
+		"$(DESTDIR)$(bindir)/ttmv-swift" \
+		"$(DESTDIR)$(bindir)/ttrm-swift" \
+		"$(DESTDIR)$(bindir)/ttrmdir-swift" \
+		"$(DESTDIR)$(libdir)/libtt-swift.so" \
 		"$(DESTDIR)$(bindir)/dtterm" \
 		"$(DESTDIR)$(libdir)/libpam-swift.so" \
 		"$(DESTDIR)$(CDE_INSTALLATION_TOP)/config/dtsession-swift.resources" \

@@ -5,238 +5,322 @@ import Glibc
 import Darwin
 #endif
 
-/// Writes the XSMP portion of CDE's Xrm `dtsession.db` format. Unknown
-/// resources and legacy ProxyClient records are kept when the file is updated.
+/// The client database `dtsession.db` (C SmDB.c): an Xrm file with the
+/// proxy (ICCCM, non-XSMP) clients and the XSMP clients of a session.
+///
+///     ! dtsession.db
+///     !
+///     .version: DtSession
+///     .dtsessionID: 1.0
+///     !
+///     ProxyClient.PC0: PC0
+///     PC0.ClientHost: host          (only for a remote client)
+///     PC0.Command.0: xterm
+///     PC0.ScreenNum: 0
+///     !
+///     Client.C0: C0
+///     C0.SessionID: 1012...
+///     C0.Program: dtpad
+///     C0.RestartCommand.0: dtpad
+///     C0.RestartHint: 1
+///
+/// The C writer prints values as they are; this one escapes backslashes and
+/// line breaks the way Xrm reads them back, so a value with a newline no
+/// longer breaks the file. Both readers accept both.
 enum SessionDatabase {
-    struct RestorableClient {
-        let clientID: String
-        let clientHost: String
-        let program: String
-        let workingDirectory: String?
-        let restartCommand: [String]
-        let environment: [String]
-        let screenNumber: Int
+    /// `SM_VENDOR_NAME`, `SM_RELEASE_NAME`.
+    static let vendorName = "DtSession"
+    static let releaseName = "1.0"
+
+    /// XSMP restart style hints.
+    enum RestartHint: Int {
+        case ifRunning = 0, anyway = 1, immediately = 2, never = 3
     }
 
-    static func save(_ clients: [XSMPClientSnapshot]) throws {
-        let directory = try sessionDirectory()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        directory.path.withCString { path in _ = chmod(path, mode_t(0o700)) }
-        let databaseURL = directory.appendingPathComponent("dtsession.db")
-        let existing: String
-        if FileManager.default.fileExists(atPath: databaseURL.path) {
-            existing = try String(contentsOf: databaseURL, encoding: .utf8)
+    struct XSMPRecord: Equatable {
+        var clientID: String
+        var clientHost: String?
+        var program: String?
+        var workingDirectory: String?
+        var screenNumber = 0
+        var restartCommand: [String]?
+        var cloneCommand: [String]?
+        var discardCommand: [String]?
+        var environment: [String]?
+        var restartHint = RestartHint.ifRunning.rawValue
+    }
+
+    struct ProxyRecord: Equatable {
+        var clientHost: String?
+        var command: [String]?
+        var screenNumber = 0
+    }
+
+    struct Contents {
+        var version: String
+        var sessionID: String
+        var xsmpClients: [XSMPRecord]
+        var proxyClients: [ProxyRecord]
+    }
+
+    // MARK: - reading (`OpenInputClientDB`, `GetXSMPClientDBRec`, `GetProxyClientDBRec`)
+
+    /// Nil when the file cannot be read or lacks `.version` or
+    /// `.dtsessionID`, as in C.
+    static func read(_ path: String) -> Contents? {
+        guard let data = FileManager.default.contents(atPath: path) else { return nil }
+        let resources = XrmFile.parse(String(decoding: data, as: UTF8.self))
+        var values: [String: String] = [:]
+        for (key, value) in resources { values[key] = value }
+        guard let version = values[".version"] ?? values["version"],
+              let sessionID = values[".dtsessionID"] ?? values["dtsessionID"] else { return nil }
+
+        func ids(_ className: String) -> [String] {
+            resources.compactMap { key, value in
+                let parts = key.split(separator: ".", omittingEmptySubsequences: true)
+                return parts.count == 2 && parts[0] == className ? value : nil
+            }
+        }
+        func string(_ id: String, _ name: String) -> String? { values[id + "." + name] }
+        func integer(_ id: String, _ name: String) -> Int {
+            string(id, name).map { atoi($0) }.map(Int.init) ?? 0
+        }
+        func array(_ id: String, _ name: String) -> [String]? {
+            let prefix = id + "." + name + "."
+            var indexed: [Int: String] = [:]
+            for (key, value) in values where key.hasPrefix(prefix) {
+                if let index = Int(key.dropFirst(prefix.count)), index >= 0 { indexed[index] = value }
+            }
+            guard !indexed.isEmpty else { return nil }
+            // C sizes the array by the count and ends it at the first hole.
+            var result: [String] = []
+            while let value = indexed[result.count], result.count < indexed.count { result.append(value) }
+            return result
+        }
+
+        let xsmp = ids("Client").map { id in
+            XSMPRecord(clientID: string(id, "SessionID") ?? "",
+                       clientHost: string(id, "ClientHost"),
+                       program: string(id, "Program"),
+                       workingDirectory: string(id, "Cwd"),
+                       screenNumber: integer(id, "ScreenNum"),
+                       restartCommand: array(id, "RestartCommand"),
+                       cloneCommand: array(id, "CloneCommand"),
+                       discardCommand: array(id, "DiscardCommand"),
+                       environment: array(id, "Environment"),
+                       restartHint: integer(id, "RestartHint"))
+        }
+        let proxy = ids("ProxyClient").map { id in
+            ProxyRecord(clientHost: string(id, "ClientHost"),
+                        command: array(id, "Command"),
+                        screenNumber: integer(id, "ScreenNum"))
+        }
+        return Contents(version: version, sessionID: sessionID, xsmpClients: xsmp, proxyClients: proxy)
+    }
+
+    /// `CheckRequiredProperties` of SmRestore.c: a client that cannot be
+    /// restarted is reported and skipped.
+    static func isRestartable(_ record: XSMPRecord, database: String) -> Bool {
+        var ok = true
+        if record.program == nil {
+            fputs("dtsession-swift: client '\(record.clientID)' in \(database) lacks the property SmProgram\n", stderr)
+            ok = false
+        }
+        if record.restartCommand?.first?.isEmpty != false {
+            fputs("dtsession-swift: client '\(record.clientID)' in \(database) lacks the property SmRestartCommand\n", stderr)
+            ok = false
+        }
+        return ok
+    }
+
+    /// `CheckRequiredFields`.
+    static func isRestartable(_ record: ProxyRecord, index: Int, database: String) -> Bool {
+        guard record.command?.first?.isEmpty == false else {
+            fputs("dtsession-swift: the resource 'Command' is missing for client '\(index)' in \(database)\n", stderr)
+            return false
+        }
+        return true
+    }
+
+    // MARK: - writing (`OpenOutputClientDB`, `Put*ClientDBRec`, `CloseClientDB`)
+
+    /// The previous file is kept under a temporary name until the new one
+    /// is complete, and put back if writing fails. Proxy clients come first.
+    @discardableResult
+    static func write(_ path: String, version: String = vendorName, sessionID: String = releaseName,
+                      xsmpClients: [XSMPRecord], proxyClients: [ProxyRecord]) -> Bool {
+        var text = "! dtsession.db\n!\n.version: \(version)\n.dtsessionID: \(sessionID)\n"
+        for (index, record) in proxyClients.enumerated() {
+            let id = "PC\(index)"
+            text += "!\nProxyClient.\(id): \(id)\n"
+            put(&text, id, "ClientHost", record.clientHost)
+            put(&text, id, "Command", record.command)
+            text += "\(id).ScreenNum: \(record.screenNumber)\n"
+        }
+        for (index, record) in xsmpClients.enumerated() {
+            let id = "C\(index)"
+            text += "!\nClient.\(id): \(id)\n"
+            put(&text, id, "SessionID", record.clientID)
+            put(&text, id, "ClientHost", record.clientHost)
+            put(&text, id, "Program", record.program)
+            put(&text, id, "Cwd", record.workingDirectory)
+            text += "\(id).ScreenNum: \(record.screenNumber)\n"
+            put(&text, id, "RestartCommand", record.restartCommand)
+            put(&text, id, "CloneCommand", record.cloneCommand)
+            put(&text, id, "DiscardCommand", record.discardCommand)
+            put(&text, id, "Environment", record.environment)
+            text += "\(id).RestartHint: \(record.restartHint)\n"
+        }
+
+        var temporary = path
+        for number in 0... {
+            temporary = path + String(number)
+            if access(temporary, F_OK) != 0 { break }
+        }
+        if rename(path, temporary) != 0 && errno != ENOENT {
+            fputs("dtsession-swift: \(path) cannot be opened for writing; the session will not be saved\n", stderr)
+            return false
+        }
+        let written = FileManager.default.createFile(atPath: path, contents: Data(text.utf8),
+                                                     attributes: [.posixPermissions: 0o600])
+        if written {
+            unlink(temporary)
         } else {
-            existing = ""
+            unlink(path)
+            _ = rename(temporary, path)
+            fputs("dtsession-swift: \(path) cannot be opened for writing; the session will not be saved\n", stderr)
         }
-        var lines = preservedLines(from: existing)
-        if !lines.contains(where: { $0.hasPrefix(".version:") }) {
-            lines.insert(contentsOf: ["! dtsession.db", "", ".version: DtSession"], at: 0)
-        }
-        if !lines.contains(where: { $0.hasPrefix(".dtsessionID:") }) {
-            let versionIndex = lines.firstIndex(where: { $0.hasPrefix(".version:") }) ?? -1
-            lines.insert(".dtsessionID: 1.0", at: versionIndex + 1)
-        }
+        return written
+    }
 
-        let records = clients.compactMap { record(for: $0) }
-        for (index, record) in records.enumerated() {
-            let clientKey = "C\(index)"
-            lines.append("!")
-            lines.append("Client.\(clientKey): \(clientKey)")
-            append(record.clientID, resource: "\(clientKey).SessionID", to: &lines)
-            if !record.clientHost.isEmpty {
-                append(record.clientHost, resource: "\(clientKey).ClientHost", to: &lines)
+    private static func put(_ text: inout String, _ id: String, _ name: String, _ value: String?) {
+        guard let value else { return }
+        text += "\(id).\(name): \(XrmFile.escape(value))\n"
+    }
+
+    private static func put(_ text: inout String, _ id: String, _ name: String, _ values: [String]?) {
+        guard let values else { return }
+        for (index, value) in values.enumerated() {
+            text += "\(id).\(name).\(index): \(XrmFile.escape(value))\n"
+        }
+    }
+
+    // MARK: - from connected clients (`OutputXSMPClients`)
+
+    /// The records C writes for the connected clients: those with
+    /// `RestartNever` or without SmProgram/SmRestartCommand are left out.
+    static func records(for clients: [XSMPClientSnapshot], screens: [String: Int] = [:]) -> [XSMPRecord] {
+        clients.compactMap { client in
+            var hint = RestartHint.ifRunning.rawValue
+            if let property = client.property("SmRestartStyleHint"), property.type == "CARD8",
+               let byte = property.values.first?.first {
+                hint = Int(byte)
             }
-            append(record.program, resource: "\(clientKey).Program", to: &lines)
-            append(record.workingDirectory, resource: "\(clientKey).Cwd", to: &lines)
-            append("0", resource: "\(clientKey).ScreenNum", to: &lines)
-            append(record.restartHint, resource: "\(clientKey).RestartHint", to: &lines)
-            append(record.restartCommand, resource: "\(clientKey).RestartCommand", to: &lines)
-            append(record.cloneCommand, resource: "\(clientKey).CloneCommand", to: &lines)
-            append(record.discardCommand, resource: "\(clientKey).DiscardCommand", to: &lines)
-            append(record.environment, resource: "\(clientKey).Environment", to: &lines)
-        }
-
-        let output = lines.joined(separator: "\n") + "\n"
-        try Data(output.utf8).write(to: databaseURL, options: .atomic)
-        databaseURL.path.withCString { path in _ = chmod(path, mode_t(0o600)) }
-    }
-
-    static func loadRestorableClients() throws -> [RestorableClient] {
-        let databaseURL = try sessionDirectory().appendingPathComponent("dtsession.db")
-        guard let contents = try? String(contentsOf: databaseURL, encoding: .utf8) else { return [] }
-        var resources: [String: String] = [:]
-        for rawLine in contents.split(whereSeparator: \.isNewline) {
-            let line = String(rawLine).trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty, !line.hasPrefix("!") else { continue }
-            guard let separator = line.firstIndex(of: ":") else { continue }
-            let key = String(line[..<separator]).trimmingCharacters(in: .whitespaces)
-            let value = String(line[line.index(after: separator)...])
-                .trimmingCharacters(in: .whitespaces)
-            resources[key] = unescape(value)
-        }
-
-        let clientIDs = resources.keys.compactMap { key -> String? in
-            guard let value = resources[key] else { return nil }
-            guard key.hasPrefix("Client.C"), value.hasPrefix("C"),
-                  let index = Int(key.dropFirst("Client.C".count)), index >= 0,
-                  value == "C\(index)" else { return nil }
-            return value
-        }.sorted { numericSuffix($0) < numericSuffix($1) }
-
-        return clientIDs.compactMap { key in
-            let prefix = "\(key)."
-            func scalar(_ name: String) -> String? { resources[prefix + name] }
-            func array(_ name: String) -> [String] {
-                resources.keys.compactMap { resource -> (Int, String)? in
-                    guard resource.hasPrefix(prefix + name + "."),
-                          let index = Int(resource.dropFirst((prefix + name + ".").count)),
-                          let value = resources[resource] else { return nil }
-                    return (index, value)
-                }.sorted { $0.0 < $1.0 }.map(\.1)
+            guard hint != RestartHint.never.rawValue else { return nil }
+            guard let program = stringValues(client.property("SmProgram"))?.first else {
+                fputs("dtsession-swift: client \(client.clientID) did not set SmProgram and will not be saved\n", stderr)
+                return nil
             }
-            guard let clientID = scalar("SessionID"),
-                  let program = scalar("Program"), !program.isEmpty,
-                  Int(scalar("RestartHint") ?? "0") != 0 else { return nil }
-            let command = array("RestartCommand")
-            guard command.first?.isEmpty == false else { return nil }
-            return RestorableClient(
-                clientID: clientID,
-                clientHost: scalar("ClientHost") ?? "",
-                program: program,
-                workingDirectory: scalar("Cwd"),
-                restartCommand: command,
-                environment: array("Environment"),
-                screenNumber: Int(scalar("ScreenNum") ?? "0") ?? 0
-            )
+            guard let restart = stringValues(client.property("SmRestartCommand")) else {
+                fputs("dtsession-swift: \(program) did not set SmRestartCommand and will not be saved\n", stderr)
+                return nil
+            }
+            let clone = stringValues(client.property("SmCloneCommand"))
+            if clone == nil {
+                fputs("dtsession-swift: \(program) did not set SmCloneCommand\n", stderr)
+            }
+            let host = client.clientHost.firstIndex(of: "/").map {
+                String(client.clientHost[client.clientHost.index(after: $0)...])
+            } ?? client.clientHost
+            return XSMPRecord(clientID: client.clientID,
+                              clientHost: host.isEmpty ? nil : host,
+                              program: program,
+                              workingDirectory: stringValues(client.property("SmCurrentDirectory"))?.first,
+                              screenNumber: screens[client.clientID] ?? 0,
+                              restartCommand: restart,
+                              cloneCommand: clone,
+                              discardCommand: stringValues(client.property("SmDiscardCommand")),
+                              environment: stringValues(client.property("SmEnvironment")),
+                              restartHint: hint)
         }
-    }
-
-    private struct Record {
-        let clientID: String
-        let clientHost: String
-        let program: String
-        let workingDirectory: String?
-        let restartHint: String
-        let restartCommand: [String]
-        let cloneCommand: [String]?
-        let discardCommand: [String]?
-        let environment: [String]?
-    }
-
-    private static func record(for client: XSMPClientSnapshot) -> Record? {
-        guard let program = stringValues(client.property("SmProgram"))?.first,
-              !program.isEmpty,
-              let restartCommand = stringValues(client.property("SmRestartCommand")),
-              let executable = restartCommand.first, !executable.isEmpty else { return nil }
-        let restartHint = client.property("SmRestartStyleHint")
-        let hint = restartHint?.type == "CARD8"
-            ? (restartHint?.values.first?.first ?? 1)
-            : 1
-        guard hint != 0 else { return nil }
-        let host = client.clientHost.split(separator: "/", maxSplits: 1).last.map(String.init)
-            ?? client.clientHost
-        return Record(
-            clientID: client.clientID,
-            clientHost: host,
-            program: program,
-            workingDirectory: stringValues(client.property("SmCurrentDirectory"))?.first,
-            restartHint: String(hint),
-            restartCommand: restartCommand,
-            cloneCommand: stringValues(client.property("SmCloneCommand")),
-            discardCommand: stringValues(client.property("SmDiscardCommand")),
-            environment: stringValues(client.property("SmEnvironment"))
-        )
     }
 
     private static func stringValues(_ property: XSMPPropertySnapshot?) -> [String]? {
         guard let property, property.type == "ARRAY8" || property.type == "LISTofARRAY8" else {
             return nil
         }
-        let values = property.values.compactMap { value -> String? in
-            let textBytes = value.prefix(while: { $0 != 0 })
-            return String(data: Data(textBytes), encoding: .utf8)
+        return property.values.map { value in
+            String(decoding: value.prefix(while: { $0 != 0 }), as: UTF8.self)
         }
-        return values.count == property.values.count ? values : nil
-    }
-
-    private static func append(_ value: String?, resource: String, to lines: inout [String]) {
-        guard let value else { return }
-        lines.append("\(resource): \(escape(value))")
-    }
-
-    private static func append(_ values: [String]?, resource: String, to lines: inout [String]) {
-        guard let values else { return }
-        for (index, value) in values.enumerated() {
-            lines.append("\(resource).\(index): \(escape(value))")
-        }
-    }
-
-    private static func escape(_ value: String) -> String {
-        value.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
-    }
-
-    private static func unescape(_ value: String) -> String {
-        var result = ""
-        var escaped = false
-        for character in value {
-            if escaped {
-                switch character {
-                case "n": result.append("\n")
-                case "r": result.append("\r")
-                default: result.append(character)
-                }
-                escaped = false
-            } else if character == "\\" {
-                escaped = true
-            } else {
-                result.append(character)
-            }
-        }
-        if escaped { result.append("\\") }
-        return result
-    }
-
-    private static func sessionDirectory() throws -> URL {
-        let session = ProcessInfo.processInfo.environment["DTSESSION_SESSION"] ?? "current"
-        guard !session.isEmpty,
-              session.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) }) else {
-            throw SessionDatabaseError.invalidSessionName
-        }
-        return userHomeDirectory()
-            .appendingPathComponent(".dt/sessions", isDirectory: true)
-            .appendingPathComponent(session, isDirectory: true)
-    }
-
-    private static func numericSuffix(_ value: String) -> Int {
-        Int(value.dropFirst()) ?? 0
-    }
-
-    private static func preservedLines(from contents: String) -> [String] {
-        var result: [String] = []
-        for line in contents.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
-            if isXSMPResource(line) { continue }
-            result.append(line)
-        }
-        return result
-    }
-
-    private static func isXSMPResource(_ line: String) -> Bool {
-        guard let separator = line.firstIndex(of: ":") else { return false }
-        let key = String(line[..<separator]).trimmingCharacters(in: .whitespaces)
-        if key.hasPrefix("Client.C") {
-            let digits = key.dropFirst("Client.C".count).prefix(while: { $0.isNumber })
-            return !digits.isEmpty && key.dropFirst("Client.C".count + digits.count).isEmpty
-        }
-        guard key.first == "C" else { return false }
-        let suffix = key.dropFirst()
-        let digits = suffix.prefix(while: { $0.isNumber })
-        return !digits.isEmpty && suffix.dropFirst(digits.count).first == "."
     }
 }
 
-private enum SessionDatabaseError: Error {
-    case invalidSessionName
+/// The subset of the Xrm file syntax the session files use: comments,
+/// `#` directives (ignored), continued lines, `name: value` with the value
+/// escapes `\n`, `\\`, `\ ` and `\ooo`.
+enum XrmFile {
+    static func parse(_ text: String) -> [(String, String)] {
+        var result: [(String, String)] = []
+        var logical = ""
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        for (index, rawLine) in lines.enumerated() {
+            var line = Substring(rawLine)
+            if line.hasSuffix("\r") { line = line.dropLast() }
+            // An odd number of trailing backslashes continues the line.
+            let trailing = line.reversed().prefix(while: { $0 == "\\" }).count
+            if trailing % 2 == 1 && index + 1 < lines.count {
+                logical += line.dropLast()
+                continue
+            }
+            logical += line
+            defer { logical = "" }
+            let trimmed = logical.drop(while: { $0 == " " || $0 == "\t" })
+            guard let first = trimmed.first, first != "!", first != "#",
+                  let colon = trimmed.firstIndex(of: ":") else { continue }
+            let key = trimmed[..<colon].trimmingCharacters(in: .whitespaces)
+            guard !key.isEmpty else { continue }
+            let value = trimmed[trimmed.index(after: colon)...].drop(while: { $0 == " " || $0 == "\t" })
+            result.append((key, unescape(value)))
+        }
+        return result
+    }
+
+    static func escape(_ value: String) -> String {
+        var result = ""
+        for (offset, character) in value.enumerated() {
+            switch character {
+            case "\\": result += "\\\\"
+            case "\n": result += "\\n"
+            case "\r": result += "\\015"
+            case " " where offset == 0, "\t" where offset == 0: result += "\\" + String(character)
+            default: result.append(character)
+            }
+        }
+        return result
+    }
+
+    static func unescape(_ value: Substring) -> String {
+        var bytes: [UInt8] = []
+        let source = Array(value.utf8)
+        var index = 0
+        while index < source.count {
+            let byte = source[index]
+            guard byte == UInt8(ascii: "\\"), index + 1 < source.count else {
+                bytes.append(byte); index += 1; continue
+            }
+            let next = source[index + 1]
+            if next == UInt8(ascii: "n") {
+                bytes.append(10); index += 2
+            } else if index + 3 < source.count,
+                      (UInt8(ascii: "0")...UInt8(ascii: "7")).contains(next),
+                      (UInt8(ascii: "0")...UInt8(ascii: "7")).contains(source[index + 2]),
+                      (UInt8(ascii: "0")...UInt8(ascii: "7")).contains(source[index + 3]) {
+                let octal = (Int(next) - 48) * 64 + (Int(source[index + 2]) - 48) * 8 + Int(source[index + 3]) - 48
+                bytes.append(UInt8(truncatingIfNeeded: octal)); index += 4
+            } else {
+                bytes.append(next); index += 2
+            }
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
 }

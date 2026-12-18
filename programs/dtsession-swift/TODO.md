@@ -31,10 +31,51 @@ implementation remains available under `ude/dtsession` for comparison).
   grants through a Swift-owned event loop.
 - [x] Coordinate global SaveYourself and Phase2 requests, track completion and
   failure, send SaveComplete/Die, and propagate shutdown cancellation.
-- [x] Persist restartable XSMP clients to the CDE Xrm `dtsession.db` format,
-  preserving existing proxy-client and unrelated database entries.
+- [x] Persist restartable XSMP clients to the CDE Xrm `dtsession.db` format.
 - [x] Restore saved local XSMP clients after the window manager is ready,
   passing the saved client ID, environment, and working directory.
+- [x] Colour server (`ColorServer.swift`, `MotifColorCalculation.swift`):
+  "Customize Data" selections, palettes, the "SDT Pixel Set" property.
+- [x] Session paths (`SessionPaths.swift`): `-session`, `-norestore`,
+  display-specific sessions, `.old` archives, `PruneSessionDirectory` with the
+  backup's DiscardCommands.
+- [x] `dtsession.db` in the C format, proxy clients included
+  (`SessionDatabase.swift`); written only when the session is saved, not on
+  every client change.
+- [x] CDE 1.0 `dt.session` and first-login `sys.session` (`dtsmcmd` lines,
+  `_DT_SESSION_HINTS` for dtwm) (`LegacySession.swift`).
+- [x] `dt.settings` restore and save (`SessionSettings.swift`).
+- [x] `dt.resources`, the `dtsession_res` xrdb load, `RestorePreferences`,
+  `RestoreIndependentResources`, `OutputResource` (`SessionResources.swift`).
+- [x] Start up and save order (`SessionManager.swift`): `SetupSaveState`,
+  `_DT_SAVE_MODE`, `CompleteSave`, undo on cancelled shutdown.
+- [x] Unit tests for the file formats, pruning and messages (`swift test`,
+  also run by `make swift-check`).
+- [x] Session window in Swift (`SessionWindow.swift`), replacing the C
+  `DtsessionX11Bridge.c`: `_DT_SM_WINDOW_INFO`, `SESSION_MANAGER`,
+  `_DT_SM_STATE_INFO`, `_DT_SM_SAVER_INFO`; dtwm's `_DT_SM_WM_PROTOCOL`
+  (ready, exit, lock, window ack); dtstyle's `_DT_SM_STM_PROTOCOL` (save to
+  home, restore default), state and saver changes, and the `_DT_SM_*_INFO`
+  property notices that decide what `dt.settings` saves.
+- [x] Pre-XSMP (proxy) clients (`ProxyClients.swift`): WM_SAVE_YOURSELF,
+  WM_COMMAND and WM_CLIENT_MACHINE into `ProxyClient` records; the screens of
+  XSMP clients from their windows (C looks only at SM_CLIENT_ID on the
+  window; the client leader is asked too).
+- [x] ToolTalk through `libs/tt-swift` (`SessionMessaging.swift`):
+  Display_Lock, XSession_Exit (answered when the logout ends or is
+  cancelled), Resources_Reload, Save_Session with its arguments, and the
+  DtActivity_Beginning/_Began notices.
+
+Deliberate differences from C:
+
+- `dtsession.db` values are written with Xrm escapes (`\\`, `\n`), so a value
+  with a line break no longer breaks the file; C reads them back unchanged.
+- C writes `dtsessiondisplayResolution<n>` (missing `*` and `: `);
+  `dtsession*displayResolution: <n>` is written here.
+- C's prune looks for "curr." (an old `tempnam` prefix) and so never prunes
+  backups of "current"; the full "<session>." prefix is used here.
+- The colour server falls back to `Default.dp` and reads several
+  `paletteDirectories`.
 
 ## Required before it can replace C `dtsession`
 
@@ -43,19 +84,14 @@ implementation remains available under `ude/dtsession` for comparison).
   `Sources/DtsessionXSMPBridge/DtsessionXSMPBridge.c` into Swift using the
   system libSM/libICE APIs. Keep a C shim only for ABI operations that Swift
   cannot express directly.
-- [ ] Move `_DT_SM_WINDOW_INFO`, `SESSION_MANAGER`, `_DT_WM_READY`, WM protocol
-  event handling, and X display lifecycle out of
-  `Sources/DtsessionX11Bridge/DtsessionX11Bridge.c` into Swift/Xlib.
-- [ ] Restore legacy proxy clients, remote clients, non-primary screens, and
-  workspace placement from the CDE session database.
-- [ ] Save and restore desktop resources, preferences, screen saver, audio,
-  keyboard state, and workspace placement using CDE-compatible formats.
+- [ ] Restore remote (`-host`) clients: needs a command invoker replacement.
+  Clients saved for screens other than 0 are skipped.
+- [ ] The lock requests (dtwm, ToolTalk Display_Lock) arrive but only log a
+  message until the screen lock is ported (stage 4).
 - [ ] Implement the CDE session dialog, confirmation flows, logout/restart,
   session selection, and user-visible failure reporting.
 - [ ] Port screen locking, PAM authentication, lock recovery, and failure-safe
   handling when lock startup fails.
-- [ ] Port system/user startup files, `dtsmcmd`, compatibility sessions,
-  first-login `sys.session` processing, and named-session restore.
 - [ ] Handle multiple X screens, X errors, display loss, and fallback to C
   `dtwm` when the selected manager exists but fails during startup or never
   completes the readiness handshake.
@@ -66,5 +102,5 @@ implementation remains available under `ude/dtsession` for comparison).
 
 The XSMP server code has not been built or exercised against XSMP clients yet;
 the checked items above describe implemented paths that still need runtime
-verification. This package still contains two C bridge targets, so it is not a
+verification. This package still contains one C bridge target (XSMP), so it is not a
 complete C-to-Swift migration.

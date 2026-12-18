@@ -1,5 +1,4 @@
 import Dispatch
-import DtsessionX11Bridge
 import DtsessionXSMPBridge
 import Foundation
 #if canImport(Glibc)
@@ -14,6 +13,10 @@ struct SessionOptions {
     /// Background and desktop icons; "none" switches them off.
     var desktop: String?
     var display: String?
+    /// -session: current, home, display-current or display-home.
+    var session: String?
+    /// -norestore: start the system default session, save nothing.
+    var noRestore = false
     var windowManagerTimeout = 15
     var windowManagerTimeoutExplicit = false
     var dryRun = false
@@ -105,6 +108,11 @@ func parseArguments(_ args: [String]) throws -> SessionOptions {
         switch option {
         case "--help", "-h": result.help = true
         case "--dry-run": result.dryRun = true
+        case "-norestore", "--norestore": result.noRestore = true
+        case "-session", "--session":
+            guard index < args.count else { throw SessionError.usage("\(option) requires a value") }
+            result.session = args[index]
+            index += 1
         case "--wm", "--panel", "--desktop", "--display", "--wm-timeout":
             guard index < args.count else { throw SessionError.usage("\(option) requires a value") }
             let value = args[index]
@@ -191,7 +199,6 @@ final class SessionSupervisor {
     private var signalSources: [DispatchSourceSignal] = []
     private let exitLock = NSLock()
     private let childExitGroup = DispatchGroup()
-    private let wmEventQueue = DispatchQueue(label: "dtsession-swift.x11")
     private let shutdownCondition = NSCondition()
     private var isStopping = false
     private var isFinishing = false
@@ -201,10 +208,42 @@ final class SessionSupervisor {
     private var windowManagerCommand: [String]?
     private var windowManagerReadyTimeout = 15
     private var windowManagerRestartAttempts = 0
-    private var wmBridge: OpaquePointer?
-    private var wmEventSource: DispatchSourceRead?
+    /// The session manager's window: dtwm and dtstyle talk to it.
+    private var sessionWindow: SessionWindow?
+    /// ToolTalk: Display_Lock, XSession_Exit, Resources_Reload, Save_Session.
+    private var messaging: SessionMessaging?
+    /// _DT_WM_READY messages seen so far.
+    private let readyCondition = NSCondition()
+    private var readyCount = 0
+    /// The pre-XSMP clients asked to save, for the save in progress.
+    private var proxyScan = ProxyClients.Scan()
+    /// XSession_Exit requests waiting for the outcome of the logout.
+    private var exitReplies: [(Bool) -> Void] = []
+    /// C smState: a save or logout is in progress.
+    private var busy = false
+    private var displayName: String?
     private var xsmpServer: XSMPSessionServer?
+    private var colorServer: ColorServer?
     private let sessionScripts = SessionScriptRunner()
+    /// The session's paths, settings and resources; its X connection is
+    /// used from several queues, so every use holds `sessionLock`.
+    private let session: SessionManager?
+    private let sessionLock = NSLock()
+
+    init(session: SessionManager?) {
+        self.session = session
+        if let session {
+            sessionScripts.setPaths(etc: session.paths.etcPath, exit: session.paths.exitPath)
+        }
+    }
+
+    @discardableResult
+    private func withSession<T>(_ body: (SessionManager) -> T) -> T? {
+        guard let session else { return nil }
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        return body(session)
+    }
 
     func run(windowManager: [String], panel: [String]?, desktop: [String]?, readyTimeout: Int) throws -> Int32 {
         if let display = ProcessInfo.processInfo.environment["DISPLAY"], !display.isEmpty {
@@ -219,13 +258,28 @@ final class SessionSupervisor {
         windowManagerCommand = wmCommand
         windowManagerReadyTimeout = readyTimeout
         let displayName = ProcessInfo.processInfo.environment["DISPLAY"]
-        let bridge: OpaquePointer?
+        self.displayName = displayName
         if let displayName {
-            bridge = displayName.withCString { dtsession_wm_bridge_open($0) }
-        } else {
-            bridge = nil
+            sessionWindow = SessionWindow(displayName: displayName)
+            if sessionWindow == nil { fputs("dtsession-swift: cannot make the session window\n", stderr) }
         }
-        wmBridge = bridge
+        // As in C, the palette is ready before any client starts.
+        if let displayName {
+            colorServer = ColorServer.start(displayName: displayName)
+            if colorServer == nil { fputs("dtsession-swift: the colour server did not start\n", stderr) }
+        }
+        // RestoreState: the server settings, then the clients to restart
+        // (a CDE 1.0 session also gives dtwm its hints before it starts).
+        withSession { $0.restoreSettings() }
+        if let sessionWindow {
+            withSession { session in
+                session.sessionWindow = sessionWindow.window
+                sessionWindow.setState(session.stateInfo)
+                sessionWindow.setSaverList(session.saverList)
+            }
+            sessionWindow.startMonitoring { [weak self] event in self?.handleSessionWindowEvent(event) }
+        }
+        let restoredClients = withSession { $0.restoredClients() } ?? []
 
         let xsmp: XSMPSessionServer
         do {
@@ -235,36 +289,39 @@ final class SessionSupervisor {
                                       third: third, fourth: fourth)
             }
         } catch {
-            if let bridge { dtsession_wm_bridge_close(bridge); wmBridge = nil }
+            sessionWindow?.close()
+            sessionWindow = nil
             throw error
         }
         xsmpServer = xsmp
         sessionScripts.setSessionManager(xsmp.networkIDs)
         _ = setenv("SESSION_MANAGER", xsmp.networkIDs, 1)
-        if let bridge {
-            let published = xsmp.networkIDs.withCString {
-                dtsession_wm_bridge_set_session_manager(bridge, $0)
-            }
-            if published == 0 {
-                fputs("dtsession-swift: could not publish SESSION_MANAGER on the X root window\n", stderr)
-            }
-        }
+        sessionWindow?.setSessionManager(xsmp.networkIDs)
+
+        // StartMsgServer: ToolTalk before any client (tt_open starts
+        // ttsession for the display when there is none).
+        let messaging = SessionMessaging { [weak self] request in self?.handleSessionRequest(request) }
+        messaging.start()
+        self.messaging = messaging
+
         defer {
-            wmEventSource?.cancel()
-            wmEventQueue.sync {}
-            wmEventSource = nil
+            messaging.stop()
+            self.messaging = nil
             xsmpServer?.close()
             xsmpServer = nil
-            if let wmBridge { dtsession_wm_bridge_close(wmBridge); self.wmBridge = nil }
+            sessionWindow?.close()
+            sessionWindow = nil
+            colorServer?.close()
+            colorServer = nil
         }
+        let readyBefore = readyCount(locked: true)
         let wm = try launch(name: "window manager", command: wmCommand)
 
         var wmReady = false
-        if let bridge {
-            wmReady = waitForWindowManagerReady(bridge, process: wm, timeout: readyTimeout)
+        if sessionWindow != nil {
+            wmReady = waitForWindowManagerReady(after: readyBefore, process: wm, timeout: readyTimeout)
             if wmReady {
-                monitorWindowManagerEvents(bridge)
-                restoreSavedXSMPClients(excluding: [wmCommand.first, panel?.first].compactMap { $0 })
+                restoreClients(restoredClients, excluding: [wmCommand.first, panel?.first].compactMap { $0 })
             } else if wm.isRunning {
                 fputs("dtsession-swift: timed out waiting for _DT_WM_READY\n", stderr)
             }
@@ -298,40 +355,51 @@ final class SessionSupervisor {
         }
     }
 
-    private func restoreSavedXSMPClients(excluding runningCommands: [String]) {
-        let clients: [SessionDatabase.RestorableClient]
-        do {
-            clients = try SessionDatabase.loadRestorableClients()
-        } catch {
-            fputs("dtsession-swift: could not read XSMP session database: \(error)\n", stderr)
-            return
-        }
+    /// Starts the clients of the restored session. The window manager,
+    /// the panel and the desktop are started by the supervisor itself.
+    private func restoreClients(_ clients: [ClientLaunch], excluding runningCommands: [String]) {
         let runningNames = Set(runningCommands.map { URL(fileURLWithPath: $0).lastPathComponent })
         for client in clients {
-            let executableName = URL(fileURLWithPath: client.restartCommand[0]).lastPathComponent
+            guard let first = client.arguments.first else { continue }
+            let executableName = URL(fileURLWithPath: first).lastPathComponent
             if runningNames.contains(executableName) ||
-                ["dtwm", "dtwm-swift", "mwm", "mwm-swift", "dtpanel"].contains(executableName) {
+                ["dtwm", "dtwm-swift", "mwm", "mwm-swift", "dtpanel", "dtsession", "dtsession-swift"].contains(executableName) {
                 continue
             }
-            guard client.screenNumber == 0 else {
-                fputs("dtsession-swift: skipping \(client.program) saved for screen \(client.screenNumber)\n", stderr)
+            guard client.screen == 0 else {
+                fputs("dtsession-swift: skipping \(executableName) saved for screen \(client.screen)\n", stderr)
                 continue
             }
-            guard isLocalSessionHost(client.clientHost) else {
-                fputs("dtsession-swift: skipping remote XSMP client \(client.program) on \(client.clientHost)\n", stderr)
+            guard isLocalSessionHost(client.host ?? "") else {
+                fputs("dtsession-swift: skipping remote client \(executableName) on \(client.host ?? "")\n", stderr)
                 continue
             }
             do {
                 _ = try launch(
-                    name: "restored XSMP client \(client.program)",
-                    command: client.restartCommand,
+                    name: "restored client \(executableName)",
+                    command: client.arguments,
                     endsSessionOnExit: false,
                     workingDirectory: client.workingDirectory,
                     clientID: client.clientID,
                     clientEnvironment: client.environment
                 )
             } catch {
-                fputs("dtsession-swift: could not restore \(client.program): \(error)\n", stderr)
+                fputs("dtsession-swift: could not restore \(executableName): \(error)\n", stderr)
+            }
+        }
+    }
+
+    /// The DiscardCommand properties of a backup that is removed; they run
+    /// detached, as in C, and are not supervised.
+    private func runDiscardCommands(_ database: String) {
+        for command in SessionManager.discardCommands(in: database) {
+            guard let executable = command.arguments.first, let resolved = executablePath(executable) else { continue }
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: resolved)
+            process.arguments = Array(command.arguments.dropFirst())
+            if let directory = command.workingDirectory { process.currentDirectoryURL = URL(fileURLWithPath: directory) }
+            do { try process.run() } catch {
+                fputs("dtsession-swift: the DiscardCommand of \(executable) failed: \(error)\n", stderr)
             }
         }
     }
@@ -344,37 +412,142 @@ final class SessionSupervisor {
         return requested == local || requested.split(separator: ".").first == local.split(separator: ".").first
     }
 
-    private func waitForWindowManagerReady(_ bridge: OpaquePointer, process: Process,
-                                           timeout: Int) -> Bool {
-        var remaining = timeout * 1_000
-        while remaining > 0 && process.isRunning {
-            let interval = min(remaining, 250)
-            let status = dtsession_wm_bridge_wait_ready(bridge, Int32(interval))
-            if status == 1 { return true }
-            if status < 0 { return false }
-            remaining -= interval
-        }
-        return false
+    private func readyCount(locked: Bool) -> Int {
+        readyCondition.lock()
+        defer { readyCondition.unlock() }
+        return readyCount
     }
 
-    private func monitorWindowManagerEvents(_ bridge: OpaquePointer) {
-        let descriptor = dtsession_wm_bridge_fd(bridge)
-        guard descriptor >= 0 else { return }
-        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: wmEventQueue)
-        source.setEventHandler { [weak self] in
-            guard let self else { return }
-            switch dtsession_wm_bridge_next_event(bridge) {
-            case 2:
-                print("dtsession-swift: window manager requested session exit")
-                self.finishSession()
-            case 3:
-                fputs("dtsession-swift: lock-display request received; Swift lock UI is not implemented yet\n", stderr)
-            default:
-                break
+    /// Waits until a _DT_WM_READY newer than `count` arrives, the WM exits,
+    /// or `timeout` seconds pass.
+    private func waitForWindowManagerReady(after count: Int, process: Process, timeout: Int) -> Bool {
+        let deadline = Date().addingTimeInterval(TimeInterval(timeout))
+        readyCondition.lock()
+        defer { readyCondition.unlock() }
+        while readyCount <= count {
+            if !process.isRunning { return false }
+            let next = min(deadline, Date().addingTimeInterval(0.25))
+            if !readyCondition.wait(until: next) && Date() >= deadline { return readyCount > count }
+        }
+        return true
+    }
+
+    // MARK: - messages (SmCommun.c)
+
+    /// What dtwm and dtstyle send to the session window.
+    private func handleSessionWindowEvent(_ event: SessionWindowEvent) {
+        switch event {
+        case .windowManagerReady:
+            readyCondition.lock()
+            readyCount += 1
+            readyCondition.broadcast()
+            readyCondition.unlock()
+        case .exitSession:
+            print("dtsession-swift: window manager requested session exit")
+            DispatchQueue.global().async { self.finishSession() }
+        case .lockDisplay:
+            lockDisplay()
+        case .windowAcknowledged:
+            break
+        case .saveToHome(let startState, let confirmMode):
+            DispatchQueue.global().async {
+                self.saveSession(shutdown: false, saveType: 1, interactStyle: 0, fast: false,
+                                 homeSave: (startState, confirmMode))
+            }
+        case .restoreDefault(let which):
+            withSession { $0.restoreDefault(which) }
+        case .stateChanged(let state, let flags):
+            withSession { $0.stateChanged(state, flags: flags) }
+        case .saverListChanged(let list):
+            withSession { $0.saverListChanged(list) }
+        case .settingsChanged(let which):
+            withSession { $0.settingsChanged(which) }
+        }
+    }
+
+    /// The ToolTalk requests.
+    private func handleSessionRequest(_ request: SessionRequest) {
+        switch request {
+        case .lockDisplay:
+            lockDisplay()
+        case .exitSession(let finish):
+            exitLock.lock()
+            exitReplies.append(finish)
+            exitLock.unlock()
+            DispatchQueue.global().async { self.finishSession() }
+        case .reloadResources:
+            DispatchQueue.global().async {
+                guard self.enterBusy() else { return }
+                self.withSession { $0.reloadResources() }
+                self.leaveBusy()
+            }
+        case .saveSession(let save):
+            DispatchQueue.global().async {
+                if let count = save.numSessionsBackedup { self.withSession { $0.setNumberOfBackups(count) } }
+                if save.shutdown {
+                    self.finishSession()
+                } else {
+                    self.saveSession(shutdown: false, saveType: save.saveType,
+                                     interactStyle: save.interactStyle, fast: save.fast, homeSave: nil)
+                }
             }
         }
-        source.resume()
-        wmEventSource = source
+    }
+
+    /// The screen lock is stage 4 of the migration (SmLock, SmAuth).
+    private func lockDisplay() {
+        fputs("dtsession-swift: lock request received; the Swift screen lock is not implemented yet\n", stderr)
+    }
+
+    private func enterBusy() -> Bool {
+        exitLock.lock()
+        defer { exitLock.unlock() }
+        guard !busy, !isFinishing, !isStopping else { return false }
+        busy = true
+        return true
+    }
+
+    private func leaveBusy() {
+        exitLock.lock()
+        busy = false
+        exitLock.unlock()
+    }
+
+    /// A save while the session goes on (dtstyle, Save_Session): the
+    /// directory, the pre-XSMP clients, then XSMP; the rest is
+    /// `completeSave` when the XSMP clients are done.
+    private func saveSession(shutdown: Bool, saveType: Int32, interactStyle: Int32, fast: Bool,
+                             homeSave: (startState: Int, confirmMode: Int)?) {
+        guard enterBusy() else { return }
+        defer { leaveBusy() }
+        messaging?.announce("DtActivity_Beginning")
+        beginSave(shutdown: shutdown, homeSave: homeSave)
+        if let xsmpServer, xsmpServer.connectedClientCount > 0,
+           xsmpServer.startSave(saveType: saveType, shutdown: shutdown, interactStyle: interactStyle, fast: fast) {
+            // SAVE_DONE completes it.
+        } else {
+            completeSave(shutdown: shutdown)
+        }
+    }
+
+    /// `SetupSaveState` and `NotifyProxyClients`.
+    private func beginSave(shutdown: Bool, homeSave: (startState: Int, confirmMode: Int)? = nil) {
+        let prepared = withSession { session -> Bool in
+            if let homeSave {
+                return session.withHomeSave(startState: homeSave.startState, confirmMode: homeSave.confirmMode) {
+                    session.prepareSave(shutdown: shutdown)
+                }
+            }
+            return session.prepareSave(shutdown: shutdown)
+        } ?? false
+        var scan = ProxyClients.Scan()
+        if prepared, let displayName {
+            let timeout = withSession { $0.resources.saveYourselfTimeout } ?? 5
+            scan = ProxyClients.notify(displayName: displayName, timeout: timeout)
+        }
+        exitLock.lock()
+        proxyScan = scan
+        exitLock.unlock()
     }
 
     @discardableResult
@@ -458,21 +631,12 @@ final class SessionSupervisor {
         exitLock.unlock()
 
         fputs("dtsession-swift: window manager exited with status \(status); restart attempt \(attempt)/2\n", stderr)
-        if wmBridge != nil {
-            // The read source and the readiness wait share one X connection.
-            // Pause the source so it cannot consume the replacement WM's
-            // _DT_WM_READY message before the synchronous handshake sees it.
-            wmEventSource?.cancel()
-            wmEventQueue.sync {}
-            wmEventSource = nil
-        }
         do {
+            let before = readyCount(locked: true)
             let replacement = try launch(name: "window manager", command: command)
-            if let wmBridge {
-                if waitForWindowManagerReady(wmBridge, process: replacement,
-                                             timeout: windowManagerReadyTimeout) {
-                    monitorWindowManagerEvents(wmBridge)
-                } else {
+            if sessionWindow != nil {
+                if !waitForWindowManagerReady(after: before, process: replacement,
+                                              timeout: windowManagerReadyTimeout) {
                     fputs("dtsession-swift: restarted window manager did not report readiness\n", stderr)
                     if replacement.isRunning { replacement.terminate() }
                 }
@@ -509,6 +673,9 @@ final class SessionSupervisor {
             shutdownSaveCompleted = false
             shutdownSaveCancelled = false
             shutdownCondition.unlock()
+            // The directory the clients save into is ready before they are told.
+            messaging?.announce("DtActivity_Beginning")
+            beginSave(shutdown: true)
             if xsmpServer.startSave(shutdown: true, interactStyle: 2, fast: false) {
                 shutdownCondition.lock()
                 let deadline = Date().addingTimeInterval(15)
@@ -521,26 +688,48 @@ final class SessionSupervisor {
                 if cancelled {
                     exitLock.lock()
                     isFinishing = false
+                    let replies = exitReplies
+                    exitReplies = []
                     exitLock.unlock()
+                    replies.forEach { $0(false) }
                     return
                 }
-                if completed { persistXSMPClients() }
-                if !completed { xsmpServer.tellClientsToExit() }
+                // A save that timed out is still written with what the
+                // clients have set so far.
+                if !completed {
+                    completeSave(shutdown: true)
+                    xsmpServer.tellClientsToExit()
+                }
             } else {
+                completeSave(shutdown: true)
                 xsmpServer.tellClientsToExit()
             }
+        } else {
+            beginSave(shutdown: true)
+            completeSave(shutdown: true)
         }
+        exitLock.lock()
+        let replies = exitReplies
+        exitReplies = []
+        exitLock.unlock()
+        replies.forEach { $0(true) }
         sessionScripts.runExitOnce()
         stopAll()
     }
 
-    private func persistXSMPClients() {
-        guard let xsmpServer else { return }
-        do {
-            try SessionDatabase.save(xsmpServer.clientSnapshots())
-        } catch {
-            fputs("dtsession-swift: could not save XSMP session database: \(error)\n", stderr)
+    /// `CompleteSave` with the clients connected now.
+    private func completeSave(shutdown: Bool) {
+        let clients = xsmpServer?.clientSnapshots() ?? []
+        exitLock.lock()
+        let scan = proxyScan
+        proxyScan = ProxyClients.Scan()
+        exitLock.unlock()
+        let proxies = displayName.map { ProxyClients.records(displayName: $0, scan: scan) } ?? []
+        withSession { session in
+            session.completeSave(clients: clients, proxyClients: proxies, screens: scan.xsmpScreens,
+                                 shutdown: shutdown, runDiscardCommands: { self.runDiscardCommands($0) })
         }
+        messaging?.announce("DtActivity_Began")
     }
 
     private func handleXSMPEvent(_ event: Int32, client: UnsafeMutableRawPointer?,
@@ -551,16 +740,16 @@ final class SessionSupervisor {
             print("dtsession-swift: XSMP client registered: \(value ?? "(no client ID)")")
         case Int32(DTSESSION_XSMP_SAVE_REQUEST):
             print("dtsession-swift: XSMP save request (type=\(first), shutdown=\(second != 0), interaction=\(third), fast=\((fourth & 1) != 0), global=\((fourth & 2) != 0))")
+            // A global save request saves the session: its directory first.
+            if (fourth & 2) != 0 { beginSave(shutdown: second != 0) }
         case Int32(DTSESSION_XSMP_SAVE_DONE):
             if client == nil {
                 print("dtsession-swift: XSMP save phase completed (success=\(first != 0))")
-                if first != 0 { persistXSMPClients() }
+                if first != 0 { completeSave(shutdown: second != 0) }
                 shutdownCondition.lock()
                 shutdownSaveCompleted = true
                 shutdownCondition.broadcast()
                 shutdownCondition.unlock()
-            } else if first != 0 {
-                persistXSMPClients()
             }
         case Int32(DTSESSION_XSMP_PHASE2_REQUEST):
             print("dtsession-swift: XSMP client requested save phase two")
@@ -570,12 +759,11 @@ final class SessionSupervisor {
             if first != 0 { print("dtsession-swift: XSMP client cancelled shutdown") }
         case Int32(DTSESSION_XSMP_CLOSED):
             print("dtsession-swift: XSMP client disconnected")
-            persistXSMPClients()
         case Int32(DTSESSION_XSMP_PROPERTIES_CHANGED):
             print("dtsession-swift: XSMP client properties changed")
-            persistXSMPClients()
         case Int32(DTSESSION_XSMP_SHUTDOWN_CANCELLED):
             print("dtsession-swift: XSMP shutdown was cancelled")
+            withSession { $0.cancelSave() }
             shutdownCondition.lock()
             shutdownSaveCancelled = true
             shutdownCondition.broadcast()
@@ -591,6 +779,14 @@ private final class SessionScriptRunner {
     private var didRunExit = false
     private var runningScripts: [Process] = []
     private var sessionManager: String?
+    private var explicitPaths: [String: String] = [:]
+
+    /// sessionetc and sessionexit of the restored session.
+    func setPaths(etc: String, exit: String) {
+        lock.lock()
+        explicitPaths = ["sessionetc": etc, "sessionexit": exit]
+        lock.unlock()
+    }
 
     func setSessionManager(_ value: String) {
         lock.lock()
@@ -615,7 +811,11 @@ private final class SessionScriptRunner {
                 .appendingPathComponent(name).path
             if !result.contains(path) { result.append(path) }
         }
-        guard let path = paths.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return }
+        lock.lock()
+        let explicit = explicitPaths[name]
+        lock.unlock()
+        let candidates = explicit.map { [$0] } ?? paths
+        guard let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return }
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
@@ -643,6 +843,8 @@ dtsession-swift — Swift session process supervisor (CDE)
 
 Usage: dtsession-swift [--wm COMMAND] [--panel COMMAND] [--desktop COMMAND]
                        [--display NAME] [--wm-timeout SECONDS] [--dry-run]
+                       [-session current|home|display-current|display-home]
+                       [-norestore]
 
 Reads Dtsession*wmStartupCommand, Dtsession*panelStartupCommand and
 Dtsession*desktopStartupCommand ("none" for no desktop icons) from
@@ -655,6 +857,18 @@ do {
     var options = try parseArguments(Array(CommandLine.arguments.dropFirst()))
     if options.help { print(usage); exit(0) }
     if let display = options.display { setenv("DISPLAY", display, 1) }
+
+    // SmMain.c: the session is chosen and its resources loaded before
+    // anything reads them.
+    var sessionManager: SessionManager?
+    if !options.dryRun, let displayName = ProcessInfo.processInfo.environment["DISPLAY"], !displayName.isEmpty {
+        sessionManager = SessionManager(displayName: displayName, sessionOption: options.session,
+                                        noRestore: options.noRestore)
+        if sessionManager == nil {
+            fputs("dtsession-swift: cannot open display \(displayName); the session is not restored\n", stderr)
+        }
+        sessionManager?.restoreResources()
+    }
 
     let resources = configFiles()
     let xResourceDatabase = currentXResourceDatabase()
@@ -711,8 +925,10 @@ do {
         print("window manager ready timeout: \(options.windowManagerTimeout)s")
         exit(0)
     }
-    exit(try SessionSupervisor().run(windowManager: selectedWM, panel: panel, desktop: desktop,
-                                     readyTimeout: options.windowManagerTimeout))
+    let supervisor = SessionSupervisor(session: sessionManager)
+    let status = try supervisor.run(windowManager: selectedWM, panel: panel, desktop: desktop,
+                                    readyTimeout: options.windowManagerTimeout)
+    withExtendedLifetime(supervisor) { exit(status) }
 } catch {
     FileHandle.standardError.write(Data("dtsession-swift: \(error)\n\(usage)\n".utf8))
     exit(2)

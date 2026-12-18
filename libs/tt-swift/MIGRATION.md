@@ -1,11 +1,19 @@
 # ToolTalk Swift migration
 
-The legacy implementation remains in `cde/lib/tt` (and the parallel copy in
-`libs/tt`) and is still what the build installs. This package is a complete
-rewrite that is written and compiles, but it is **not wired into the CDE
-build** and has **not been tested against legacy C clients**. Do not replace
-`libtt`, `ttsession` or the ToolTalk commands with it until the test gate
-below passes.
+The legacy C implementation in `cde/lib/tt` is still what CDE programs link
+against and run. `make` builds this package too, and `make install` puts its
+programs into `bin` with a `-swift` suffix (`ttsession-swift`,
+`rpc.ttdbserver-swift`, `tt_type_comp-swift`, `ttauth-swift`, `tttrace-swift`,
+`tttar-swift`, `ttdbck-swift`, `ttcp-swift`, `ttmv-swift`, `ttrm-swift`,
+`ttrmdir-swift`) and `libtt-swift.so` into `lib` (rules in
+`cde/programs/Makefile.am`). The C `libtt`, `ttsession` and tools are
+replaced only after the test gate below passes.
+
+The first program on the Swift client is `dtsession-swift`: it links the
+`ToolTalkSwift` library (a path dependency on this package) for its session
+requests and notices, and talks to whichever `ttsession` serves the display.
+`ToolTalkSwift` re-exports `ToolTalkCore`, so such programs get the ToolTalk
+types (`TtClass`, `TtScope`, `TtStatus`, ...) with one import.
 
 ## What is ported
 

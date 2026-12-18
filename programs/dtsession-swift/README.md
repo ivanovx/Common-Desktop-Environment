@@ -13,7 +13,13 @@ This package currently implements the session process-supervision slice:
   `~/.Xresources`, and `~/.Xdefaults`;
 - starts the desktop (`Dtsession*desktopStartupCommand`, by default
   `dtfile -desktop`; `none` switches it off) once the window manager is ready;
-- accepts explicit `--wm`, `--panel`, `--desktop`, `--display`, and `--wm-timeout` options;
+- accepts explicit `--wm`, `--panel`, `--desktop`, `--display`, and `--wm-timeout` options,
+  and C dtsession's `-session` and `-norestore`;
+- chooses the session to restore (`~/.dt/sessions/current` or `home`, a
+  display-specific `~/.dt/<host:n>`, or the system `sys.session`), loads its
+  resources through xrdb (`dt.resources`, `sys.resources`, `~/.Xdefaults`)
+  and its X server settings (`dt.settings`), and runs the colour server that
+  gives Motif programs their palette;
 - starts configured commands without a shell and shuts sibling processes down
   when the window manager or a termination signal ends the session;
 - publishes the CDE `_DT_SM_WINDOW_INFO` root property, waits for the
@@ -24,21 +30,32 @@ This package currently implements the session process-supervision slice:
 - manages the XSMP/ICE server lifecycle from Swift, installs per-transport
   `MIT-MAGIC-COOKIE-1` entries in the ICE authority file, publishes
   `SESSION_MANAGER` to children and the X root window, accepts clients, keeps
-  their XSMP properties in memory, writes restartable clients to the CDE Xrm
-  `dtsession.db` format while retaining proxy-client records, and coordinates
+  their XSMP properties in memory, and coordinates
   save-yourself/phase-two, interaction grants, shutdown cancellation,
   save-complete, and die messages;
-- restores local restartable XSMP clients after the window manager is ready,
+- saves the session as C does: the old directory becomes `<session>.old`,
+  `dtsession.db`, `dt.settings` and `dt.resources` are written, and backups
+  beyond `Dtsession*numSessionsBackedup` are removed after their
+  DiscardCommands run;
+- restores the clients of `dtsession.db` (XSMP and proxy clients) or of a
+  CDE 1.0 `dt.session`/`sys.session` after the window manager is ready,
   including their saved `SM_CLIENT_ID`, working directory, and environment;
   it removes its temporary authority entries on shutdown;
 - provides `--dry-run` to inspect startup resolution without launching the WM or panel.
 
-It is **not yet a complete dtsession replacement**. Legacy proxy clients,
-remote and multi-screen restores, and CDE lock and
-logout UI, screen saver control, PAM/authentication, CDE resource restore and
-legacy `dtsmcmd` startup-file semantics still need Swift implementations.
-The protocol callback handling and X11 WM handshake are still implemented in
-the package's `DtsessionXSMPBridge.c` and `DtsessionX11Bridge.c` files; see
+It answers dtwm and dtstyle on its session window (exit, save as home,
+screen saver and lock timeouts, which settings to save) and the ToolTalk
+session requests (`XSession_Exit`, `Save_Session`, `Resources_Reload`,
+`Display_Lock`) through the Swift ToolTalk client in `libs/tt-swift`; it
+starts `ttsession` for the display when none runs, as C did. Non-XSMP
+clients are saved from their `WM_COMMAND`.
+
+It is **not yet a complete dtsession replacement**. Remote and multi-screen
+restores, CDE lock and logout UI, screen saver control and PAM/authentication
+still need Swift implementations. The session code is built and unit tested
+(`swift test`) but has not yet run against a live X server.
+The XSMP protocol callback handling is still implemented in
+the package's `DtsessionXSMPBridge.c`; see
 [`TODO.md`](TODO.md) for the remaining C-to-Swift work.
 
 ## Build and use

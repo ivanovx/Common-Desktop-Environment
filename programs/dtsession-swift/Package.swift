@@ -5,6 +5,8 @@ let package = Package(
     name: "dtsession-swift",
     platforms: [.macOS(.v13)],
     products: [.executable(name: "dtsession-swift", targets: ["DtSessionSwift"])],
+    // The Swift ToolTalk client: the session requests and DtActivity notices.
+    dependencies: [.package(path: "../../libs/tt-swift")],
     targets: [
         .systemLibrary(
             name: "DtsessionX11",
@@ -12,7 +14,6 @@ let package = Package(
             pkgConfig: "x11",
             providers: [.apt(["libx11-dev"])]
         ),
-        .target(name: "DtsessionX11Bridge", dependencies: ["DtsessionX11"]),
         .systemLibrary(
             name: "DtsessionSM",
             pkgConfig: "sm",
@@ -26,7 +27,11 @@ let package = Package(
         .target(name: "DtsessionXSMPBridge", dependencies: ["DtsessionSM", "DtsessionICE"]),
         .executableTarget(
             name: "DtSessionSwift",
-            dependencies: ["DtsessionX11Bridge", "DtsessionXSMPBridge"]
+            dependencies: [
+                "DtsessionX11", "DtsessionXSMPBridge",
+                .product(name: "ToolTalkSwift", package: "tt-swift"),
+            ]
         ),
+        .testTarget(name: "DtSessionSwiftTests", dependencies: ["DtSessionSwift"]),
     ]
 )
