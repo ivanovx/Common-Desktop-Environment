@@ -33,7 +33,8 @@ public struct MotifWindowPolicy: Equatable, Sendable {
         resourceFunctions: Int? = nil,
         resourceDecorations: Int? = nil,
         frameBorderWidth: Int? = nil,
-        resizeBorderWidth: Int? = nil
+        resizeBorderWidth: Int? = nil,
+        usesDecorationHints: Bool = true
     ) {
         let allFunctions = isTransient
             ? Self.resize | Self.move | Self.close
@@ -44,7 +45,7 @@ public struct MotifWindowPolicy: Equatable, Sendable {
                 | Self.minimizeDecoration | Self.maximizeDecoration
         let flags = property.first ?? 0
         let functionHints = property.count >= 2 && flags & 1 != 0 ? property[1] : nil
-        let decorationHints = property.count >= 3 && flags & 2 != 0 ? property[2] : nil
+        let decorationHints = usesDecorationHints && property.count >= 3 && flags & 2 != 0 ? property[2] : nil
 
         let functionBaseline = resourceFunctions ?? allFunctions
         let decorationBaseline = resourceDecorations ?? allDecorations

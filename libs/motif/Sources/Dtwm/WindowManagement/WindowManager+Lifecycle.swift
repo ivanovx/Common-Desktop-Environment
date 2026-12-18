@@ -421,7 +421,8 @@ extension WindowManager {
             resourceFunctions: MotifWindowPolicy.resourceFunctions(effective.clientFunctions),
             resourceDecorations: MotifWindowPolicy.resourceDecorations(effective.clientDecoration),
             frameBorderWidth: effective.frameBorderWidth,
-            resizeBorderWidth: effective.resizeBorderWidth
+            resizeBorderWidth: effective.resizeBorderWidth,
+            usesDecorationHints: effective.useClientDecorationHints
         ).applying(windowType: readWindowType(client, isTransient: isTransient))
     }
 

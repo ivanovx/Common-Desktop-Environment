@@ -41,11 +41,13 @@ extension WindowManager {
         )
     }
 
+    /// `allowOffscreen`: the frame may reach past the screen edge, as a
+    /// maximized client-decorated window does with its invisible shadow.
     @discardableResult
-    func applyGeometry(_ managed: ManagedWindow, frame: FrameRect) -> Bool {
+    func applyGeometry(_ managed: ManagedWindow, frame: FrameRect, allowOffscreen: Bool = false) -> Bool {
         let layout = managed.layout
         updateFrameShape(managed)
-        let constrainedFrame = resources.positionOnScreen ? forceOnScreen(frame) : frame
+        let constrainedFrame = resources.positionOnScreen && !allowOffscreen ? forceOnScreen(frame) : frame
         let application = AppliedWindowGeometry(
             frame: FrameRect(x: constrainedFrame.x, y: constrainedFrame.y,
                              width: layout.frameWidth, height: layout.frameHeight),
@@ -130,7 +132,8 @@ extension WindowManager {
     }
 
     func resizeMaximized(_ managed: ManagedWindow) {
-        let area = workarea()
+        let shadow = clientShadowExtents(managed)
+        let area = shadow.around(workarea())
         let metrics = managed.policy.metrics
         let constrained = managed.sizeConstraints.constrain(
             width: area.width - metrics.border * 2,
@@ -138,7 +141,19 @@ extension WindowManager {
         )
         managed.clientWidth = constrained.width
         managed.clientHeight = constrained.height
-        applyGeometry(managed, frame: area)
+        applyGeometry(managed, frame: area, allowOffscreen: !shadow.isZero)
+    }
+
+    /// The invisible shadow (_GTK_FRAME_EXTENTS) around a window that draws
+    /// its own frame. Zero for windows dtwm decorates: there the client
+    /// drops its shadow, and it would only make the frame too big.
+    func clientShadowExtents(_ managed: ManagedWindow) -> ClientShadowExtents {
+        guard !managed.policy.hasBorder, !managed.policy.hasTitle else { return .zero }
+        let values = readLongs(from: managed.client, property: atoms["_GTK_FRAME_EXTENTS"],
+                               type: Atom(6), limit: 4)
+        // A shadow wider than this is a broken property, not a shadow.
+        guard values.count == 4, values.allSatisfy({ (0...256).contains($0) }) else { return .zero }
+        return ClientShadowExtents(left: values[0], right: values[1], top: values[2], bottom: values[3])
     }
 
     func restoreGeometry(_ managed: ManagedWindow) {

@@ -116,6 +116,23 @@ compatibility, icon loading and icon-box behavior, focus and stacking edge
 cases, multi-screen behavior, XSMP lifecycle, and ICCCM/EWMH/CDE protocol
 parity still need to be completed and validated.
 
+## GTK, Qt and browser windows
+
+dtwm draws the frame of every window. dtsession-swift asks the toolkits not
+to draw their own (`GTK_CSD=0`, `MOZ_GTK_TITLEBAR_DECORATION=system`, and
+`QT_QPA_PLATFORMTHEME=gtk3` when Qt's GTK theme plugin is installed).
+
+- A window that still draws its own frame (client-side decorations) and keeps
+  an invisible shadow around it is maximized and made fullscreen by its
+  visible part: dtwm reads `_GTK_FRAME_EXTENTS` and follows its changes.
+- To give such a window a CDE frame anyway, turn off its decoration hints by
+  class. It may then show two title bars, its own and dtwm's:
+
+      Dtwm*Google-chrome*useClientDecorationHints: False
+
+- In Chrome and Chromium, "Use system title bar and borders" in the appearance
+  settings makes them use the dtwm frame.
+
 ## Structure
 
 The Swift package exposes `dtwm-swift` for the CDE window-manager behavior

@@ -202,6 +202,16 @@ extension WindowManager {
 
     // MARK: States
 
+    /// The whole screen; a client-decorated window keeps its shadow outside.
+    func resizeFullscreen(_ managed: ManagedWindow) {
+        let shadow = clientShadowExtents(managed)
+        let screenRect = shadow.around(FrameRect(x: 0, y: 0, width: Int(XDisplayWidth(display, screen)),
+                                                 height: Int(XDisplayHeight(display, screen))))
+        managed.clientWidth = screenRect.width
+        managed.clientHeight = screenRect.height
+        applyGeometry(managed, frame: screenRect, allowOffscreen: !shadow.isZero)
+    }
+
     /// Fullscreen drops the frame and covers the whole screen, above the
     /// panel; leaving it restores the frame and the previous geometry.
     func setFullscreen(_ managed: ManagedWindow, _ enabled: Bool) {
@@ -209,11 +219,7 @@ extension WindowManager {
             guard managed.fullscreenGeometry == nil else { return }
             managed.fullscreenGeometry = currentFrameRect(managed)
             managed.policy = managed.policy.fullscreen
-            let screenRect = FrameRect(x: 0, y: 0, width: Int(XDisplayWidth(display, screen)),
-                                       height: Int(XDisplayHeight(display, screen)))
-            managed.clientWidth = screenRect.width
-            managed.clientHeight = screenRect.height
-            applyGeometry(managed, frame: screenRect)
+            resizeFullscreen(managed)
             XRaiseWindow(display, managed.frame)
         } else {
             guard let geometry = managed.fullscreenGeometry else { return }

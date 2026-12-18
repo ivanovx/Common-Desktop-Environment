@@ -363,6 +363,16 @@ extension WindowManager {
             loadWorkspaceHints(for: managed)
         } else if event.atom == motifWmHints {
             updateMotifPolicy(managed)
+        } else if event.atom == atoms["_GTK_FRAME_EXTENTS"] {
+            // GTK drops the shadow once it sees the window maximized or
+            // fullscreen: fit the new size to the screen again.
+            if managed.fullscreenGeometry != nil {
+                resizeFullscreen(managed)
+                draw(managed)
+            } else if managed.restoreGeometry != nil {
+                resizeMaximized(managed)
+                draw(managed)
+            }
         } else if event.atom == wmTransientFor {
             updateMotifPolicy(managed)
             resolveTransientRelationships()

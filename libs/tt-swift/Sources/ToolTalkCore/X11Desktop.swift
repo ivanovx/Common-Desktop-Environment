@@ -37,7 +37,15 @@ public final class X11Desktop: @unchecked Sendable {
         guard let first = numbers.first, let number = Int(first) else { throw SocketError(message: "bad display \(display)") }
         let screen = numbers.count > 1 ? Int(numbers[1]) ?? 0 : 0
         if host.isEmpty || host == "unix" {
-            socket = try StreamSocket.connectUnix(path: "/tmp/.X11-unix/X\(number)")
+            // As Xlib on Linux: the abstract socket, the file, then TCP.
+            let path = "/tmp/.X11-unix/X\(number)"
+            if let s = try? StreamSocket.connectUnix(path: path, abstract: true) {
+                socket = s
+            } else if let s = try? StreamSocket.connectUnix(path: path) {
+                socket = s
+            } else {
+                socket = try StreamSocket.connectTCP(host: "127.0.0.1", port: UInt16(6000 + number))
+            }
         } else {
             socket = try StreamSocket.connectTCP(host: LocalHost.address(of: host) ?? host, port: UInt16(6000 + number))
         }

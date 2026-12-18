@@ -69,6 +69,9 @@ final class WMCommandLineOptionsTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let mwmDirectory = motifRoot.appendingPathComponent("clients/mwm")
         let fixtures = motifRoot.appendingPathComponent("Tests/DtwmCoreTests/Fixtures")
+        // The C Motif tree (clients/mwm) is no longer part of the project.
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: mwmDirectory.appendingPathComponent("system.mwmrc").path),
+                          "legacy clients/mwm sources are not present")
         let systemMenu = try String(contentsOf: mwmDirectory.appendingPathComponent("system.mwmrc"), encoding: .utf8)
         let appDefaults = try String(contentsOf: mwmDirectory.appendingPathComponent("Mwm.ad"), encoding: .utf8)
         let userMenu = try String(contentsOf: fixtures.appendingPathComponent(".mwmrc"), encoding: .utf8)

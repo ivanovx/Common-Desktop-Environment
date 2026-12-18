@@ -51,10 +51,12 @@
 |---|---|---|---|
 | `libs/dtpanel-core-swift/Sources/SvgBridge` | 71 | Зарежда librsvg с `dlopen`. Може на Swift по същия начин, по който `DesktopImage.swift` зарежда gdk-pixbuf. | малка |
 | `programs/dticon-swift/Sources/SvgBridge` | 63 | Почти същият код като горния. Да се ползва общият вариант. | малка |
-| `programs/dtsession-swift/Sources/DtsessionX11Bridge` | 151 | Обикновени Xlib извиквания. | средна |
-| `programs/dtsession-swift/Sources/DtsessionXSMPBridge` | 728 | Сървърът на сесията: клиенти, свойства, файл за достъп `.ICEauthority`. Най-рискован, защото грешка може да попречи на влизането. | голяма |
+| `programs/dtsession-swift/Sources/DtsessionX11Bridge` | — | Премахнат: заменен от `SessionWindow.swift` (етап 3 на dtsession). | готово |
+| `programs/dtsession-swift/Sources/DtsessionXSMPBridge` | 750 | Сървърът на сесията: клиенти, свойства, файл за достъп `.ICEauthority`. Най-рискован, защото грешка може да попречи на влизането. Вече има собствен ICE IO error handler (като `InstallIOErrorHandler` в C), така че откачил се клиент не спира сесията. | голяма |
 
-Забелязано при прегледа: `dtsession_wm_bridge_wait_ready` отнема 100 ms от времето за чакане при всяко събуждане, а не реално изминалото. При много събития изчакването на window manager-а може да изтече по-рано.
+Забелязано при пробата в Xephyr (18.12.2026): `CSMBridge.c` не задава `IceSetIOErrorHandler`. Когато dtsession спре или връзката се скъса, стандартният обработчик на libICE извиква `exit()` и dtwm спира заедно с него. Решение при пренасянето в `SessionInterop.swift`: празен обработчик като в C dtsession, а при грешка от `IceProcessMessages` — `SmcCloseConnection` и работа без сесия. Само документирано, не е променяно.
+
+Решено с премахването на моста (`waitForWindowManagerReady` в Swift чака до реален краен срок). Забелязано при прегледа: `dtsession_wm_bridge_wait_ready` отнема 100 ms от времето за чакане при всяко събуждане, а не реално изминалото. При много събития изчакването на window manager-а може да изтече по-рано.
 
 ### Предложен ред
 

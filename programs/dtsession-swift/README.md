@@ -53,10 +53,18 @@ clients are saved from their `WM_COMMAND`.
 It is **not yet a complete dtsession replacement**. Remote and multi-screen
 restores, CDE lock and logout UI, screen saver control and PAM/authentication
 still need Swift implementations. The session code is built and unit tested
-(`swift test`) but has not yet run against a live X server.
+(`swift test`); a first trial in Xephyr (18.12.2026) started the palette,
+dtwm, the desktop and the panel, and showed that one client dropping its XSMP
+connection ended the session (fixed: the bridge now has its own ICE IO error
+handler).
 The XSMP protocol callback handling is still implemented in
 the package's `DtsessionXSMPBridge.c`; see
 [`TODO.md`](TODO.md) for the remaining C-to-Swift work.
+
+Before any client starts, the session sets `GTK_CSD=0`,
+`MOZ_GTK_TITLEBAR_DECORATION=system` and, when Qt's GTK 3 theme plugin is
+installed, `QT_QPA_PLATFORMTHEME=gtk3`, so that dtwm frames GTK, Firefox and
+Qt windows like all others. A value already in the environment is kept.
 
 ## Build and use
 

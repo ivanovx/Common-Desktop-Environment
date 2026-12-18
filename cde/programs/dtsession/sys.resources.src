@@ -194,7 +194,7 @@ XCOMM endif
 !#
 !#   This resource is not for CDE. Some applications (eg.
 !#   xfontsel) need it to enable the international feature. For
-!#   a better UX, CDE sets it for users. However, CDE can't
+!#   a better UX, CDE sets it for users. However, CDE cannot
 !#   foreknow what applications will be installed by a user or
 !#   what resources will be defined by an application. In
 !#   extreme cases, an application may define "international"

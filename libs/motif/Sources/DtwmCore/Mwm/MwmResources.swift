@@ -123,6 +123,10 @@ public struct MwmResources: Sendable {
     public var activeBottomShadowPixmap: String?
 
     public var blinkOnExec = false
+    /// False (per client class, e.g. `Dtwm*Firefox*useClientDecorationHints`)
+    /// frames windows that ask for no decoration in _MOTIF_WM_HINTS, as
+    /// toolkits drawing their own title bar (GTK headerbars, browsers) do.
+    public var useClientDecorationHints = true
     public var cleanText = true
     public var saveUnder = false
     public var cppCommand: String?
@@ -310,7 +314,7 @@ public struct MwmResources: Sendable {
         "matteBottomShadowColor", "matteTopShadowPixmap", "matteBottomShadowPixmap",
         "maximumMaximumSize", "helpResources",
         "iconImageMinimum", "iconImageMaximum", "screens", "screenList",
-        "blinkOnExec", "cleanText", "cppCommand", "fadeNormalIcon",
+        "blinkOnExec", "useClientDecorationHints", "cleanText", "cppCommand", "fadeNormalIcon",
         "frameExternalShadowWidth", "iconExternalShadowWidth", "frameStyle", "iconDecoration",
         "iconBoxGeometry", "iconBoxLayout", "iconBoxName", "iconBoxSBDisplayPolicy",
         "iconBoxScheme", "iconBoxTitle", "marqueeSelectGranularity", "quitTimeout",
@@ -498,6 +502,7 @@ public struct MwmResources: Sendable {
                     .map { ($0.offset, String($0.element)) }
             )
         case "blinkonexec": set(&blinkOnExec)
+        case "useclientdecorationhints": set(&useClientDecorationHints)
         case "cleantext": set(&cleanText)
         case "saveunder": set(&saveUnder)
         case "cppcommand": cppCommand = value

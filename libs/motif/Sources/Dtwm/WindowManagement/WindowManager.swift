@@ -866,6 +866,9 @@ final class WindowManager {
         "_NET_WM_STRUT",
         "_NET_WM_STRUT_PARTIAL",
         "_NET_WORKAREA",
+        // Client-side decorations: the invisible shadow around GTK windows
+        // that draw their own frame, left out when maximizing.
+        "_GTK_FRAME_EXTENTS",
     ]
 
     /// Atoms used but not advertised.

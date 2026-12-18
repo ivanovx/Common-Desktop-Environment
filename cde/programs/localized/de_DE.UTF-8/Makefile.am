@@ -1,1 +1,1 @@
-SUBDIRS = msg app-defaults config types palettes backdrops appmanager
+SUBDIRS = msg app-defaults config types palettes appmanager

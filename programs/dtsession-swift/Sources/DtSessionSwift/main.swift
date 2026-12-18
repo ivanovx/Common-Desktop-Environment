@@ -82,8 +82,8 @@ func currentXResourceDatabase() -> String? {
 func configFiles() -> [URL] {
     let home = userHomeDirectory()
     var files = [home.appendingPathComponent(".Xresources"), home.appendingPathComponent(".Xdefaults")]
-    if let xauthority = ProcessInfo.processInfo.environment["XENVIRONMENT"] {
-        files.insert(URL(fileURLWithPath: xauthority), at: 0)
+    if let xenvironment = ProcessInfo.processInfo.environment["XENVIRONMENT"] {
+        files.insert(URL(fileURLWithPath: xenvironment), at: 0)
     }
     let environment = ProcessInfo.processInfo.environment
     let prefix = environment["CDE_INSTALLATION_TOP"]
@@ -250,6 +250,7 @@ final class SessionSupervisor {
             print("dtsession-swift: display \(display)")
         }
         installSignalHandlers()
+        ToolkitEnvironment.apply()
         var wmCommand = windowManager
         let wmName = URL(fileURLWithPath: wmCommand[0]).lastPathComponent
         if panel != nil, ["dtwm", "dtwm-swift", "mwm", "mwm-swift"].contains(wmName) {
@@ -853,6 +854,9 @@ Defaults to dtwm-swift, then mwm-swift, and starts dtpanel only after the CDE _D
 are launched directly (without a shell).
 """
 
+// Line by line even into a pipe or a log file, so the messages keep their
+// order against the clients' stderr.
+setvbuf(stdout, nil, _IOLBF, 0)
 do {
     var options = try parseArguments(Array(CommandLine.arguments.dropFirst()))
     if options.help { print(usage); exit(0) }

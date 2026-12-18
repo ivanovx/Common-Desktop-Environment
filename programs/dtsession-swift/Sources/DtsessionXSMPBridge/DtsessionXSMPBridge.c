@@ -484,9 +484,30 @@ static Status new_client(SmsConn sms, SmPointer manager_data, unsigned long *mas
     return True;
 }
 
+/* libICE's default IO error handler calls exit(): one client that drops its
+ * connection would take the whole session down. As in C dtsession
+ * (InstallIOErrorHandler in SmXSMP.c), chain to a previous non-default
+ * handler only; the broken connection itself is closed when
+ * IceProcessMessages returns IceProcessMessagesIOError. */
+static IceIOErrorHandler previous_io_error_handler;
+
+static void io_error_handler(IceConn ice) {
+    if (previous_io_error_handler) previous_io_error_handler(ice);
+}
+
+static void install_io_error_handler(void) {
+    static int installed;
+    if (installed) return;
+    installed = 1;
+    previous_io_error_handler = IceSetIOErrorHandler(NULL);
+    IceIOErrorHandler default_handler = IceSetIOErrorHandler(io_error_handler);
+    if (previous_io_error_handler == default_handler) previous_io_error_handler = NULL;
+}
+
 DtsessionXSMPServer *dtsession_xsmp_open(DtsessionXSMPCallback callback, void *context,
                                          char *network_ids, size_t network_ids_size,
                                          char *error_buffer, size_t error_buffer_size) {
+    install_io_error_handler();
     DtsessionXSMPServer *server = calloc(1, sizeof(*server));
     if (!server) { set_error(error_buffer, error_buffer_size, "out of memory"); return NULL; }
     server->callback = callback;
@@ -576,6 +597,7 @@ int dtsession_xsmp_process(DtsessionXSMPServer *server, int connection_fd) {
             if (client->ice == failed_ice) {
                 client->active = 0;
                 client->ice = NULL;
+                if (client->sms) SmsCleanUp(client->sms);
                 client->sms = NULL;
                 client->save_done = 1;
                 notify(server, DTSESSION_XSMP_CLOSED, client, NULL, connection_fd, 0, 0, 0);

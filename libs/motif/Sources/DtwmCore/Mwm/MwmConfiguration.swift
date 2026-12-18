@@ -743,6 +743,9 @@ public struct MwmConfiguration: Sendable {
         case "f.exit_session": return .exitSession
         case "f.lock_display": return .lockDisplay
         case "f.nop": return .nop
+        // The Swift desktop (dtfile -desktop) draws the selection rectangle
+        // itself; sys.dtwmrc still binds this on the root window.
+        case "f.marquee_selection": return .nop
         case "f.occupy_all": return .occupyAllWorkspaces
         case "f.normalize": return .normalize
         case "f.normalize_and_raise": return .normalizeAndRaise(argument)

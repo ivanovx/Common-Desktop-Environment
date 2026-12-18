@@ -159,13 +159,34 @@ public final class StreamSocket: @unchecked Sendable {
         return s
     }
 
-    public static func connectUnix(path: String) throws -> StreamSocket {
+    /// Connects to a Unix socket. `abstract` uses the Linux abstract namespace
+    /// ("@path"), where X servers also listen: Xlib tries it first, and it is
+    /// the only one left when /tmp/.X11-unix is read-only (WSLg).
+    public static func connectUnix(path: String, abstract: Bool = false) throws -> StreamSocket {
         let fd = streamSocket(AF_UNIX)
         guard fd >= 0 else { throw SocketError("socket") }
-        var address = try unixAddress(path)
+        var address: sockaddr_un
+        var length = socklen_t(MemoryLayout<sockaddr_un>.size)
+        if abstract {
+            address = sockaddr_un()
+            address.sun_family = sa_family_t(AF_UNIX)
+            let bytes = Array(path.utf8)
+            let capacity = MemoryLayout.size(ofValue: address.sun_path)
+            guard bytes.count + 1 <= capacity else {
+                _ = Glibc_close(fd)
+                throw SocketError(message: "socket path too long: \(path)")
+            }
+            withUnsafeMutableBytes(of: &address.sun_path) { raw in
+                raw[0] = 0
+                raw.baseAddress!.advanced(by: 1).copyMemory(from: bytes, byteCount: bytes.count)
+            }
+            length = socklen_t(MemoryLayout<sockaddr_un>.offset(of: \.sun_path)! + 1 + bytes.count)
+        } else {
+            do { address = try unixAddress(path) } catch { _ = Glibc_close(fd); throw error }
+        }
         let result = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                connect(fd, $0, length)
             }
         }
         guard result == 0 else {
