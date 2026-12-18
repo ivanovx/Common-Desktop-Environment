@@ -208,6 +208,19 @@ public final class ListeningSocket: @unchecked Sendable {
         if let path { _ = unlink(path) }
     }
 
+    /// A listening socket handed over by inetd or systemd, else nil.
+    public static func adopt(fd: Int32) -> ListeningSocket? {
+        var listening: Int32 = 0
+        var size = socklen_t(MemoryLayout<Int32>.size)
+        guard getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &listening, &size) == 0, listening != 0 else { return nil }
+        var address = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+        }
+        return ListeningSocket(fd: fd, port: named == 0 ? UInt16(bigEndian: address.sin_port) : 0, path: nil)
+    }
+
     /// TCP on INADDR_ANY (or loopback only), port 0 = any free port.
     public static func tcp(port: UInt16 = 0, loopbackOnly: Bool = false, backlog: Int32 = 64) throws -> ListeningSocket {
         let fd = streamSocket(AF_INET)

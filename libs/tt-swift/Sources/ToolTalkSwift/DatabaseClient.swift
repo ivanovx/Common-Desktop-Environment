@@ -192,6 +192,30 @@ public final class TtDatabaseClient: @unchecked Sendable {
         } catch TtDatabaseResult.noSuchProperty {}
     }
 
+    // MARK: server-wide session records (tt_type_comp -G, ttdbck)
+
+    /// TT_GET_ALL_SESSIONS, following the server's paging cursor.
+    public func allSessions() throws -> [String] {
+        var cursor: [Int32] = [], all: [String] = []
+        repeat {
+            let sent = cursor
+            var r = try call(.allSessions) { w in w.list(sent) { $0.int($1) } }
+            cursor = try r.list { try $0.int() }
+            all += try r.list { try $0.cString() }
+        } while !cursor.isEmpty
+        return all
+    }
+
+    /// TT_GARBAGE_COLLECT: the server drops records of dead sessions.
+    public func garbageCollect() throws {
+        _ = try call(.garbageCollect)
+    }
+
+    /// TT_DELETE_SESSION: forget one session everywhere on the server.
+    public func deleteSessionRecord(_ session: String) throws {
+        _ = try call(.deleteSession) { $0.cString(session) }
+    }
+
     public func queue(_ message: [UInt8], for ptypes: [String], on file: String) throws {
         try simple(.queueMessage) { w in
             w.cString(file)

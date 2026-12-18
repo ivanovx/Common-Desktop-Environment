@@ -50,6 +50,24 @@ public final class ClientSession: @unchecked Sendable {
         aliases = [currentID]
     }
 
+    /// For the database server's garbage collection: does the session
+    /// still run? Only "no session" counts as dead, not a refusal.
+    public static func isAlive(_ id: String) -> Bool {
+        guard let session = try? ClientSession(id: id) else { return false }
+        do {
+            try session.open(starting: false)
+            session.lock.withLock {
+                session.connection?.close()
+                session.connection = nil
+            }
+            return true
+        } catch TtStatus.errNoMP {
+            return false
+        } catch {
+            return true
+        }
+    }
+
     func has(id: String) -> Bool { lock.withLock { aliases.contains(id) || ref.has(id: id) } }
 
     // MARK: - connecting

@@ -99,7 +99,7 @@ public struct TtDatabaseProperty: Hashable, Sendable {
 }
 
 /// Owner and mode; -1 (all bits) means "anyone".
-public struct TtDatabaseAccess: Hashable, Sendable {
+public struct TtDatabaseAccess: Hashable, Sendable, Codable {
     public var user: UInt32
     public var group: UInt32
     public var mode: UInt32
