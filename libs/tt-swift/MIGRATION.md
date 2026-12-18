@@ -1,54 +1,58 @@
 # ToolTalk Swift migration
 
-The legacy implementation remains in `cde/lib/tt` (and the user's parallel
-copy in `libs/tt`). This package is additive until protocol and API parity are
-proven. Do not replace `libtt`, `ttsession`, or the default ToolTalk commands
-with this package yet.
+The legacy implementation remains in `cde/lib/tt` (and the parallel copy in
+`libs/tt`) and is still what the build installs. This package is a complete
+rewrite that is written and compiles, but it is **not wired into the CDE
+build** and has **not been tested against legacy C clients**. Do not replace
+`libtt`, `ttsession` or the ToolTalk commands with it until the test gate
+below passes.
 
-## Migration coverage
+## What is ported
 
-| Area | Swift status | Compatibility still required |
+| Area | Swift | Notes |
 | --- | --- | --- |
-| Message, pattern, and status model | Initial native model in `Sources/ToolTalkSwift` | Match all `Tt_message`, `Tt_pattern`, scope, state, and status semantics |
-| Session broker | `ToolTalkRPCProtocol.swift` defines the legacy RPC IDs, XDR scalar/opaque and standard RPC strings, CDE `_Tt_string` with its nullable signed length and raw-byte form, legacy bstrings, ONC RPC v2 call/reply framing, record markers, and `/tmp/.TT…` socket naming. `ToolTalkRPCArguments.swift` ports procid and FD-channel argument layout and CDE's base-64 process-key generator. `ToolTalkRPCClient` and `ToolTalkRPCServer` provide persistent AF_UNIX RPC connections, `NULLPROC`, session verification, and `ALLOC_PROCID_KEY`; the server can validate configured binary ICEAUTH cookies or AUTH_SYS UIDs, and procedure errors distinguish unavailable procedures, invalid XDR arguments, and server failures. | Remaining operational procedure payloads/dispatch, `JOIN_SESSION`/`SET_FD_CHANNEL` state and signaling, ICEAUTH file/cookie lifecycle and default policy, end-to-end session discovery, process tree, TT_START, queueing, timeouts, tracing |
-| `libtt` client API | Not migrated | Export and implement the complete `cde/include/Tt/tt_c.h` C ABI, preserving handles, errors, memory ownership, callbacks, and wire protocol |
-| `tttk` / Desktop Services | Not migrated | Port `cde/include/Tt/tttk.h` APIs, file notices, actions, help, DnD, and media/document message sets |
-| Type database and compiler | Not migrated | Parse and emit the existing XDR format; preserve ptype/otype matching and startup definitions |
-| Object database | Not migrated | Port `rpc.ttdbserverd`, object metadata, locking, recovery, and `mini_isam` storage compatibility |
-| Administrative tools | Not migrated | Port `ttauth`, `tttrace`, `tttar`, `dbck`, and shell helpers |
-| CDE clients | Not migrated | Integrate Swift ToolTalk clients into `dtsession`, `dtwm`, `dtfile`, `dtpad`, panel/actions, and keep legacy C clients working during transition |
+| Wire protocol | `ToolTalkCore` | ONC RPC v2 with record marking, the XDR of `_Tt_string`, messages, patterns, signatures and the types database (XDR versions 1–4), `/tmp/.TT…` socket naming, ICE-auth cookies. |
+| Session server | `ToolTalkServer`, `ttsession-swift` | Process tree, pattern matching and dispatch (concurrent), TT_START, ptype auto-start and queueing, file and context scopes, session properties, tracing. |
+| Client library (Swift) | `ToolTalkSwift` | `ToolTalkClient` API, specs and the object database client, file joins, client-side tracing (`TT_TRACE_SCRIPT`). |
+| C ABI (`libtt`) | `ToolTalkC`, product `tt-swift` (dynamic) | All 221 functions of `tt_c.h`, plus `tttk`, `ttdt`, `ttmedia` and `ttdnd`; see [C_API_COVERAGE.md](C_API_COVERAGE.md). |
+| Object database | `ToolTalkDatabase`, `rpc.ttdbserver-swift` | The `_TT_DB_` RPC protocol; records kept as JSON in `<partition>/TT_DB/tt-swift.json`. |
+| `tt_type_comp` | `tt_type_comp-swift` | Parser, checks, `-x -o -m -M -r -p -O -P -d -G -s`; uses `cpp` as before. |
+| `ttauth` | `ttauth-swift` | Every command and option, with the same lock files. |
+| `tttrace` | `tttrace-swift` | Command mode (`TT_TRACE_SCRIPT`) and session mode (`Session_Trace`). |
+| `tttar` | `tttar-swift` | Same archive stream as C (archive version 1, XDR version 3), so archives move both ways; `tar(1)` is run without a shell. |
+| `ttdbck` | `ttdbck-swift` | Inspects the JSON store; repairs (`-F -T -Z`) go through the database server. |
+| `ttcp` `ttmv` `ttrm` `ttrmdir` | `ttcp-swift` … `ttrmdir-swift` | `ttcp` uses `tttar-swift` next to it, else `tttar` from `PATH`. |
 
-The exact C API replacement gate is tracked in [C_API_COVERAGE.md](C_API_COVERAGE.md):
-it currently inventories all 221 exported declarations from `tt_c.h` as pending.
+Not ported: `ttrcp` (never built in CDE), `tt_type_comp -E` (old binary
+format), DES authentication.
 
-The legacy socket contract is documented in
-`cde/lib/tt/lib/mp/mp_rpc_interface.h` and implemented by `clnt_vc` over the
-session's AF_UNIX endpoint. The compatibility target is the ONC RPC v2/XDR
-wire format, including its record-marking fragments. The existing JSON broker
-is only an interim Swift prototype and is not wire-compatible with legacy
-`libtt` clients.
+## Deliberate differences from C
 
-## Initial Swift broker wire protocol
+- The object database is JSON, not NetISAM. There is no migration of existing
+  `TT_DB` ISAM tables, and `ttdbck -I` has nothing to rebuild.
+- Read access to an object no longer grants write access.
+- `ttrm -r` and `ttrmdir` really destroy the objects (the C `can_rm` refused
+  every path in those modes).
+- `ttdbck` reports "no errors found" only when no spec is bad, and also reports
+  objects without access information or without a file entry.
+- Deleting a session keeps `_MODIFICATION_DATE`; the all-sessions list has no
+  duplicates.
+- `setObjectFile` needs write access; tttk desktop messages are addressed to
+  the sender of the commission.
+- The host name map does not follow chains; `tt_trace_control` only remembers
+  the switch.
+- Object ids do not quote NULs; the database listener accepts any peer.
 
-The first broker milestone uses length-prefixed JSON over a permission-restricted
-Linux/Unix `AF_UNIX` stream socket. The bus itself does not use X11 selections,
-properties, or X11 client messages. Clients discover the endpoint from
-`TOOLTALK_SOCKET`; otherwise both daemon and client use the same per-user
-`XDG_RUNTIME_DIR` path, falling back to `~/.tt/session.sock`. It supports process registration, operation/class/file
-patterns, notices, requests, replies, and disconnect cleanup. This is a new
-Swift-to-Swift transport and is intentionally not presented as compatible with
-the historical ToolTalk XDR transport. Legacy interoperability requires the
-next protocol-porting milestone before this broker can become the default.
-Remote-host routing can use a separate authenticated `AF_INET` transport later;
-local communication remains on the Unix-domain socket.
+## Test gate (before replacing the C implementation)
 
-## Completion gates
-
-1. Port the protocol and C API while preserving the original public headers and
-   client behavior.
-2. Port type loading, auto-start, authorization, file/object database, and
-   administrative tools.
-3. Move CDE Swift clients to the native API and verify mixed Swift/C sessions.
-4. Make `make` and `make install` produce/install the Swift implementation by
-   default only after mixed-client interoperability and restart/session behavior
-   pass the compatibility suite.
+1. Mixed sessions: C clients linked with legacy `libtt` against
+   `ttsession-swift`, and C clients linked with `tt-swift` against the legacy
+   `ttsession`.
+2. Desktop clients: `dtsession`, `dtfile`, `dtpad`, `dtwm` and actions working
+   through the Swift session server.
+3. Types: databases compiled by the C `tt_type_comp` loaded by Swift, and the
+   other way round.
+4. Database: `tttar`/`ttcp`/`ttmv`/`ttrm` on files with objects; restart of
+   `rpc.ttdbserver-swift` keeps the data; `ttdbck` on a populated store.
+5. Only then make `make install` build and install the Swift programs in place
+   of the C ones.

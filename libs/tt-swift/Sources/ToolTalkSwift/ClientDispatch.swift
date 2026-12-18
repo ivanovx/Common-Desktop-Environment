@@ -32,6 +32,7 @@ extension ToolTalkClient {
     public func send(_ message: TtClientMessage) throws -> TtStatus {
         let (_, session) = try committed()
         locked { if message.session == nil { message.setSession(session.ref) } }
+        if ClientTrace.shared.isOn { ClientTrace.shared.record("tt_message_send", message) }
         return try dispatch(message, observersOnly: false)
     }
 
@@ -202,6 +203,11 @@ extension ToolTalkClient {
             }
         }
         try session.send(oneWay: .updateMessage2, body)
+        if ClientTrace.shared.isOn {
+            let traced = TtMessage(copying: message)
+            traced.state = newState
+            ClientTrace.shared.record("tt_message_update", traced)
+        }
         return .ok
     }
 
@@ -276,6 +282,7 @@ extension ToolTalkClient {
     public func receive() throws -> TtClientMessage? {
         let process = try process()
         guard let message = try nextMessage(process) else { return nil }
+        if ClientTrace.shared.isOn { ClientTrace.shared.record("tt_message_receive", message) }
         let pattern = message.pattern
         var pending = message.callbackList
         pending += pattern?.callbackList ?? []

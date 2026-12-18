@@ -1,9 +1,9 @@
 // Texts of tt_status_message (lib/api/c/api_api.C). Generated from the original.
 
-import ToolTalkCore
+
 
 extension TtStatus {
-    static let messages: [Int32: String] = [
+    public static let messages: [Int32: String] = [
         0: "TT_OK\tRequest successful.",
         1: "TT_WRN_NOTFOUND\tThe object was not removed because it was not found.",
         2: "TT_WRN_STALE_OBJID\tThe object attribute in the message has been replaced with a newer one. Update the place from which the object id was obtained.",
@@ -101,5 +101,5 @@ extension TtStatus {
     ]
 
     /// `tt_status_message`.
-    var message: String { Self.messages[rawValue] ?? "Unknown Tt_status value." }
+    public var message: String { Self.messages[rawValue] ?? "Unknown Tt_status value." }
 }

@@ -1,229 +1,234 @@
 # Legacy ToolTalk C API coverage
 
-Source of truth: `cde/include/Tt/tt_c.h`.
+Source of truth: `cde/include/Tt/tt_c.h` (221 exported declarations).
 
-Exported declarations inventoried: 221. All are pending until an implementation and compatibility behavior are ported to Swift.
+Every declaration is exported from `Sources/ToolTalkC` with `@_cdecl` and the
+C signature, status codes, handle and `tt_free`/`tt_release` mark semantics of
+the original. A checked box means "implemented and compiling"; none of them has
+yet been exercised against the legacy C clients (see the test gate in
+[MIGRATION.md](MIGRATION.md)).
 
-This list is the replacement gate: every entry must have a Swift implementation with the same C ABI, status behavior, allocation/lifetime semantics, and socket protocol behavior before `libtt` can be replaced.
+Exported beyond `tt_c.h` (`tttk.h`, `ttdnd`, and the private symbols the C
+tools link against): `_tt_errno_status`, `_tt_ptype_opnum_user`, `_tt_ptype_opnum_user_set`, `_tt_string_list_decode`, `_tt_string_list_encode`, `_ttdnd_receive`, `_ttds_file_server`, `ttdnd_init`, `ttdnd_negotiate_types`, `ttdnd_start_transfer`, `ttdt_Get_Geometry`, `ttdt_Get_Geometry_pat`, `ttdt_Get_Iconified`, `ttdt_Get_Iconified_pat`, `ttdt_Get_Locale`, `ttdt_Get_Modified`, `ttdt_Get_Situation`, `ttdt_Get_XInfo`, `ttdt_Get_XInfo_pat`, `ttdt_Revert`, `ttdt_Save`, `ttdt_Set_Geometry`, `ttdt_Set_Geometry_pat`, `ttdt_Set_Iconified`, `ttdt_Set_Iconified_pat`, `ttdt_Set_XInfo`, `ttdt_Set_XInfo_pat`, `ttdt_Started`, `ttdt_Status`, `ttdt_Stopped`, `ttdt_close`, `ttdt_file_event`, `ttdt_file_join`, `ttdt_file_notice`, `ttdt_file_quit`, `ttdt_file_request`, `ttdt_message_accept`, `ttdt_open`, `ttdt_sender_imprint_on`, `ttdt_session_join`, `ttdt_session_quit`, `ttdt_subcontract_manage`, `ttmedia_Deposit`, `ttmedia_load`, `ttmedia_load_reply`, `ttmedia_ptype_declare`, `tttk_Xt_input_handler`, `tttk_block_while`, `tttk_message_abandon`, `tttk_message_create`, `tttk_message_destroy`, `tttk_message_fail`, `tttk_message_reject`, `tttk_op_string`, `tttk_string_op`.
 
-- [ ] `tt_AuthFileName`
-- [ ] `tt_bcontext_join`
-- [ ] `tt_bcontext_quit`
-- [ ] `tt_close`
-- [ ] `tt_context_join`
-- [ ] `tt_context_quit`
-- [ ] `tt_default_file`
-- [ ] `tt_default_file_set`
-- [ ] `tt_default_procid`
-- [ ] `tt_default_procid_set`
-- [ ] `tt_default_ptype`
-- [ ] `tt_default_ptype_set`
-- [ ] `tt_default_session`
-- [ ] `tt_default_session_set`
-- [ ] `tt_error`
-- [ ] `tt_error_int`
-- [ ] `tt_error_pointer`
-- [ ] `tt_fd`
-- [ ] `tt_feature_enabled`
-- [ ] `tt_feature_required`
-- [ ] `tt_file_copy`
-- [ ] `tt_file_destroy`
-- [ ] `tt_file_join`
-- [ ] `tt_file_move`
-- [ ] `tt_file_netfile`
-- [ ] `tt_file_objects_query`
-- [ ] `tt_file_quit`
-- [ ] `tt_free`
-- [ ] `tt_FreeAuthFileEntry`
-- [ ] `tt_GenerateMagicCookie`
-- [ ] `tt_GetAuthFileEntry`
-- [ ] `tt_host_file_netfile`
-- [ ] `tt_host_netfile_file`
-- [ ] `tt_icontext_join`
-- [ ] `tt_icontext_quit`
-- [ ] `tt_initial_session`
-- [ ] `tt_int_error`
-- [ ] `tt_LockAuthFile`
-- [ ] `tt_malloc`
-- [ ] `tt_mark`
-- [ ] `tt_message_abstainer`
-- [ ] `tt_message_abstainers_count`
-- [ ] `tt_message_accept`
-- [ ] `tt_message_accepter`
-- [ ] `tt_message_accepters_count`
-- [ ] `tt_message_address`
-- [ ] `tt_message_address_set`
-- [ ] `tt_message_arg_add`
-- [ ] `tt_message_arg_bval`
-- [ ] `tt_message_arg_bval_set`
-- [ ] `tt_message_arg_ival`
-- [ ] `tt_message_arg_ival_set`
-- [ ] `tt_message_arg_mode`
-- [ ] `tt_message_arg_type`
-- [ ] `tt_message_arg_val`
-- [ ] `tt_message_arg_val_set`
-- [ ] `tt_message_arg_xval`
-- [ ] `tt_message_arg_xval_set`
-- [ ] `tt_message_args_count`
-- [ ] `tt_message_barg_add`
-- [ ] `tt_message_bcontext_set`
-- [ ] `tt_message_callback_add`
-- [ ] `tt_message_class`
-- [ ] `tt_message_class_set`
-- [ ] `tt_message_context_bval`
-- [ ] `tt_message_context_ival`
-- [ ] `tt_message_context_set`
-- [ ] `tt_message_context_slotname`
-- [ ] `tt_message_context_val`
-- [ ] `tt_message_context_xval`
-- [ ] `tt_message_contexts_count`
-- [ ] `tt_message_create`
-- [ ] `tt_message_create_super`
-- [ ] `tt_message_destroy`
-- [ ] `tt_message_disposition`
-- [ ] `tt_message_disposition_set`
-- [ ] `tt_message_fail`
-- [ ] `tt_message_file`
-- [ ] `tt_message_file_set`
-- [ ] `tt_message_gid`
-- [ ] `tt_message_handler`
-- [ ] `tt_message_handler_ptype`
-- [ ] `tt_message_handler_ptype_set`
-- [ ] `tt_message_handler_set`
-- [ ] `tt_message_iarg_add`
-- [ ] `tt_message_icontext_set`
-- [ ] `tt_message_id`
-- [ ] `tt_message_object`
-- [ ] `tt_message_object_set`
-- [ ] `tt_message_op`
-- [ ] `tt_message_op_set`
-- [ ] `tt_message_opnum`
-- [ ] `tt_message_otype`
-- [ ] `tt_message_otype_set`
-- [ ] `tt_message_pattern`
-- [ ] `tt_message_print`
-- [ ] `tt_message_receive`
-- [ ] `tt_message_reject`
-- [ ] `tt_message_rejecter`
-- [ ] `tt_message_rejecters_count`
-- [ ] `tt_message_reply`
-- [ ] `tt_message_scope`
-- [ ] `tt_message_scope_set`
-- [ ] `tt_message_send`
-- [ ] `tt_message_send_on_exit`
-- [ ] `tt_message_sender`
-- [ ] `tt_message_sender_ptype`
-- [ ] `tt_message_sender_ptype_set`
-- [ ] `tt_message_session`
-- [ ] `tt_message_session_set`
-- [ ] `tt_message_state`
-- [ ] `tt_message_status`
-- [ ] `tt_message_status_set`
-- [ ] `tt_message_status_string`
-- [ ] `tt_message_status_string_set`
-- [ ] `tt_message_uid`
-- [ ] `tt_message_user`
-- [ ] `tt_message_user_set`
-- [ ] `tt_message_xarg_add`
-- [ ] `tt_message_xcontext_set`
-- [ ] `tt_netfile_file`
-- [ ] `tt_objid_equal`
-- [ ] `tt_objid_objkey`
-- [ ] `tt_onotice_create`
-- [ ] `tt_open`
-- [ ] `tt_orequest_create`
-- [ ] `tt_otype_base`
-- [ ] `tt_otype_derived`
-- [ ] `tt_otype_deriveds_count`
-- [ ] `tt_otype_hsig_arg_mode`
-- [ ] `tt_otype_hsig_arg_type`
-- [ ] `tt_otype_hsig_args_count`
-- [ ] `tt_otype_hsig_count`
-- [ ] `tt_otype_hsig_op`
-- [ ] `tt_otype_is_derived`
-- [ ] `tt_otype_opnum_callback_add`
-- [ ] `tt_otype_osig_arg_mode`
-- [ ] `tt_otype_osig_arg_type`
-- [ ] `tt_otype_osig_args_count`
-- [ ] `tt_otype_osig_count`
-- [ ] `tt_otype_osig_op`
-- [ ] `tt_pattern_address_add`
-- [ ] `tt_pattern_arg_add`
-- [ ] `tt_pattern_barg_add`
-- [ ] `tt_pattern_bcontext_add`
-- [ ] `tt_pattern_callback_add`
-- [ ] `tt_pattern_category`
-- [ ] `tt_pattern_category_set`
-- [ ] `tt_pattern_class_add`
-- [ ] `tt_pattern_context_add`
-- [ ] `tt_pattern_create`
-- [ ] `tt_pattern_destroy`
-- [ ] `tt_pattern_disposition_add`
-- [ ] `tt_pattern_file_add`
-- [ ] `tt_pattern_iarg_add`
-- [ ] `tt_pattern_icontext_add`
-- [ ] `tt_pattern_object_add`
-- [ ] `tt_pattern_op_add`
-- [ ] `tt_pattern_opnum_add`
-- [ ] `tt_pattern_otype_add`
-- [ ] `tt_pattern_print`
-- [ ] `tt_pattern_register`
-- [ ] `tt_pattern_scope_add`
-- [ ] `tt_pattern_sender_add`
-- [ ] `tt_pattern_sender_ptype_add`
-- [ ] `tt_pattern_session_add`
-- [ ] `tt_pattern_state_add`
-- [ ] `tt_pattern_unregister`
-- [ ] `tt_pattern_user`
-- [ ] `tt_pattern_user_set`
-- [ ] `tt_pattern_xarg_add`
-- [ ] `tt_pattern_xcontext_add`
-- [ ] `tt_pnotice_create`
-- [ ] `tt_pointer_error`
-- [ ] `tt_prequest_create`
-- [ ] `tt_procid_session`
-- [ ] `tt_ptype_declare`
-- [ ] `tt_ptype_exists`
-- [ ] `tt_ptype_opnum_callback_add`
-- [ ] `tt_ptype_undeclare`
-- [ ] `tt_ReadAuthFileEntry`
-- [ ] `tt_release`
-- [ ] `tt_session_bprop`
-- [ ] `tt_session_bprop_add`
-- [ ] `tt_session_bprop_set`
-- [ ] `tt_session_join`
-- [ ] `tt_session_prop`
-- [ ] `tt_session_prop_add`
-- [ ] `tt_session_prop_count`
-- [ ] `tt_session_prop_set`
-- [ ] `tt_session_propname`
-- [ ] `tt_session_propnames_count`
-- [ ] `tt_session_quit`
-- [ ] `tt_session_types_load`
-- [ ] `tt_spec_bprop`
-- [ ] `tt_spec_bprop_add`
-- [ ] `tt_spec_bprop_set`
-- [ ] `tt_spec_create`
-- [ ] `tt_spec_destroy`
-- [ ] `tt_spec_file`
-- [ ] `tt_spec_move`
-- [ ] `tt_spec_prop`
-- [ ] `tt_spec_prop_add`
-- [ ] `tt_spec_prop_count`
-- [ ] `tt_spec_prop_set`
-- [ ] `tt_spec_propname`
-- [ ] `tt_spec_propnames_count`
-- [ ] `tt_spec_type`
-- [ ] `tt_spec_type_set`
-- [ ] `tt_spec_write`
-- [ ] `tt_status_message`
-- [ ] `tt_thread_procid`
-- [ ] `tt_thread_procid_set`
-- [ ] `tt_thread_session`
-- [ ] `tt_thread_session_set`
-- [ ] `tt_trace_control`
-- [ ] `tt_UnlockAuthFile`
-- [ ] `tt_WriteAuthFileEntry`
-- [ ] `tt_X_session`
-- [ ] `tt_xcontext_join`
-- [ ] `tt_xcontext_quit`
+- [x] `tt_AuthFileName`
+- [x] `tt_bcontext_join`
+- [x] `tt_bcontext_quit`
+- [x] `tt_close`
+- [x] `tt_context_join`
+- [x] `tt_context_quit`
+- [x] `tt_default_file`
+- [x] `tt_default_file_set`
+- [x] `tt_default_procid`
+- [x] `tt_default_procid_set`
+- [x] `tt_default_ptype`
+- [x] `tt_default_ptype_set`
+- [x] `tt_default_session`
+- [x] `tt_default_session_set`
+- [x] `tt_error`
+- [x] `tt_error_int`
+- [x] `tt_error_pointer`
+- [x] `tt_fd`
+- [x] `tt_feature_enabled`
+- [x] `tt_feature_required`
+- [x] `tt_file_copy`
+- [x] `tt_file_destroy`
+- [x] `tt_file_join`
+- [x] `tt_file_move`
+- [x] `tt_file_netfile`
+- [x] `tt_file_objects_query`
+- [x] `tt_file_quit`
+- [x] `tt_free`
+- [x] `tt_FreeAuthFileEntry`
+- [x] `tt_GenerateMagicCookie`
+- [x] `tt_GetAuthFileEntry`
+- [x] `tt_host_file_netfile`
+- [x] `tt_host_netfile_file`
+- [x] `tt_icontext_join`
+- [x] `tt_icontext_quit`
+- [x] `tt_initial_session`
+- [x] `tt_int_error`
+- [x] `tt_LockAuthFile`
+- [x] `tt_malloc`
+- [x] `tt_mark`
+- [x] `tt_message_abstainer`
+- [x] `tt_message_abstainers_count`
+- [x] `tt_message_accept`
+- [x] `tt_message_accepter`
+- [x] `tt_message_accepters_count`
+- [x] `tt_message_address`
+- [x] `tt_message_address_set`
+- [x] `tt_message_arg_add`
+- [x] `tt_message_arg_bval`
+- [x] `tt_message_arg_bval_set`
+- [x] `tt_message_arg_ival`
+- [x] `tt_message_arg_ival_set`
+- [x] `tt_message_arg_mode`
+- [x] `tt_message_arg_type`
+- [x] `tt_message_arg_val`
+- [x] `tt_message_arg_val_set`
+- [x] `tt_message_arg_xval`
+- [x] `tt_message_arg_xval_set`
+- [x] `tt_message_args_count`
+- [x] `tt_message_barg_add`
+- [x] `tt_message_bcontext_set`
+- [x] `tt_message_callback_add`
+- [x] `tt_message_class`
+- [x] `tt_message_class_set`
+- [x] `tt_message_context_bval`
+- [x] `tt_message_context_ival`
+- [x] `tt_message_context_set`
+- [x] `tt_message_context_slotname`
+- [x] `tt_message_context_val`
+- [x] `tt_message_context_xval`
+- [x] `tt_message_contexts_count`
+- [x] `tt_message_create`
+- [x] `tt_message_create_super`
+- [x] `tt_message_destroy`
+- [x] `tt_message_disposition`
+- [x] `tt_message_disposition_set`
+- [x] `tt_message_fail`
+- [x] `tt_message_file`
+- [x] `tt_message_file_set`
+- [x] `tt_message_gid`
+- [x] `tt_message_handler`
+- [x] `tt_message_handler_ptype`
+- [x] `tt_message_handler_ptype_set`
+- [x] `tt_message_handler_set`
+- [x] `tt_message_iarg_add`
+- [x] `tt_message_icontext_set`
+- [x] `tt_message_id`
+- [x] `tt_message_object`
+- [x] `tt_message_object_set`
+- [x] `tt_message_op`
+- [x] `tt_message_op_set`
+- [x] `tt_message_opnum`
+- [x] `tt_message_otype`
+- [x] `tt_message_otype_set`
+- [x] `tt_message_pattern`
+- [x] `tt_message_print`
+- [x] `tt_message_receive`
+- [x] `tt_message_reject`
+- [x] `tt_message_rejecter`
+- [x] `tt_message_rejecters_count`
+- [x] `tt_message_reply`
+- [x] `tt_message_scope`
+- [x] `tt_message_scope_set`
+- [x] `tt_message_send`
+- [x] `tt_message_send_on_exit`
+- [x] `tt_message_sender`
+- [x] `tt_message_sender_ptype`
+- [x] `tt_message_sender_ptype_set`
+- [x] `tt_message_session`
+- [x] `tt_message_session_set`
+- [x] `tt_message_state`
+- [x] `tt_message_status`
+- [x] `tt_message_status_set`
+- [x] `tt_message_status_string`
+- [x] `tt_message_status_string_set`
+- [x] `tt_message_uid`
+- [x] `tt_message_user`
+- [x] `tt_message_user_set`
+- [x] `tt_message_xarg_add`
+- [x] `tt_message_xcontext_set`
+- [x] `tt_netfile_file`
+- [x] `tt_objid_equal`
+- [x] `tt_objid_objkey`
+- [x] `tt_onotice_create`
+- [x] `tt_open`
+- [x] `tt_orequest_create`
+- [x] `tt_otype_base`
+- [x] `tt_otype_derived`
+- [x] `tt_otype_deriveds_count`
+- [x] `tt_otype_hsig_arg_mode`
+- [x] `tt_otype_hsig_arg_type`
+- [x] `tt_otype_hsig_args_count`
+- [x] `tt_otype_hsig_count`
+- [x] `tt_otype_hsig_op`
+- [x] `tt_otype_is_derived`
+- [x] `tt_otype_opnum_callback_add`
+- [x] `tt_otype_osig_arg_mode`
+- [x] `tt_otype_osig_arg_type`
+- [x] `tt_otype_osig_args_count`
+- [x] `tt_otype_osig_count`
+- [x] `tt_otype_osig_op`
+- [x] `tt_pattern_address_add`
+- [x] `tt_pattern_arg_add`
+- [x] `tt_pattern_barg_add`
+- [x] `tt_pattern_bcontext_add`
+- [x] `tt_pattern_callback_add`
+- [x] `tt_pattern_category`
+- [x] `tt_pattern_category_set`
+- [x] `tt_pattern_class_add`
+- [x] `tt_pattern_context_add`
+- [x] `tt_pattern_create`
+- [x] `tt_pattern_destroy`
+- [x] `tt_pattern_disposition_add`
+- [x] `tt_pattern_file_add`
+- [x] `tt_pattern_iarg_add`
+- [x] `tt_pattern_icontext_add`
+- [x] `tt_pattern_object_add`
+- [x] `tt_pattern_op_add`
+- [x] `tt_pattern_opnum_add`
+- [x] `tt_pattern_otype_add`
+- [x] `tt_pattern_print`
+- [x] `tt_pattern_register`
+- [x] `tt_pattern_scope_add`
+- [x] `tt_pattern_sender_add`
+- [x] `tt_pattern_sender_ptype_add`
+- [x] `tt_pattern_session_add`
+- [x] `tt_pattern_state_add`
+- [x] `tt_pattern_unregister`
+- [x] `tt_pattern_user`
+- [x] `tt_pattern_user_set`
+- [x] `tt_pattern_xarg_add`
+- [x] `tt_pattern_xcontext_add`
+- [x] `tt_pnotice_create`
+- [x] `tt_pointer_error`
+- [x] `tt_prequest_create`
+- [x] `tt_procid_session`
+- [x] `tt_ptype_declare`
+- [x] `tt_ptype_exists`
+- [x] `tt_ptype_opnum_callback_add`
+- [x] `tt_ptype_undeclare`
+- [x] `tt_ReadAuthFileEntry`
+- [x] `tt_release`
+- [x] `tt_session_bprop`
+- [x] `tt_session_bprop_add`
+- [x] `tt_session_bprop_set`
+- [x] `tt_session_join`
+- [x] `tt_session_prop`
+- [x] `tt_session_prop_add`
+- [x] `tt_session_prop_count`
+- [x] `tt_session_prop_set`
+- [x] `tt_session_propname`
+- [x] `tt_session_propnames_count`
+- [x] `tt_session_quit`
+- [x] `tt_session_types_load`
+- [x] `tt_spec_bprop`
+- [x] `tt_spec_bprop_add`
+- [x] `tt_spec_bprop_set`
+- [x] `tt_spec_create`
+- [x] `tt_spec_destroy`
+- [x] `tt_spec_file`
+- [x] `tt_spec_move`
+- [x] `tt_spec_prop`
+- [x] `tt_spec_prop_add`
+- [x] `tt_spec_prop_count`
+- [x] `tt_spec_prop_set`
+- [x] `tt_spec_propname`
+- [x] `tt_spec_propnames_count`
+- [x] `tt_spec_type`
+- [x] `tt_spec_type_set`
+- [x] `tt_spec_write`
+- [x] `tt_status_message`
+- [x] `tt_thread_procid`
+- [x] `tt_thread_procid_set`
+- [x] `tt_thread_session`
+- [x] `tt_thread_session_set`
+- [x] `tt_trace_control`
+- [x] `tt_UnlockAuthFile`
+- [x] `tt_WriteAuthFileEntry`
+- [x] `tt_X_session`
+- [x] `tt_xcontext_join`
+- [x] `tt_xcontext_quit`
