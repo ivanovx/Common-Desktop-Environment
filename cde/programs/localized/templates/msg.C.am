@@ -2,15 +2,15 @@
 
 # BROKEN (always has been): fmt_tbl.cat
 
-BUILT_SOURCES = DtHelp.cat DtMail.cat		\
-      DtPrint.cat DtWidget.cat MotifApp.cat SUNW_TOOLTALK.cat dt.cat	\
+BUILT_SOURCES = DtHelp.cat		\
+      DtPrint.cat DtWidget.cat SUNW_TOOLTALK.cat dt.cat	\
       dtact.cat dtbuilder.cat dtcalc.cat dtcm.cat dtcodegen.cat		\
       dtconfig.cat dtcopy.cat dtcreate.cat dtfile.cat dthello.cat	\
-      dthelpgen.cat dthelpprint.cat dticon.cat dtimsstart.cat		\
-      dtksh.cat dtlogin.cat dtlp.cat dtmailopts.cat dtpad.cat		\
+      dthelpgen.cat dthelpprint.cat dtimsstart.cat		\
+      dtksh.cat dtlogin.cat dtlp.cat dtpad.cat		\
       dtpdm.cat dtpdmd.cat dtprintinfo.cat dtscreen.cat dtsearch.cat	\
       dtsession.cat dtstyle.cat dtterm.cat dttypes.cat dtwm.cat		\
-      dtudcexch.cat dtudcfonted.cat libdtcm.cat libDtMail.cat		\
+      dtudcexch.cat dtudcfonted.cat libdtcm.cat		\
       dtinfo.cat dtinfo_start.cat
 
 CLEANFILES = $(BUILT_SOURCES)
@@ -35,9 +35,6 @@ DtHelp.cat: $(TOPLIB)/DtHelp/DtHelp.msg
 #	$(RM) $@
 #	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-DtMail.cat: $(TOP)/dtmail/dtmail/DtMail.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 DtPrint.cat: $(TOPLIB)/DtPrint/DtPrint.msg
 	$(RM) $@
@@ -47,9 +44,6 @@ DtWidget.cat: $(TOPLIB)/DtWidget/DtWidget.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-MotifApp.cat: $(TOP)/dtmail/MotifApp/MotifApp.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 SUNW_TOOLTALK.cat: $(TOPLIB)/tt/SUNW_TOOLTALK.msg
 	$(RM) $@
@@ -107,9 +101,6 @@ dthelpprint.cat: $(TOP)/dthelp/dthelpprint/dthelpprint.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dticon.cat: $(TOP)/dticon/dticon.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 dtimsstart.cat: $(TOP)/dtimsstart/dtimsstart.msg
 	$(RM) $@
@@ -135,9 +126,6 @@ dtlp.cat: $(TOP)/dtprintegrate/dtlp.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtmailopts.cat: $(TOP)/dtmail/dtmail/dtmailopts.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 dtpad.cat: $(TOP)/dtpad/dtpad.msg
 	$(RM) $@
@@ -208,6 +196,3 @@ libdtcm.cat: $(TOP)/dtcm/libDtCmP/libdtcm.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-libDtMail.cat: $(TOP)/dtmail/libDtMail/Common/libDtMail.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@

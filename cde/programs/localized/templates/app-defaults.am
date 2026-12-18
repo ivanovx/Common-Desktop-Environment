@@ -3,8 +3,8 @@
 
 
 BUILT_SOURCES = Dthelpview Dtimsstart Dtlogin Dthello Dtsession		\
-	Dtscreen Dtwm Dtfile Dtstyle Dtpad Dticon Dtcreate Dtcalc	\
-	Dtcm Dtterm Dtmail Dtbuilder Dtudcfonted Dt Dtinfo
+	Dtscreen Dtwm Dtfile Dtstyle Dtpad Dtcreate Dtcalc	\
+	Dtcm Dtterm Dtbuilder Dtudcfonted Dt Dtinfo
 
 CLEANFILES = $(BUILT_SOURCES)
 
@@ -46,8 +46,6 @@ Dtstyle: $(TOP)/dtstyle/Dtstyle Dtstyle.tmsg
 Dtpad: $(TOP)/dtpad/Dtpad Dtpad.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dticon: $(TOP)/dticon/Dticon Dticon.tmsg
-	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtcreate: $(TOP)/dtcreate/Dtcreate Dtcreate.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
@@ -61,8 +59,6 @@ Dtcm: $(TOP)/dtcm/dtcm/Dtcm.ad Dtcm.tmsg
 Dtterm: $(TOP)/dtterm/Dtterm.ad Dtterm.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtmail: $(TOP)/dtmail/dtmail/Dtmail Dtmail.tmsg
-	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtbuilder: $(TOP)/dtappbuilder/src/ab/Dtbuilder.ad Dtbuilder.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
