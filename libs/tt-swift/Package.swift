@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "tt-swift", type: .dynamic, targets: ["ToolTalkC"]),
         .executable(name: "ttsession-swift", targets: ["TtSessionSwift"]),
         .executable(name: "rpc.ttdbserver-swift", targets: ["TtDbServerSwift"]),
+        .executable(name: "tt_type_comp-swift", targets: ["TtTypeCompSwift"]),
     ],
     targets: [
         .target(name: "ToolTalkCore"),
@@ -21,5 +22,7 @@ let package = Package(
         .target(name: "ToolTalkDatabase", dependencies: ["ToolTalkCore", "ToolTalkSwift"]),
         .executableTarget(name: "TtDbServerSwift", dependencies: ["ToolTalkDatabase", "ToolTalkCore"]),
         .executableTarget(name: "TtSessionSwift", dependencies: ["ToolTalkServer"]),
+        .target(name: "ToolTalkTools", dependencies: ["ToolTalkCore"]),
+        .executableTarget(name: "TtTypeCompSwift", dependencies: ["ToolTalkTools", "ToolTalkSwift", "ToolTalkCore"]),
     ]
 )

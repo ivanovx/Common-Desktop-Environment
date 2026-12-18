@@ -782,8 +782,6 @@ lib/DtMmdb/utility/Makefile
 
 programs/Makefile
 
-programs/backdrops/Makefile
-
 programs/palettes/Makefile
 
 programs/icons/Makefile

@@ -1,6 +1,6 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-SUBDIRS = backdrops icons dsdm dtmail dtpad dtfile dtwm dtlogin		\
+SUBDIRS = icons dsdm dtmail dtpad dtfile dtwm dtlogin		\
         dtsession dthello dtstyle dtexec dtdbcache dticon dtterm	\
         dtcalc dtaction dtspcd dtscreen dtksh dtcm dtsearchpath		\
         dtappbuilder palettes dtappintegrate dtprintegrate dtconfig	\
@@ -21,6 +21,9 @@ swift_builddir = $(abs_top_builddir)/swift-build
 # Desktop backgrounds. The whole collection is about 700 MB, so only a
 # selection is installed; "make install SWIFT_WALLPAPERS=all" takes them all.
 swift_wallpaper_srcdir = $(abs_top_srcdir)/../wallpapers
+# The CDE backdrop patterns (XPM/XBM), tiled and tinted by the Swift desktop.
+swift_backdrop_srcdir = $(abs_top_srcdir)/../programs/backdrops
+swift_backdrops = $(wildcard $(swift_backdrop_srcdir)/*.pm $(swift_backdrop_srcdir)/*.bm)
 SWIFT_WALLPAPERS = default.jpg explorer_green_day.jpg explorer_orange_sunset.jpg \
 	northern-night.jpg mountain-with-snow.jpg lake-mcdonald.jpg nature.jpg \
 	fantasy-mountain2.jpg lofoten1.jpg sand-dunes.jpg deer_and_sunset.jpg \
@@ -154,6 +157,8 @@ install-data-hook:
 		cd $(DESTDIR)$(CDE_INSTALLATION_TOP) && $(LN_S) $(bindir) bin ; fi
 	$(MKDIR_P) "$(DESTDIR)$(CDE_INSTALLATION_TOP)/config"
 	$(INSTALL_DATA) "$(swift_session_config)" "$(DESTDIR)$(CDE_INSTALLATION_TOP)/config/dtsession-swift.resources"
+	$(MKDIR_P) "$(DESTDIR)$(CDE_DATA_TOP)/backdrops"
+	$(INSTALL_DATA) $(swift_backdrops) "$(DESTDIR)$(CDE_DATA_TOP)/backdrops/"
 	$(MKDIR_P) "$(DESTDIR)$(CDE_INSTALLATION_TOP)/wallpapers"
 	@set -e; names="$(SWIFT_WALLPAPERS)"; \
 	test "$$names" != all || names=`cd "$(swift_wallpaper_srcdir)" && ls`; \

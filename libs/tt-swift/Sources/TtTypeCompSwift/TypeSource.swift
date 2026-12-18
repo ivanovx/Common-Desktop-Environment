@@ -4,6 +4,7 @@
 
 import Foundation
 import ToolTalkCore
+import ToolTalkTools
 
 enum Token: Equatable {
     case otype, inherit, from, ptype, perFile, perSession, start, observe, handle, handlePush, handleRotate
