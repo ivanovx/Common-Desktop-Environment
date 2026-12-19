@@ -117,11 +117,6 @@ typedef struct {
 	Widget			view_ok_button;
 	Widget			view_cancel_button;
 	Widget			view_help_button;
-	Widget			drag_icon;
-	Widget			drag_source;
-	int			initialX;
-	int			initialY;
-	Boolean			doing_drag;
 } ToDo;
 
 /*******************************************************************************

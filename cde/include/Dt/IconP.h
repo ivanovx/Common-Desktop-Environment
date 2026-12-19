@@ -209,8 +209,6 @@ typedef struct _DtIconPart
 	GC		parent_background_gc;
 	Pixel		saved_parent_background;
 	DtIconCacheObjPart *cache;
-	unsigned char	operations;
-	XtCallbackList	drop_callback;
 } DtIconPart;
 
 /*	Full Instance Record
@@ -336,8 +334,6 @@ typedef struct _DtIconRec
 #define G_Underline(g)		(g -> icon.underline)
 #define G_ParentBackgroundGC(g)	(g -> icon.parent_background_gc)
 #define G_SavedParentBG(g)	(g -> icon.saved_parent_background)
-#define G_Operations(g)		(g -> icon.operations)
-#define G_DropCallback(g)	(g -> icon.drop_callback)
 
 #define Icon_Cache(w)                   (((DtIconGadget)(w))-> \
                                            icon.cache)

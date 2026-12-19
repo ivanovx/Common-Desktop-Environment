@@ -57,7 +57,6 @@
 #include <Dt/IconP.h>
 #include <Dt/MacrosP.h>
 #include <Dt/DtMsgsP.h>
-#include <Dt/Dnd.h>
 #include "DtWidgetI.h"
 #include "DtSvcInternal.h"
 
@@ -102,12 +101,6 @@ extern void _XmEnterGadget( Widget wid, XEvent *event, String*,Cardinal*);
 
 #define MgrParent(g) ((XmManagerWidget) (XmIsManager(XtParent(g)) ? (XtParent(g)) : (XtParent(XtParent(g)))))
 
-/********    Private Function Declarations    ********/
-
-extern void _DtIconRegisterDropsite(
-			Widget w) ;
-
-/********    End Private Function Declarations    ********/
 
 
 /********    Static Function Declarations    ********/
@@ -369,16 +362,6 @@ static XtResource resources[] =
 		XmNunderline,
 		XmCUnderline, XmRBoolean, sizeof (Boolean),
 		I_Offset (underline), XmRImmediate, (XtPointer) False
-        },
-	{
-		XmNdropSiteOperations, XmCDropSiteOperations,
-                XmRDropSiteOperations, sizeof(unsigned char),
-                I_Offset(operations), XmRImmediate, (XtPointer) XmDROP_NOOP
-	},
-	{
-		XmNdropCallback,
-		XmCDropCallback, XmRCallback, sizeof (XtCallbackList),
-		I_Offset (drop_callback), XmRImmediate, (XtPointer) NULL
 	}
 };
 
@@ -1924,9 +1907,6 @@ Initialize(
 
         GetParentBackgroundGC(new);
 
-        if (G_Operations(new) != XmDROP_NOOP) {
-	   _DtIconRegisterDropsite(new_w);
-        }
 }
 
 
@@ -2635,21 +2615,6 @@ SetValues(
 		     }
 		}
 	}
-
-        if (G_Operations(current) != G_Operations(new)) {
-           if (G_Operations(current) == XmDROP_NOOP){
-	      _DtIconRegisterDropsite(new_w);
-           } else {
-              if (G_Operations(new) == XmDROP_NOOP)
-	         DtDndDropUnregister(new_w);
-              else {
-                 Arg args[1];
-
-	         XtSetArg(args[0], XmNdropSiteOperations, G_Operations(new));
-	         XmDropSiteUpdate(new_w, args, 1);
-              }
-           }
-        }
 
 	return (redraw_flag);
 }
@@ -3717,7 +3682,6 @@ _DtDuplicateIcon(
    new->object.destroy_callbacks = NULL;
    new->object.constraints = NULL;
    new->gadget.help_callback = NULL;
-   new->icon.drop_callback = NULL;
    new->rectangle.managed = False;
    G_Callback(new) = NULL;
 
@@ -3949,87 +3913,4 @@ _DtIconGetIconRects(
          *flags |= XmLABEL_RECT;
       }
    }
-}
-
-/* ARGSUSED */
-/* Do animation when everything is completed.
- * Note: DropDestroy callback is the only notification after the melt has
- * been completed.
- */
-static void
-AnimateCallback(
-    Widget      w,
-    XtPointer   clientData,
-    XtPointer   callData )
-{
-  DtIconGadget g = (DtIconGadget) w;
-
-  if (G_DropCallback(g)) {
-     XtCallCallbackList(w, G_DropCallback(g), callData);
-  }
-}
-
-/* ARGSUSED */
-static void
-TransferCallback(
-        Widget w,
-        XtPointer clientData,
-        XtPointer callData )
-{
-  DtDndTransferCallback call_data = (DtDndTransferCallback) callData;
-  DtIconGadget g = (DtIconGadget) w;
-
-  call_data->x += G_X(g);
-  call_data->y += G_Y(g);
-
-  if (G_DropCallback(g)) {
-     XtCallCallbackList(w, G_DropCallback(g), callData);
-  }
-}
-
-/*-------------------------------------------------------------
-**	_DtIconRegisterDropsite
-**		Registers the Icon as a dropsite.
-*/
-void 
-_DtIconRegisterDropsite(
-        Widget w)
-
-{
-    XtCallbackRec transferCB[] = { {TransferCallback, NULL}, {NULL, NULL} };
-    XtCallbackRec animateCB[] = { {AnimateCallback, NULL}, {NULL, NULL} };
-    DtIconGadget g =	(DtIconGadget) w;
-    XRectangle rects[2];
-    unsigned char flags;
-    int numRects = 0;
-    Arg args[5];
-    Cardinal n;
-
-    _DtIconGetIconRects(g, &flags, &rects[0], &rects[1]);
-
-    if (flags & XmPIXMAP_RECT) {
-	rects[0].x -= G_X(g);
-	rects[0].y -= G_Y(g);
-	numRects++;
-    }
-
-    if (flags & XmLABEL_RECT) {
-	rects[1].x -= G_X(g);
-	rects[1].y -= G_Y(g);
-       if (!numRects) rects[0] = rects[1];
-       numRects++;
-    }
-
-    n = 0;
-    if (numRects) {
-	XtSetArg(args[n], XmNdropRectangles, rects); n++;
-    	XtSetArg(args[n], XmNnumDropRectangles, numRects); n++;
-    }
-    XtSetArg(args[n], XmNanimationStyle, XmDRAG_UNDER_SHADOW_IN); n++;
-    XtSetArg(args[n], DtNtextIsBuffer, True); n++;
-    XtSetArg(args[n], DtNdropAnimateCallback, animateCB); n++;
-
-    DtDndDropRegister(w, DtDND_FILENAME_TRANSFER|DtDND_BUFFER_TRANSFER,
-	G_Operations(g), transferCB,
-	args, n);
 }

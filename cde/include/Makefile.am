@@ -9,7 +9,6 @@ nobase_include_HEADERS = Dt/Editor.h \
 	Dt/Print.h \
 	Dt/Dt.h \
 	Dt/Action.h \
-	Dt/Dnd.h \
 	Dt/Dts.h \
 	Dt/Session.h \
 	Dt/Saver.h \

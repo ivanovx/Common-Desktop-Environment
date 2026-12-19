@@ -112,13 +112,6 @@ typedef struct {
 	int			rfpFlags;
 	Widget			separator1;
 	Widget			separator2;
-        Pixmap                  drag_bitmap;
-        Pixmap                  drag_mask;
-        Widget                  drag_icon;
-        Widget                  drag_source;
-        int                     initialX;
-        int                     initialY;
-        Boolean                 doing_drag;
 } GEditor;
 
 /*******************************************************************************

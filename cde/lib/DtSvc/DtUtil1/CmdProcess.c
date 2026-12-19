@@ -59,14 +59,6 @@ Cmd_Globals cmd_Globals = { 0 };
 
 /********    Static Function Declarations    ********/
 
-static char *_GetRemoteTerminalsResource (
-        		Display *display,
-			char *appClass,
-			char *appName);
-static void GetRemoteTerminalsResource (
-        		Display *display,
-			char *appClass,
-			char *appName);
 static void GetLocalTerminalResource (
         		Display *display,
 			char *appClass,
@@ -83,184 +75,8 @@ static void GetExecutionHostLoggingResource (
         		Display *display,
 			char *appClass,
 			char *appName);
-static char *GetRemoteTerminal(
-			char *host);
 
 /********    End Static Function Declarations    ********/
-
-/******************************************************************************
- *
- * _GetRemoteTerminalsResource - gets the value of the "remoteTerminals"
- *    resource.
- *
- * PARAMETERS:
- *
- *   Display *display;       The connection to the X server.
- *
- *   char *appClass;		The client's application class.
- *
- *   char *appName;		The client's application name.
- *
- * RETURNS: a pointer to the "remoteTerminals" resource or NULL if the
- *   resource is not defined.
- *
- * NOTES:  The space for the returned string is "malloc'ed".  The calling
- *   function should free the string.
- *
- *****************************************************************************/
-
-static char 
-*_GetRemoteTerminalsResource (
-	Display		*display,
-	char		*appClass,
-	char		*appName)
-{
-   XrmValue resource_value;
-   XrmDatabase db;
-   char *rep_type;
-   char *name;
-   char *class;
-   char *terminals = NULL;
-
-   name = XtMalloc (strlen (DtREMOTE_TERMINALS_NAME) + strlen (appName) + 4);
-   sprintf (name, "%s*%s", appName, DtREMOTE_TERMINALS_NAME);
-
-   class = XtMalloc (strlen (DtREMOTE_TERMINALS_CLASS) + strlen (appClass) + 4);
-   sprintf (class, "%s*%s", appClass, DtREMOTE_TERMINALS_CLASS);
-
-   db = XtDatabase (display);
-   if (XrmGetResource (db, name, class, &rep_type, &resource_value)) 
-      terminals = (char *) XtNewString (resource_value.addr);
-
-   XtFree (name);
-   XtFree (class);
-
-   return (terminals);
-}
-
-/******************************************************************************
- *
- * GetRemoteTerminalsResource - initializes the "remoteTerminals" resource.
- *
- * PARAMETERS:
- *
- *   Display *display;       The connection to the X server.
- *
- *   char *appClass;		The client's application class.
- *
- *   char *appName;		The client's application name.
- *
- * MODIFIED:
- *
- *   char *cmd_Resources.remoteTerminals; -  Set to the list of remote 
- *					     terminals.
- *
- *   char *cmd_Resources.remoteHosts;     -  Set to the list of remote hosts..
- *
- *****************************************************************************/
-
-static void 
-GetRemoteTerminalsResource (
-	Display		*display,
-	char		*appClass,
-	char		*appName)
-{
-   int num, j;
-   char *terminals;
-   char *pch, *host;
-
-   if ((terminals = _GetRemoteTerminalsResource (display, appClass, appName)) 
-	== NULL) {
-      /*
-       * The resource was not specified, and no defaults are set.
-       */
-      cmd_Resources.remoteHosts = (char **) NULL;
-      cmd_Resources.remoteTerminals = (char **) NULL;
-      return;
-   }
-
-   /*
-    * Find out how many terminals are specified by counting the number of
-    * colons.
-    */
-   for (pch=terminals, num=0; pch != NULL ; ) {
-      if ((pch = DtStrchr (pch, ':')) != NULL) {
-	 /*
-	  * Move past the ':'.
-	  */
-	 pch++;
-	 num++;
-      }
-   }
-
-   if (num == 0) {
-      /*
-       * No "host:/terminal" pairs were found.
-       */
-      cmd_Resources.remoteHosts = (char **) NULL;
-      cmd_Resources.remoteTerminals = (char **) NULL;
-      return;
-   }
-
-   /*
-    * Create space for the pointers to the hosts and terminals and 
-    * make room for a NULL terminator.
-    *
-    * Note that the host names and terminal names are "vectorized" in
-    * place by replacing the ':' and ',' characters with '\0'.
-    */
-
-   cmd_Resources.remoteHosts = (char **) XtMalloc (num * sizeof(char *));
-   cmd_Resources.remoteTerminals = (char **) XtMalloc (num * sizeof(char *));
-   
-   for (pch=terminals, j=0; j < num && pch != NULL && *pch != '\0'; j++) 
-   {
-
-      host = pch;
-
-      if ((pch = DtStrchr (pch, ':')) == NULL)
-	 break;
-
-      /*
-       * Null terminate the host and then move past the ':'.
-       */
-      *pch = '\0';
-      pch++;
-
-      if (*pch == '\0')
-	 /* 
-	  * Found a host but nothing followed it. 
-	  */
-	 break;
-
-      cmd_Resources.remoteHosts[j] = host;
-      cmd_Resources.remoteTerminals[j] = pch;
-
-      /*
-       * Find the end of this entry and skip past it.
-       */
-      if ((pch = DtStrchr (pch, ',')) == NULL) {
-	 /*
-	  * This is the last pair, advance "j" and break the loop.
-	  */
-	 j++;
-	 break;
-      }
-
-      /*
-       * End the terminal name.
-       */
-      *pch = '\0';
-      pch++;
-   }
-   
-   /*
-    * NULL terminate the arrays.
-    */
-   cmd_Resources.remoteHosts[j] = (char *) NULL;
-   cmd_Resources.remoteTerminals[j] = (char *) NULL;
-}
-
 
 /******************************************************************************
  *
@@ -508,39 +324,6 @@ GetExecutionHostLoggingResource (
 
 /******************************************************************************
  *
- * GetRemoteTerminal - takes a host name "host" and searches the list of remote
- *   host:terminal pairs for "host" and if found, returns the corresponding
- *   terminal emulator.
- *
- * PARAMETERS:
- *
- *   char *host;		- Name of the host to use as the key to find
- *				  the terminal emulator name.
- *
- * RETURNS:  If "host" is found, the corresponding terminal emulator is
- *   returned, otherwise "NULL" is returned.
- *
- *****************************************************************************/
-
-static char * 
-GetRemoteTerminal(
-        char *host )
-{
-   int i;
-
-   if (cmd_Resources.remoteHosts == NULL)
-      return (NULL);
-
-   for (i=0; cmd_Resources.remoteHosts[i] != NULL; i++) {
-      if ((strcmp (host, cmd_Resources.remoteHosts[i])) == 0)
-	 return (cmd_Resources.remoteTerminals[i]);
-   }
-
-   return (NULL);
-}
-
-/******************************************************************************
- *
  * _DtCmdCreateTerminalCommand - takes a windowType, execString 
  * and execParms and creates an appropriate command to execute.
  *
@@ -583,8 +366,7 @@ _DtCmdCreateTerminalCommand(
    /*
     * Get the name of the terminal emulator to use.
     */
-   if ((defaultTerminal = GetRemoteTerminal (execHost)) == NULL)
-      defaultTerminal = cmd_Resources.localTerminal;
+   defaultTerminal = cmd_Resources.localTerminal;
 
    /*
     * Create space for the expanded command line.
@@ -795,8 +577,6 @@ _DtCmdGetResources (
    XtGetApplicationNameAndClass (display, &appName, &appClass);
 
    GetLocalTerminalResource (display, appClass, appName);
-
-   GetRemoteTerminalsResource (display, appClass, appName);
 
    GetWaitTimeResource (display, appClass, appName);
 

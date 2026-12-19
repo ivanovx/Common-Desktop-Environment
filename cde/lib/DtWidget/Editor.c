@@ -78,7 +78,6 @@
 #include <sys/errno.h>	/* For Error handling */
 
 #include "EditorP.h"
-#include <Dt/Dnd.h>
 #include "X11/Xutil.h"
 #include <X11/StringDefs.h>
 #include <X11/keysymdef.h>
@@ -605,12 +604,6 @@ static void	HelpStatusOverstrikeCB(
         Widget		w,
         caddr_t		client_data,
         caddr_t		call_data );
-
-static void	RegisterDropZone( 
-			DtEditorWidget w );
-
-static void	UnregisterDropZone( 
-			DtEditorWidget w );
 
 static void	SetInfoDialogTitle(
         		DtEditorWidget editor );
@@ -1429,12 +1422,6 @@ Initialize(
   M_text(new) = CreateText (new);
   XtManageChild( M_text(new)) ;
 
-  /*
-   * If the widget is not "read only" then register it as a drop zone
-   */
-  if ( M_editable(new) == True )
-     RegisterDropZone( new );
-
   /* 
    * Compute the width & height of the scrolled text's font.  These values 
    * will be used when formatting and in calculating the window manager 
@@ -1982,11 +1969,6 @@ Destroy(
     * Cleanup the edit window 
     */
    
-   /* 
-    * (Nothing to be done. Unregistering it as a drop site is handled
-    *  automatically by the DnD library.)
-    */
-
    /*
     * Cleanup the status line
     */
@@ -2405,13 +2387,8 @@ SetValues(
      if( M_editable(request) ) {
 
 	/*
-	 * If the widget is becoming editable, register it as a 
-	 * drop site and...
-	 */
-        RegisterDropZone( new );
-
-	/*
-	 * ...turn back on the Change To field in the Find/Change dialog
+	 * If the widget is becoming editable, turn back on the Change To
+	 * field in the Find/Change dialog
 	 */
 	if ( M_search_dialog(current) != (Widget)NULL ) {
 	  XtSetSensitive(M_search_replaceLbl(current), True);
@@ -2419,11 +2396,6 @@ SetValues(
         }
 
      } 
-     else 
-	/* 
-	 * It's no longer available as a drop site.
-	 */
-        UnregisterDropZone( current );
   }
 
   if ( M_maxLength(request) != DtUNSPECIFIED) {
@@ -4043,277 +4015,6 @@ Editor_SetSelectionProc(
 } /* end Editor_SetSelectionProc */
 
 
-/**************************************************************
-**
-**      Drag and drop routines
-**
-**/
-
-
-/*
- * Handles drops of a file into the text editor, after validation in the 
- * transfer callback.  Files are handled by reading their contents. 
- * Text is handled by Motif.
- *
- * Changing the contents of the text widget occurs here, rather than in
- * the transfer callback, because of the visual changes which occur when
- * changing the text widget.
- */
-
-static void
-AnimateCallback(
-        Widget w,
-        XtPointer client_data,
-        XtPointer call_data )
-{ 
-    int numItems, ii; 
-    DtEditorErrorCode	error;
-
-    DtDndDropAnimateCallbackStruct *animateInfo = 
-				(DtDndDropAnimateCallbackStruct *) call_data;
-    DtEditorWidget editor = (DtEditorWidget) client_data;
-
-/* 
- * XXX Only really needed if # of items is > 1
- */
-    _DtTurnOnHourGlass( M_topLevelShell(editor) ); 
-
-    /*
-     * How many items are being dropped on us?
-     */
-    numItems = animateInfo->dropData->numItems;
-
-    switch (animateInfo->dropData->protocol) 
-    {
-       case DtDND_FILENAME_TRANSFER:
-       {
-	 /*
-	  * OK, insert each file we are given
-	  */
-	 for (ii = 0; ii < numItems; ii++) 
-	 {
-           error = DtEditorInsertFromFile( (Widget)editor, 
-				animateInfo->dropData->data.files[ii] );
-
-	   /*
-	    * If the file was not inserted successfully, then quit
-	    * (don't care if the file is read only or if it contained 
-	    * nulls that were stripped out).
-	    */
-           if( error != DtEDITOR_NO_ERRORS && 
-	       error != DtEDITOR_READ_ONLY_FILE &&
-	       error != DtEDITOR_NULLS_REMOVED )
-	   {
-	     ii = numItems; /* break out of loop */
-	   }
-
-	 } /* end for */
-
-	 break;
-
-       } /* end file transfer case */
-
-       case DtDND_BUFFER_TRANSFER:
-       {
-	 /*
-	  * OK, insert each buffer we are given
-	  */
-
-	 DtDndBuffer *buffers = animateInfo->dropData->data.buffers;
-	 DtEditorContentRec cr;
-	 cr.type = DtEDITOR_DATA;
-
-	 for (ii = 0; ii < numItems; ii++) 
-	 {
-	   cr.value.data.buf = buffers[ii].bp;
-	   cr.value.data.length = buffers[ii].size;
-	   
-           error = DtEditorInsert( (Widget)editor, &cr );
-
-	   /*
-	    * If the buffer was not inserted successfully, then quit
-	    * (don't care if the file contained nulls that were stripped out).
-	    */
-           if( error != DtEDITOR_NO_ERRORS && error != DtEDITOR_NULLS_REMOVED )
-	   {
-	     ii = numItems; /* break out of loop */
-	   }
-
-	 } /* end for */
-
-	 break;
-
-       } /* end buffer transfer case */
-
-       case DtDND_TEXT_TRANSFER:
-       {
-	 /*
-	  * Receiving a text drop.
-	  *
-	  * Text drag and drop is handled by Motif so this switch 
-	  * will never be called.
-	  *
-	  */
-	 break;
-
-       } /* end text transfer case */
-
-       default:
-       {
-       } 
-
-    } /* end switch */
-
-/* 
- * XXX Only really needed if # of items is > 1
- */
-    _DtTurnOffHourGlass( M_topLevelShell(editor) );
-
-} /* end AnimateCallback */
-
-
-/*
- * Validates a drop of a file into the text widget.  
- *
- * Changing the contents of the text widget occurs in the animate
- * callback, rather than here, because of the visual changes which 
- * occur when changing the text widget.
- */
-
-/* ARGSUSED */
-static void
-TransferCallback(
-        Widget w,
-        XtPointer client_data,
-        XtPointer call_data)
-{
-    int numItems, ii; 
-    DtEditorErrorCode 	error;
-
-    DtDndTransferCallbackStruct *transferInfo = 
-				    (DtDndTransferCallbackStruct *) call_data;
-
-    transferInfo->status = DtDND_SUCCESS;
-
-    /*
-     * How many items are being dropped on us?
-     */
-    numItems = transferInfo->dropData->numItems;
-
-    switch (transferInfo->dropData->protocol) 
-    {
-       case DtDND_FILENAME_TRANSFER:
-       {
-
-         /*
-	  * Check to see if we can read each file we are given
-	  */
-	 for (ii = 0; ii < numItems; ii++) 
-	 {
-	   error = _DtEditorValidateFileAccess(
-	   			transferInfo->dropData->data.files[ii],
-	   			READ_ACCESS);
-
-	   /*
-	    * Can't access it for reading so reject drop
-	    */
-           if ( error != DtEDITOR_NO_ERRORS ) {
-              transferInfo->status = DtDND_FAILURE;
-	      ii = numItems; /* break out of loop */
-	   }
-
-         } /* end for each file */
-
-	 break;
-
-       } /* end file transfer case */
-
-       case DtDND_BUFFER_TRANSFER:
-       {
-	 /*
-	  * Receiving a buffer drop.
-	  *  -- do nothing in transfer
-	  */
-	 break;
-
-       } /* end buffer transfer case */
-
-       case DtDND_TEXT_TRANSFER:
-       {
-	 /*
-	  * Receiving a text drop.
-	  *
-	  * Text drag and drop is handled by Motif so this switch 
-	  * will never be called.
-	  *
-	  */
-	 break;
-
-       } /* end text transfer case */
-
-       default:
-       {
-         transferInfo->status = DtDND_FAILURE;
-	 break;
-       }
-
-    } /* end switch */
-
-} /* end TransferCallback */ 
-
-
-/*-------------------------------------------------------------
-**	Function: static void RegisterDropZone ( 
-**      			DtEditorWidget w)
-**
-**	Parameters: A DtEditor widget 
-**
-**	Purpose:    This routine registers the edit window's text widget 
-**		    as a drop site for file & buffer drops.  Because it 
-**		    is a text widget it will automatically accept text 
-**		    drops.
-*/
-static void
-RegisterDropZone(
-        DtEditorWidget w)
-{
-    int             ac;
-    Arg		    al[2];
-    
-    XtCallbackRec transferCB[] = { {TransferCallback, NULL}, {NULL, NULL} };
-    XtCallbackRec animateCB[] = { {AnimateCallback, NULL}, {NULL, NULL} };
-    transferCB[0].closure = (XtPointer) w;
-    animateCB[0].closure = (XtPointer) w;
-
-    /*
-     * Register file & buffer transfers... let Motif handle text DnD
-     */
-    ac=0;
-    XtSetArg( al[ac], DtNdropAnimateCallback, animateCB ); ac++;
-
-    DtDndDropRegister( M_text(w), 
-		       DtDND_FILENAME_TRANSFER|DtDND_BUFFER_TRANSFER,
-		       XmDROP_COPY, transferCB, al, ac );
-
-} /* end RegisterDropZone */
-
-/*-------------------------------------------------------------
-**	Function: static void UnregisterDropZone ( 
-**      			DtEditorWidget w)
-**
-**	Parameters: A DtEditor widget 
-**
-**	Purpose:    This routine unregisters the edit window
-*/
-static void
-UnregisterDropZone(
-        DtEditorWidget w)
-{
-
-    DtDndDropUnregister( M_text(w) );
-
-} /* end UnregisterDropZone */
-
 /************************************************************************
  *
  *  SetInfoDialogTitle - Change the title for the Information dialog

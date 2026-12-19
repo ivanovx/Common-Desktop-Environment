@@ -103,7 +103,6 @@ typedef struct {
 	Pixmap		month_button_xbm;
 	Pixmap		week_button_xbm;
 	Pixmap		day_button_xbm;
-	Pixmap		drag_icon_xbm;
 
 	/***********************************************************************
 	**

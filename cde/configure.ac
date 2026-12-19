@@ -185,7 +185,6 @@ AC_SUBST(DTI_INCDIR, '-I$(top_builddir)/include/DtI')
 AC_SUBST(TT_INCDIR, '-I$(top_builddir)/include/Tt')
 AC_SUBST(XM_INCDIR, '-I$(top_builddir)/include/Xm')
 AC_SUBST(CSA_INCDIR, '-I$(top_builddir)/include/csa')
-AC_SUBST(SPC_INCDIR, '-I$(top_builddir)/include/SPC')
 
 dnl language enables
 

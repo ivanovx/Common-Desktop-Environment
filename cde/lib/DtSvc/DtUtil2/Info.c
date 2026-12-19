@@ -40,7 +40,7 @@
 #include <Dt/Connect.h>
 
 /*
- * External declaration for Xegethostname
+ * External declaration for Xegetshorthostname
  */
 extern int Xegetshorthostname (char * hostname, unsigned int size);
 

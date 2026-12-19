@@ -696,7 +696,6 @@ typedef struct {
 #define _DtActINV_COMPLETE	(1<<5)		/* invocation steps all done */
 #define _DtActINV_CB_CALLED	(1<<6)		/* invocation callback called */
 #define _DtActINV_ID_RETURNED	(1<<7)		/* invocation id has returned */
-#define _DtActINV_CMD_QUEUED	(1<<8)		/* command has been queued */
 #define _DtActINV_INDICATOR_ON	(1<<9)		/* busy indicator active bit */
 
 #define SET_INV_UNKNOWN(mask)		(mask = 0)
@@ -709,7 +708,6 @@ typedef struct {
 #define SET_INV_COMPLETE(mask)		(mask |= _DtActINV_COMPLETE)
 #define SET_INV_CB_CALLED(mask)		(mask |= _DtActINV_CB_CALLED)
 #define SET_INV_ID_RETURNED(mask)	(mask |= _DtActINV_ID_RETURNED)
-#define SET_INV_CMD_QUEUED(mask)	(mask |= _DtActINV_CMD_QUEUED)
 #define SET_INV_INDICATOR_ON(mask)	(mask |= _DtActINV_INDICATOR_ON)
 
 #define RESET_INV_ERROR(mask)		(mask &= ~(_DtActINV_ERROR))
@@ -720,12 +718,10 @@ typedef struct {
 #define RESET_INV_DONE(mask)		(mask &= ~(_DtActINV_DONE))
 #define RESET_INV_CB_CALLED(mask)	(mask &= ~(_DtActINV_CB_CALLED))
 #define RESET_INV_ID_RETURNED(mask)	(mask &= ~(_DtActINV_ID_RETURNED))
-#define RESET_INV_CMD_QUEUED(mask)	(mask &= ~(_DtActINV_CMD_QUEUED))
 #define RESET_INV_INDICATOR_ON(mask)	(mask &= ~(_DtActINV_INDICATOR_ON))
 
-#define IS_INV_FINISHED(mask)	( !((mask) & _DtActINV_CMD_QUEUED)  \
-                                  && ((mask) & (_DtActINV_COMPLETE \
-				       | _DtActINV_CANCEL)) )
+#define IS_INV_FINISHED(mask)	((mask) & (_DtActINV_COMPLETE \
+				   | _DtActINV_CANCEL))
 #define IS_INV_UNKNOWN(mask)    ( (mask) == _DtActINV_UNKNOWN )
 
 #define IS_INV_ERROR(mask)		((mask) & _DtActINV_ERROR )
@@ -736,7 +732,6 @@ typedef struct {
 #define IS_INV_COMPLETE(mask)		((mask) & _DtActINV_COMPLETE )
 #define IS_INV_CB_CALLED(mask)		((mask) & _DtActINV_CB_CALLED )
 #define IS_INV_ID_RETURNED(mask)	((mask) & _DtActINV_ID_RETURNED )
-#define IS_INV_CMD_QUEUED(mask)		((mask) & _DtActINV_CMD_QUEUED )
 #define IS_INV_INDICATOR_ON(mask)	((mask) & _DtActINV_INDICATOR_ON )
 
 #define CALL_INV_CB(mask)	((IS_INV_FINISHED(mask)) && \

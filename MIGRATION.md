@@ -17,11 +17,11 @@
 * dtstyle и dtscreen, с липсващите контроли в MotifControls.
 
 # Етап 4. 
-* dtcalc, 
+* dtcalc
 * dtcreate и прегледът на помощ. 
-* dtprintinfo, 
-* dtpdm, 
-* dtpdmd, 
+* dtprintinfo
+* dtpdm
+* dtpdmd
 * dtimsstart 
 * dthello
 

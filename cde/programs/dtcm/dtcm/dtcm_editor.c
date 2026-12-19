@@ -34,7 +34,6 @@
 #include <unistd.h>
 #include <Xm/XmAll.h>
 #include <Dt/EnvControlP.h>
-#include <Dt/Dnd.h>
 #include <Dt/Icon.h>
 #include <Dt/UserMsg.h>
 #include <Tt/tttk.h>
@@ -44,7 +43,6 @@
 #include "props_pu.h"
 #include "dssw.h"
 #include "rfp.h"
-#include "dnd.h"
 #include "util.h"
 #include "cm_tty.h"
 #include <Dt/MsgCatP.h>
@@ -73,9 +71,6 @@ typedef enum {no_tt, file_tt, buffer_tt} Dtcm_editor_start;
 #endif
  
 
-#include "drag_xbm"
-#include "drag_mask_xbm"
-
 /*
 **  Structure for stand-alone editor
 */
@@ -97,13 +92,6 @@ typedef struct {
 	Widget		top_level;
 	Boolean		modified;
 	Dtcm_appointment *orig_appt;
-	Widget		drag_source;
-        int             initialX;
-        int             initialY;
-        Boolean         doing_drag;
-        Widget          drag_icon;
-	Pixmap		drag_bitmap;
-	Pixmap		drag_mask;
 	int		dsswFlags;
 	int		rfpFlags;
 } DTCM_editor;
@@ -206,265 +194,6 @@ merge_old_values(Dtcm_appointment *original, Dtcm_appointment *new) {
 	   thrashed by reallocing the attribute array. */
 
 	set_appt_links(new);
-}
-
-Widget
-CreateDragSourceIcon(
-        Widget          widget,
-        Pixmap          pixmap,
-        Pixmap          mask)
-{
-        Widget          dragIcon;
-        Window          rootWindow;
-        int             pixmapX, pixmapY;
-        unsigned int    pixmapWidth, pixmapHeight, pixmapBorder, pixmapDepth;
-        Arg             args[20];
-        Cardinal        nn = 0;
- 
-        XGetGeometry (XtDisplayOfObject(widget), pixmap, &rootWindow,
-                &pixmapX, &pixmapY, &pixmapWidth, &pixmapHeight,
-                &pixmapBorder, &pixmapDepth);
- 
-        XtSetArg(args[nn], XmNwidth, pixmapWidth);  nn++;
-        XtSetArg(args[nn], XmNheight, pixmapHeight);  nn++;
-        XtSetArg(args[nn], XmNmaxWidth, pixmapWidth);  nn++;
-        XtSetArg(args[nn], XmNmaxHeight, pixmapHeight);  nn++;
-        XtSetArg(args[nn], XmNpixmap, pixmap);  nn++;
-        XtSetArg(args[nn], XmNmask, mask);  nn++;
-        XtSetArg(args[nn], XmNdepth, pixmapDepth);  nn++;
-        dragIcon = XmCreateDragIcon(widget, "sourceIcon", args, nn);
-
-        return(dragIcon);
-}
-
-/*
- * getIcon
- *
- * Returns a new IconInfo structure with bitmap, mask, width, height,
- * icon type and name.
- */
-static void
-GetIcon(DTCM_editor *de)
-{
- 
-        Display        *display = XtDisplay(calendar->frame);
-        Window          window = XtWindow(calendar->frame);
-        unsigned char  *bitmapData, *bitmapMask;
- 
-        if (de->drag_bitmap == 0) {
-                de->drag_bitmap = XCreateBitmapFromData(display,
-                        window, (char *) drag_xbm_bits,
-                        drag_xbm_width, drag_xbm_height);
-                if (de->drag_bitmap == 0) {
-
-                        printf("%s", CATGETS(calendar->DT_catd, 1, 237, "XCreateBitmapFromData() failed for bitmap.\n"));
-                        return;
-                }
-        }
-        if (de->drag_mask == 0) {
-                de->drag_mask = XCreateBitmapFromData(display,
-                        window, (char *) drag_mask_xbm_bits,
-                        drag_mask_xbm_width, drag_mask_xbm_height);
-                if (de->drag_mask == 0) {
-                        printf("%s", CATGETS(calendar->DT_catd, 1, 238, "XCreateBitmapFromData() failed for mask.\n"));
-                        return;
-                }
-        }
-}
- 
- 
-/*
- * DragFinishCB
- *
- * Resets drag state to indicate the drag is over. Free memory allocated
- * with the drag.
- */
-static void
-DragFinishCB(
-        Widget          widget,
-        XtPointer       clientData,
-        XtPointer       callData)
-{
-        DragContext     *context = (DragContext *) clientData;
-
-        if (!context)
-                return;
-
-	if (context->editor_type == StandAloneEditor)
-	    ((DTCM_editor *) context->editor)->doing_drag = False;
-
-        if (context->data)
-	    free(context->data);
-
-        free(context);
-}
-
-/*
- * ApptConvertCB
- *
- * Fills in data object with calendar appointment string based on which
- * appointment in the list was under the pointer when the drag started.
- */
-static void
-ApptConvertCB(
-        Widget          dragContext,
-        XtPointer       clientData,
-        XtPointer       callData)
-{
-        DtDndConvertCallbackStruct *convertInfo 
-					= (DtDndConvertCallbackStruct*)callData;
-        DtDndBuffer 	*data		= &(convertInfo->dragData->data.buffers[0]);
-        DragContext     *context        = (DragContext *)clientData;
-        Display         *display        = XtDisplay(dragContext);
-        Atom            CMAPPOINTMENT 	
-			= XmInternAtom(display, "CalendarAppointment", False);
-	Calendar	*c = context->calendar;
-
-	if (convertInfo->reason != DtCR_DND_CONVERT_DATA)
-		return;
-
-        /* REMIND: Need to check convertInfo->reason, handle DELETE, etc */
-
-        data->bp   = XtNewString(context->data);
-        data->size = strlen(data->bp);
-        data->name = XtNewString(CATGETS(c->DT_catd, 1, 236, "CalendarAppointment"));
-}
-
-void
-StandaloneApptDragStart(
-        Widget          widget,
-        XEvent          *event,
-        DTCM_editor     *de,
-        EditorType      editor_type)
-{
-        static XtCallbackRec convertCBRec[] = { {ApptConvertCB, NULL},
-                                                {NULL, NULL} };
-        static XtCallbackRec dragFinishCBRec[] =  { {DragFinishCB, NULL},
-                                                    {NULL, NULL} };
- 
-        Display        *display 	= XtDisplay(widget);
-        int             itemCount, selectedPos;
-        DragContext     *context = calloc(sizeof(DragContext), 1);
-	Calendar	*c = de->c;
-	Dtcm_appointment        *appt;
-	int		old_attr_count;
-        char            *apptstr;
-	int		preDsswFlags, preRfpFlags;
-	char		*attrstring = NULL;
-
-	/* Convert appointment into string.  If not successful, don't start drag. */
-	appt = allocate_appt_struct(appt_write, DATAVER_ARCHIVE, NULL);
-	load_appt_defaults(appt, de->p);
-	preDsswFlags = de->dsswFlags;
-	preRfpFlags = de->rfpFlags;
-	if (!dssw_form_flags_to_appt(de->dssw, appt, de->c->calname,
-				     now(), &de->dsswFlags) ||
-	    !rfp_form_flags_to_appt(de->rfp, appt, de->c->calname,
-				    &de->rfpFlags) ||
-	    (preDsswFlags != de->dsswFlags) ||
-	    (preRfpFlags != de->rfpFlags))
-	{
-	    de->doing_drag = False;
-	    free_appt_struct(&appt);
-	    free(context);
-	    return;
-	}
-
-	/* save the old count of attributes so that when this appointment 
-	   gets freed, we can prevent the added attribute references from 
-	   being freed. */
-
-	old_attr_count = appt->count;
-	merge_old_values(de->orig_appt, appt);
-	attrstring = attrs_to_string(appt->attrs, appt->count);
-	apptstr = parse_attrs_to_string(appt, de->p, attrstring);
-	free(attrstring);
-	appt->count = old_attr_count;
-	free_appt_struct(&appt);
-
-        context->data = apptstr;
-        context->calendar = c;
-        context->editor_type = editor_type;
-        context->editor = (caddr_t) de;
- 
-        GetIcon(de);
- 
-        convertCBRec[0].closure = (XtPointer)context;
-        dragFinishCBRec[0].closure = (XtPointer)context;
- 
-        if (de->drag_icon == NULL) {
-                de->drag_icon = CreateDragSourceIcon(widget, de->drag_bitmap, de->drag_mask);
-        }
- 
-        if (DtDndVaDragStart(widget, event, DtDND_BUFFER_TRANSFER, 1,
-            	XmDROP_COPY, 
-		convertCBRec, dragFinishCBRec,
-		DtNsourceIcon,		de->drag_icon,
-		NULL)
-            == NULL) {
- 
-                printf("%s", CATGETS(c->DT_catd, 1, 239, "DragStart returned NULL.\n"));
-        }
-}
-
-/*
- * dragMotionHandler
- *
- * Determine if the pointer has moved beyond the drag threshold while button 1
- * was being held down.
- */
-static void
-EditApptDragMotionHandler(
-        Widget          dragInitiator,
-        XtPointer       clientData,
-        XEvent         *event)
-{
-        int             diffX, diffY;
-        DTCM_editor     *de = (DTCM_editor *) clientData;
-	Calendar	*c = de->c;
-        Dimension       source_height, source_width;
-        Position        source_x, source_y;
- 
-        if (!de->doing_drag) {
-
-                /* check to see if the iniital value was within the
-                   bounds for the drag source icon. */
- 
-                XtVaGetValues(de->drag_source,
-                                XmNx, &source_x,
-                                XmNy, &source_y,
-                                XmNheight, &source_height,
-                                XmNwidth, &source_width,
-                                NULL);
- 
-                if ((event->xmotion.x < source_x) ||
-                    (event->xmotion.y < source_y) ||
-                    (event->xmotion.x > (int) (source_x + source_width)) ||
-                    (event->xmotion.y > (int) (source_y + source_height)))
-                        return;
- 
-
-                /*
-                 * If the drag is just starting, set initial button down coords
-                 */
-                if (de->initialX == -1 && de->initialY == -1) {
-                        de->initialX = event->xmotion.x;
-                        de->initialY = event->xmotion.y;
-                }
-                /*
-                 * Find out how far pointer has moved since button press
-                 */
-                diffX = de->initialX - event->xmotion.x;
-                diffY = de->initialY - event->xmotion.y;
- 
-                if ((ABS(diffX) >= DRAG_THRESHOLD) ||
-                    (ABS(diffY) >= DRAG_THRESHOLD)) {
-                        de->doing_drag = True;
-			StandaloneApptDragStart(dragInitiator, event, de, StandAloneEditor);
-                        de->initialX = -1;
-                        de->initialY = -1;
-                }
-        }
 }
 
 /*
@@ -1004,87 +733,6 @@ load_cb(
 	return 0;
 }
 
-static void
-handle_drop_cb(
-	Widget		w,
-	XtPointer	client_data,
-	XtPointer	call_data)
-{
-	Display		*display = XtDisplay(w);
-	DtDndDropCallbackStruct *transfer_info = (DtDndDropCallbackStruct *)call_data;
-	DTCM_editor	*de;
-	char		filename[20];
-	char		*data;
-	int		size;
-	FILE		*fp;
-	int		i;
-
-	de = (DTCM_editor *)client_data;
-
-	transfer_info->status = DtDND_SUCCESS;
-
-	for (i = 0; i < transfer_info->dropData->numItems; i++) {
-		switch(transfer_info->dropData->protocol) {
-		case DtDND_FILENAME_TRANSFER:
-			/* REMIND -- handle multiple filenames */
-			data = transfer_info->dropData->data.files[0];
-	
-			de->file = strdup(data);
-			load_from_file(de);
-			break;
-		case DtDND_BUFFER_TRANSFER:
-	
-			/*
-			 * Save data to a file so we can pass it to drag_load_proc().
-			 */
-			strcpy(filename, "/tmp/cmXXXXXX");
-			mktemp(filename);
-	
-			if ((fp = fopen(filename, "w")) == 0) {
-				transfer_info->status = DtDND_FAILURE;
-				return;
-			}
-	
-			data = transfer_info->dropData->data.buffers[0].bp;
-			size = transfer_info->dropData->data.buffers[0].size;
-			fwrite(data, 1, size, fp);
-			fclose(fp);
-	
-			de->file = strdup(filename);
-			load_from_file(de);
-	
-			unlink(filename);
-			break;
-		default:
-			transfer_info->status = DtDND_FAILURE;
-			return;
-		}
-	}
-
-	return;
-}
-
-void
-de_register_drop_site(
-	DTCM_editor	*de,
-	Widget		w,
-	Boolean		registerchildren)
-
-{
-	XtCallbackRec	transfer_cb_rec[] = { {handle_drop_cb, NULL},
-					      {NULL, NULL} };
-	Display		*display = XtDisplayOfObject(w);
-
-	transfer_cb_rec[0].closure = (XtPointer)de;
-
-	DtDndVaDropRegister(w, DtDND_FILENAME_TRANSFER | DtDND_BUFFER_TRANSFER,
-			XmDROP_COPY | XmDROP_MOVE,
-			transfer_cb_rec, 
-			DtNregisterChildren, registerchildren,  
-			NULL);
-	return;
-}
-
 /*
 **  Main line
 */
@@ -1094,7 +742,6 @@ main(int argc, char **argv) {
 	Dimension	dssw_x, rfp_x;
 	DTCM_editor	*de;
 	XmString	xmstr;
-	Boolean		btn1_transfer;
 	Dimension	width, longest_dssw_label, longest_rfp_label;
 	WidgetList	children;
 	Widget		widgets[20];
@@ -1228,47 +875,6 @@ main(int argc, char **argv) {
         }
         XtManageChildren(widgets, n - 2);	
 
-	/*
-	 * Add a drag source icon inside the dssw, lower right
-	 */
-	xmstr = XmStringCreateLocalized(
-			CATGETS(de->c->DT_catd, 1, 627, "Drag Appt"));
-	de->drag_source = XtVaCreateWidget("drag_source",
-		dtIconGadgetClass, de->form,
-		XmNpixmapPosition, XmPIXMAP_TOP,
-		XmNstringPosition, XmSTRING_BOTTOM,
-		XmNalignment, XmALIGNMENT_CENTER,
-		XmNstring, xmstr,
-		XmNbottomAttachment, XmATTACH_WIDGET,
-		XmNbottomWidget, de->attach_button,
-		XmNbottomOffset, 25,
-		XmNleftAttachment, XmATTACH_WIDGET,
-		XmNleftWidget, de->rfp->rfp_form_mgr,
-		XmNrightAttachment, XmATTACH_FORM,
-		XmNtraversalOn, False,
-		NULL);
-	XmStringFree(xmstr);
-
-        XtAddEventHandler(XtParent(de->drag_source), Button1MotionMask, False,
-                (XtEventHandler)EditApptDragMotionHandler, (XtPointer) de);
-
-        XtVaGetValues((Widget)XmGetXmDisplay(XtDisplay(de->form)),
-                "enableBtn1Transfer",   &btn1_transfer,
-                NULL);
-
-	/* btn1_transfer is a tri-state variable - see 1195846 */
-	if ((Boolean)btn1_transfer != True)
-                XtAddEventHandler(XtParent(de->drag_source),
-                                Button2MotionMask, False,
-                                (XtEventHandler)EditApptDragMotionHandler,
-                                (XtPointer) de);
-
-
-        if (de->pu->drag_icon_xbm)
-                XtVaSetValues(de->drag_source,
-                                XmNpixmap, de->pu->drag_icon_xbm,
-                                NULL);
-
 	de->dsswFlags = 0;
 	de->dssw = (DSSW *)ckalloc(sizeof(DSSW));
 	build_dssw(de->dssw, de->c, de->form, True, True);
@@ -1345,10 +951,6 @@ main(int argc, char **argv) {
 */
 
 	de_set_defaults(de);
-
-	de_register_drop_site(de, de->form, True);
-	de_register_drop_site(de, de->dssw->dssw_form_mgr, False);
-	de_register_drop_site(de, de->rfp->rfp_form_mgr, False); 
 
         XmProcessTraversal(de->dssw->what_text, XmTRAVERSE_CURRENT);
         XtVaSetValues(de->form, XmNinitialFocus, de->dssw->what_text, NULL);

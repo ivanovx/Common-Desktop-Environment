@@ -581,11 +581,6 @@ create_all_pixmaps(Props_pu *p, Widget w)
                 xm_warning_bits);
         if (XmInstallImage(&wi, "w_pixmap"))
                 p->xm_warning_pixmap = XmGetPixmap(s, "w_pixmap", fg, bg);
-
-        if ((p->drag_icon_xbm = XmGetPixmap(s, "DtCMdnd.m.pm", fg, bg)) ==
-							XmUNSPECIFIED_PIXMAP) {
-		p->drag_icon_xbm = 0;
-	}
 }
 
 

@@ -123,7 +123,6 @@ static  char sccsid[] = "@(#)calendarA.c 1.196 95/04/12 Copyr 1991 Sun Microsyst
 #include "timezone.h"
 #include "goto.h"
 #include "tempbr.h"
-#include "dnd.h"
 #include "fallback.h"
 #include "rfp.h"
 #ifdef FNS
@@ -2488,11 +2487,7 @@ init_calendar(int argc, char **argv)
         	"<Btn1Down>: view_event()               \n\
          	<Btn1Motion>: view_event()";
         static XtActionsRec action_table[] = {
-                {(String) "view_event", (XtActionProc) view_event},
-		{(String) "TranslationDragStart", 
-		   TranslationDragStart},
-		{"dtcm-process-press",
-		   DtcmProcessPress}
+                {(String) "view_event", (XtActionProc) view_event}
         };
 	DtCmAppResources app_data;
 	Atom xa_WM_SAVE_YOURSELF;
@@ -2590,7 +2585,7 @@ init_calendar(int argc, char **argv)
 	dpy = XtDisplayOfObject(calendar->frame); 
 
 	/*
-	 * Initialize DtSvc for drag and drop stuff
+	 * Initialize DtSvc
 	 */
 	DtInitialize(dpy, calendar->frame, argv[0], "Dtcm");
 
@@ -2713,8 +2708,6 @@ init_calendar(int argc, char **argv)
         XtAddCallback(calendar->canvas, XmNresizeCallback, resize_proc, NULL);
         XtAddCallback(calendar->canvas, XmNinputCallback, view_event, NULL);
         XtAddCallback(calendar->canvas, XmNexposeCallback, repaint_proc, NULL);
-
-	cm_register_drop_site(calendar, calendar->form);
 
 	calendar->xcontext = gr_create_xcontext(calendar, calendar->canvas,
 						gr_color, app);

@@ -52,48 +52,7 @@ libDtSvc_la_CPPFLAGS += -DOSMAJORVERSION=5 -DOSMINORVERSION=10
 endif
 
 
-libDtSvc_la_SOURCES = 	DtCodelibs/buf.C \
-	DtCodelibs/buf.h \
-	DtCodelibs/filegen.C \
-	DtCodelibs/mbschr.C \
-	DtCodelibs/pathcollapse.C \
-	DtCodelibs/privbuf.C \
-	DtCodelibs/shellscan.C \
-	DtCodelibs/strcase.C \
-	DtCodelibs/strend.C \
-	DtCodelibs/strhash.C \
-	DtCodelibs/stringio.C \
-	DtCodelibs/stringio.h \
-	DtCodelibs/strtokx.C \
-	DtCodelibs/strwcmp.C \
-	DtEncap/bmsglob.c \
-	DtEncap/connect.c \
-	DtEncap/local.c \
-	DtEncap/MemoryMgr.c \
-	DtEncap/nls.c \
-	DtEncap/noio.c \
-	DtEncap/pathwexp.c \
-	DtEncap/pipe.c \
-	DtEncap/pty.c \
-	DtEncap/remote.c \
-	DtEncap/SbEvent.c \
-	DtEncap/sbstdinc.c \
-	DtEncap/scoop.c \
-	DtEncap/spc.c \
-	DtEncap/spc-env.c \
-	DtEncap/spc-error.c \
-	DtEncap/spc-exec.c \
-	DtEncap/spc-net.c \
-	DtEncap/spc-obj.c \
-	DtEncap/spc-proto.c \
-	DtEncap/spc-sm.c \
-	DtEncap/spc-termio.c \
-	DtEncap/spc-util.c \
-	DtEncap/spc-xt.c \
-	DtEncap/stringbuf.c \
-	DtEncap/Symbolic.c \
-	DtEncap/usersig.c \
-	DtUtil1/Action.c \
+libDtSvc_la_SOURCES = 	DtUtil1/Action.c \
 	DtUtil1/ActionDb.c \
 	DtUtil1/ActionFind.c \
 	DtUtil1/ActionTt.c \
@@ -105,13 +64,6 @@ libDtSvc_la_SOURCES = 	DtCodelibs/buf.C \
 	DtUtil1/DbLoad.c \
 	DtUtil1/DbReader.c \
 	DtUtil1/DbUtil.c \
-	DtUtil1/DndBuff.c \
-	DtUtil1/Dnd.c \
-	DtUtil1/DndDrag.c \
-	DtUtil1/DndDrop.c \
-	DtUtil1/DndFile.c \
-	DtUtil1/DndIcon.c \
-	DtUtil1/DndText.c \
 	DtUtil1/Dt.c \
 	DtUtil1/DtHash.c \
 	DtUtil1/Dts.c \
@@ -148,10 +100,10 @@ libDtSvc_la_SOURCES = 	DtCodelibs/buf.C \
 	DtUtil2/ActIndicator.c \
 	DtUtil2/addToRes.c \
 	DtUtil2/bitmaps.h \
+	DtUtil2/BmsCompat.c \
 	DtUtil2/ChkpntClient.c \
 	DtUtil2/ChkpntListen.c \
 	DtUtil2/CmdUtility.c \
-	DtUtil2/DtEnvMap.c \
 	DtUtil2/DtGetMessage.c \
 	DtUtil2/DtNlUtils.c \
 	DtUtil2/DtUtil.c \
@@ -168,6 +120,7 @@ libDtSvc_la_SOURCES = 	DtCodelibs/buf.C \
 	DtUtil2/MsgCat.c \
 	DtUtil2/MsgLog.c \
 	DtUtil2/PrintXErr.c \
+	DtUtil2/sbstdinc.c \
 	DtUtil2/SharedProcs.c \
 	DtUtil2/SmCreateDirs.c \
 	DtUtil2/SunDtHelp.c \

@@ -75,11 +75,6 @@ typedef struct {
 	Widget			clear_button;
 	Widget			close_button;
 	Widget			delete_button;
-	Boolean			doing_drag;
-	Pixmap			drag_bitmap;
-	Widget			drag_icon;
-	Widget			drag_source;
-	Pixmap			drag_mask;
 	DSSW			dssw;
 	int			dsswFlags;
 	Boolean			editor_is_up;
@@ -87,8 +82,6 @@ typedef struct {
 	Widget			expand_ui_button;
 	Widget			frame;
 	Widget			help_button;
-	int			initialX;
-	int			initialY;
 	Widget			insert_button;
 	Widget			list_label;
 	Widget			message_text;

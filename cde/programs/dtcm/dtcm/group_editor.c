@@ -46,7 +46,6 @@
 #include <Xm/LabelG.h>
 #include <Xm/DragDrop.h>
 #include <Dt/Dt.h>
-#include <Dt/Dnd.h>
 #include <Dt/HourGlass.h>
 #include <Dt/Icon.h>
 #include <Tt/tttk.h>
@@ -63,7 +62,6 @@
 #include "props.h"
 #include "props_pu.h"
 #include "util.h"
-#include "dnd.h"
 #include "help.h"
 #include "cm_tty.h"
 #ifdef SVR4
@@ -1217,37 +1215,6 @@ ge_quit_handler(Widget w, XtPointer cdata, XtPointer data) {
 }
 
 static void
-FormGroupApptDragMotionHandler(Widget dragInitiator, XtPointer clientData,
-			       XEvent *event) {
-        int             diffX, diffY;
-        Calendar        *c = (Calendar *) clientData;
-        GEditor         *ge = (GEditor *) c->geditor;
- 
-        if (!ge->doing_drag) {
-                /*
-                 * If the drag is just starting, set initial button down coords
-                 */
-                if (ge->initialX == -1 && ge->initialY == -1) {
-                        ge->initialX = event->xmotion.x;
-                        ge->initialY = event->xmotion.y;
-                }
-                /*
-                 * Find out how far pointer has moved since button press
-                 */
-                diffX = ge->initialX - event->xmotion.x;
-                diffY = ge->initialY - event->xmotion.y;
- 
-                if ((ABS(diffX) >= DRAG_THRESHOLD) ||
-                    (ABS(diffY) >= DRAG_THRESHOLD)) {
-                        ge->doing_drag = True;
-			ApptDragStart(dragInitiator, event, c, GroupEditorIcon);
-                        ge->initialX = -1;
-                        ge->initialY = -1;
-                }
-        }
-}
-
-static void
 ge_make_editor(Calendar *c) {
 	int		cnt;
 	Arg		args[15];
@@ -1256,26 +1223,9 @@ ge_make_editor(Calendar *c) {
 	Props_pu	*p = (Props_pu *)c->properties_pu;
 	XmString	xmstr;
 	Dimension	label_height;
-        XtTranslations  new_translations;
-	Boolean		btn1_transfer;
 	Widget		second_list_label;
 	Widget		second_access_label;
 	XFontSetExtents listfontextents;
-        static char     translations[] = "\
-                ~c ~s ~m ~a <Btn1Down>:\
-		 dtcm-process-press(ListBeginSelect,TranslationDragStart)\n\
-                c ~s ~m ~a <Btn1Down>:\
-		 dtcm-process-press(ListBeginToggle,TranslationDragStart)";
-        static char     btn2_translations[] = "\
-                ~c ~s ~m ~a <Btn2Down>:\
-		 dtcm-process-press(ListBeginSelect,TranslationDragStart)\n\
-                c ~s ~m ~a <Btn2Down>:\
-		 dtcm-process-press(ListBeginToggle,TranslationDragStart)\n\
-                <Btn2Motion>:ListButtonMotion()\n\
-                ~c ~s ~m ~a <Btn2Up>:ListEndSelect()\n\
-                c ~s ~m ~a <Btn2Up>:ListEndToggle()";
-
-        new_translations = XtParseTranslationTable(translations);
 
 	ge->cal = c;
 
@@ -1497,46 +1447,6 @@ ge_make_editor(Calendar *c) {
 		XmNleftOffset, 5,
 		NULL);
 
-	/*
-	 * Add a drag source icon inside the dssw, lower right
-	 */
-	xmstr = XmStringCreateLocalized(CATGETS(c->DT_catd, 1, 627, "Drag Appt"));
-	ge->drag_source = XtVaCreateWidget("drag_source",
-		dtIconGadgetClass, ge->dssw.dssw_form_mgr,
-		XmNpixmapPosition, XmPIXMAP_TOP,
-		XmNstringPosition, XmSTRING_BOTTOM,
-		XmNalignment, XmALIGNMENT_CENTER,
-		XmNstring, xmstr,
-		XmNbottomAttachment, XmATTACH_FORM,
-		XmNrightAttachment, XmATTACH_FORM,
-		XmNtraversalOn, False,
-		NULL);
-	XmStringFree(xmstr);
-
-        XtAddEventHandler(XtParent(ge->drag_source), Button1MotionMask, False,
-                (XtEventHandler)FormGroupApptDragMotionHandler, (XtPointer) c);
-
-	XtVaGetValues((Widget)XmGetXmDisplay(XtDisplay(c->frame)), 
-			"enableBtn1Transfer",   &btn1_transfer, 
-			NULL); 
-
-        /* btn1_transfer is a tri-state variable - see 1195846 */ 
-	if ((Boolean)btn1_transfer != True)
-        	XtAddEventHandler(XtParent(ge->drag_source), 
-				Button2MotionMask, False,
-                		(XtEventHandler)FormGroupApptDragMotionHandler,
-				(XtPointer) c);
-
-        if (p->drag_icon_xbm)
-                XtVaSetValues(ge->drag_source,
-                                XmNpixmap, p->drag_icon_xbm,
-                                NULL);
-
-	XtVaSetValues(ge->dssw.what_scrollwindow, 
-			XmNrightAttachment, 	XmATTACH_WIDGET,
-			XmNrightWidget, 	ge->drag_source, 
-			NULL);
-	
 	ManageChildren(ge->dssw.dssw_form_mgr);
 
 	/*
@@ -1604,14 +1514,6 @@ ge_make_editor(Calendar *c) {
 	ge->appt_list = XmCreateScrolledList(ge->base_form_mgr,
 					     "ge_appt_list", args, cnt);
 
-        XtOverrideTranslations(ge->appt_list, new_translations);
-        /* Make btn 2 do dnd of appts */
-	/* btn1_transfer is a tri-state variable - see 1195846 */ 
-	if ((Boolean)btn1_transfer != True) {   
-                new_translations = XtParseTranslationTable(btn2_translations);
-                XtOverrideTranslations(ge->appt_list, new_translations);
-        }
-
 	XtAddCallback(ge->appt_list, XmNbrowseSelectionCallback,
 		      ge_list_select_proc, (XtPointer)ge); 
 
@@ -1650,8 +1552,7 @@ ge_make_editor(Calendar *c) {
         XtVaSetValues(ge->base_form_mgr, XmNinitialFocus, ge->dssw.what_text, NULL);
 
 	/*
-	**  Managed the base form, reset flags and set up initial X and Y
-	**  values for the first dnd operation.
+	**  Managed the base form, reset flags.
 	*/
 	ManageChildren(ge->base_form_mgr);
 	XtManageChild(ge->base_form_mgr);
@@ -1660,9 +1561,6 @@ ge_make_editor(Calendar *c) {
 
 	ge->access_data = CmDataListCreate();
 	ge->list_data = CmDataListCreate();
-	ge->initialX = -1;
-	ge->initialY = -1;
-        ge->doing_drag = False;
 }
 
 /*******************************************************************************

@@ -19,7 +19,7 @@ dtcm_SOURCES = MonthPanel.c    RFCMIME.c       about.c \
                alarm.c         blist.c         browser.c \
                calendarA.c     cm_i18n.c       cmtt.c \
                datefield.c     dayglance.c     deskset.c \
-               dnd.c           dssw.c          editor.c \
+               dssw.c          editor.c \
                find.c          fns.c           font.c \
                format.c        goto.c          graphics.c \
                group_editor.c  help.c          i18nxlate.c \

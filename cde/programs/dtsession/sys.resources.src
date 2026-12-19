@@ -179,13 +179,6 @@ XCOMM endif
         Ctrl<Key>b:backward-character()\n\
         Ctrl<Key>f:forward-character()
 
-!#################################################################
-!#
-!#  CDE environment variable mapping for remote COMMAND actions
-!#
-!#################################################################
-*dtEnvMapForRemote:	DTAPPSEARCHPATH:DTHELPSEARCHPATH:DTDATABASESEARCHPATH:XMICONSEARCHPATH:XMICONBMSEARCHPATH
-
 !##########    Resources for Applications (stopgap)    ###########
 
 !#################################################################

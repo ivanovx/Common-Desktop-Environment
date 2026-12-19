@@ -32,7 +32,6 @@
 #include "IconObj.h"
 
 #include <Xm/Xm.h>
-#include <Xm/DropSMgr.h>
 #include "Icon.h"
 #include "WorkArea.h"
 #include <Xm/ScrolledW.h>
@@ -268,7 +267,6 @@ void Container::DoBeginUpdate()
       if (XtIsRealized(_workArea))
          XtUnmapWidget(_workArea);
       GuiWorkAreaDisableRedisplay(_workArea);
-      XmDropSiteStartUpdate(XtParent(_workArea));
     }
    else
       XtUnmanageChild(_workArea);
@@ -290,7 +288,6 @@ void Container::DoEndUpdate()
       if (XtIsRealized(_workArea))
          XtMapWidget(_workArea);
       GuiWorkAreaEnableRedisplay(_workArea);
-      XmDropSiteEndUpdate(XtParent(_workArea));
     }
    else
     {

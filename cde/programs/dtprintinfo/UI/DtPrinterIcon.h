@@ -27,7 +27,6 @@
 #include "IconObj.h"
 #include "Queue.h"
 #include "Container.h"
-#include "DtDND.h"
 
 extern const char *PROPS_PRINTER_ID;
 extern const char *PRINTER_ID;
@@ -53,30 +52,18 @@ class Prompt;
 class DtPrinterContainer : public Container
 {
  public:
-   DtDND *dnd;
-
    DtPrinterContainer(char *category, AnyUI *parent, char *name)
       : Container(category, parent, name, SCROLLED_HORIZONTAL_ROW_COLUMN) { }
-   ~DtPrinterContainer() { delete dnd; }
-
-   boolean SetVisiblity(boolean flag)
-    {
-      Container::SetVisiblity(flag);
-      dnd->UpdateActivity(flag);
-      return true;
-    }
 };
 
 class DtPrinterIcon : public IconObj 
 {
-   friend void DndCB(BaseUI *, char **, int *, DNDProtocol);
    friend void OpenCloseCB(void *);
    friend void AddPrintActionCB(BaseUI *, void *);
    friend void ReloadNotifyCB(void *);
    friend char * GetPrinterIcon(const char *, PrinterApplicationMode);
    friend char * GetPrinterLabel(const char *, PrinterApplicationMode);
 
-   static void DndCB(BaseUI *, char **, int *, DNDProtocol);
    static void OpenCloseCB(void *);
    static void AddPrintActionCB(BaseUI *, void *);
    static void ReloadNotifyCB(void *);
@@ -88,7 +75,6 @@ class DtPrinterIcon : public IconObj
    static char homeDir[];
 
    DtMainW *mainw;
-   DtDND *dnd;
    Queue *queue;
    Button *expand;
    IconObj *flag;

@@ -1963,27 +1963,3 @@ _DtActGetCmdReturnArgs(
     
     return invp->ac;
 }
-
-/*
- * Check the command invoker's queued commands for an instance of
- * the given invocation id.
- */
-
-int
-_DtCmdCheckQForId(DtActionInvocationID id)
-{
-        extern Cmd_RequestQueue * _DtCmdGetQueueHead( void );
-	Cmd_RequestQueue *pNode;
-        CallbackData *dp;
-
-	for ( pNode = _DtCmdGetQueueHead();
-	      pNode; pNode = pNode->next )
-        {
-                dp = (CallbackData *)(pNode->success_data);
-		if ( dp->requestPtr->invocId == id )
-			return 1;	/* found a match */
-        }
-
-        /* Unable to find matching invocation id in the queue */
-	return 0;
-}

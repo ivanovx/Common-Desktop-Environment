@@ -47,9 +47,7 @@
 #include <Dt/DtP.h>
 #include <Dt/DtNlUtils.h>
 #include <Dt/Message.h>
-#include <bms/SbEvent.h>
 #include <bms/XeUserMsg.h>
-#include <Dt/Spc.h>
 #include <Dt/CmdInv.h>
 #include <Dt/ActionP.h>
 #include <Dt/Connect.h>
@@ -64,9 +62,6 @@
 #define DtLOCAL_TERMINAL_NAME           "localTerminal"
 #define DtLOCAL_TERMINAL_CLASS          "LocalTerminal"
 
-#define DtREMOTE_TERMINALS_NAME         "remoteTerminals"
-#define DtREMOTE_TERMINALS_CLASS        "RemoteTerminals"
-
 #define DtWAIT_TIME_NAME         	"waitTime"
 #define DtWAIT_TIME_CLASS        	"WaitTime"
 
@@ -78,32 +73,10 @@
 
 
 /*
- * Structure for saving the "state" of a remote request that is
- * queued while waiting for a remote subprocess to terminate.
- */
-typedef struct _Cmd_RequestQueue {
-   SPC_Channel_Ptr		channel;
-   char 			*context;
-   char 			*exec_host;
-   char 			*exec_string;
-   char				**argv;
-   int				winType;
-   unsigned long		request_num;
-   DtSvcMsgContext		replyContext;
-   DtCmdInvExecuteProc		success_proc;
-   void				*success_data;
-   DtCmdInvExecuteProc		failure_proc;
-   void				*failure_data;
-   struct _Cmd_RequestQueue	*next;
-} Cmd_RequestQueue;
-
-/*
  * Command invocation resources.
  */
 typedef struct {
    char				*localTerminal;
-   char				**remoteHosts;
-   char				**remoteTerminals;
    int				waitTime;
    char				*dtexecPath;
    Boolean			executionHostLogging;
@@ -147,7 +120,6 @@ typedef struct {
  */
 #define _CMD_EXECUTE_SUCCESS		1
 #define _CMD_EXECUTE_FAILURE		2
-#define _CMD_EXECUTE_QUEUED		3
 #define _CMD_EXECUTE_FATAL		4
 
 /*
@@ -160,14 +132,6 @@ extern Cmd_Globals 	cmd_Globals;
  *******    Public Function Declarations for CmdSpc.c    *******
  */
 
-extern SbInputId _DtCmdSPCAddInputHandler (
-			int fd,
-			SbInputCallbackProc proc,
-			void *data);
-extern SbInputId _DtCmdSPCAddExceptionHandler (
-			int fd,
-			SbInputCallbackProc proc,
-			void *data);
 extern void _DtCmdLogErrorMessage( 
                         char *message) ;
 

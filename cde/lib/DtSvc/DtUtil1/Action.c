@@ -109,7 +109,7 @@ extern char * _DtStripSpaces(
 extern char * _DtDbPathIdToString( DtDbPathId pathId) ;
 
 extern int _DtActDeleteChildRec( _DtActInvRecT *invp, _DtActChildRecT *childp);
-extern int _DtActionCommandInvoke(
+extern void _DtActionCommandInvoke(
     long wintype,
     char * cwdHost,
     char * cwdDir,
@@ -4927,16 +4927,14 @@ InitiateCommandInvokerRequest(
    data->requestPtr = _DtCloneRequest(request);
 
 
-   if ( _DtActionCommandInvoke(action->mask & _DtAct_WINTYPE_BITS, host, dir, 
+   _DtActionCommandInvoke(action->mask & _DtAct_WINTYPE_BITS, host, dir, 
                             action->u.cmd.execString.compiledMessage,
                             action->u.cmd.termOpts.compiledMessage,
                             request->currentHost,
                             procId,
                             tmpFiles,
 			    CmdInvSuccessfulRequest, (XtPointer)data,
-			    CmdInvFailedRequest, (XtPointer)data) ) 
-        if (invp)
-		SET_INV_CMD_QUEUED(invp->state);
+			    CmdInvFailedRequest, (XtPointer)data);
 
 
    if ( tmpFiles != tmpFileBuf )
@@ -5136,20 +5134,7 @@ CmdInvSuccessfulRequest(
     */
    if ((invp = _DtActFindInvRec(data->requestPtr->invocId)) != NULL )
    {
-       extern void *_DtCmdCheckQForId(DtActionInvocationID id);
-       
        SET_INV_DONE(invp->state);
-       RESET_INV_CMD_QUEUED(invp->state);
-       /*
-        * Are there still more commands queued for this request ?
-        */
-       if ( _DtCmdCheckQForId(invp->id) )
-       {
-                /*
-                 * If so; set the command queued bit
-                 */
-                SET_INV_CMD_QUEUED(invp->state);
-       }
 	/*
 	 * RWV:
 	 * This may not be the right place to set the child state for
@@ -5225,20 +5210,7 @@ CmdInvFailedRequest(
     */
    if ( invp  )
    {
-       extern void *_DtCmdCheckQForId(DtActionInvocationID id);
-       
        SET_INV_DONE(invp->state);
-       RESET_INV_CMD_QUEUED(invp->state);
-       /*
-        * Are there still more commands queued for this request ?
-        */
-       if ( _DtCmdCheckQForId(invp->id) )
-       {
-                /*
-                 * If so; set the command queued bit
-                 */
-                SET_INV_CMD_QUEUED(invp->state);
-       }
    }
 
    if (request->hostIndex < action->u.cmd.execHostCount)

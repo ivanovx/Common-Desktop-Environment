@@ -433,7 +433,7 @@ DtCMday.m.pm                    FpindcY.m_m.bm \
 DtCMday.s.bm                    FpindcY.m.pm \
 DtCMday.s_m.bm                  FpindcY.t.bm \
 DtCMday.s.pm                    FpindcY.t_m.bm \
-DtCMdnd.m.pm                    FpindcY.t.pm \
+FpindcY.t.pm \
 DtCM.l.bm                       Fplite.s.bm \
 DtCM.l_m.bm                     Fplite.s_m.bm \
 DtCM.l.pm                       Fplite.s.pm \

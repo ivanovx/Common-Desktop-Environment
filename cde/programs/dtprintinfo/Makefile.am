@@ -23,8 +23,8 @@ LIBUI_SRC = libUI/BaseUI.C libUI/BaseUI.h libUI/MotifUI/Application.C	\
 	libUI/MotifUI/Menu.C libUI/MotifUI/Container.h			\
 	libUI/MotifUI/Menu.h libUI/MotifUI/Dialog.C			\
 	libUI/MotifUI/MotifThread.C libUI/MotifUI/Dialog.h		\
-	libUI/MotifUI/MotifThread.h libUI/MotifUI/DtDND.C		\
-	libUI/MotifUI/MotifUI.C libUI/MotifUI/DtDND.h			\
+	libUI/MotifUI/MotifThread.h					\
+	libUI/MotifUI/MotifUI.C						\
 	libUI/MotifUI/MotifUI.h libUI/MotifUI/Group.C			\
 	libUI/MotifUI/Prompt.C libUI/MotifUI/Group.h			\
 	libUI/MotifUI/Prompt.h libUI/MotifUI/HelpSystem.C		\

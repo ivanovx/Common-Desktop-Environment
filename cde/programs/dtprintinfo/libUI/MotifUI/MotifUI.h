@@ -61,12 +61,9 @@ typedef struct
    Pixmap mask;
 } PixmapLookupStruct, *PixmapLookup, **PixmapLookupList;
 
-class DtDND;
 class MotifThread;
 
 class MotifUI : public BaseUI {
-
- friend class DtDND;
 
  private:
 

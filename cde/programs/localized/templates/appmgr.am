@@ -65,8 +65,7 @@ desktop_tools_SCRIPTS = Desktop_Tools/Rm Desktop_Tools/DttermRlogin	\
 	Desktop_Tools/File Desktop_Tools/ReloadActions			\
 	Desktop_Tools/DtImsMode Desktop_Tools/Xwininfo			\
 	Desktop_Tools/Nm Desktop_Tools/Bitmap				\
-	Desktop_Tools/DttermDtspcd Desktop_Tools/DtwmrcEdit		\
-	Desktop_Tools/XtermDtspcd
+	Desktop_Tools/DtwmrcEdit
 
 media_toolsdir = $(CDE_DATA_TOP)/appconfig/appmanager/$(LANG)/Media_Tools
 media_tools_SCRIPTS = Media_Tools/k3b Media_Tools/rhythmbox		\

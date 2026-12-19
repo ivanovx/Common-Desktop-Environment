@@ -44,17 +44,6 @@ Actions
  definition in $HOME/.dt/types.  The Apply function in UI/DtPrtProps.C modifies
  action definition in $HOME/.dt/types.
 
-Drag-n-Drop
-
-   The guts of drag-n-drop (DND) is coded in the libUI/MotifUI/DtDND.C file.
-   Currently, only the DtFILENAME_TRANSFER protocol is used.  The printer
-   icons, DtPrinterIcon objects defined in UI/DtPrinterIcon.C, use the DtDND
-   class to handle files dropped on the printer icon and print job list box and
-   to handle dragging printers to other objects.  When a file is dropped on a
-   printer or print job list box, dtprintinfo receives a filename and when
-   a printer is dragged to an object, dtprintinfo supplies the filename of
-   the action file (Example: $HOME/.dt/.Printers/<printer>_Print).
-
 Widgets
 
    libUI/MotifUI/Icon.c - Custom icon widget used by the IconObj class defined
@@ -77,11 +66,6 @@ Action API's
    DtActionExists, DtActionIcon, DtActionDescription, and DtActionLabel
    functions.  The DtPrtProps class uses the DtActionInvoke function.  The 
    Application class uses the DtDbLoad function.
-
-Drag-n-Drop API's
-  
-   The DtDND class uses the XmDropSiteUpdate, XmDropSiteConfigureStackingOrder, 
-   DtDndDropRegister, and DtDndDragStart functions.
 
 Remote Printer related API's
 

@@ -38,7 +38,6 @@
 
 #include <X11/Xlib.h>
 #include <Dt/Message.h>
-#include <Dt/Spc.h>
 
 /******************************************************************************
  *
@@ -91,8 +90,8 @@ typedef void (*DtCmdInvExecuteProc) (
  *	internally instead of sending a request to a separate Command
  *	Invoker process.
  *
- *	For local execution, the "fork" and "execvp" system calls are
- *	used.  For remote execution, the "SPCD" is used.
+ *	The "fork" and "execvp" system calls are used.  Only local
+ *	execution is supported.
  *			
  *****************************************************************************/
 
@@ -157,8 +156,8 @@ _DtInitializeCommandInvoker(
  *	Library for its' process execution.  This function is intended
  *	for processes which do not use the Action Library.
  *
- *	For local execution, the "fork" and "execvp" system calls are
- *	used.  For remote execution, the "SPCD" is used.
+ *	The "fork" and "execvp" system calls are used.  Only local
+ *	execution is supported.
  *
  * Notes:
  *
@@ -180,20 +179,5 @@ _DtCommandInvokerExecute(
 	void *success_data,
 	DtCmdInvExecuteProc failure_proc,
 	void *failure_data);
-
-extern SPC_Channel_Ptr _DtSPCOpen( char *hostname,
-         int iomode,
-         char *errorMessage);				/* MODIFIED */
-
-extern int _DtSPCSpawn(
-        char                    *path,
-        char                    *context,
-        char                    **args,
-        char                    **env,
-        SPC_Channel_Ptr         chan,
-        char                    *execHost,
-        char                    *contextHost,
-        char                    *contextDir,
-        char                    *errorMessage);		/* MODIFIED */
 
 #endif /* _CmdInv_h */

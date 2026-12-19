@@ -49,7 +49,6 @@
 #include <Xm/ScrolledW.h>
 #include <Dt/HourGlass.h>
 #include <Dt/Dt.h>
-#include <Dt/Dnd.h>
 #include <Dt/Icon.h>
 #include "todo.h"
 #include "datefield.h"
@@ -60,7 +59,6 @@
 #include "props_pu.h"
 #include "util.h"
 #include "help.h"
-#include "dnd.h"
 #ifdef SVR4
 #include <sys/param.h>
 #endif /* SVR4 */
@@ -1442,65 +1440,6 @@ t_quit_handler(Widget w, XtPointer cdata, XtPointer data) {
 }
 
 
-/*
- * dragMotionHandler
- *
- * Determine if the pointer has moved beyond the drag threshold while button 1
- * was being held down.
- */
-static void
-FormApptDragMotionHandler(
-        Widget          dragInitiator,
-        XtPointer       clientData,
-        XEvent         *event)
-{
-        int             diffX, diffY;
-        Calendar	*c = (Calendar *) clientData;
-	ToDo		*t = (ToDo *) c->todo;
-	Dimension	source_height, source_width;
-	Position	source_x, source_y;
- 
-        if (!t->doing_drag) {
-
-		/* check to see if the iniital value was within the 
-		   bounds for the drag source icon. */
-
-		XtVaGetValues(t->drag_source, 
-				XmNx, &source_x,
-				XmNy, &source_y,
-				XmNheight, &source_height,
-				XmNwidth, &source_width,
-				NULL);
-
-		if ((event->xmotion.x < source_x) ||
-		    (event->xmotion.y < source_y) ||
-		    (event->xmotion.x > (int) (source_x + source_width)) ||
-		    (event->xmotion.y > (int) (source_y + source_height)))
-			return;
-
-                /*
-                 * If the drag is just starting, set initial button down coords
-                 */
-                if (t->initialX == -1 && t->initialY == -1) {
-                        t->initialX = event->xmotion.x;
-                        t->initialY = event->xmotion.y;
-                }
-                /*
-                 * Find out how far pointer has moved since button press
-                 */
-                diffX = t->initialX - event->xmotion.x;
-                diffY = t->initialY - event->xmotion.y;
- 
-                if ((ABS(diffX) >= DRAG_THRESHOLD) ||
-                    (ABS(diffY) >= DRAG_THRESHOLD)) {
-                        t->doing_drag = True;
-			ApptDragStart(dragInitiator, event, c, TodoEditorIcon);
-                        t->initialX = -1;
-                        t->initialY = -1;
-                }
-        }
-}
-
 extern void
 t_make_todo(Calendar *c)
 {
@@ -1514,30 +1453,13 @@ t_make_todo(Calendar *c)
 	Dimension	_toLabel, _toText, _toMenu, _toRC;
 	Dimension       label_height,
 			max_left_label_width;
-	Boolean		btn1_transfer;
-        XtTranslations  new_translations;
 	XFontSetExtents	listfontextents;
-        static char     translations[] = "\
-                ~c ~s ~m ~a <Btn1Down>:\
-		 dtcm-process-press(ListBeginSelect,TranslationDragStart)\n\
-                c ~s ~m ~a <Btn1Down>:\
-		 dtcm-process-press(ListBeginToggle,TranslationDragStart)";
-	static char     btn2_translations[] = "\
-                ~c ~s ~m ~a <Btn2Down>:\
-		 dtcm-process-press(ListBeginSelect,TranslationDragStart)\n\
-                c ~s ~m ~a <Btn2Down>:\
-		 dtcm-process-press(ListBeginToggle,TranslationDragStart)\n\
-                <Btn2Motion>:ListButtonMotion()\n\
-                ~c ~s ~m ~a <Btn2Up>:ListEndSelect()\n\
-                c ~s ~m ~a <Btn2Up>:ListEndToggle()";
 	WidgetList	children;
 	Widget		widgets[20];
 	int		i = 0,
 			j = 0,
 			n;
 	
-
-        new_translations = XtParseTranslationTable(translations);
 
 	t->cal = c;
 
@@ -1791,48 +1713,11 @@ t_make_todo(Calendar *c)
 			XmNleftOffset, _toLabel,
 			NULL );	
 
-	/*
-	 * Add a drag source icon inside the dssw, lower right
-	 */
-	xmstr = XmStringCreateLocalized(
-				CATGETS(c->DT_catd, 1, 906, "Drag To Do"));
-	t->drag_source = XtVaCreateWidget("drag_source",
-		dtIconGadgetClass, 	t->dssw.dssw_form_mgr,
-		XmNpixmapPosition, 	XmPIXMAP_TOP,
-		XmNstringPosition, 	XmSTRING_BOTTOM,
-		XmNalignment, 		XmALIGNMENT_CENTER,
-		XmNstring, 		xmstr,
-		XmNbottomAttachment, 	XmATTACH_FORM,
-		XmNrightAttachment, 	XmATTACH_FORM,
-		XmNtraversalOn, 	False,
-		NULL);
-	XmStringFree(xmstr);
-
 	XtVaSetValues( t->dssw.what_scrollwindow,
 			XmNtopAttachment, XmATTACH_WIDGET,
 			XmNtopWidget, prev,
 			XmNleftOffset, _toText,
-			XmNrightAttachment, XmATTACH_WIDGET,
-			XmNrightWidget, t->drag_source,
 			NULL );	
-
-        XtAddEventHandler(XtParent(t->drag_source), Button1MotionMask, False,
-                (XtEventHandler)FormApptDragMotionHandler, (XtPointer) c);
-	
-        XtVaGetValues((Widget)XmGetXmDisplay(XtDisplay(c->frame)), 
-                "enableBtn1Transfer",   &btn1_transfer, 
-                NULL); 
-
-        /* btn1_transfer is a tri-state variable - see 1195846 */ 
-	if ((Boolean)btn1_transfer != True)
-                XtAddEventHandler(XtParent(t->drag_source), 
-                                Button2MotionMask, False, 
-                                (XtEventHandler)FormApptDragMotionHandler, 
-                                (XtPointer) c);
-
-
-
-	XtVaSetValues(t->drag_source, XmNpixmap, p->drag_icon_xbm, NULL);
 
 	xmstr = XmStringCreateLocalized(
 				CATGETS(c->DT_catd, 1, 784, "Completed"));
@@ -1900,15 +1785,6 @@ t_make_todo(Calendar *c)
 						"todo_list", args, cnt);
 	t->todo_list_sw = XtParent(t->todo_list);
 
-        XtOverrideTranslations(t->todo_list, new_translations);
-
-        /* Make btn 2 do dnd of appts */
-	/* btn1_transfer is a tri-state variable - see 1195846 */ 
-	if ((Boolean)btn1_transfer != True) {   
-                new_translations = XtParseTranslationTable(btn2_translations);
-                XtOverrideTranslations(t->todo_list, new_translations);
-        }
-
         XtVaSetValues(t->todo_list_sw,
                 XmNtopAttachment, 	XmATTACH_FORM,
                 XmNtopOffset, 		label_height + 11,
@@ -1953,9 +1829,6 @@ t_make_todo(Calendar *c)
 	t->todo_count = 0;
 	t->todo_head = NULL;
 	t->todo_is_up = False;
-	t->initialX = -1;
-        t->initialY = -1;
-        t->doing_drag = False;
 }
 
 /*******************************************************************************

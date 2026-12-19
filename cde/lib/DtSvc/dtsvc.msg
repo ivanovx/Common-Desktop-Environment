@@ -226,6 +226,9 @@ host "%2$s" is not authorized to use the "%3$s" service.\n\n\
 To fix this, add host "%4$s" to the "%5$s" service\n\
 entry in file "%6$s" on host "%7$s".
 
+33 This action cannot be executed on host "%.256s".\n\n\
+Executing actions on a remote host is not supported.
+
 
 $set 4
 $ *****  Module: DbReader.c  *****

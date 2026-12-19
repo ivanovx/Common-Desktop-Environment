@@ -49,7 +49,6 @@
 #include <Xm/Screen.h>
 #include <Dt/HourGlass.h>
 #include <Dt/Dt.h>
-#include <Dt/Dnd.h>
 #include <Dt/Icon.h>
 #include "editor.h"
 #include "calendar.h"
@@ -63,7 +62,6 @@
 #include "group_editor.h"
 #include "browser.h"
 #include "util.h"
-#include "dnd.h"
 #include "help.h"
 #ifdef SVR4
 #include <sys/param.h>
@@ -665,65 +663,6 @@ e_close_proc(Widget w, XtPointer client_data, XtPointer data) {
 	e->editor_is_up = False;
 }
 
-/*
- * dragMotionHandler
- *
- * Determine if the pointer has moved beyond the drag threshold while button 1
- * was being held down.
- */
-void
-FormApptDragMotionHandler(
-        Widget          dragInitiator,
-        XtPointer       clientData,
-        XEvent         *event)
-{
-        int             diffX, diffY;
-        Calendar	*c = (Calendar *) clientData;
-	Editor		*e = (Editor *) c->editor;
-	Dimension	source_height, source_width;
-	Position	source_x, source_y;
- 
-        if (!e->doing_drag) {
-
-		/* check to see if the iniital value was within the 
-		   bounds for the drag source icon. */
-
-		XtVaGetValues(e->drag_source, 
-				XmNx, &source_x,
-				XmNy, &source_y,
-				XmNheight, &source_height,
-				XmNwidth, &source_width,
-				NULL);
-
-		if ((event->xmotion.x < source_x) ||
-		    (event->xmotion.y < source_y) ||
-		    (event->xmotion.x > (int) (source_x + source_width)) ||
-		    (event->xmotion.y > (int) (source_y + source_height)))
-			return;
-
-                /*
-                 * If the drag is just starting, set initial button down coords
-                 */
-                if (e->initialX == -1 && e->initialY == -1) {
-                        e->initialX = event->xmotion.x;
-                        e->initialY = event->xmotion.y;
-                }
-                /*
-                 * Find out how far pointer has moved since button press
-                 */
-                diffX = e->initialX - event->xmotion.x;
-                diffY = e->initialY - event->xmotion.y;
- 
-                if ((ABS(diffX) >= DRAG_THRESHOLD) ||
-                    (ABS(diffY) >= DRAG_THRESHOLD)) {
-                        e->doing_drag = True;
-			ApptDragStart(dragInitiator, event, c, SingleEditorIcon);
-                        e->initialX = -1;
-                        e->initialY = -1;
-                }
-        }
-}
-
 extern void
 e_make_editor(Calendar *c)
 {
@@ -733,25 +672,8 @@ e_make_editor(Calendar *c)
 	Props_pu	*p = (Props_pu *)c->properties_pu;
 	XmString	xmstr;
 	Dimension	label_height;
-	XtTranslations	new_translations;
 	XFontSetExtents listfontextents;
-	static char 	translations[] = "\
-		~c ~s ~m ~a <Btn1Down>:\
-		 dtcm-process-press(ListBeginSelect,TranslationDragStart)\n\
-		c ~s ~m ~a <Btn1Down>:\
-		 dtcm-process-press(ListBeginToggle,TranslationDragStart)";
-	static char 	btn2_translations[] = "\
-		~c ~s ~m ~a <Btn2Down>:\
-		 dtcm-process-press(ListBeginSelect,TranslationDragStart)\n\
-		c ~s ~m ~a <Btn2Down>:\
-		 dtcm-process-press(ListBeginToggle,TranslationDragStart)\n\
-		<Btn2Motion>:ListButtonMotion()\n\
-		~c ~s ~m ~a <Btn2Up>:ListEndSelect()\n\
-		c ~s ~m ~a <Btn2Up>:ListEndToggle()";
-	Boolean 	btn1_transfer; 
 
-	new_translations = XtParseTranslationTable(translations);
-			 
 	e->cal = c;
 
 	/*
@@ -948,49 +870,6 @@ e_make_editor(Calendar *c)
 	XtAddCallback(e->dssw.stop_pm, XmNvalueChangedCallback,
 		      clear_flag_on_modify, (XtPointer)&e->dsswFlags);
 
-	/*
-	 * Add a drag source icon inside the dssw, lower right
-	 */
-	xmstr = XmStringCreateLocalized(
-				CATGETS(c->DT_catd, 1, 627, "Drag Appt"));
-	e->drag_source = XtVaCreateWidget("drag_source",
-		dtIconGadgetClass, 	e->dssw.dssw_form_mgr,
-		XmNpixmapPosition, 	XmPIXMAP_TOP,
-		XmNstringPosition, 	XmSTRING_BOTTOM,
-		XmNalignment, 		XmALIGNMENT_CENTER,
-		XmNstring, 		xmstr,
-		XmNbottomAttachment, 	XmATTACH_FORM,
-		XmNrightAttachment, 	XmATTACH_FORM,
-		XmNtraversalOn, 	False,
-		XmNbehavior, 		XmICON_DRAG,
-		NULL);
-	XmStringFree(xmstr);
-
-        XtAddEventHandler(XtParent(e->drag_source), Button1MotionMask, False,
-                (XtEventHandler)FormApptDragMotionHandler, (XtPointer) c);
-
-	XtVaGetValues((Widget)XmGetXmDisplay(XtDisplay(c->frame)), 
-		"enableBtn1Transfer", 	&btn1_transfer, 
-		NULL); 
-
-	/* btn1_transfer is a tri-state variable - see 1195846 */
-	if ((Boolean)btn1_transfer != True) {
-        	XtAddEventHandler(XtParent(e->drag_source), 
-				Button2MotionMask, False, 
-				(XtEventHandler)FormApptDragMotionHandler, 
-				(XtPointer) c);
-	}
-
-	if (p->drag_icon_xbm)
-		XtVaSetValues(e->drag_source, 
-				XmNpixmap, p->drag_icon_xbm, 
-				NULL);
-
-	XtVaSetValues(e->dssw.what_scrollwindow, 
-		XmNrightAttachment, 	XmATTACH_WIDGET,
-		XmNrightWidget, 	e->drag_source, 
-		NULL);
-
 	ManageChildren(e->dssw.dssw_form_mgr);
 
 	CalFontExtents(c->fonts->labelfont, &listfontextents);
@@ -1004,15 +883,6 @@ e_make_editor(Calendar *c)
         e->appt_list = XmCreateScrolledList(e->base_form_mgr, "appt_list",
 					    args, cnt);
 	e->appt_list_sw = XtParent(e->appt_list);
-
-	XtOverrideTranslations(e->appt_list, new_translations);
-
-	/* Make btn 2 do dnd of appts */
-	/* btn1_transfer is a tri-state variable - see 1195846 */
-	if ((Boolean)btn1_transfer != True) {
-		new_translations = XtParseTranslationTable(btn2_translations);
-		XtOverrideTranslations(e->appt_list, new_translations);
-	}
 
         XtVaSetValues(e->appt_list_sw,
 		XmNtopAttachment, 	XmATTACH_FORM,
@@ -1058,16 +928,12 @@ e_make_editor(Calendar *c)
 	XtManageChild(e->base_form_mgr);
 
 	/*
-	**  Set up editor variables.  The drag threshold variables are set to
-	**  -1, so we are ready for first dnd operation.
+	**  Set up editor variables.
 	*/
 	rfp_init(&e->rfp, c, e->base_form_mgr);
 	reminders_init(&e->reminders, c, e->base_form_mgr);
 	e->appt_count = 0;
 	e->appt_head = NULL;
-	e->initialX = -1;
-	e->initialY = -1;
-	e->doing_drag = False;
 }
 
 /*******************************************************************************
