@@ -1,10 +1,10 @@
 MAINTAINERCLEANFILES = Makefile.in
 
 SUBDIRS = icons dtpad dtfile dtwm dtlogin		\
-        dtsession dthello dtstyle dtexec dtdbcache dtterm	\
-        dtcalc dtaction dtscreen dtcm dtsearchpath		\
+        dtsession dthello dtstyle dtterm	\
+        dtcalc dtscreen dtcm dtsearchpath		\
         palettes dtappintegrate dtprintegrate dtconfig	\
-        dtcreate dtprintinfo fontaliases dtdspmsg dtimsstart	\
+        dtcreate dtprintinfo fontaliases dtimsstart	\
         dtpdm dtpdmd types tttypes util dtopen localized
 
 swift_wm_srcdir = $(abs_top_srcdir)/../libs/motif
@@ -21,6 +21,10 @@ swift_session_config = $(swift_session_srcdir)/dtsession-swift.resources
 # programs, whose sources in dtlogin/ are no longer built by default.
 swift_login_srcdir = $(swift_programs_srcdir)/dtlogin-swift
 swift_login_programs = dtlogin dtgreet dtchooser
+# The small programs: dtaction, dtexec, ... They replace the C programs.
+# dtappgather makes directories in CDE_LOGFILES_TOP and is setuid root.
+swift_tools_srcdir = $(swift_programs_srcdir)/dttools-swift
+swift_tools_programs = dtaction dtexec dtdbcache dtdspmsg dtsearchpath dtappgather
 swift_builddir = $(abs_top_builddir)/swift-build
 # The Swift ToolTalk (libs/tt-swift). Installed next to the C ToolTalk with a
 # -swift suffix. Xsession starts ttsession-swift; the C libtt and the C tools stay
@@ -48,6 +52,7 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_session_srcdir)/Package.resolved $(swift_session_config) $(swift_session_srcdir)/Sources/*/* \
 	$(swift_session_srcdir)/Sources/*/*/* \
 	$(swift_login_srcdir)/Package.swift $(swift_login_srcdir)/Sources/*/* \
+	$(swift_tools_srcdir)/Package.swift $(swift_tools_srcdir)/Sources/*/* \
 	$(swift_programs_srcdir)/dtpanel-swift/Sources/*/*/* \
 	$(swift_wm_srcdir)/Sources/MotifTheme/WindowPalette.swift \
 	$(swift_panel_core_srcdir)/Package.swift $(swift_panel_core_srcdir)/Sources/*/* \
@@ -91,6 +96,7 @@ $(swift_builddir)/.built: $(swift_sources)
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_pam_srcdir)" --scratch-path "$(swift_builddir)/pam"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_session_srcdir)" --scratch-path "$(swift_builddir)/dtsession"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_login_srcdir)" --scratch-path "$(swift_builddir)/dtlogin"
+	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_tools_srcdir)" --scratch-path "$(swift_builddir)/dttools"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_tooltalk_srcdir)" --scratch-path "$(swift_builddir)/tooltalk"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_terminal_srcdir)" --scratch-path "$(swift_builddir)/dtterm"
 	$(SWIFT) build -c release --product mwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"
@@ -102,6 +108,8 @@ swift-check:
 	$(SWIFT) test --package-path "$(swift_programs_srcdir)/dtpad-swift" --scratch-path "$(swift_builddir)/dtpad-tests"
 	$(SWIFT) test --package-path "$(swift_panel_core_srcdir)" --scratch-path "$(swift_builddir)/dtpanel-core-tests"
 	$(SWIFT) test --package-path "$(swift_session_srcdir)" --scratch-path "$(swift_builddir)/dtsession-tests"
+	$(SWIFT) test --package-path "$(swift_services_srcdir)" --scratch-path "$(swift_builddir)/dtsvc-tests"
+	$(SWIFT) test --package-path "$(swift_tools_srcdir)" --scratch-path "$(swift_builddir)/dttools-tests"
 	$(SWIFT) test --package-path "$(swift_pam_srcdir)" --scratch-path "$(swift_builddir)/pam-tests"
 	$(SWIFT) build --build-tests --package-path "$(swift_login_srcdir)" --scratch-path "$(swift_builddir)/dtlogin-tests"
 # The login tests start and signal processes; where the system allows it they
@@ -128,6 +136,10 @@ install-exec-hook: swift-applications
 	@for app in $(swift_login_programs); do \
 		test -x "$(swift_builddir)/dtlogin/release/$$app-swift" || \
 			{ echo "Missing Swift login program $$app-swift; run make before make install" >&2; exit 1; }; \
+	done
+	@for app in $(swift_tools_programs); do \
+		test -x "$(swift_builddir)/dttools/release/$$app" || \
+			{ echo "Missing Swift program $$app; run make before make install" >&2; exit 1; }; \
 	done
 	test -f "$(swift_builddir)/pam/release/libpam-swift.so" || \
 		{ echo "Missing Swift PAM library; run make before make install" >&2; exit 1; }
@@ -161,6 +173,11 @@ install-exec-hook: swift-applications
 		echo " $(INSTALL_PROGRAM) $$tool"; \
 		$(INSTALL_PROGRAM) "$(swift_builddir)/tooltalk/release/$$tool" "$(DESTDIR)$(bindir)/$$tool" || exit 1; \
 	done
+	@for app in $(swift_tools_programs); do \
+		echo " $(INSTALL_PROGRAM) $$app"; \
+		$(INSTALL_PROGRAM) "$(swift_builddir)/dttools/release/$$app" "$(DESTDIR)$(bindir)/$$app" || exit 1; \
+	done
+	-chown root "$(DESTDIR)$(bindir)/dtappgather" && chmod 4755 "$(DESTDIR)$(bindir)/dtappgather"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtterm/release/dtterm" "$(DESTDIR)$(bindir)/dtterm"
 	$(MKDIR_P) "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/pam-swift/security"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/pam/release/libpam-swift.so" "$(DESTDIR)$(libdir)/libpam-swift.so"
@@ -178,6 +195,9 @@ uninstall-hook:
 		"$(DESTDIR)$(bindir)/dtlogin" "$(DESTDIR)$(bindir)/dtlogin-swift" \
 		"$(DESTDIR)$(bindir)/dtgreet" "$(DESTDIR)$(bindir)/dtgreet-swift" \
 		"$(DESTDIR)$(bindir)/dtchooser" "$(DESTDIR)$(bindir)/dtchooser-swift" \
+		"$(DESTDIR)$(bindir)/dtaction" "$(DESTDIR)$(bindir)/dtexec" \
+		"$(DESTDIR)$(bindir)/dtdbcache" "$(DESTDIR)$(bindir)/dtdspmsg" \
+		"$(DESTDIR)$(bindir)/dtsearchpath" "$(DESTDIR)$(bindir)/dtappgather" \
 		"$(DESTDIR)$(bindir)/ttsession-swift" \
 		"$(DESTDIR)$(bindir)/rpc.ttdbserver-swift" \
 		"$(DESTDIR)$(bindir)/tt_type_comp-swift" \
