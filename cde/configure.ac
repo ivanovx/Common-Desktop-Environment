@@ -238,12 +238,13 @@ AC_ARG_ENABLE([misc-fixed],
 )
 AM_CONDITIONAL([MISC_FIXED], [test -n "$enable_misc_fixed"])
 
-dnl Build the help and dtinfo docs?
+dnl Build the help, the man pages and the dtinfo docs? They need dtdocbook and
+dnl dthelp_htag2, which are no longer in programs/, so this is off by default.
 AC_ARG_ENABLE([docs],
-        AS_HELP_STRING([--disable-docs], [Disable building help/dtinfo docs (default=no)]),
-        [disable_docs="yes"], [disable_docs=""]
+        AS_HELP_STRING([--enable-docs], [Build help/man/dtinfo docs; needs programs/dtdocbook (default=no)]),
+        [enable_docs="$enableval"], [enable_docs="no"]
 )
-AM_CONDITIONAL([BUILD_DOCS], [test -z "$disable_docs"])
+AM_CONDITIONAL([BUILD_DOCS], [test "x$enable_docs" = "xyes"])
 
 dnl Xrender usage
 AC_ARG_ENABLE([xrender],
@@ -726,20 +727,13 @@ programs/dtcm/libDtCmP/Makefile
 programs/dtcm/server/Makefile
 programs/dtcm/dtcm/Makefile
 
-programs/dtappintegrate/Makefile
-
 programs/dtprintegrate/Makefile
-
-programs/dtconfig/Makefile
-programs/dtconfig/sun/Makefile
 
 programs/dtcreate/Makefile
 
 programs/dtprintinfo/Makefile
 
 programs/fontaliases/Makefile
-
-programs/dtimsstart/Makefile
 
 programs/dtpdm/Makefile
 

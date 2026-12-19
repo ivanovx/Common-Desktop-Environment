@@ -3,8 +3,8 @@ MAINTAINERCLEANFILES = Makefile.in
 SUBDIRS = icons session-files		\
         dthello dtstyle			\
         dtcalc dtscreen dtcm		\
-        palettes dtappintegrate dtprintegrate dtconfig	\
-        dtcreate dtprintinfo fontaliases dtimsstart	\
+        palettes dtprintegrate			\
+        dtcreate dtprintinfo fontaliases	\
         dtpdm dtpdmd types tttypes util dtopen localized
 
 swift_wm_srcdir = $(abs_top_srcdir)/../libs/motif

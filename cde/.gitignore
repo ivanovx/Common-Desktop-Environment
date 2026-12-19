@@ -35,14 +35,11 @@ examples/tt/broadcast
 # Compiled binaries and misc generated program files
 programs/dtopen/dtopen
 programs/dsdm/dsdm
-programs/dtappintegrate/dtappintegrate
 programs/dtcalc/dtcalc
 programs/dtcm/libDtCmP/y.tab.h
 programs/dthello/Dthello
 programs/dthello/dthello
 programs/dticon/dticon
-programs/dtimsstart/0020.dtims
-programs/dtimsstart/dtimsstart
 programs/dtmail/dtmail/dtmail
 programs/dtmail/dtmailpr/dtmailpr
 programs/dtpdm/dtpdm
@@ -174,17 +171,6 @@ programs/dtcm/server/parser.h
 programs/dtcm/server/rpc.cmsd
 programs/dtcm/server/y.tab*
 
-# programs/dtconfig
-programs/dtconfig/hp/dtconfig
-programs/dtconfig/hp/dtlogin.rc
-programs/dtconfig/hp/dtrc
-programs/dtconfig/hp/dtrc.dtlogin_st
-programs/dtconfig/hp/dtrc.getty_wait
-programs/dtconfig/hp/dtrc.graph_conf
-programs/dtconfig/ibm/dtconfig
-programs/dtconfig/ibm/rc.dt
-programs/dtconfig/sun/dtconfig
-programs/dtconfig/sun/dtlogin.rc
 
 # programs/ dtcreate, dtdbcache, dtdspmsg
 programs/dtcreate/dtcreate
@@ -1583,3 +1569,6 @@ contrib/xinetd/ttdbserver
 /swift-build/
 programs/session-files/*
 !programs/session-files/Makefile.am
+# These are sources, not generated files
+!programs/localized/C/types/_common.dt.tmsg
+!programs/localized/C/types/action.tmsg

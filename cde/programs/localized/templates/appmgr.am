@@ -63,7 +63,7 @@ desktop_tools_SCRIPTS = Desktop_Tools/Rm Desktop_Tools/DttermRlogin	\
 	Desktop_Tools/TarUnpack Desktop_Tools/Dttypes			\
 	Desktop_Tools/Vi Desktop_Tools/Wc Desktop_Tools/Xfd		\
 	Desktop_Tools/File Desktop_Tools/ReloadActions			\
-	Desktop_Tools/DtImsMode Desktop_Tools/Xwininfo			\
+	Desktop_Tools/Xwininfo			\
 	Desktop_Tools/Nm Desktop_Tools/Bitmap				\
 	Desktop_Tools/DtwmrcEdit
 

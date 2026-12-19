@@ -2,7 +2,7 @@
 
 
 
-BUILT_SOURCES = Dtimsstart Dtlogin Dthello Dtsession Dtscreen Dtwm \
+BUILT_SOURCES = Dtlogin Dthello Dtsession Dtscreen Dtwm \
       Dtfile Dtstyle Dtpad Dtcreate Dtcalc Dtcm Dtterm Dt
 
 CLEANFILES = $(BUILT_SOURCES)
@@ -15,9 +15,6 @@ UTILS = $(abs_top_srcdir)/../utils
 DTSVCSRC = $(top_builddir)/lib/DtSvc
 MERGE = $(top_builddir)/programs/localized/util/merge
 
-
-Dtimsstart: $(TOP)/dtimsstart/Dtimsstart Dtimsstart.tmsg
-	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtlogin: $(TOP)/session-files/Dtlogin Dtlogin.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@

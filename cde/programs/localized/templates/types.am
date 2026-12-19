@@ -1,7 +1,7 @@
 # process the types files...
 
 DTTYPES = autoStart.dt user-prefs.dt uxstd.dt dt.dt develop.dt		\
-	datatypes.dt dtappman.dt dtfile.dt dtims.dt dtinfo.dt		\
+	datatypes.dt dtappman.dt dtfile.dt dtinfo.dt		\
 	dtpad.dt xclients.dt dthelp.dt dthelpprint.dt print.dt		\
 	dthelptag.dt dtmail.dt dtwm.fp dtscreen.dt dtcm.dt		\
 	dtbuilder.dt miscActions.dt miscImages.dt IconBrowse.dt		\
@@ -59,9 +59,6 @@ dtappman.dt: $(TOP)/types/dtappman.dt _common.dt.tmsg
 	$(MERGE) -lang $(LANG) _common.dt.tmsg < $< > $@ || $(RM) $@
 
 dtfile.dt: $(TOP)/types/dtfile.dt _common.dt.tmsg
-	$(MERGE) -lang $(LANG) _common.dt.tmsg < $< > $@ || $(RM) $@
-
-dtims.dt: $(TOP)/types/dtims.dt _common.dt.tmsg
 	$(MERGE) -lang $(LANG) _common.dt.tmsg < $< > $@ || $(RM) $@
 
 dtinfo.dt: $(TOP)/types/dtinfo.dt _common.dt.tmsg
