@@ -1,0 +1,19 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 12 5 L 8 0 L 4 5 L 7 5 L 7 11 L 4 11 L 8 16 L 12 11 L 9 11 L 9 5 Z'
+          class="foreground">
+  </path>
+</svg>

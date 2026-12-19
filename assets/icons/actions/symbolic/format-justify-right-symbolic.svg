@@ -1,0 +1,83 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg5'
+        width='16'
+        height='16'>
+  <rect
+          id='rect1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='1'
+          y='1'
+          width='14'
+          height='1'
+          class="foreground">
+  </rect>
+  <rect
+          id='rect2'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='5'
+          y='4'
+          width='10'
+          height='1'
+          class="foreground">
+  </rect>
+  <rect
+          id='rect3'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='5'
+          y='10'
+          width='10'
+          height='1'
+          class="foreground">
+  </rect>
+  <rect
+          id='rect4'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='1'
+          y='13'
+          width='14'
+          height='1'
+          class="foreground">
+  </rect>
+  <rect
+          id='rect5'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='1'
+          y='7'
+          width='14'
+          height='1'
+          class="foreground">
+  </rect>
+</svg>

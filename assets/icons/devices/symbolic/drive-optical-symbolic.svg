@@ -1,0 +1,85 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg4'
+        width='16'
+        height='16'>
+  <path
+          id='path2'
+          font-family='sans-serif'
+          font-weight='400'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          overflow='visible'
+          d='M 2.48 1.0002 C 2.48 1.0002, 2.14 1.0092, 1.79 1.1972 A 1.564 1.564 0 0 0 1.002 2.4672 L 1.002 2.4372 L 0.002 10.4372 A 0.5 0.5 0 0 0 0.002 10.5822 L 0.252 12.0822 C 0.288 12.3022, 0.375 12.5152, 0.542 12.6932 A 0.987 0.987 0 0 0 1.244 13.0002 L 2.494 13.0002 A 0.5 0.5 0 1 0 2.494 12.0002 L 1.27 12.0002 C 1.26 11.9902, 1.247 11.9652, 1.239 11.9182 L 1 10.4902 L 1.99 2.5632 A 0.5 0.5 0 0 0 1.99 2.5332 C 2.013 2.2112, 2.12 2.1512, 2.252 2.0802 C 2.384 2.0102, 2.51 2.0002, 2.51 2.0002 L 13.5 2.0002 A 0.5 0.5 0 0 0 13.535 1.9982 C 13.535 1.9982, 13.645 1.9962, 13.758 2.0512 C 13.87 2.1052, 13.978 2.1452, 14.002 2.5312 A 0.5 0.5 0 0 0 14.002 2.5622 L 14.992 10.4902 L 14.756 11.9182 C 14.746 11.9652, 14.729 11.9902, 14.723 12.0002 L 13.5 12.0002 A 0.5 0.5 0 1 0 13.5 13.0002 L 14.75 13.0002 A 0.987 0.987 0 0 0 15.453 12.6932 C 15.619 12.5152, 15.708 12.3012, 15.744 12.0822 L 15.994 10.5822 A 0.5 0.5 0 0 0 15.994 10.4372 L 15 2.4692 C 14.958 1.7912, 14.565 1.3302, 14.193 1.1502 C 13.822 0.970202, 13.467 1.0022, 13.467 1.0022 L 13.5 1.0002 L 2.5 1.0002 A 0.5 0.5 0 0 0 2.48 1.0002 Z'
+          class='foreground foreground-fill'
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path3'
+          font-family='sans-serif'
+          font-weight='400'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          overflow='visible'
+          d='M 0.5 10.0002 L 0.5 12.0002 L 2.5 12.0002 L 2.5 10.0002 Z M 13.5 10.0002 L 13.5 12.0002 L 15.5 12.0002 L 15.5 10.0002 Z'
+          class='foreground foreground-fill'
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path4'
+          font-family='sans-serif'
+          font-weight='400'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          overflow='visible'
+          d='M 2 10.0002 L 2 11.0002 L 14 11.0002 L 14 10.0002 Z'
+          class='foreground foreground-fill'
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path442'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          stroke-linecap='round'
+          stroke-linejoin='round'
+          paint-order='markers fill stroke'
+          d='M 2 11 C 2 13.8156, 4.7413 16, 8 16 C 11.2587 16, 14 13.8156, 14 11 L 13 11 C 13 13.155, 10.8165 15, 8 15 C 5.1835 15, 3 13.155, 3 11 Z'
+          class='foreground foreground-fill'>
+  </path>
+  <path
+          id='ellipse1050'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          stroke-linecap='round'
+          stroke-linejoin='round'
+          paint-order='markers fill stroke'
+          d='M 6 11 C 6 12.0146, 6.9464 12.75, 8 12.75 C 9.0536 12.75, 10 12.0146, 10 11 L 9 11 C 9 11.3661, 8.6032 11.75, 8 11.75 C 7.3968 11.75, 7 11.3661, 7 11 Z'
+          class='foreground foreground-fill'>
+  </path>
+  <rect
+          id='rect1104'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          stroke='none'
+          stroke-width='0.999999'
+          stroke-linecap='round'
+          stroke-linejoin='round'
+          stroke-dasharray='none'
+          paint-order='markers fill stroke'
+          x='2'
+          y='10'
+          width='12'
+          height='1'
+          class='foreground foreground-fill'>
+  </rect>
+</svg>

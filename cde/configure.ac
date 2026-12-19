@@ -171,12 +171,8 @@ dnl not here.
 AC_SUBST(LIBTT, '$(top_builddir)/lib/tt/lib/libtt.la')
 AC_SUBST(LIBXIN, '$(top_builddir)/lib/DtXinerama/libDtXinerama.la')
 AC_SUBST(LIBWIDGET, '$(top_builddir)/lib/DtWidget/libDtWidget.la')
-AC_SUBST(LIBTERM, '$(top_builddir)/lib/DtTerm/libDtTerm.la')
 AC_SUBST(LIBSVC, '$(top_builddir)/lib/DtSvc/libDtSvc.la')
-AC_SUBST(LIBSEARCH, '$(top_builddir)/lib/DtSearch/libDtSearch.la')
 AC_SUBST(LIBPRINT, '$(top_builddir)/lib/DtPrint/libDtPrint.la')
-AC_SUBST(LIBMRM, '$(top_builddir)/lib/DtMrm/libDtMrm.la')
-AC_SUBST(LIBMMDB, '$(top_builddir)/lib/DtMmdb/libDtMmdb.la')
 AC_SUBST(LIBHELP, '$(top_builddir)/lib/DtHelp/libDtHelp.la')
 AC_SUBST(LIBCSA, '$(top_builddir)/lib/csa/libcsa.la')
 
@@ -530,7 +526,7 @@ dnl Used to check if program 'tic' is available to install terminfo files
 AC_CHECK_PROGS(TIC, tic, :)
 
 dnl headers
-AC_CHECK_HEADERS([locale.h poll.h sys/poll.h security/pam_appl.h utempter.h])
+AC_CHECK_HEADERS([locale.h poll.h sys/poll.h security/pam_appl.h])
 
 dnl Xrender header
 AC_CHECK_HEADERS([X11/extensions/Xrender.h], [],
@@ -579,12 +575,6 @@ AC_CHECK_LIB(jpeg, jpeg_read_header, [JPEGLIB="-ljpeg"],
              [AC_MSG_ERROR([libjpeg not found, please install it])],
              [${EXTRA_INCS} ${EXTRA_LIBS}])
 AC_SUBST(JPEGLIB)
-
-dnl lmdb
-AC_CHECK_LIB(lmdb, mdb_version, [LMDBLIB="-llmdb"],
-             [AC_MSG_ERROR([liblmdb not found, please install it])],
-             [${EXTRA_INCS} ${EXTRA_LIBS}])
-AC_SUBST(LMDBLIB)
 
 dnl Setup XTOOLLIB - we do it in this specific order to avoid ordering
 dnl issues
@@ -674,18 +664,6 @@ fi
 
 AM_CONDITIONAL([HAS_PAM_LIBRARY], [test "x$ac_cv_lib_pam_pam_start" = "xyes" || test "x$PAM_LIBRARY_CHOICE" = "xswift"])
 
-dnl figure out utempter support
-
-AC_CHECK_LIB(utempter, utempter_add_record,
-             [SOURCE_CPP_DEFINES="${SOURCE_CPP_DEFINES} -DHAS_UTEMPTER_LIBRARY"])
-
-AM_CONDITIONAL([HAS_UTEMPTER_LIBRARY], [test "x$ac_cv_lib_utempter_utempter_add_record" = "xyes"])
-
-dnl Figure out TCL
-
-SC_PATH_TCLCONFIG
-SC_LOAD_TCLCONFIG
-
 dnl check MISSING_PROGS - error out here if there's stuff in it.
 
 if test -n "$MISSING_PROGS"; then
@@ -714,33 +692,7 @@ lib/Makefile
 
 lib/DtXinerama/Makefile
 
-lib/tt/Makefile
-lib/tt/mini_isam/Makefile
-lib/tt/slib/Makefile
-lib/tt/lib/Makefile
-lib/tt/lib/api/Makefile
-lib/tt/lib/api/dnd/Makefile
-lib/tt/lib/api/c/Makefile
-lib/tt/lib/tttk/Makefile
-lib/tt/lib/db/Makefile
-lib/tt/lib/mp/Makefile
-lib/tt/lib/util/Makefile
-lib/tt/bin/Makefile
-lib/tt/bin/shell/Makefile
-lib/tt/bin/ttauth/Makefile
-lib/tt/bin/scripts/Makefile
-lib/tt/bin/scripts/ttce2xdr
-lib/tt/bin/tttar/Makefile
-lib/tt/bin/tt_type_comp/Makefile
-lib/tt/bin/tttrace/Makefile
-lib/tt/bin/dbck/Makefile
-lib/tt/bin/ttdbserverd/Makefile
-lib/tt/bin/ttsession/Makefile
-
 lib/DtSvc/Makefile
-
-lib/DtSearch/Makefile
-lib/DtSearch/raima/Makefile
 
 lib/DtWidget/Makefile
 
@@ -749,69 +701,13 @@ lib/DtHelp/il/Makefile
 
 lib/DtPrint/Makefile
 
-lib/DtTerm/Term/Makefile
-lib/DtTerm/Makefile
-lib/DtTerm/TermView/Makefile
-lib/DtTerm/util/Makefile
-lib/DtTerm/TermPrim/Makefile
-
-lib/DtMrm/Makefile
-
 lib/csa/Makefile
-
-lib/DtMmdb/Makefile
-lib/DtMmdb/HardCopy/Makefile
-lib/DtMmdb/StyleSheet/Makefile
-lib/DtMmdb/api/Makefile
-lib/DtMmdb/btree/Makefile
-lib/DtMmdb/compression/Makefile
-lib/DtMmdb/diskhash/Makefile
-lib/DtMmdb/dstr/Makefile
-lib/DtMmdb/dti_cc/Makefile
-lib/DtMmdb/dti_excs/Makefile
-lib/DtMmdb/dynhash/Makefile
-lib/DtMmdb/hmphf/Makefile
-lib/DtMmdb/index/Makefile
-lib/DtMmdb/mgrs/Makefile
-lib/DtMmdb/misc/Makefile
-lib/DtMmdb/object/Makefile
-lib/DtMmdb/oliasdb/Makefile
-lib/DtMmdb/schema/Makefile
-lib/DtMmdb/storage/Makefile
-lib/DtMmdb/utility/Makefile
 
 programs/Makefile
 
 programs/palettes/Makefile
 
 programs/icons/Makefile
-
-
-programs/dthelp/Makefile
-programs/dthelp/dthelpview/Makefile
-programs/dthelp/dthelpgen/Makefile
-programs/dthelp/dthelpprint/Makefile
-programs/dthelp/parser/Makefile
-programs/dthelp/parser/pass1/Makefile
-programs/dthelp/parser/pass1/util/Makefile
-programs/dthelp/parser/pass1/build/Makefile
-programs/dthelp/parser/pass1/eltdef/Makefile
-programs/dthelp/parser/pass1/helptag/Makefile
-programs/dthelp/parser/pass1/parser/Makefile
-programs/dthelp/parser/canon1/Makefile
-programs/dthelp/parser/canon1/util/Makefile
-programs/dthelp/parser/canon1/build/Makefile
-programs/dthelp/parser/canon1/eltdef/Makefile
-programs/dthelp/parser/canon1/helptag/Makefile
-programs/dthelp/parser/canon1/parser/Makefile
-programs/dthelp/parser/pass2/Makefile
-programs/dthelp/parser/pass2/util/Makefile
-programs/dthelp/parser/pass2/build/Makefile
-programs/dthelp/parser/pass2/eltdef/Makefile
-programs/dthelp/parser/pass2/htag2/Makefile
-programs/dthelp/parser/pass2/parser/Makefile
-programs/dthelp/parser/helptag/Makefile
-
 
 programs/dtpad/Makefile
 
@@ -834,19 +730,13 @@ programs/dtexec/Makefile
 
 programs/dtdbcache/Makefile
 
-
 programs/dtterm/Makefile
 
 programs/dtcalc/Makefile
 
 programs/dtaction/Makefile
 
-programs/dtspcd/Makefile
-
 programs/dtscreen/Makefile
-
-programs/dtksh/Makefile
-programs/dtksh/examples/Makefile
 
 programs/dtcm/Makefile
 programs/dtcm/libDtCmP/Makefile
@@ -857,15 +747,6 @@ programs/dtsearchpath/Makefile
 programs/dtsearchpath/libCliSrv/Makefile
 programs/dtsearchpath/dtsp/Makefile
 programs/dtsearchpath/dtappg/Makefile
-
-programs/dtappbuilder/Makefile
-programs/dtappbuilder/src/Makefile
-programs/dtappbuilder/src/libAButil/Makefile
-programs/dtappbuilder/src/libABobj/Makefile
-programs/dtappbuilder/src/libABobjXm/Makefile
-programs/dtappbuilder/src/libABil/Makefile
-programs/dtappbuilder/src/abmf/Makefile
-programs/dtappbuilder/src/ab/Makefile
 
 programs/dtappintegrate/Makefile
 
@@ -882,47 +763,11 @@ programs/fontaliases/Makefile
 
 programs/dtdspmsg/Makefile
 
-programs/ttsnoop/Makefile
-
 programs/dtimsstart/Makefile
 
 programs/dtpdm/Makefile
 
-programs/dtsr/Makefile
-
 programs/dtpdmd/Makefile
-
-programs/dtinfo/Makefile
-programs/dtinfo/tools/Makefile
-programs/dtinfo/tools/misc/Makefile
-programs/dtinfo/clients/Makefile
-programs/dtinfo/clients/dtinfo_start/Makefile
-
-programs/dtinfo/dtinfo/Makefile
-programs/dtinfo/dtinfo/wwl/Makefile
-programs/dtinfo/dtinfo/wwl/src/Makefile
-programs/dtinfo/dtinfo/src/Makefile
-programs/dtinfo/dtinfo/src/Widgets/Makefile
-programs/dtinfo/dtinfo/src/Support/Makefile
-programs/dtinfo/dtinfo/src/UAS/Makefile
-programs/dtinfo/dtinfo/src/UAS/Base/Makefile
-programs/dtinfo/dtinfo/src/UAS/MMDB/Makefile
-programs/dtinfo/dtinfo/src/UAS/DtSR/Makefile
-programs/dtinfo/dtinfo/src/Basic/Makefile
-programs/dtinfo/dtinfo/src/OliasSearch/Makefile
-programs/dtinfo/dtinfo/src/Marks/Makefile
-programs/dtinfo/dtinfo/src/Graphics/Makefile
-programs/dtinfo/dtinfo/src/Preferences/Makefile
-programs/dtinfo/dtinfo/src/Managers/Makefile
-programs/dtinfo/dtinfo/src/Other/Makefile
-programs/dtinfo/dtinfo/src/Query/Makefile
-programs/dtinfo/dtinfo/src/Agents/Makefile
-programs/dtinfo/dtinfo/src/OnlineRender/Makefile
-programs/dtinfo/dtinfo/src/Messages/Makefile
-programs/dtinfo/dtinfo/src/cgm/Makefile
-programs/dtinfo/dtinfo/install/Makefile
-programs/dtinfo/dtinfo/install/lib/Makefile
-programs/dtinfo/dtinfo/install/lib/bitmaps/Makefile
 
 programs/types/Makefile
 
@@ -932,26 +777,6 @@ programs/util/Makefile
 programs/util/dttypes/Makefile
 
 programs/dtopen/Makefile
-
-programs/dtdocbook/Makefile
-programs/dtdocbook/dtdocbook2man
-programs/dtdocbook/dtdocbook2sdl
-programs/dtdocbook/doc_utils/Makefile
-programs/dtdocbook/dtsr/Makefile
-programs/dtdocbook/infolib/Makefile
-programs/dtdocbook/instant/Makefile
-programs/dtdocbook/locales/Makefile
-programs/dtdocbook/locales/de_DE.UTF-8/Makefile
-programs/dtdocbook/locales/el_GR.UTF-8/Makefile
-programs/dtdocbook/locales/en_US.UTF-8/Makefile
-programs/dtdocbook/locales/es_ES.UTF-8/Makefile
-programs/dtdocbook/locales/fr_FR.UTF-8/Makefile
-programs/dtdocbook/locales/it_IT.UTF-8/Makefile
-programs/dtdocbook/locales/ja_JP.UTF-8/Makefile
-programs/dtdocbook/sgml/Makefile
-programs/dtdocbook/spec/Makefile
-programs/dtdocbook/tcl/Makefile
-programs/dtdocbook/tpt/Makefile
 
 programs/localized/Makefile
 programs/localized/util/Makefile
@@ -1057,7 +882,6 @@ include/Makefile
 copyright
 doc/common/help/HELPEnt.sgm
 include/Dt/Dt.h
-lib/tt/bin/ttauth/ttauth.man
 
 contrib/desktopentry/cde.desktop
 contrib/rc/systemd/dtlogin.service

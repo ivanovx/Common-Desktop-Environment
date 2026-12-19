@@ -1,0 +1,103 @@
+# Georgian translations for extra package.
+# Copyright (C) 2021 THE extra'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the extra package.
+# Automatically generated, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: extra\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-22 01:29+0000\n"
+"PO-Revision-Date: 2024-08-16 23:16+0000\n"
+"Last-Translator: NorwayFun <temuri.doghonadze@gmail.com>\n"
+"Language-Team: Georgian <https://l10n.elementary.io/projects/desktop/icons-"
+"extra/ka/>\n"
+"Language: ka\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 5.6.2\n"
+
+#: data/icons.metainfo.xml.in:10
+msgid "elementary Icons"
+msgstr "elementary-ის ხატულები"
+
+#: data/icons.metainfo.xml.in:11
+msgid "Named, vector icons for elementary OS"
+msgstr ""
+
+#: data/icons.metainfo.xml.in:14
+msgid ""
+"An original set of vector icons designed specifically for elementary OS and "
+"its desktop environment: Pantheon."
+msgstr ""
+
+#: data/icons.metainfo.xml.in:26
+msgid "elementary, Inc."
+msgstr "elementary, Inc."
+
+#~ msgid "Additions:"
+#~ msgstr "დამატებები:"
+
+#~ msgid "Updated families:"
+#~ msgstr "განახლებული ოჯახები:"
+
+#~ msgid "Removals:"
+#~ msgstr "წაიშლება:"
+
+#, fuzzy
+#~| msgid "\"preferences-system-windows\""
+#~ msgid "`preferences-system-parental-controls`"
+#~ msgstr "\"preferences-system-windows\""
+
+#~ msgid "\"panel-left/right\""
+#~ msgstr "\"panel-left/right\""
+
+#~ msgid "\"internet-web-browser\""
+#~ msgstr "\"internet-web-browser\""
+
+#~ msgid "\"system-os-install\""
+#~ msgstr "\"system-os-install\""
+
+#~ msgid "\"preferences-desktop-accessibility-pointing\""
+#~ msgstr "\"preferences-desktop-accessibility-pointing\""
+
+#~ msgid "\"preferences-desktop-accessibility-zoom\""
+#~ msgstr "\"preferences-desktop-accessibility-zoom\""
+
+#~ msgid "\"preferences-color\""
+#~ msgstr "\"preferences-color\""
+
+#~ msgid "\"preferences-system-windows\""
+#~ msgstr "\"preferences-system-windows\""
+
+#~ msgid "\"applications-education\""
+#~ msgstr "\"applications-education\""
+
+#~ msgid "\"applications-interfacedesign\""
+#~ msgstr "\"applications-interfacedesign\""
+
+#~ msgid "\"applications-photography\""
+#~ msgstr "\"applications-photography\""
+
+#~ msgid "\"view-list-compact\""
+#~ msgstr "\"view-list-compact\""
+
+#~ msgid "\"computer-fail\""
+#~ msgstr "\"computer-fail\""
+
+#~ msgid "\"preferences-desktop-theme\""
+#~ msgstr "\"preferences-desktop-theme\""
+
+#~ msgid "\"application-x-sharedlib\""
+#~ msgstr "\"application-x-sharedlib\""
+
+#~ msgid "\"process-paused\""
+#~ msgstr "\"process-paused\""
+
+#~ msgid "\"office-address-book\""
+#~ msgstr "\"office-address-book\""
+
+#~ msgid "Other Changes:"
+#~ msgstr "სხვა ცვლილებები:"

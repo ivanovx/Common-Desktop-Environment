@@ -1,0 +1,52 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg6'
+        width="24"
+        height="24">
+  <path
+          id='path3916-2-6'
+          opacity='0.8'
+          fill='url(#gpa:warning) #f9c440'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          d='M 14 6 C 13.7385 6, 13.502 6.10053, 13.3242 6.26367 L 10 9 L 8.94727 9 L 15 15.0547 L 15 7 C 15 6.446, 14.554 6, 14 6 Z M 7.39062 9.20703 C 7.15295 9.38953, 7 9.67585, 7 10 L 7 14 C 7 14.554, 7.446 15, 8 15 L 10 15 L 13.3457 17.7539 C 13.352 17.7594, 13.3569 17.7662, 13.3633 17.7715 L 13.3867 17.7891 C 13.5559 17.9205, 13.7682 18, 14 18 C 14.554 18, 15 17.554, 15 17 L 15 16.8164 L 7.39062 9.20703 Z'
+          class="warning">
+  </path>
+  <rect
+          id='rect2480-1-6'
+          transform='rotate(-45, 0, 0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='0.992001'
+          stroke-linecap='square'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          x='-0.16606'
+          y='7.52396'
+          width='1.248'
+          height='19.8'
+          rx='0.5'
+          ry='0.5'
+          class="foreground">
+  </rect>
+</svg>

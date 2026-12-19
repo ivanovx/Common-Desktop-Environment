@@ -1,0 +1,50 @@
+# Chinese translations for extra package.
+# Copyright (C) 2021 THE extra'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the extra package.
+# Automatically generated, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: extra\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-22 01:29+0000\n"
+"PO-Revision-Date: 2025-08-03 09:55+0000\n"
+"Last-Translator: JieXu <xujie0739@qq.com>\n"
+"Language-Team: Chinese (Simplified Han script) <https://"
+"l10n.elementaryos.org/projects/desktop/icons-extra/zh_Hans/>\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 5.11.4\n"
+
+#: data/icons.metainfo.xml.in:10
+msgid "elementary Icons"
+msgstr "elementary 图标"
+
+#: data/icons.metainfo.xml.in:11
+msgid "Named, vector icons for elementary OS"
+msgstr "elementary OS 的命名矢量图标"
+
+#: data/icons.metainfo.xml.in:14
+msgid ""
+"An original set of vector icons designed specifically for elementary OS and "
+"its desktop environment: Pantheon."
+msgstr "专为 elementary OS 与其桌面环境 Pantheon 设计的原创矢量图标。"
+
+#: data/icons.metainfo.xml.in:26
+msgid "elementary, Inc."
+msgstr "elementary, Inc."
+
+#~ msgid "Additions:"
+#~ msgstr "新增项目："
+
+#~ msgid "Removals:"
+#~ msgstr "移除："
+
+#~ msgid "\"mail-archive\" and \"mail-move\""
+#~ msgstr "\"mail-archive\" 和 \"mail-move\""
+
+#~ msgid "\"media-record\" has an updated palette"
+#~ msgstr "更新 \"media-record\" 的配色"

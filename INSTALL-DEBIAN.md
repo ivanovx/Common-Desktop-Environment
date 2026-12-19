@@ -14,14 +14,14 @@
 sudo apt update
 sudo apt install -y \
   build-essential g++ git autoconf automake libtool pkg-config \
-  ksh m4 ncompress patch bison flex opensp perl tcl-dev \
+  ksh m4 ncompress patch bison flex opensp perl \
   locales-all x11proto-fonts-dev \
   binutils-gold libcurl4-openssl-dev libedit-dev libicu-dev \
   libncurses-dev libpython3-dev libsqlite3-dev libxml2-dev uuid-dev tzdata \
   libx11-dev libxt-dev libxmu-dev libxft-dev libxinerama-dev \
   libxpm-dev libxrender-dev libxaw7-dev libxss-dev libtirpc-dev \
   libmotif-dev libjpeg62-turbo-dev libfreetype6-dev libssl-dev \
-  liblmdb-dev libcrypt-dev libpam0g-dev libice-dev libsm-dev \
+  libcrypt-dev libpam0g-dev libice-dev libsm-dev \
   libcairo2-dev librsvg2-dev libpango1.0-dev \
   xserver-xorg xinit x11-xserver-utils xbitmaps \
   xfonts-base xfonts-100dpi xfonts-75dpi \

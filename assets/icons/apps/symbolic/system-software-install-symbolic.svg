@@ -1,0 +1,57 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg4434'
+        width='16'
+        height='16'>
+  <defs
+          id='defs4436'>
+    <linearGradient
+            id='linearGradient41'>
+      <stop
+              offset='0'
+              stop-color='rgb(237,83,83)'
+              stop-opacity='1'>
+      </stop>
+      <stop
+              offset='1'
+              stop-color='rgb(198,38,46)'
+              stop-opacity='1'>
+      </stop>
+    </linearGradient>
+    <linearGradient
+            id='linearGradient42'
+            href='#linearGradient41'
+            gradientUnits='userSpaceOnUse'
+            x1='68'
+            y1='25.8416'
+            x2='68'
+            y2='118.5'>
+    </linearGradient>
+  </defs>
+  <path
+          id='rect4'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke-width='1'
+          stroke-linecap='round'
+          stroke-linejoin='round'
+          d='M 3.13086 2 C 2.51311 2, 2 2.51311, 2 3.13086 L 2 6.5 A 0.5 0.5 0 0 0 2.5 7 A 0.5 0.5 0 0 0 3 6.5 L 3 3.13086 C 3 3.04936, 3.04936 3, 3.13086 3 L 5 3 L 5 5 L 7 5 L 7 3 L 8.86914 3 C 8.95063 3, 9 3.04936, 9 3.13086 L 9 6.5 A 0.5 0.5 0 0 0 9.5 7 A 0.5 0.5 0 0 0 10 6.5 L 10 3.13086 C 10 2.51311, 9.48689 2, 8.86914 2 Z'
+          class="foreground">
+  </path>
+  <path
+          id='rect3'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linejoin='round'
+          stroke-dasharray='none'
+          d='M 9 5 L 9 8 L 2 8 C 1.38516 8, 1 8.33443, 1 9 L 1 11 C 1 11.6745, 1.41432 12, 2 12 L 2 13 L 3 13 C 3 14.0986, 3.90136 15, 5 15 C 6.09864 15, 7 14.0986, 7 13 L 9 13 C 9 14.0986, 9.90136 15, 11 15 C 11.7352 15, 12.381 14.5963, 12.7285 14 L 13.834 14 C 14.4922 14, 15 13.376, 15 12.7383 L 15 10 L 12 10 L 12 6 L 14.9707 6 C 14.8554 5.46401, 14.401 5, 13.834 5 Z M 5 12 C 5.55821 12, 6 12.4418, 6 13 C 6 13.5582, 5.55821 14, 5 14 C 4.44179 14, 4 13.5582, 4 13 C 4 12.4418, 4.44179 12, 5 12 Z M 11 12 C 11.5582 12, 12 12.4418, 12 13 C 12 13.5582, 11.5582 14, 11 14 C 10.4418 14, 10 13.5582, 10 13 C 10 12.4418, 10.4418 12, 11 12 Z'
+          class="foreground">
+  </path>
+</svg>

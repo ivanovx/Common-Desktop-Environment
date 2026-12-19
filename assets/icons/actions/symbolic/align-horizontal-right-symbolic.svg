@@ -1,0 +1,42 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1328'
+        width='16'
+        height='16'
+        viewBox='0 0 4.23333 4.23333'>
+  <path
+          id='rect1181-5'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='0.264583'
+          stroke-linecap='butt'
+          stroke-linejoin='round'
+          stroke-miterlimit='3'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          paint-order='normal'
+          d='M 3.96875 0 L 3.96875 4.23333 L 3.43958 4.23333 L 3.43958 3.70417 L 0.661458 3.70417 C 0.588168 3.70417, 0.529167 3.64517, 0.529167 3.57188 L 0.529167 2.51354 C 0.529167 2.44024, 0.588169 2.38125, 0.661458 2.38125 L 3.43958 2.38125 L 3.43958 2.11667 L 1.45521 2.11667 C 1.38192 2.11667, 1.32292 2.05766, 1.32292 1.98438 L 1.32292 0.926042 C 1.32292 0.852742, 1.38192 0.79375, 1.45521 0.79375 L 3.43958 0.79375 L 3.43958 0 Z M 3.43958 1.05833 L 1.5875 1.05833 L 1.5875 1.85208 L 3.43958 1.85208 Z M 3.43958 2.64583 L 0.79375 2.64583 L 0.79375 3.43958 L 3.43958 3.43958 Z'
+          class="foreground">
+  </path>
+  <path
+          id='path41-2-3-6-5-4'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='0.1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-width='0.264583'
+          stroke-linejoin='round'
+          stroke-miterlimit='3'
+          d='M 3.70417 1.05833 L 3.70417 1.85208 L 1.5875 1.85208 L 1.5875 1.05833 Z M 3.70417 2.64583 L 3.70417 3.43958 L 0.79375 3.43958 L 0.79375 2.64583 Z'
+          class="foreground">
+  </path>
+</svg>

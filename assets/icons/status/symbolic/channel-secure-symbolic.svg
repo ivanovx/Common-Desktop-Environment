@@ -1,0 +1,41 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg6'
+        width='16'
+        height='16'>
+  <path
+          id='rect986-3'
+          opacity='1'
+          fill='url(#gpa:success) #68b723'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='0.992'
+          stroke-linecap='square'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          d='M 8 1.00391 A 4 4 0 0 0 4 5.00391 L 4 7.00391 L 3 7.00391 L 3 8.50586 L 3 11.0039 L 3 12.5039 C 3 13.3349, 3.669 14.0039, 4.5 14.0039 L 11.5 14.0039 C 12.331 14.0039, 13 13.3349, 13 12.5039 L 13 11.0039 L 13 8.50586 L 13 7.00391 L 12 7.00391 L 12 5.00391 A 4 4 0 0 0 8 1.00391 Z M 8 2.00391 A 3 3 0 0 1 11 5.00391 L 11 7.00391 L 10 7.00391 L 10 5.00391 A 2 2 0 0 0 8 3.00391 A 2 2 0 0 0 6 5.00391 L 6 7.00391 L 5 7.00391 L 5 5.00391 A 3 3 0 0 1 8 2.00391 Z M 8 4.00391 A 1 1 0 0 1 9 5.00391 L 9 7.00391 L 7 7.00391 L 7 5.00391 A 1 1 0 0 1 8 4.00391 Z M 4 8.00391 L 12 8.00391 L 12 9.75391 L 12 11.0039 L 12 12.2539 C 12 12.6694, 11.6655 13.0039, 11.25 13.0039 L 4.75 13.0039 C 4.3345 13.0039, 4 12.6694, 4 12.2539 L 4 11.0039 L 4 9.75391 L 4 8.00391 Z'
+          class="success">
+  </path>
+  <path
+          id='rect871-6-6'
+          opacity='0.5'
+          fill='url(#gpa:success) #68b723'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='0.992'
+          stroke-linecap='square'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          d='M 4 8.00391 L 4 9.75391 L 4 11.0039 L 4 12.2539 C 4 12.6694, 4.3345 13.0039, 4.75 13.0039 L 11.25 13.0039 C 11.6655 13.0039, 12 12.6694, 12 12.2539 L 12 11.0039 L 12 9.75391 L 12 8.00391 L 4 8.00391 Z'
+          class="success">
+  </path>
+</svg>

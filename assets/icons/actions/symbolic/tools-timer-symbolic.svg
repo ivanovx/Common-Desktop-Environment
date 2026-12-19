@@ -1,0 +1,37 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg7384'
+        width='16'
+        height='16'>
+  <path
+          id='path35'
+          display='inline'
+          visibility='visible'
+          opacity='1'
+          color='rgb(0,0,0)'
+          color-interpolation='sRGB'
+          clip-rule='nonzero'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          shape-rendering='auto'
+          text-rendering='auto'
+          image-rendering='auto'
+          overflow='visible'
+          d='M 7 2 L 7 5 L 8 5 L 8 3 C 11.3137 3, 14 5.68629, 14 9 C 14 12.3137, 11.3137 15, 8 15 C 4.68629 15, 2 12.3137, 2 9 C 2.00244 7.65115, 2.45931 6.34246, 3.29688 5.28516 L 2.42383 4.7793 C 1.5023 5.99363, 1.00237 7.47559, 1 9 C 1 12.866, 4.13401 16, 8 16 C 11.866 16, 15 12.866, 15 9 C 15 5.13401, 11.866 2, 8 2 L 7 2 Z M 4.19531 6 L 7.20508 9.60547 C 7.39399 9.85379, 7.68799 9.9997, 8 10 C 8.55228 10, 9 9.55228, 9 9 C 8.99931 8.62033, 8.78368 8.2738, 8.44336 8.10547 C 7.04592 7.40307, 4.19531 6, 4.19531 6 Z'
+          class="foreground"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+</svg>

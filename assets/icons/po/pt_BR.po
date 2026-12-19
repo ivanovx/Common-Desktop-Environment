@@ -1,0 +1,279 @@
+# Portuguese translations for extra package.
+# Copyright (C) 2021 THE extra'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the extra package.
+# Automatically generated, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: extra\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-22 01:29+0000\n"
+"PO-Revision-Date: 2024-08-16 23:16+0000\n"
+"Last-Translator: José Rafael <jrafaeldesantana@gmail.com>\n"
+"Language-Team: Portuguese (Brazil) <https://l10n.elementary.io/projects/"
+"desktop/icons-extra/pt_BR/>\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n > 1;\n"
+"X-Generator: Weblate 5.6.2\n"
+
+#: data/icons.metainfo.xml.in:10
+msgid "elementary Icons"
+msgstr "Ícones do elementary"
+
+#: data/icons.metainfo.xml.in:11
+msgid "Named, vector icons for elementary OS"
+msgstr "Ícones vetoriais com nome para o elementary OS"
+
+#: data/icons.metainfo.xml.in:14
+msgid ""
+"An original set of vector icons designed specifically for elementary OS and "
+"its desktop environment: Pantheon."
+msgstr ""
+"Um conjunto de ícones vetoriais originais desenhados especificamente para o "
+"elementary OS e seu ambiente de trabalho: Pantheon."
+
+#: data/icons.metainfo.xml.in:26
+msgid "elementary, Inc."
+msgstr "elementary, Inc."
+
+#~ msgid "Additions:"
+#~ msgstr "Adições:"
+
+#~ msgid "Updated families:"
+#~ msgstr "Famílias atualizadas:"
+
+#~ msgid "Removals:"
+#~ msgstr "Remoções:"
+
+#, fuzzy
+#~| msgid "\"preferences-system-windows\""
+#~ msgid "`preferences-system-parental-controls`"
+#~ msgstr "\"preferences-system-windows\""
+
+#, fuzzy
+#~| msgid "Update the border radius of several tile-shaped icons"
+#~ msgid "Update the border radius of `preferences-desktop-locale`"
+#~ msgstr "Atualiza o raio da borda dos ícones com formato de tile"
+
+#~ msgid ""
+#~ "non-fd.o \"bluetooth-*\", \"microphone-sensitivity-*\", and \"night-"
+#~ "light\" symbolic panel icons"
+#~ msgstr ""
+#~ "non-fd.o \"bluetooth-*\", \"microphone-sensitivity-*\", e \"night-light\" "
+#~ "ícones simbólicos do painel"
+
+#~ msgid "\"mail-archive\" and \"mail-move\""
+#~ msgstr "\"mail-archive\" e \"mail-move\""
+
+#~ msgid "\"insert-image-symbolic\" is now more detailed"
+#~ msgstr "\"insert-image-symbolic\" agora está mais detalhada"
+
+#~ msgid "\"media-record\" has an updated palette"
+#~ msgstr "\"media-record\" teve sua paleta atualizada"
+
+#~ msgid ""
+#~ "\"document-page-setup\", \"edit-copy\", \"edit-cut\", \"media-optical\", "
+#~ "\"open-menu\", \"system-run\" look better on dark backgrounds"
+#~ msgstr ""
+#~ "\"document-page-setup\", \"edit-copy\", \"edit-cut\", \"media-optical\", "
+#~ "\"open-menu\", \"system-run\" estão melhores em fundos mais escuros"
+
+#~ msgid ""
+#~ "Improved arrow shape for \"browser-download\", \"document-send\", "
+#~ "\"document-import/export\", \"object-merge\", \"object-rotate\", \"pane-"
+#~ "hide/show\", and \"view-refresh\""
+#~ msgstr ""
+#~ "Melhoria no formato da seta para \"browser-download\", \"document-send\", "
+#~ "\"document-import/export\", \"object-merge\", \"object-rotate\", \"pane-"
+#~ "hide/show\" e \"view-refresh\""
+
+#~ msgid "\"list-drag-handle-symbolic\" as used in draggable list box rows"
+#~ msgstr ""
+#~ "\"list-drag-handle-symbolic\" é utilizado nas linhas das list box "
+#~ "arrastáveis"
+
+#~ msgid ""
+#~ "\"selection-mode-symbolic\" as used in apps which have a button to switch "
+#~ "a list into a selection mode"
+#~ msgstr ""
+#~ "\"selection-mode-symbolic\" é utilizado em aplicações que tem um botão "
+#~ "para alternar uma lista para modo de seleção"
+
+#~ msgid "\"adw-expander-arrow-symbolic\" as used in Adw.PreferencesWindow"
+#~ msgstr ""
+#~ "\"adw-expander-arrow-symbolic\" é utilizado em Adw.PreferencesWindow"
+
+#~ msgid "\"adw-external-link-symbolic\" as used in Adw.AboutWindow"
+#~ msgstr "\"adw-external-link-symbolic\" é utilizado em Adw.AboutWindow"
+
+#~ msgid "\"adw-tab-*\" icons as used with Adw.Tabbar"
+#~ msgstr "Os ícones \"adw-tab-*\" são utilizados no Adw.TabBar"
+
+#~ msgid ""
+#~ "\"network-*\" status icons which are not in the FreeDesktop icon name "
+#~ "specification"
+#~ msgstr ""
+#~ "\"network-*\" ícones de status que não estão na especificação de nome de "
+#~ "ícone do FreeDesktop"
+
+#~ msgid ""
+#~ "Device icons which are not in the FreeDesktop icon name specification: "
+#~ "\"camera\", \"drive-cdrom\", \"media-cdrom\", \"music-player\", \"printer-"
+#~ "remote\", and \"system\""
+#~ msgstr ""
+#~ "Ícones de dispositivos que não estão na especificação de nome de ícone do "
+#~ "FreeDesktop: \"camera\", \"drive-cdrom\", \"media-cdrom\", \"music-"
+#~ "player\", \"printer-remote\" e \"system\""
+
+#~ msgid ""
+#~ "\"process-completed\" uses a new checkmark shape, has a 32px version, and "
+#~ "symlinks were added for \"emblem-default\""
+#~ msgstr ""
+#~ "\"process-completed\" utiliza um novo formato de check, tem uma versão "
+#~ "com 32px e links simbólicos foram adicionados para \"emblem-default\""
+
+#~ msgid "Updated corner radius of \"edit-clear\" and \"document-*-symbolic\""
+#~ msgstr ""
+#~ "Atualizado arredondamento das bordas do \"edit-clear\" e \"document-*-"
+#~ "symbolic\""
+
+#~ msgid "Updated \"preferences-desktop-display\" and added a 64px version"
+#~ msgstr ""
+#~ "Atualizado \"preferences-desktop-display\" e adicionado versão com 64px"
+
+#~ msgid "\"panel-left/right\""
+#~ msgstr "\"panel-left/right\""
+
+#~ msgid "Symlink to \"application-x-xpinstall\" for web extension files"
+#~ msgstr ""
+#~ "Link simbólico para \"application-x-xpinstall\" para arquivos com "
+#~ "extensões web"
+
+#~ msgid "\"internet-web-browser\""
+#~ msgstr "\"internet-web-browser\""
+
+#~ msgid "\"system-os-install\""
+#~ msgstr "\"system-os-install\""
+
+#~ msgid "\"preferences-desktop-accessibility-pointing\""
+#~ msgstr "\"preferences-desktop-accessibility-pointing\""
+
+#~ msgid "\"preferences-desktop-accessibility-zoom\""
+#~ msgstr "\"preferences-desktop-accessibility-zoom\""
+
+#~ msgid "\"preferences-color\""
+#~ msgstr "\"preferences-color\""
+
+#~ msgid "\"preferences-system-windows\""
+#~ msgstr "\"preferences-system-windows\""
+
+#~ msgid "\"applications-education\""
+#~ msgstr "\"applications-education\""
+
+#~ msgid "\"applications-interfacedesign\""
+#~ msgstr "\"applications-interfacedesign\""
+
+#~ msgid "\"applications-photography\""
+#~ msgstr "\"applications-photography\""
+
+#~ msgid "\"view-list-compact\""
+#~ msgstr "\"view-list-compact\""
+
+#~ msgid ""
+#~ "\"applications-development\" uses a purple tile and the same hammer glyph "
+#~ "as build system file types"
+#~ msgstr ""
+#~ "\"applications-development\" utiliza um tile roxo e o mesmo ícone de "
+#~ "martelo utilizado nos arquivos de build do sistema"
+
+#~ msgid "\"system-file-manager\" is blue and tile shaped"
+#~ msgstr "\"system-file-manager\" é azul e com formato de tile"
+
+#~ msgid "\"accessories-calculator\" redesigned as a tile shape"
+#~ msgstr "\"accessories-calculator\" foi redesenhado com o formato de tile"
+
+#~ msgid "Update the border radius of several tile-shaped icons"
+#~ msgstr "Atualiza o raio da borda dos ícones com formato de tile"
+
+#~ msgid "\"view-*\" symbolic icons"
+#~ msgstr "\"view-*\" ícones simbólicos"
+
+#~ msgid "\"computer-fail\""
+#~ msgstr "\"computer-fail\""
+
+#~ msgid "\"preferences-desktop-theme\""
+#~ msgstr "\"preferences-desktop-theme\""
+
+#~ msgid "\"application-x-sharedlib\""
+#~ msgstr "\"application-x-sharedlib\""
+
+#~ msgid "\"process-paused\""
+#~ msgstr "\"process-paused\""
+
+#~ msgid "\"office-address-book\""
+#~ msgstr "\"office-address-book\""
+
+#~ msgid "Flash file types"
+#~ msgstr "Tipos de arquivo Flash"
+
+#~ msgid "Clean up \"preferences-desktop-workspaces\""
+#~ msgstr "Limpeza do ícone \"preferences-desktop-workspaces\""
+
+#~ msgid "Update \"preferences-desktop\" to new tile shape"
+#~ msgstr "Atualizado \"preferences-desktop\" para o novo formato de tile"
+
+#~ msgid "Update \"image-missing\" to new tile shape"
+#~ msgstr "Atualizado \"image-missing\" para o novo formato de tile"
+
+#~ msgid "Update \"preferences-desktop-keyboard\" to new tile shape"
+#~ msgstr ""
+#~ "Atualizado \"preferences-desktop-keyboard\" com o novo formato de tile"
+
+#~ msgid "Update \"document-import\" and \"document-export\" to new tile shape"
+#~ msgstr ""
+#~ "Atualizado \"document-import\" e \"document-export\" com o novo formato "
+#~ "de tile"
+
+#~ msgid "Update many file types with new arrow shape"
+#~ msgstr "Atualizado alguns tipos de arquivo com o novo formato de seta"
+
+#~ msgid "\"application-default-icon\" is now brightly colored"
+#~ msgstr "\"application-default-icon\" agora é colorido"
+
+#~ msgid "\"media-stop\" is now a square"
+#~ msgstr "\"media-stop\" agora é um quadrado"
+
+#~ msgid "Round symbolic location status icons"
+#~ msgstr "Ícones simbólicos de status de localização"
+
+#~ msgid "Use an outlined shape for symbolic tag icons"
+#~ msgstr "Use um formato outlined para os ícones simbólicos de tag"
+
+#~ msgid "Use a rounded star for symbolic bookmark icons"
+#~ msgstr "Use uma estrela arredondada como ícone simbólico de marcação"
+
+#~ msgid "Redesign Night Light"
+#~ msgstr "Redesenho do ícone de luz noturna"
+
+#~ msgid "Use latest Flatpak branding"
+#~ msgstr "Use a marca mais recente do Flatpak"
+
+#~ msgid "Symbolic volume icons use a rounded shape and a slash when muted"
+#~ msgstr ""
+#~ "Os ícones de volume utilizam um formato arredondado e uma barra quando "
+#~ "está mutado"
+
+#~ msgid "Other Changes:"
+#~ msgstr "Outras alterações:"
+
+#~ msgid "Fix broken link for SVG file types"
+#~ msgstr "Correção do link quebrado para os arquivos do tipo SVG"
+
+#~ msgid "Fix missing links for PGP file types"
+#~ msgstr "Correção de links ausentes para os tipos de arquivo PGP"
+
+#~ msgid "Scale some icons to more sizes"
+#~ msgstr "Escala de alguns ícones para maiores tamanhos"

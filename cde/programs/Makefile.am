@@ -2,11 +2,10 @@ MAINTAINERCLEANFILES = Makefile.in
 
 SUBDIRS = icons dtpad dtfile dtwm dtlogin		\
         dtsession dthello dtstyle dtexec dtdbcache dtterm	\
-        dtcalc dtaction dtspcd dtscreen dtksh dtcm dtsearchpath		\
-        dtappbuilder palettes dtappintegrate dtprintegrate dtconfig	\
-        dtcreate dtprintinfo fontaliases dtdspmsg ttsnoop dtimsstart	\
-        dtpdm dtsr dtpdmd dtinfo types tttypes util dtopen localized	\
-        dthelp dtdocbook
+        dtcalc dtaction dtscreen dtcm dtsearchpath		\
+        palettes dtappintegrate dtprintegrate dtconfig	\
+        dtcreate dtprintinfo fontaliases dtdspmsg dtimsstart	\
+        dtpdm dtpdmd types tttypes util dtopen localized
 
 swift_wm_srcdir = $(abs_top_srcdir)/../libs/motif
 swift_programs_srcdir = $(abs_top_srcdir)/../programs

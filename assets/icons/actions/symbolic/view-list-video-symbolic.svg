@@ -1,0 +1,36 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <rect
+          id='rect1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='1.03101'
+          y='4'
+          width='9.969'
+          height='9'
+          rx='1'
+          ry='1'
+          class="foreground">
+  </rect>
+  <path
+          id='path1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 11 8.47 L 14.47 5 L 15 5 L 15 12 L 14.5 12 Z'
+          class="foreground">
+  </path>
+</svg>

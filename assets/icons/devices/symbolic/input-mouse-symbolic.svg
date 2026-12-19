@@ -1,0 +1,62 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          fill='none'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='url(#gpa:foreground) #555761'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='round'
+          stroke-miterlimit='4'
+          d='M 12.5 8.5 C 12.5 14.5, 11 15.5, 7.5 15.5 C 4 15.5, 2.5 14.5, 2.5 8.5 C 2.5 2.5, 4 1.5, 7.5 1.5 C 11 1.5, 12.5 2.5, 12.5 8.5 Z'
+          class='transparent-fill foreground-stroke'>
+  </path>
+  <rect
+          id='rect1'
+          fill='none'
+          stroke='url(#gpa:foreground) #555761'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='round'
+          stroke-miterlimit='4'
+          x='6.5'
+          y='4.5'
+          width='1.95252'
+          height='3'
+          rx='0.976259'
+          ry='0.976259'
+          class='transparent-fill foreground-stroke'>
+  </rect>
+  <path
+          id='path2'
+          fill='none'
+          stroke='url(#gpa:foreground) #555761'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='round'
+          stroke-miterlimit='4'
+          d='M 7.5 4.5 L 7.5 1.5'
+          class='transparent-fill foreground-stroke'>
+  </path>
+  <path
+          id='path3'
+          fill='none'
+          stroke='url(#gpa:foreground) #555761'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='round'
+          stroke-miterlimit='4'
+          d='M 7.5 7.49972 L 7.5 10'
+          class='transparent-fill foreground-stroke'>
+  </path>
+</svg>

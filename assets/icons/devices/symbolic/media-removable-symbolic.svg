@@ -1,0 +1,15 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          d='M 12 10 L 12 2 C 12 0, 10 0, 10 0 L 6 0 C 6 0, 4 0, 4 2 L 4 10 Z M 5 15 L 5 11 L 11 11 L 11 15 Z M 6 14 L 7 14 L 7 13 L 6 13 Z M 9 14 L 10 14 L 10 13 L 9 13 Z'
+          class='foreground foreground-fill'>
+  </path>
+</svg>

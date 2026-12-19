@@ -1,0 +1,607 @@
+# Japanese translations for extra package.
+# Copyright (C) 2021 THE extra'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the extra package.
+# Automatically generated, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: extra\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-22 01:29+0000\n"
+"PO-Revision-Date: 2026-08-20 22:39+0000\n"
+"Last-Translator: Ryo Nakano <ryonakaknock3@gmail.com>\n"
+"Language-Team: Japanese <https://l10n.elementaryos.org/projects/desktop/"
+"icons-extra/ja/>\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 2026.5\n"
+
+#: data/icons.metainfo.xml.in:10
+msgid "elementary Icons"
+msgstr "elementary アイコン"
+
+#: data/icons.metainfo.xml.in:11
+msgid "Named, vector icons for elementary OS"
+msgstr "elementary OS 用の名前付きベクターアイコン"
+
+#: data/icons.metainfo.xml.in:14
+msgid ""
+"An original set of vector icons designed specifically for elementary OS and "
+"its desktop environment: Pantheon."
+msgstr ""
+"elementary OS とそのデスクトップ環境 (Pantheon) 用にデザインされた、オリジナ"
+"ルのベクターアイコンのセットです。"
+
+#: data/icons.metainfo.xml.in:26
+msgid "elementary, Inc."
+msgstr "elementary, Inc."
+
+#~ msgid "Additions:"
+#~ msgstr "追加項目:"
+
+#~ msgid "Tool icons for Inkscape"
+#~ msgstr "Inkscape 用のツールアイコン"
+
+#~ msgid "16px `camera-photo`"
+#~ msgstr "16px 版 `camera-photo`"
+
+#~ msgid "48px, 64px, and 128px app icons"
+#~ msgstr "48px、64px、128px 版のアプリアイコン"
+
+#~ msgid "Updated families:"
+#~ msgstr "アップデートされたアイコン:"
+
+#~ msgid "Make `process-stop` and `process-completed` visually match"
+#~ msgstr "`process-stop` と `process-completed` が視覚的に一致するように修正"
+
+#~ msgid "Removals:"
+#~ msgstr "削除された項目:"
+
+#~ msgid "`office-calendar`"
+#~ msgstr "`office-calendar`"
+
+#~ msgid "`start-here`"
+#~ msgstr "`start-here`"
+
+#~ msgid "Add Adwaita as a fallback for icon names"
+#~ msgstr "アイコン名のフォールバックとして Adwaita を追加"
+
+#~ msgid ""
+#~ "16px `accessories-character-map`, `document-properties`, `preferences-"
+#~ "system`"
+#~ msgstr ""
+#~ "16px 版 `accessories-character-map`、`document-properties`、`preferences-"
+#~ "system`"
+
+#~ msgid "24px `list-add-symbolic`"
+#~ msgstr "24px 版 `list-add-symbolic`"
+
+#~ msgid "Add a scroll wheel to mouse"
+#~ msgstr "マウスアイコンにスクロールホイールを追加"
+
+#~ msgid "Use outline style for `applications-internet-symbolic`"
+#~ msgstr "`applications-internet-symbolic` をストロークのみのデザインに変更"
+
+#~ msgid "Differentiate keyboard device from keyboard preferences"
+#~ msgstr "キーボード設定とキーボードデバイスのアイコンを差別化"
+
+#~ msgid "Round find-location"
+#~ msgstr "find-location を角丸デザインに変更"
+
+#~ msgid "Remove visual artifact from 16px `edit-paste` icon"
+#~ msgstr "16px 版 `edit-paste` アイコンに含まれていたゴミを削除"
+
+#~ msgid "`view-filter`"
+#~ msgstr "`view-filter`"
+
+#~ msgid "`media-memory`"
+#~ msgstr "`media-memory`"
+
+#~ msgid "import and export actions at 16px"
+#~ msgstr "16px 版のインポート/エクスポートアクションアイコンを追加"
+
+#~ msgid "`mail-send-receive` now has a color version"
+#~ msgstr "`mail-send-receive` に色付き版を追加"
+
+#~ msgid ""
+#~ "`system-software-install` has a new icon, separate from the AppCenter "
+#~ "branding"
+#~ msgstr ""
+#~ "`system-software-install` のデザインを変更 (AppCenter のブランドアイコンと"
+#~ "の差別化のため)"
+
+#~ msgid "symlinks are now handled in the build system"
+#~ msgstr "シンボリックリンクをビルドシステム側で作成するように修正"
+
+#~ msgid "Fixed color, pagesizes, and grid alignment for all symbolic icons"
+#~ msgstr ""
+#~ "すべてのシンボリックアイコンの色・ページサイズ・グリッドへのアライメントを"
+#~ "修正"
+
+#~ msgid ""
+#~ "`text` and `text-vertical` cursors have new designs, matching the new "
+#~ "cursor style from 8.0.0"
+#~ msgstr ""
+#~ "`text` および `text-vertical` カーソルのデザインを変更 (バージョン 8.0.0 "
+#~ "以降の新しいカーソルスタイルに合わせた)"
+
+#~ msgid "Chat bubbles are now used for `user-*` status icons"
+#~ msgstr "`user-*` ステータス状態アイコンをチャット風デザインに変更"
+
+#~ msgid ""
+#~ "`preferences-desktop-locacle-symbolic` has been updated to be closer to "
+#~ "the color version"
+#~ msgstr ""
+#~ "`preferences-desktop-locacle-symbolic` をより色付き版に近いデザインに更新"
+
+#~ msgid ""
+#~ "The colors of the magnifying glass in print preview actions has been "
+#~ "unified with that of the find action"
+#~ msgstr ""
+#~ "印刷プレビューアクションアイコンに含まれる虫眼鏡の色を、検索アクションアイ"
+#~ "コンに含まれる虫眼鏡の色と統一"
+
+#~ msgid "`mail-message-new` has been made more uniform across its variations"
+#~ msgstr "`mail-message-new` のデザインをサイズ間で統一"
+
+#~ msgid "`save-as-symbolic` has a new design to differentiate from `save`"
+#~ msgstr "`save-as-symbolic` を `save` とは異なる新しいデザインに変更"
+
+#~ msgid ""
+#~ "session icons (`system-*`) have had minor updates to shape language and "
+#~ "color added"
+#~ msgstr ""
+#~ "セッションアイコン (`system-*`) のシェイプランゲージを微修正・色を追加"
+
+#~ msgid ""
+#~ "`preferences-desktop-wallpaper` is now a unique icon from `preferences-"
+#~ "desktop` and features a colorful paint roller design"
+#~ msgstr ""
+#~ "`preferences-desktop-wallpaper` を `preferences-desktop` から独立したアイ"
+#~ "コンに変更 (カラフルなペイントローラーのデザイン)"
+
+#~ msgid ""
+#~ "`accessories-screenshot-tool` and the symlink `applets-screenshooter` are "
+#~ "added to cover icons expected by the Portals backend"
+#~ msgstr ""
+#~ "“ポータル”のバックエンドが期待するアイコンを提供できるように、"
+#~ "`accessories-screenshot-tool` およびシンボリックリンク `applets-"
+#~ "screenshooter` を追加"
+
+#~ msgid "`usb-receiver` to cover peripheral receivers in FWUPD"
+#~ msgstr "fwupd で使用されるレシーバーに対応する `usb-receiver` を追加"
+
+#~ msgid "`system-log-out-symbolic`"
+#~ msgstr "`system-log-out-symbolic`"
+
+#~ msgid "`bug`"
+#~ msgstr "`bug`"
+
+#~ msgid "`preferences-system-parental-controls`"
+#~ msgstr "`preferences-system-parental-controls`"
+
+#~ msgid ""
+#~ "Cursors have been completely redrawn with a new base pointer shape, "
+#~ "colorful badges, and a new color wheel design for waiting states"
+#~ msgstr ""
+#~ "カーソルのデザインを描き直し (ベースとなるポインターの形状変更、右下のアク"
+#~ "ション表示を色付きに変更、待機状態のマウスカーソルを色付き輪っかのデザイン"
+#~ "に変更)"
+
+#~ msgid ""
+#~ "Use brighter colors for `edit-find` icons and add missing 16px `edit-find-"
+#~ "replace`"
+#~ msgstr ""
+#~ "`edit-find` アイコンにより明るい色を使うように修正し、16px 版 `edit-find-"
+#~ "replace` が漏れていたため追加"
+
+#~ msgid "Update the border radius of `preferences-desktop-locale`"
+#~ msgstr "`preferences-desktop-locale` における四隅の丸みを変更"
+
+#~ msgid "`window-*` icons use more rounded arrow shapes"
+#~ msgstr "`window-*` アイコンにより丸みを帯びた矢印を使うように修正"
+
+#~ msgid "`system-*-symbolic` icons are a more uniform size"
+#~ msgstr "`system-*-symbolic` が統一したサイズ感になるように調整"
+
+#~ msgid "halign checkmark on 32px `process-completed`"
+#~ msgstr ""
+#~ "32px 版 `process-completed` に含まれるチェックマークの水平方向の配置を調整"
+
+#~ msgid "redesign `preferences-system` with higher contrast and more detail"
+#~ msgstr ""
+#~ "`preferences-system` がより高コントラスト・より詳細になるようにデザインを"
+#~ "変更"
+
+#~ msgid "clean up 128 drive-harddisk"
+#~ msgstr "128px 版 `drive-harddisk` をクリーンアップ"
+
+#~ msgid "Fix grid alignment of several `document-*` icons"
+#~ msgstr "いくつかの `document-*` アイコンのグリッド配置を修正"
+
+#~ msgid "Use a bell for `preferences-system-notification`"
+#~ msgstr ""
+#~ "`preferences-system-notification` にベルのメタファーを使うように修正"
+
+#~ msgid ""
+#~ "non-fd.o \"bluetooth-*\", \"microphone-sensitivity-*\", and \"night-"
+#~ "light\" symbolic panel icons"
+#~ msgstr ""
+#~ "Freedesktop の仕様に定義されていない \"bluetooth-*\"、\"microphone-"
+#~ "sensitivity-*\"、\"night-light\" シンボリックパネルアイコン"
+
+#~ msgid "\"mail-archive\" and \"mail-move\""
+#~ msgstr "\"mail-archive\" と \"mail-move\""
+
+#~ msgid "\"insert-image-symbolic\" is now more detailed"
+#~ msgstr "\"insert-image-symbolic\" のディテールを改善"
+
+#~ msgid "\"media-record\" has an updated palette"
+#~ msgstr "\"media-record\" に新しいパレットカラーを使用するように修正"
+
+#~ msgid ""
+#~ "\"document-page-setup\", \"edit-copy\", \"edit-cut\", \"media-optical\", "
+#~ "\"open-menu\", \"system-run\" look better on dark backgrounds"
+#~ msgstr ""
+#~ "\"document-page-setup\"、\"edit-copy\"、\"edit-cut\"、\"media-optical\"、"
+#~ "\"open-menu\"、\"system-run\" の黒背景色上での視認性を改善"
+
+#~ msgid ""
+#~ "Improved arrow shape for \"browser-download\", \"document-send\", "
+#~ "\"document-import/export\", \"object-merge\", \"object-rotate\", \"pane-"
+#~ "hide/show\", and \"view-refresh\""
+#~ msgstr ""
+#~ "\"browser-download\"、\"document-send\"、\"document-import/export\"、"
+#~ "\"object-merge\"、\"object-rotate\"、\"pane-hide/show\"、\"view-refresh\" "
+#~ "で使われている矢印の形状を改善"
+
+#~ msgid "\"list-drag-handle-symbolic\" as used in draggable list box rows"
+#~ msgstr ""
+#~ "ドラッグ可能なリストボックスの行に対して使用される \"list-drag-handle-"
+#~ "symbolic\""
+
+#~ msgid ""
+#~ "\"selection-mode-symbolic\" as used in apps which have a button to switch "
+#~ "a list into a selection mode"
+#~ msgstr ""
+#~ "リストモードから選択モードへの切り替えボタンが存在するアプリで使用される "
+#~ "\"selection-mode-symbolic\""
+
+#~ msgid "\"adw-expander-arrow-symbolic\" as used in Adw.PreferencesWindow"
+#~ msgstr "Adw.PreferencesWindow で使用される \"adw-expander-arrow-symbolic\""
+
+#~ msgid "\"adw-external-link-symbolic\" as used in Adw.AboutWindow"
+#~ msgstr "Adw.AboutWindow で使用される \"adw-external-link-symbolic\""
+
+#~ msgid "\"adw-tab-*\" icons as used with Adw.Tabbar"
+#~ msgstr "Adw.Tabbar と一緒に使用される \"adw-tab-*\" アイコン"
+
+#~ msgid ""
+#~ "\"network-*\" status icons which are not in the FreeDesktop icon name "
+#~ "specification"
+#~ msgstr ""
+#~ "Freedesktop のアイコン名の仕様に定義されていない \"network-*\" ステータス"
+#~ "アイコン"
+
+#~ msgid ""
+#~ "Device icons which are not in the FreeDesktop icon name specification: "
+#~ "\"camera\", \"drive-cdrom\", \"media-cdrom\", \"music-player\", \"printer-"
+#~ "remote\", and \"system\""
+#~ msgstr ""
+#~ "Freedesktop のアイコン名の仕様に定義されていないデバイスアイコン: "
+#~ "\"camera\"、\"drive-cdrom\"、\"media-cdrom\"、\"music-player\"、\"printer-"
+#~ "remote\"、\"system\""
+
+#~ msgid ""
+#~ "\"process-completed\" uses a new checkmark shape, has a 32px version, and "
+#~ "symlinks were added for \"emblem-default\""
+#~ msgstr ""
+#~ "\"process-completed\" で使うチェックマークの形状を変更し、32px 版を追加。"
+#~ "また、\"emblem-default\" へのシンボリックリンクを追加"
+
+#~ msgid "Updated corner radius of \"edit-clear\" and \"document-*-symbolic\""
+#~ msgstr "\"edit-clear\" と \"document-*-symbolic\" の角丸の比率を更新"
+
+#~ msgid "Updated \"preferences-desktop-display\" and added a 64px version"
+#~ msgstr "\"preferences-desktop-display\" を更新し、64px 版を追加"
+
+#~ msgid "\"panel-left/right\""
+#~ msgstr "\"panel-left/right\""
+
+#~ msgid "Symlink to \"application-x-xpinstall\" for web extension files"
+#~ msgstr ""
+#~ "\"application-x-xpinstall\" へのシンボリックリンク (Web 拡張機能ファイル"
+#~ "用)"
+
+#~ msgid "\"internet-web-browser\""
+#~ msgstr "\"internet-web-browser\""
+
+#~ msgid "\"system-os-install\""
+#~ msgstr "\"system-os-install\""
+
+#~ msgid "\"preferences-desktop-accessibility-pointing\""
+#~ msgstr "\"preferences-desktop-accessibility-pointing\""
+
+#~ msgid "\"preferences-desktop-accessibility-zoom\""
+#~ msgstr "\"preferences-desktop-accessibility-zoom\""
+
+#~ msgid "\"preferences-color\""
+#~ msgstr "\"preferences-color\""
+
+#~ msgid "\"preferences-system-windows\""
+#~ msgstr "\"preferences-system-windows\""
+
+#~ msgid "\"applications-education\""
+#~ msgstr "\"applications-education\""
+
+#~ msgid "\"applications-interfacedesign\""
+#~ msgstr "\"applications-interfacedesign\""
+
+#~ msgid "\"applications-photography\""
+#~ msgstr "\"applications-photography\""
+
+#~ msgid "\"view-list-compact\""
+#~ msgstr "\"view-list-compact\""
+
+#~ msgid ""
+#~ "\"applications-development\" uses a purple tile and the same hammer glyph "
+#~ "as build system file types"
+#~ msgstr ""
+#~ "\"applications-development\" を紫色のタイル状に変更し、ビルドシステムの"
+#~ "ファイルタイプアイコン同様の金槌の絵に変更"
+
+#~ msgid "\"system-file-manager\" is blue and tile shaped"
+#~ msgstr "\"system-file-manager\" を青色のタイル状に変更"
+
+#~ msgid "\"accessories-calculator\" redesigned as a tile shape"
+#~ msgstr "\"accessories-calculator\" をタイル状にデザイン変更"
+
+#~ msgid "Update the border radius of several tile-shaped icons"
+#~ msgstr "複数のタイル状アイコンにおける四隅の丸みを変更"
+
+#~ msgid "\"view-*\" symbolic icons"
+#~ msgstr "\"view-*\" シンボリックアイコン"
+
+#~ msgid "\"computer-fail\""
+#~ msgstr "\"computer-fail\""
+
+#~ msgid "\"preferences-desktop-theme\""
+#~ msgstr "\"preferences-desktop-theme\""
+
+#~ msgid "\"application-x-sharedlib\""
+#~ msgstr "\"application-x-sharedlib\""
+
+#~ msgid "\"process-paused\""
+#~ msgstr "\"process-paused\""
+
+#~ msgid "\"office-address-book\""
+#~ msgstr "\"office-address-book\""
+
+#~ msgid "Flash file types"
+#~ msgstr "Adobe Flash のファイルタイプ"
+
+#~ msgid "Clean up \"preferences-desktop-workspaces\""
+#~ msgstr "\"preferences-desktop-workspaces\" をクリーンアップ"
+
+#~ msgid "Update \"preferences-desktop\" to new tile shape"
+#~ msgstr "\"preferences-desktop\" を新しいタイル状に更新"
+
+#~ msgid "Update \"image-missing\" to new tile shape"
+#~ msgstr "\"image-missing\" を新しいタイル状に更新"
+
+#~ msgid "Update \"preferences-desktop-keyboard\" to new tile shape"
+#~ msgstr "\"preferences-desktop-keyboard\" を新しいタイル状に更新"
+
+#~ msgid "Update \"document-import\" and \"document-export\" to new tile shape"
+#~ msgstr "\"document-import\" と \"document-export\" を新しいタイル状に更新"
+
+#~ msgid "Update many file types with new arrow shape"
+#~ msgstr "複数のファイルタイプアイコンを新しい矢印状に更新"
+
+#~ msgid "\"application-default-icon\" is now brightly colored"
+#~ msgstr "\"application-default-icon\" を明るい色調に変更"
+
+#~ msgid "\"media-stop\" is now a square"
+#~ msgstr "\"media-stop\" を正方形に変更"
+
+#~ msgid "Round symbolic location status icons"
+#~ msgstr "シンボリック版の位置情報使用状況アイコンを角丸に修正"
+
+#~ msgid "Use an outlined shape for symbolic tag icons"
+#~ msgstr "シンボリック版のタグアイコンを枠線のみの形状に変更"
+
+#~ msgid "Use a rounded star for symbolic bookmark icons"
+#~ msgstr "シンボリック版のブックマークアイコンを角丸の星に変更"
+
+#~ msgid "Redesign Night Light"
+#~ msgstr "夜間モードアイコンのデザインを変更"
+
+#~ msgid "Use latest Flatpak branding"
+#~ msgstr "Flatpak の最新のブランドマークを使用するように修正"
+
+#~ msgid "Symbolic volume icons use a rounded shape and a slash when muted"
+#~ msgstr ""
+#~ "シンボリック版音量アイコンを角丸に変更し、ミュート時にスラッシュを表示する"
+#~ "ように変更"
+
+#~ msgid "Other Changes:"
+#~ msgstr "その他の変更点:"
+
+#~ msgid "Fix broken link for SVG file types"
+#~ msgstr "SVG ファイルタイプに対するリンクが切れていた問題を修正"
+
+#~ msgid "Fix missing links for PGP file types"
+#~ msgstr "PGP ファイルタイプに対するリンクが切れていた問題を修正"
+
+#~ msgid "Scale some icons to more sizes"
+#~ msgstr "一部アイコンにより大きいサイズを追加"
+
+#~ msgid "caps-lock-symbolic"
+#~ msgstr "caps-lock-symbolic"
+
+#~ msgid "eye-not-looking-symbolic"
+#~ msgstr "eye-not-looking-symbolic"
+
+#~ msgid "eye-open-negative-filled-symbolic"
+#~ msgstr "eye-open-negative-filled-symbolic"
+
+#~ msgid "Redesign media-playlist-repeat"
+#~ msgstr "media-playlist-repeat のデザインを変更"
+
+#~ msgid "Update media-playlist-shuffle and media-playlist-consecutive"
+#~ msgstr "media-playlist-shuffle と media-playlist-consecutive を更新"
+
+#~ msgid "Rounder square icons"
+#~ msgstr "正方形のアイコンの角丸が大きくなるように修正"
+
+#~ msgid "Rounded arrow corners on Downloads folder"
+#~ msgstr "“ダウンロード”フォルダーアイコンの矢印を角丸に変更"
+
+#~ msgid "Deb and Flatpak Bundle files use a package metaphor"
+#~ msgstr ""
+#~ "deb ファイルと Flatpak バンドルファイルのアイコンに、パッケージ (箱) のデ"
+#~ "ザインを採用"
+
+#~ msgid "Updates arrow points up"
+#~ msgstr "上向き矢印を更新"
+
+#~ msgid "Redesigned package with new colors"
+#~ msgstr "パッケージアイコンが新しい色を使ったデザインに変更"
+
+#~ msgid "notification-*"
+#~ msgstr "notification-*"
+
+#~ msgid "Non-FDO network-*"
+#~ msgstr "Freedesktop.org 準拠ではない network-*"
+
+#~ msgid "Non-FDO app icons"
+#~ msgstr "Freedesktop.org 準拠ではないアプリアイコン"
+
+#~ msgid "Additional sizes for playlist-queue"
+#~ msgstr "playlist-queue の追加サイズ"
+
+#~ msgid "Redesign PDF file type"
+#~ msgstr "PDF ファイルアイコンのデザインを変更"
+
+#~ msgid "Additional sizes for emblem-downloads"
+#~ msgstr "emblem-downloads の追加サイズ"
+
+#~ msgid "Remove arrows from Copy and Paste actions"
+#~ msgstr "コピー／貼り付けのアクションアイコンから矢印を削除"
+
+#~ msgid "Improved consistency between arrow shapes"
+#~ msgstr "矢印の形状に一貫性を持たせるように変更"
+
+#~ msgid "Improved appearance of color icons against dark backgrounds"
+#~ msgstr "ダークスタイルにおける色付きアイコンの見た目を改善"
+
+#~ msgid "More gender-neutral people icons"
+#~ msgstr "ジェンダーフリーな人物のアイコンに変更"
+
+#~ msgid "Rounded media controls"
+#~ msgstr "メディアコントロールを角丸に変更"
+
+#~ msgid "Rounded lightning bolt shape"
+#~ msgstr "充電アイコンを角丸に変更"
+
+#~ msgid "More colorful battery icons"
+#~ msgstr "バッテリーアイコンをさらにカラフルに変更"
+
+#~ msgid "thunderbolt devices"
+#~ msgstr "Thunderbolt デバイスアイコン"
+
+#~ msgid "symbolic headphones"
+#~ msgstr "シンボリック版のヘッドホンアイコン"
+
+#~ msgid "status emblems"
+#~ msgstr "ステータスエンブレム"
+
+#~ msgid "notification bell animations"
+#~ msgstr "通知ベルのアニメーションアイコン"
+
+#~ msgid "Minor updates"
+#~ msgstr "そのほかのアップデート"
+
+#~ msgid ""
+#~ "Update emoji names for emoji picker in elementary OS 6 and latest GTK"
+#~ msgstr ""
+#~ "絵文字の名前を elementary OS 6 と最新版の GTK の絵文字ピッカーで使用されて"
+#~ "いるものに変更"
+
+#~ msgid "Replace Inkscape with rsvg for building cursors"
+#~ msgstr "カーソルのビルドに Inkscape ではなく rsvg を使用するように変更"
+
+#~ msgid "New Palette Colors:"
+#~ msgstr "新しいパレットの色:"
+
+#~ msgid "Add Bubblegum and Mint to official palette"
+#~ msgstr "ピンクとミントを公式パレットに追加"
+
+#~ msgid "Updated all eraser icons to use Bubblegum palette"
+#~ msgstr "消しゴムアイコンでパレットの“ピンク”を使うように変更"
+
+#~ msgid "Updated \"path\" icons to use Mint palette"
+#~ msgstr "\"path\" アイコンでパレットの“ミント”を使うように変更"
+
+#~ msgid "Updated all pencil icons to use Banana palette"
+#~ msgstr "鉛筆アイコンでパレットの“バナナ”を使うように変更"
+
+#~ msgid "New Icons:"
+#~ msgstr "新しいアイコン:"
+
+#~ msgid "Add \"software-update-urgent\""
+#~ msgstr "\"software-update-urgent\" を追加"
+
+#~ msgid "Add \"sync-synchronizing\""
+#~ msgstr "\"sync-synchronizing\" を追加"
+
+#~ msgid "Scaled Icon Sizes:"
+#~ msgstr "スケールアイコンの変更:"
+
+#~ msgid "Add 24px \"window-close-symbolic\""
+#~ msgstr "\"window-close-symbolic\" に 24px 版を追加"
+
+#~ msgid "Add 48px preferences icons"
+#~ msgstr "設定アイコンに 48px 版を追加"
+
+#~ msgid "Provide large cursors"
+#~ msgstr "大きなカーソルアイコンを追加"
+
+#~ msgid "Use palette colors in copy cursors"
+#~ msgstr "“コピー”カーソルでパレットにある色を使うように変更"
+
+#~ msgid "Fix direction of the ban symbol cursor and use red"
+#~ msgstr "禁止マークのカーソルの向きを変更し、赤色を使うように修正"
+
+#~ msgid ""
+#~ "Add \"All Scroll\", \"No Drop\", \"Vertical Text\", and \"Zoom\" cursors"
+#~ msgstr "“all-scroll”、“no-drop”、“vertical-text”、“zoom” カーソルを追加"
+
+#~ msgid "Add 64px prefs locale"
+#~ msgstr "\"preferences-desktop-locale\" に 64px 版を追加"
+
+#~ msgid "Make symbol on 32px places home larger"
+#~ msgstr ""
+#~ "32px 版のホームフォルダーアイコンにある家のマークを大きくなるように修正"
+
+#~ msgid "New icons for Workspace preferences"
+#~ msgstr "ワークスペース設定の新しいアイコン"
+
+#~ msgid "Give browser-download its own unique icon"
+#~ msgstr "“browser-download”を専用のアイコンに変更"
+
+#~ msgid "Use a more scalable metaphor for system updates"
+#~ msgstr ""
+#~ "システムアップデートのアイコンを、拡大・縮小しても見やすいシンボルに変更"
+
+#~ msgid "New view-reader icon"
+#~ msgstr "新しい “view-reader” アイコン"
+
+#~ msgid "Add 32px wireless signal icons"
+#~ msgstr "無線状況を示すアイコンに 32px 版を追加"
+
+#~ msgid "Add 24px user status icons"
+#~ msgstr "ユーザーの状態を示すアイコンに 24px 版を追加"

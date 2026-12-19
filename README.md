@@ -8,7 +8,7 @@ sudo apt install -y \
   libxt-dev libxmu-dev libxft-dev libxinerama-dev libxpm-dev libxrender-dev \
   libcairo2-dev librsvg2-dev \
   libmotif-dev libxaw7-dev libx11-dev libxss-dev libtirpc-dev \
-  libjpeg62-turbo-dev libfreetype6-dev libssl-dev tcl-dev liblmdb-dev libcrypt-dev
+  libjpeg62-turbo-dev libfreetype6-dev libssl-dev libcrypt-dev
 sudo systemctl enable --now rpcbind
 systemctl status rpcbind
 ```

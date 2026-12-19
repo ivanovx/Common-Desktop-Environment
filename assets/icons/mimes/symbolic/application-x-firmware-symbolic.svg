@@ -1,0 +1,111 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        xmlns:gpa='https://www.gtk.org/grappa'
+        gpa:version='1'
+        gpa:state='0'
+        id='svg2'
+        width='16'
+        height='16'>
+  <rect
+          id='rect4142'
+          class=''
+          opacity='0.5'
+          fill='url(#gpa:foreground) rgb(85,87,97)'
+          fill-opacity='1'
+          stroke='none'
+          x='5'
+          y='4'
+          width='6'
+          height='8'
+          gpa:animation-repeat='0'
+          gpa:animation-segment='0'>
+  </rect>
+  <rect
+          id='rect4144'
+          class='transparent-fill'
+          opacity='1'
+          fill='none'
+          stroke='url(#gpa:foreground) rgb(85,87,97)'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          x='1.5'
+          y='1.5'
+          width='13'
+          height='13'
+          rx='1'
+          ry='1'
+          gpa:stroke-minwidth='25%'
+          gpa:stroke-maxwidth='200%'
+          gpa:animation-repeat='0'
+          gpa:animation-segment='0'>
+  </rect>
+  <path
+          id='rect4150'
+          class='foreground foreground-fill'
+          opacity='1'
+          fill='url(#gpa:foreground) rgb(0,0,0)'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          d='M 3 5 L 3 6 L 4 6 L 4 5 Z M 12 5 L 12 6 L 13 6 L 13 5 Z M 3 7 L 3 8 L 4 8 L 4 7 Z M 12 7 L 12 8 L 13 8 L 13 7 Z M 3 9 L 3 10 L 4 10 L 4 9 Z M 12 9 L 12 10 L 13 10 L 13 9 Z M 3 11 L 3 12 L 4 12 L 4 11 Z M 12 11 L 12 12 L 13 12 L 13 11 Z'
+          gpa:stroke-minwidth='25%'
+          gpa:stroke-maxwidth='200%'
+          gpa:animation-repeat='0'
+          gpa:animation-segment='0'>
+  </path>
+  <rect
+          id='rect4154'
+          class='transparent-fill'
+          opacity='1'
+          fill='none'
+          stroke='url(#gpa:foreground) rgb(85,87,97)'
+          stroke-opacity='1'
+          stroke-width='1'
+          x='4.49718'
+          y='3.5'
+          width='7.00282'
+          height='9.00282'
+          rx='0.502815'
+          ry='0.502815'
+          gpa:animation-repeat='0'
+          gpa:animation-segment='0'>
+  </rect>
+  <rect
+          id='rect4139'
+          class=''
+          opacity='0.25'
+          fill='url(#gpa:foreground) rgb(85,87,97)'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          x='6'
+          y='6'
+          width='4'
+          height='1'
+          gpa:animation-repeat='0'
+          gpa:animation-segment='0'>
+  </rect>
+  <rect
+          id='rect4141'
+          class=''
+          opacity='0.25'
+          fill='url(#gpa:foreground) rgb(85,87,97)'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          x='6'
+          y='8'
+          width='2'
+          height='1'
+          gpa:animation-repeat='0'
+          gpa:animation-segment='0'>
+  </rect>
+</svg>

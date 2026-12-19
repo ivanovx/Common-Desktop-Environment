@@ -1,0 +1,18 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          overflow='visible'
+          d='M 12.5 1 A 2.5 2.5 0 0 0 10 3.5 A 2.5 2.5 0 0 0 10.05 3.982 L 5.205 6.676 A 2.5 2.5 0 0 0 3.5 6 A 2.5 2.5 0 0 0 1 8.5 A 2.5 2.5 0 0 0 3.5 11 A 2.5 2.5 0 0 0 5.217 10.316 L 10.051 13.004 A 2.5 2.5 0 0 0 10 13.5 A 2.5 2.5 0 0 0 12.5 16 A 2.5 2.5 0 0 0 15 13.5 A 2.5 2.5 0 0 0 12.5 11 A 2.5 2.5 0 0 0 10.78 11.688 L 5.946 9 A 2.5 2.5 0 0 0 5.999 8.5 A 2.5 2.5 0 0 0 5.942 7.986 L 10.77 5.303 A 2.5 2.5 0 0 0 12.499 6 A 2.5 2.5 0 0 0 14.999 3.5 A 2.5 2.5 0 0 0 12.499 1 Z'
+          class='foreground foreground-fill'
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+</svg>

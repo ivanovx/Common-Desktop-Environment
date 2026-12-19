@@ -1,0 +1,23 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          font-size='17.833px'
+          font-family='&apos;DejaVu Serif&apos;'
+          font-weight='400'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 6.875 2 L 2.25 14 L 1.094 14 L 1.094 15 L 4.687 15 L 4.687 14 L 3.344 14 L 4.437 11 L 9.906 11 L 10.969 14 L 9.687 14 L 9.687 15 L 14.281 15 L 14.281 14 L 13 14 L 8.344 2 Z M 7.156 4.094 L 9.562 10 L 4.781 10 Z'
+          letter-spacing='0'
+          class="foreground">
+  </path>
+</svg>

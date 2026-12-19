@@ -1,0 +1,193 @@
+# Czech translations for extra package.
+# Copyright (C) 2021 THE extra'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the extra package.
+# Automatically generated, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: extra\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-22 01:29+0000\n"
+"PO-Revision-Date: 2022-01-11 03:35+0000\n"
+"Last-Translator: p-bo <pavel.borecki@gmail.com>\n"
+"Language-Team: Czech <https://l10n.elementary.io/projects/desktop/icons-"
+"extra/cs/>\n"
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+"X-Generator: Weblate 4.4.2\n"
+
+#: data/icons.metainfo.xml.in:10
+msgid "elementary Icons"
+msgstr "Ikony elementary"
+
+#: data/icons.metainfo.xml.in:11
+msgid "Named, vector icons for elementary OS"
+msgstr "Nazvané, vektorové ikony pro elementary OS"
+
+#: data/icons.metainfo.xml.in:14
+msgid ""
+"An original set of vector icons designed specifically for elementary OS and "
+"its desktop environment: Pantheon."
+msgstr ""
+"Původní sada vektorových ikon navržených konkrétně pro elementary OS a jeho "
+"desktopové prostředí: Pantheon."
+
+#: data/icons.metainfo.xml.in:26
+msgid "elementary, Inc."
+msgstr "elementary, Inc."
+
+#~ msgid "Additions:"
+#~ msgstr "Přidáno:"
+
+#~ msgid "Updated families:"
+#~ msgstr "Aktualizovány sady:"
+
+#~ msgid "Removals:"
+#~ msgstr "Odebrání:"
+
+#, fuzzy
+#~| msgid "Fix alignment of several cursors"
+#~ msgid "Fix grid alignment of several `document-*` icons"
+#~ msgstr "Opraveno zarovnání několika ukazatelů"
+
+#, fuzzy
+#~| msgid "Add symbolic variant for updates icon"
+#~ msgid "Round symbolic location status icons"
+#~ msgstr "Přidána symbolická varianta pro ikonu aktualizací"
+
+#, fuzzy
+#~| msgid "Rounded media controls"
+#~ msgid "Rounder square icons"
+#~ msgstr "Zaoblené ovládací prvky médií"
+
+#~ msgid "Additional sizes for playlist-queue"
+#~ msgstr "Další velikost pro frontu seznamu k přehrávání"
+
+#~ msgid "Redesign PDF file type"
+#~ msgstr "Předělán typ PDF souboru"
+
+#~ msgid "Additional sizes for emblem-downloads"
+#~ msgstr "Další velikosti pro emblémy stahování"
+
+#~ msgid "Remove arrows from Copy and Paste actions"
+#~ msgstr "Odebrány šipky z akcí Zkopírovat a Vložit"
+
+#~ msgid "Improved consistency between arrow shapes"
+#~ msgstr "Zlepšena jednotnost tvarů šipek"
+
+#~ msgid "Improved appearance of color icons against dark backgrounds"
+#~ msgstr "Vylepšen vzhled barev barevných ikon vůči tmavým pozadím"
+
+#~ msgid "More gender-neutral people icons"
+#~ msgstr "Více bezpohlavních ikon lidí"
+
+#~ msgid "Rounded media controls"
+#~ msgstr "Zaoblené ovládací prvky médií"
+
+#~ msgid "Rounded lightning bolt shape"
+#~ msgstr "Zaoblen tvar blesku"
+
+#~ msgid "More colorful battery icons"
+#~ msgstr "Barevnější ikony akumulátoru"
+
+#~ msgid "thunderbolt devices"
+#~ msgstr "thunderbolt zařízení"
+
+#~ msgid "symbolic headphones"
+#~ msgstr "symbolická sluchátka"
+
+#~ msgid "status emblems"
+#~ msgstr "emblémy stavu"
+
+#~ msgid "notification bell animations"
+#~ msgstr "animace zvonku upozornění"
+
+#~ msgid "Minor updates"
+#~ msgstr "Drobné aktualizace"
+
+#~ msgid ""
+#~ "Update emoji names for emoji picker in elementary OS 6 and latest GTK"
+#~ msgstr ""
+#~ "Aktualizovány názvy emotikon ve voliči emotikon pro GTK v elementary OS 6 "
+#~ "a pozdějších"
+
+#~ msgid "Replace Inkscape with rsvg for building cursors"
+#~ msgstr "Při sestavování ikon Inkscape nahrazeno za rsvg"
+
+#~ msgid "New Palette Colors:"
+#~ msgstr "Barvy nové palety:"
+
+#~ msgid "Add Bubblegum and Mint to official palette"
+#~ msgstr "Mezi oficiální palety přidána žvýkačka a máta"
+
+#~ msgid "Updated all eraser icons to use Bubblegum palette"
+#~ msgstr ""
+#~ "Veškeré ikony mazací pryže zaktualizovány tak, aby využívaly paletu "
+#~ "žvýkačka"
+
+#~ msgid "Updated \"path\" icons to use Mint palette"
+#~ msgstr "Aktualizovány ikony „cesta“ tak, aby používaly mátovou paletu"
+
+#~ msgid "Updated all pencil icons to use Banana palette"
+#~ msgstr ""
+#~ "Aktualizovány veškeré ikony tužek tak, aby využívali banánovou paletu"
+
+#~ msgid "New Icons:"
+#~ msgstr "Nové ikony:"
+
+#~ msgid "Add \"software-update-urgent\""
+#~ msgstr "Přidána urgentní aktualizace software"
+
+#~ msgid "Add \"sync-synchronizing\""
+#~ msgstr "Přidána synchronní synchronizace"
+
+#~ msgid "Scaled Icon Sizes:"
+#~ msgstr "Velikost ikon se změněným měřítkem:"
+
+#~ msgid "Add 24px \"window-close-symbolic\""
+#~ msgstr "Přidány 24 px symboly pro zavření okna"
+
+#~ msgid "Add 48px preferences icons"
+#~ msgstr "Přidány 48 px ikony pro předvolby"
+
+#~ msgid "Provide large cursors"
+#~ msgstr "Poskytnuty větší kurzory"
+
+#~ msgid "Use palette colors in copy cursors"
+#~ msgstr "Ve zkopírovaných ukazatelích použity barvy palety"
+
+#~ msgid "Fix direction of the ban symbol cursor and use red"
+#~ msgstr "Opraven směr symbolu ukazatele při odepření a použita červená barva"
+
+#~ msgid ""
+#~ "Add \"All Scroll\", \"No Drop\", \"Vertical Text\", and \"Zoom\" cursors"
+#~ msgstr ""
+#~ "Přidány ukazatele „Vše posouvat“, „Není možné přetáhnout sem“, „Svislý "
+#~ "text“ a „Přiblížení“"
+
+#~ msgid "Add 64px prefs locale"
+#~ msgstr "Přidáno 64 px předvoleb místní a jazyková nastavení"
+
+#~ msgid "Make symbol on 32px places home larger"
+#~ msgstr "Zvětšení symbolu na místech s 32 px"
+
+#~ msgid "New icons for Workspace preferences"
+#~ msgstr "Nové ikony pro předvolby pracovní plochy"
+
+#~ msgid "Give browser-download its own unique icon"
+#~ msgstr "Stahování z prohlížeče dostaly svou vlastní ikonu"
+
+#~ msgid "Use a more scalable metaphor for system updates"
+#~ msgstr "Použita škálovatelnější metafora pro aktualizace systému"
+
+#~ msgid "New view-reader icon"
+#~ msgstr "Nová ikona zobrazení-čtečka"
+
+#~ msgid "Add 32px wireless signal icons"
+#~ msgstr "Přidány ikony pro signál WiFi o velikost 32 px"
+
+#~ msgid "Add 24px user status icons"
+#~ msgstr "Přidány ikony pro stav uživatele o velikost 24 px"

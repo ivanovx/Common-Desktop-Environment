@@ -1,0 +1,20 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg6'
+        width='24'
+        height='24'>
+  <path
+          id='path2'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='0.999993px'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          d='M 5.68959 2.01405 C 4.79534 1.88877, 4.00042 2.61737, 4 3.56268 L 4 20.4356 C 4.00056 21.6039, 5.17961 22.3587, 6.17206 21.826 L 22.3218 13.163 C 23.2261 12.6763, 23.2261 11.322, 22.3218 10.8352 L 6.17206 2.17223 C 6.021 2.09113, 5.85783 2.03763, 5.68959 2.01405 Z'
+          class="foreground">
+  </path>
+</svg>

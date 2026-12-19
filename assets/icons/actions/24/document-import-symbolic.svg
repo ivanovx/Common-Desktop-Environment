@@ -1,0 +1,30 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg3243'
+        width='24'
+        height='24'>
+  <path
+          id='path3239'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          d='M 4 2 C 4 2, 2 2, 2 4 L 2 20 C 2 22, 4 22, 4 22 L 20 22 C 20 22, 22 22, 22 20 L 22 16.5 C 22 16.223, 21.777 16, 21.5 16 L 20.5 16 C 20.223 16, 20 16.223, 20 16.5 L 20 19 C 20 20, 19 20, 19 20 L 5 20 C 5 20, 4 20, 4 19 L 4 5 C 4 4, 5 4, 5 4 L 19 4 C 20 4, 20 5, 20 5 L 20 7.5 C 20 7.777, 20.223 8, 20.5 8 L 21.5 8 C 21.777 8, 22 7.777, 22 7.5 L 22 4 C 22 2, 20 2, 20 2 Z'
+          class="foreground">
+  </path>
+  <path
+          id='rect3396'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='0.5'
+          stroke-width='0.999995'
+          stroke-linejoin='round'
+          d='M 16.9958 7.00003 C 17.1375 6.99929, 17.2797 7.02901, 17.4138 7.08987 C 17.7706 7.25221, 17.9997 7.60803, 17.9997 8.00003 L 17.9997 10 L 22.9997 10 C 23.5537 10, 23.9997 10.446, 23.9997 11 L 23.9997 13 C 23.9997 13.554, 23.5537 14, 22.9997 14 L 17.9997 14 L 17.9997 15.9991 C 17.9988 16.8575, 16.9879 17.3159, 16.3415 16.751 L 11.8407 12.952 C 11.3864 12.5536, 11.3864 11.4464, 11.8407 11.048 L 16.3415 7.24808 C 16.5261 7.08643, 16.7597 7.00126, 16.9958 7.00003 Z'
+          class="foreground">
+  </path>
+</svg>

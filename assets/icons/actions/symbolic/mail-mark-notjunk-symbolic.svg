@@ -1,0 +1,23 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg6'
+        width='16'
+        height='16'>
+  <path
+          id='path2'
+          color='rgb(0,0,0)'
+          font-family='Sans'
+          font-weight='400'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 5.2207 1 L 4.90625 1.28125 L 1.28125 4.90625 L 1 5.21875 L 1 10.7793 L 1.28125 11.0938 L 4.90625 14.7188 L 5.21875 14.998 L 10.7812 14.998 L 11.0938 14.7188 L 14.7188 11.0938 L 15 10.7793 L 15 5.2207 L 14.7207 4.90625 L 11.0938 1.28125 L 10.7812 1.00195 L 5.625 1.00195 L 5.2207 1 Z M 4 7 L 12 7 L 12 9 L 4 9 L 4 7 Z'
+          text-decoration=''
+          class="foreground">
+  </path>
+</svg>

@@ -1,0 +1,39 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg8'
+        width="24"
+        height="24">
+  <path
+          id='rect851'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke-opacity='0.5'
+          stroke-width='0.999999'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          d='M 2.99959 6 C 2.44559 6, 1.99959 8.453, 1.99959 11.5 C 1.99959 14.547, 2.44559 17, 2.99959 17 L 21 17 C 21.3873 17, 21.7127 15.7629, 21.8789 14 L 23.498 14 C 23.7762 14, 24 12.885, 24 11.5 C 24 10.115, 23.7762 9, 23.498 9 L 21.8789 9 C 21.7127 7.23711, 21.3873 6, 21 6 Z M 3.63241 7 L 20.3672 7 C 20.718 7, 21 9.007, 21 11.5 C 21 13.993, 20.718 16, 20.3672 16 L 3.63241 16 C 3.28158 16, 2.99959 13.993, 2.99959 11.5 C 2.99959 9.007, 3.28158 7, 3.63241 7 Z M 21.9453 10 L 22.8496 10 C 22.9327 10, 23 10.669, 23 11.5 C 23 12.331, 22.9327 13, 22.8496 13 L 21.9453 13 C 21.9708 12.5135, 22 12.0328, 22 11.5 C 22 10.9672, 21.9708 10.4865, 21.9453 10 Z'
+          class="foreground">
+  </path>
+  <path
+          id='rect851-3-7-3'
+          fill='url(#gpa:warning) #f9c440'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='0.5'
+          stroke-width='0.999999'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          d='M 4.33594 8 C 4.15012 8, 4 9.561, 4 11.5 C 4 13.439, 4.15012 15, 4.33594 15 L 7.66403 15 C 7.84985 15, 7.99997 13.439, 7.99997 11.5 C 7.99997 9.561, 7.84985 8, 7.66403 8 Z'
+          class="warning">
+  </path>
+</svg>

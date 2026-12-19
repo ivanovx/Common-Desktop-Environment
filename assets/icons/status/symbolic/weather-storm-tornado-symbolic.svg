@@ -1,0 +1,28 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg8'
+        width='16'
+        height='16'>
+  <path
+          id='rect2160'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          paint-order='normal'
+          d='M 3.5 4 C 3.223 4, 3 4.223, 3 4.5 C 3 4.777, 3.223 5, 3.5 5 L 12.5 5 C 12.777 5, 13 4.777, 13 4.5 C 13 4.223, 12.777 4, 12.5 4 Z M 5 6 C 4.723 6, 4.5 6.223, 4.5 6.5 C 4.5 6.777, 4.723 7, 5 7 L 11 7 C 11.277 7, 11.5 6.777, 11.5 6.5 C 11.5 6.223, 11.277 6, 11 6 Z M 6.5 8 C 6.223 8, 6 8.223, 6 8.5 C 6 8.777, 6.223 9, 6.5 9 L 11.5 9 C 11.777 9, 12 8.777, 12 8.5 C 12 8.223, 11.777 8, 11.5 8 Z M 7 10 C 6.723 10, 6.5 10.223, 6.5 10.5 C 6.5 10.777, 6.723 11, 7 11 L 9.5 11 C 9.777 11, 10 10.777, 10 10.5 C 10 10.223, 9.777 10, 9.5 10 Z M 7 12 C 6.723 12, 6.5 12.223, 6.5 12.5 C 6.5 12.777, 6.723 13, 7 13 L 7.5 13 C 7.777 13, 8 12.777, 8 12.5 C 8 12.223, 7.777 12, 7.5 12 Z'
+          class="foreground">
+  </path>
+</svg>

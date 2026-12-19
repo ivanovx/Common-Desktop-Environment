@@ -1,0 +1,28 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg2'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          d='M 8 1.004 A 6 6 0 1 0 8 13.004 A 6 6 0 0 0 8 1.004 Z M 8 5.004 A 2 2 0 0 1 10 7.004 A 2 2 0 0 1 8 9.004 A 2 2 0 0 1 6 7.004 A 2 2 0 0 1 8 5.004 Z M 8 6.004 A 1 1 0 0 0 7 7.004 A 1 1 0 0 0 8 8.004 A 1 1 0 0 0 9 7.004 A 1 1 0 0 0 8 6.004 Z M 10.465 9.004 A 0.5 0.5 0 0 1 10.5 9.004 A 0.5 0.5 0 0 1 11 9.504 A 0.5 0.5 0 0 1 10.5 10.004 A 0.5 0.5 0 0 1 10 9.504 A 0.5 0.5 0 0 1 10.465 9.004 Z'
+          class='foreground foreground-fill'>
+  </path>
+  <path
+          id='path2'
+          color='rgb(0,0,0)'
+          font-family='sans-serif'
+          font-weight='400'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          overflow='visible'
+          d='M 8 12.003 C 6.155 12.003, 4.914 12.54, 4.144 13.099 C 3.375 13.659, 3.053 14.281, 3.053 14.281 A 0.5 0.5 0 0 0 3.5 15.003 L 12.5 15.003 A 0.5 0.5 0 0 0 12.947 14.281 C 12.947 14.281, 12.627 13.658, 11.857 13.099 C 11.088 12.539, 9.845 12.003, 8 12.003 Z'
+          class='foreground foreground-fill'
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+</svg>

@@ -1,0 +1,308 @@
+# Dutch translations for extra package.
+# Copyright (C) 2021 THE extra'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the extra package.
+# Automatically generated, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: extra\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-22 01:29+0000\n"
+"PO-Revision-Date: 2026-01-01 05:55+0000\n"
+"Last-Translator: Bas Ernst <50556177+ErnstBas@users.noreply.github.com>\n"
+"Language-Team: Dutch <https://l10n.elementaryos.org/projects/desktop/icons-"
+"extra/nl/>\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 5.11.4\n"
+
+#: data/icons.metainfo.xml.in:10
+msgid "elementary Icons"
+msgstr "Elementary-iconen"
+
+#: data/icons.metainfo.xml.in:11
+msgid "Named, vector icons for elementary OS"
+msgstr "Vector-iconen met naam voor elementary OS"
+
+#: data/icons.metainfo.xml.in:14
+msgid ""
+"An original set of vector icons designed specifically for elementary OS and "
+"its desktop environment: Pantheon."
+msgstr ""
+"Een originele set vectorpictogrammen speciaal ontworpen voor elementaire OS "
+"en zijn bureaubladomgeving: Pantheon."
+
+#: data/icons.metainfo.xml.in:26
+msgid "elementary, Inc."
+msgstr "elementary, Inc."
+
+#~ msgid "Additions:"
+#~ msgstr "Toevoegingen:"
+
+#~ msgid "Tool icons for Inkscape"
+#~ msgstr "Gereedschapspictogrammen voor Inkscape"
+
+#~ msgid "Updated families:"
+#~ msgstr "Bijgewerkte families:"
+
+#~ msgid "Removals:"
+#~ msgstr "Verwijderingen:"
+
+#~ msgid "`start-here`"
+#~ msgstr "`start hier`"
+
+#~ msgid "Add Adwaita as a fallback for icon names"
+#~ msgstr "Voeg Adwaita toe als terugvaloptie voor pictogramnamen"
+
+#~ msgid ""
+#~ "16px `accessories-character-map`, `document-properties`, `preferences-"
+#~ "system`"
+#~ msgstr ""
+#~ "16px `accessoires-teken-kaart`, `document-eigenschappen`, `voorkeuren-"
+#~ "systeem`"
+
+#~ msgid "24px `list-add-symbolic`"
+#~ msgstr "24px `lijst-toevoegen-symbolisch`"
+
+#~ msgid "Add a scroll wheel to mouse"
+#~ msgstr "Voeg een muiswieltje toe"
+
+#~ msgid "Use outline style for `applications-internet-symbolic`"
+#~ msgstr "Gebruik de outline-stijl voor `applicaties-internet-symbolisch`"
+
+#~ msgid "Differentiate keyboard device from keyboard preferences"
+#~ msgstr "Onderscheid toetsenbord uit de toetsenbordvoorkeuren"
+
+#~ msgid "Round find-location"
+#~ msgstr "Zoeklocatie afronden"
+
+#~ msgid "Remove visual artifact from 16px `edit-paste` icon"
+#~ msgstr "Verwijder visuele artefact uit 16px `wijzigen-plakken`-icon"
+
+#~ msgid "`view-filter`"
+#~ msgstr "`weergave-filter`"
+
+#~ msgid "`media-memory`"
+#~ msgstr "`media-geheugen`"
+
+#~ msgid "import and export actions at 16px"
+#~ msgstr "import- en exportacties bij 16px"
+
+#~ msgid "`mail-send-receive` now has a color version"
+#~ msgstr "`mail-zenden-ontvangen` heeft nu een kleurenversie"
+
+#~ msgid ""
+#~ "`system-software-install` has a new icon, separate from the AppCenter "
+#~ "branding"
+#~ msgstr ""
+#~ "`systeem-software-installeren` heeft een nieuw pictogram, los van de "
+#~ "AppCenter-huisstijl"
+
+#~ msgid "symlinks are now handled in the build system"
+#~ msgstr "symlinks worden nu in het build-systeem verwerkt"
+
+#~ msgid "Fixed color, pagesizes, and grid alignment for all symbolic icons"
+#~ msgstr ""
+#~ "Vaste kleur, paginagrootte en rasteruitlijning voor alle symbolische "
+#~ "pictogrammen"
+
+#~ msgid ""
+#~ "`text` and `text-vertical` cursors have new designs, matching the new "
+#~ "cursor style from 8.0.0"
+#~ msgstr ""
+#~ "De cursors`text` en `text-verticaal` hebben een nieuw ontwerp passend bij "
+#~ "de nieuwe cursorstijl uit 8.0.0"
+
+#~ msgid "Chat bubbles are now used for `user-*` status icons"
+#~ msgstr ""
+#~ "Chatballonnen kunnen nu gebruikt worden voor `user-*`-statuspictogrammen"
+
+#~ msgid ""
+#~ "`preferences-desktop-locacle-symbolic` has been updated to be closer to "
+#~ "the color version"
+#~ msgstr ""
+#~ "`voorkeuren-desktop-locale-symbolisch` is bijgewerkt zodat het beter "
+#~ "aansluit bij de kleurenversie"
+
+#~ msgid ""
+#~ "The colors of the magnifying glass in print preview actions has been "
+#~ "unified with that of the find action"
+#~ msgstr ""
+#~ "De kleuren van het vergrootglas bij het afdrukvoorbeeld zijn nu gelijk "
+#~ "aan die van de zoekfunctie"
+
+#~ msgid "`mail-message-new` has been made more uniform across its variations"
+#~ msgstr "`mail-bericht-nieuw`is voor alle varianten meer uniform gemaakt"
+
+#~ msgid "`save-as-symbolic` has a new design to differentiate from `save`"
+#~ msgstr ""
+#~ "`opslaan-als-symbolisch`heeft een nieuw ontwerp om het te onderscheiden "
+#~ "van `opslaan`"
+
+#~ msgid ""
+#~ "session icons (`system-*`) have had minor updates to shape language and "
+#~ "color added"
+#~ msgstr ""
+#~ "sessiepictogrammen (`system-*`) hebben kleine updates gekregen om taal en "
+#~ "kleur te veranderen"
+
+#~ msgid ""
+#~ "`preferences-desktop-wallpaper` is now a unique icon from `preferences-"
+#~ "desktop` and features a colorful paint roller design"
+#~ msgstr ""
+#~ "`preferences-desktop-wallpaper` is nu een uniek pictogram uit de "
+#~ "`preferences-desktop` met een kleurrijk verfrollerontwerp"
+
+#~ msgid ""
+#~ "`accessories-screenshot-tool` and the symlink `applets-screenshooter` are "
+#~ "added to cover icons expected by the Portals backend"
+#~ msgstr ""
+#~ "`accessoires-screenshot-tool` en de symlink `applets-screenshooter` zijn "
+#~ "toegevoegd om te voorzien in de pictogrammen die door de Portals backend "
+#~ "worden verwacht"
+
+#~ msgid "`usb-receiver` to cover peripheral receivers in FWUPD"
+#~ msgstr ""
+#~ "`usb-receiver` om te voorzien in randapparatuurontvangers voor FWUPD"
+
+#~ msgid "`system-log-out-symbolic`"
+#~ msgstr "`systeem-log-out-symbolisch`"
+
+#~ msgid "`bug`"
+#~ msgstr "`bug`"
+
+#~ msgid "`preferences-system-parental-controls`"
+#~ msgstr "`voorkeuren-systeem-ouderlijk-toezicht`"
+
+#~ msgid ""
+#~ "Cursors have been completely redrawn with a new base pointer shape, "
+#~ "colorful badges, and a new color wheel design for waiting states"
+#~ msgstr ""
+#~ "De cursors zijn volledig herontworpen met een nieuwe basisvorm voor de "
+#~ "aanwijzer, kleurrijke badges en een nieuw kleurwielontwerp voor "
+#~ "wachtstanden"
+
+#~ msgid ""
+#~ "Use brighter colors for `edit-find` icons and add missing 16px `edit-find-"
+#~ "replace`"
+#~ msgstr ""
+#~ "Gebruik lichtere kleuren voor `aanpassen-vinden`-pictogrammen en voeg "
+#~ "16px `aanpassen-vinden-vervangen` toe"
+
+#~ msgid "Update the border radius of `preferences-desktop-locale`"
+#~ msgstr "Werk de randradius bij van `voorkeuren-desktop-locale`"
+
+#~ msgid "`window-*` icons use more rounded arrow shapes"
+#~ msgstr "`window-*`-pictogrammen gebruiken meer afgeronde pijlvormen"
+
+#~ msgid "`system-*-symbolic` icons are a more uniform size"
+#~ msgstr ""
+#~ "`systeem-*-symbolisch`-pictogrammen hebben een meer uniforme grootte"
+
+#~ msgid "halign checkmark on 32px `process-completed`"
+#~ msgstr "vinkje uitlijnen op 32px `proces voltooid`"
+
+#~ msgid "redesign `preferences-system` with higher contrast and more detail"
+#~ msgstr "herontwerp `voorkeuren-systeem` met hoger contrast en meer detail"
+
+#~ msgid "clean up 128 drive-harddisk"
+#~ msgstr "128 drive-harddisk opschonen"
+
+#~ msgid "Fix grid alignment of several `document-*` icons"
+#~ msgstr ""
+#~ "Herstel de rasteruitlijning van verschillende `document-*`-pictogrammen"
+
+#~ msgid "Use a bell for `preferences-system-notification`"
+#~ msgstr "Gebruik een bel voor `voorkeuren-systeem-melding`"
+
+#~ msgid ""
+#~ "non-fd.o \"bluetooth-*\", \"microphone-sensitivity-*\", and \"night-"
+#~ "light\" symbolic panel icons"
+#~ msgstr ""
+#~ "non-fd.o \"bluetooth-*\", \"microphone-sensitivity-*\" en \"night-light\" "
+#~ "symbolische paneelpictogrammen"
+
+#~ msgid "\"mail-archive\" and \"mail-move\""
+#~ msgstr "\"mail-archive\" en \"mail-move\""
+
+#~ msgid "\"insert-image-symbolic\" is now more detailed"
+#~ msgstr "\"insert-image-symbolic\" is nu meer gedetailleerd"
+
+#~ msgid "\"media-record\" has an updated palette"
+#~ msgstr "\"media-record\" heeft een bijgewerkt palet"
+
+#~ msgid ""
+#~ "\"document-page-setup\", \"edit-copy\", \"edit-cut\", \"media-optical\", "
+#~ "\"open-menu\", \"system-run\" look better on dark backgrounds"
+#~ msgstr ""
+#~ "\"document-page-setup\", \"edit-copy\", \"edit-cut\", \"media-optical\", "
+#~ "\"open-menu\", \"system-run\" zien er beter uit op donkere achtergronden"
+
+#~ msgid ""
+#~ "Improved arrow shape for \"browser-download\", \"document-send\", "
+#~ "\"document-import/export\", \"object-merge\", \"object-rotate\", \"pane-"
+#~ "hide/show\", and \"view-refresh\""
+#~ msgstr ""
+#~ "Verbeterde pijlvorm voor \"browser-download\", \"document-send\", "
+#~ "\"document-import/export\", \"object-merge\", \"object-rotate\", \"pane-"
+#~ "hide/show\" en \"view-refresh\""
+
+#~ msgid "\"list-drag-handle-symbolic\" as used in draggable list box rows"
+#~ msgstr ""
+#~ "\"list-drag-handle-symbolic\" zoals gebruikt in versleepbare rijen van "
+#~ "keuzelijsten"
+
+#~ msgid ""
+#~ "\"selection-mode-symbolic\" as used in apps which have a button to switch "
+#~ "a list into a selection mode"
+#~ msgstr ""
+#~ "\"selection-mode-symbolic\" zoals gebruikt in apps die een knop hebben om "
+#~ "een lijst in een selectiemodus te zetten"
+
+#~ msgid "\"adw-expander-arrow-symbolic\" as used in Adw.PreferencesWindow"
+#~ msgstr ""
+#~ "\"adw-expander-arrow-symbolic\" zoals gebruikt in Adw.PreferencesWindow"
+
+#~ msgid "\"adw-external-link-symbolic\" as used in Adw.AboutWindow"
+#~ msgstr "\"adw-external-link-symbolic\" zoals gebruikt in Adw.AboutWindow"
+
+#~ msgid "\"adw-tab-*\" icons as used with Adw.Tabbar"
+#~ msgstr "\"adw-tab-*\" pictogrammen zoals gebruikt met Adw.Tabbar"
+
+#~ msgid ""
+#~ "\"network-*\" status icons which are not in the FreeDesktop icon name "
+#~ "specification"
+#~ msgstr ""
+#~ "\"network-*\" statuspictogrammen die niet in de naamspecificatie van "
+#~ "FreeDesktoppictogrammen voorkomen"
+
+#~ msgid ""
+#~ "Device icons which are not in the FreeDesktop icon name specification: "
+#~ "\"camera\", \"drive-cdrom\", \"media-cdrom\", \"music-player\", \"printer-"
+#~ "remote\", and \"system\""
+#~ msgstr ""
+#~ "Apparaatpictogrammen die niet voorkomen in de naamspecificatie van de "
+#~ "FreeDesktoppictogrammen \"camera\", \"drive-cdrom\", \"media-cdrom\", "
+#~ "\"music-player\", \"printer-remote\" en \"system\""
+
+#~ msgid ""
+#~ "\"process-completed\" uses a new checkmark shape, has a 32px version, and "
+#~ "symlinks were added for \"emblem-default\""
+#~ msgstr ""
+#~ "\"process-completed\" gebruikt een nieuwe vorm voor het vinkje, heeft een "
+#~ "32px -versie en er zijn symbolische links toegevoegd voor \"emblem-"
+#~ "default\""
+
+#~ msgid "Updated corner radius of \"edit-clear\" and \"document-*-symbolic\""
+#~ msgstr ""
+#~ "Bijgewerkte hoekradius van \"edit-clear\" en \"document-*-symbolic\""
+
+#~ msgid "Updated \"preferences-desktop-display\" and added a 64px version"
+#~ msgstr ""
+#~ "Bijgewerkte \"preferences-desktop-display\" en een 64px-versie toegevoegd"
+
+#~ msgid "\"system-os-install\""
+#~ msgstr "\"systeem-os-installeren\""

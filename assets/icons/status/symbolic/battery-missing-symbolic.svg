@@ -1,0 +1,74 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg270'
+        width='16'
+        height='16'>
+  <path
+          id='path264'
+          opacity='1'
+          fill='url(#gpa:error) #c6262e'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          d='M 2.29297 3 L 3.29297 4 L 12.4883 4 C 12.7723 4, 13 5.784, 13 8 C 13 10.216, 12.7723 12, 12.4883 12 L 11.293 12 L 12.293 13 L 13 13 C 13.411 13, 13.7601 11.765, 13.9141 10 L 15.498 10 C 15.776 10, 16 9.108, 16 8 C 16 6.892, 15.776 6, 15.498 6 L 13.9141 6 C 13.7601 4.235, 13.411 3, 13 3 L 2.29297 3 Z M 0.724609 3.19531 C 0.305387 3.79052, 0 5.70803, 0 8 C 0 10.77, 0.446001 13, 1 13 L 10.5273 13 L 9.52734 12 L 1.51172 12 C 1.22772 12, 1 10.216, 1 8 C 1 5.784, 1.22772 4, 1.51172 4 L 1.5293 4 L 0.724609 3.19531 Z M 13.9609 7 L 14.8906 7 C 14.9506 7, 15.002 7.446, 15.002 8 C 15.002 8.554, 14.9506 9, 14.8906 9 L 13.959 9 C 13.973 8.666, 14 8.355, 14 8 C 14 7.645, 13.9739 7.334, 13.9609 7 Z'
+          class="error"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path266'
+          opacity='0.25'
+          fill='url(#gpa:error) #c6262e'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          d='M 2.25391 5 C 2.11391 5, 2 6.338, 2 8 C 2 9.662, 2.11391 11, 2.25391 11 L 8.52734 11 L 2.5293 5 L 2.25391 5 Z M 4.29297 5 L 10.293 11 L 11.7461 11 C 11.8861 11, 12 9.662, 12 8 C 12 6.338, 11.8861 5, 11.7461 5 L 4.29297 5 Z'
+          class="error"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <rect
+          id='rect2480-1-6'
+          transform='rotate(-45, 0, 0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='0.992001'
+          stroke-linecap='square'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          x='-0.625765'
+          y='1.41619'
+          width='1.248'
+          height='19.8'
+          rx='0.5'
+          ry='0.5'
+          class="foreground">
+  </rect>
+</svg>

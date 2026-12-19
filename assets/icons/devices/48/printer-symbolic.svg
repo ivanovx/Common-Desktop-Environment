@@ -1,0 +1,32 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg10'
+        width='48'
+        height='48'>
+  <path
+          id='path2'
+          color='rgb(0,0,0)'
+          font-family='Sans'
+          font-weight='400'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 32.125 8.007 C 32.845 8.101, 34 8.507, 34 10.007 L 34 14.007 C 34 14.007, 36 14.007, 36 16.007 L 36 22.007 L 38 22.007 C 38 22.007, 40 22.007, 40 24.007 L 40 35.007 C 40 36.007, 39 36.007, 39 36.007 L 38 36.007 C 38 38.007, 36 38.007, 36 38.007 C 36 38.007, 36 40.007, 34 40.007 L 14 40.007 C 12 40.007, 12 38.007, 12 38.007 C 12 38.007, 10 38.007, 10 36.007 L 9 36.007 C 8 36.007, 8 35.169, 8 35.007 L 8 24.007 C 8 22.007, 10 22.007, 10 22.007 L 12 22.007 L 12 16.007 C 12 14.007, 14 14.007, 14 14.007 L 14 10.007 C 14 8.007, 16 8.007, 16.375 8.007 L 31.625 8.007 C 31.719 8.007, 31.885 7.976, 32.125 8.007 Z M 32 10.007 L 16 10.007 L 16 22.007 L 32 22.007 Z M 36.875 24.007 C 36.752 23.989, 36.688 24.007, 36.688 24.007 L 11.313 24.007 C 11.313 24.007, 10 24.007, 10 25.132 L 10 34.007 L 38 34.007 L 38 25.132 C 38 24.288, 37.244 24.06, 36.875 24.007 Z M 34 36.007 L 14 36.007 L 14 38.007 L 34 38.007 Z'
+          text-decoration=''
+          class='foreground foreground-fill'>
+  </path>
+  <path
+          id='path4'
+          opacity='0.5'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          d='M 34 24.007 L 34 32.007 L 14 32.007 L 14 24.007 Z'
+          class='foreground foreground-fill'>
+  </path>
+</svg>

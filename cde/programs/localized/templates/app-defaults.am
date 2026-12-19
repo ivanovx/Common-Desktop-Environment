@@ -2,9 +2,8 @@
 
 
 
-BUILT_SOURCES = Dthelpview Dtimsstart Dtlogin Dthello Dtsession		\
-	Dtscreen Dtwm Dtfile Dtstyle Dtpad Dtcreate Dtcalc	\
-	Dtcm Dtterm Dtbuilder Dtudcfonted Dt Dtinfo
+BUILT_SOURCES = Dtimsstart Dtlogin Dthello Dtsession Dtscreen Dtwm \
+      Dtfile Dtstyle Dtpad Dtcreate Dtcalc Dtcm Dtterm Dt
 
 CLEANFILES = $(BUILT_SOURCES)
 
@@ -15,9 +14,6 @@ TOP = $(top_builddir)/programs
 DTSVCSRC = $(top_builddir)/lib/DtSvc
 MERGE = $(top_builddir)/programs/localized/util/merge
 
-
-Dthelpview: $(TOP)/dthelp/dthelpview/Dthelpview Dthelpview.tmsg
-	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtimsstart: $(TOP)/dtimsstart/Dtimsstart Dtimsstart.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
@@ -59,15 +55,6 @@ Dtcm: $(TOP)/dtcm/dtcm/Dtcm.ad Dtcm.tmsg
 Dtterm: $(TOP)/dtterm/Dtterm.ad Dtterm.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-
-Dtbuilder: $(TOP)/dtappbuilder/src/ab/Dtbuilder.ad Dtbuilder.tmsg
-	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
-
-Dtinfo: $(TOP)/dtinfo/dtinfo/src/Dtinfo Dtinfo.tmsg
-	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
-
-Dtudcfonted: $(TOP)/dtudcfonted/resource/Dtudcfonted Dtudcfonted.tmsg
-	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dt: $(DTSVCSRC)/DtUtil2/Dt.ad Dt.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@

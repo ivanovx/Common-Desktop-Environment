@@ -1,0 +1,26 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg6'
+        width='16'
+        height='16'>
+  <rect
+          id='rect984'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-width='3'
+          stroke-linecap='round'
+          stroke-linejoin='round'
+          paint-order='markers stroke fill'
+          x='3'
+          y='3'
+          width='10'
+          height='10'
+          rx='0.5'
+          ry='0.5'
+          class="foreground">
+  </rect>
+</svg>

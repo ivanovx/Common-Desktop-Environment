@@ -1,0 +1,49 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg8'
+        width='16'
+        height='16'>
+  <path
+          id='path975-1'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          paint-order='normal'
+          d='M 5.01172 3 L 4.82812 3.81641 L 4 4.01172 L 4.83008 4.17969 L 4.99023 5 L 5.17969 4.16992 L 6 3.98828 L 5.18359 3.82617 L 5.01172 3 Z M 12 3 A 3 3 0 0 0 9.10938 5.19922 C 9.61877 5.37152, 10.0942 5.64501, 10.4746 6.02539 C 11.1225 6.67331, 11.5 7.5837, 11.5 8.5 A 1.0001 1.0001 0 0 1 11.5 8.50586 C 11.4998 8.53996, 11.4895 8.57334, 11.4883 8.60742 C 11.6674 8.72363, 11.8318 8.85925, 11.9902 9 A 3 3 0 0 0 12 9 A 3 3 0 0 0 14.8008 7.06445 A 2.625 2.625 0 0 1 14.25 7.125 A 2.625 2.625 0 0 1 11.625 4.5 A 2.625 2.625 0 0 1 12.0938 3.00391 A 3 3 0 0 0 12 3 Z M 2.51562 4.5 L 2.23828 5.72461 L 1 6.01562 L 2.24414 6.26953 L 2.48438 7.5 L 2.76953 6.25586 L 4 5.98438 L 2.77539 5.73828 L 2.51562 4.5 Z'
+          class="foreground">
+  </path>
+  <path
+          id='path859-6'
+          opacity='0.6'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          paint-order='normal'
+          d='M 8 6 A 2.5 2.5 0 0 0 5.83594 7.25391 A 1.5 1.5 0 0 0 5 7 A 1.5 1.5 0 0 0 3.5 8.5 A 1.5 1.5 0 0 0 3.60156 9.04297 A 2 2 0 0 0 2 11 A 2 2 0 0 0 4 13 L 10 13 A 2 2 0 0 0 12 11 A 2 2 0 0 0 10.4355 9.04883 A 2.5 2.5 0 0 0 10.5 8.5 A 2.5 2.5 0 0 0 8 6 Z'
+          class="foreground">
+  </path>
+</svg>

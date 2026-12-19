@@ -1,0 +1,49 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg3'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          opacity='1'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='0.4'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 3 0 L 3 1 L 0 1 L 0 0 Z M 15 2 L 15 3 L 8 3 L 8 2 Z M 6 2 L 6 3 L 0 3 L 0 2 Z M 15 13 L 15 14 L 8 14 L 8 13 Z M 6 13 L 6 14 L 0 14 L 0 13 Z M 3 15 L 3 16 L 0 16 L 0 15 Z'
+          class="foreground"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path2'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 6 5 L 6 7 L 0 7 L 0 5 Z M 4 9 L 4 11 L 0 11 L 0 9 Z'
+          class="foreground"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path3'
+          color='rgb(190,190,190)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 12 12 L 6.999 7.984 L 11.999 4 L 11.999 6 L 15 6 L 15 10 L 12 10 Z'
+          class="foreground">
+  </path>
+</svg>

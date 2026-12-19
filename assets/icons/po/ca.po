@@ -1,0 +1,633 @@
+# Catalan translations for extra package.
+# Copyright (C) 2021 THE extra'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the extra package.
+# Automatically generated, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: extra\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-22 01:29+0000\n"
+"PO-Revision-Date: 2026-08-28 10:01+0000\n"
+"Last-Translator: David M <rbndavid@gmail.com>\n"
+"Language-Team: Catalan <https://l10n.elementaryos.org/projects/desktop/icons-"
+"extra/ca/>\n"
+"Language: ca\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.5\n"
+
+#: data/icons.metainfo.xml.in:10
+msgid "elementary Icons"
+msgstr "Icones de l'elementary"
+
+#: data/icons.metainfo.xml.in:11
+msgid "Named, vector icons for elementary OS"
+msgstr "Icones vectorials amb nom per l'elementary OS"
+
+#: data/icons.metainfo.xml.in:14
+msgid ""
+"An original set of vector icons designed specifically for elementary OS and "
+"its desktop environment: Pantheon."
+msgstr ""
+"Un conjunt original d'icones vectorials dissenyades específicament per a "
+"l'elementary OS i el seu entorn d'escriptori: Pantheon."
+
+#: data/icons.metainfo.xml.in:26
+msgid "elementary, Inc."
+msgstr "elementary, Inc."
+
+#~ msgid "Additions:"
+#~ msgstr "Addicions:"
+
+#~ msgid "Tool icons for Inkscape"
+#~ msgstr "Icones d'eines per a Inkscape"
+
+#~ msgid "16px `camera-photo`"
+#~ msgstr "Foto de càmera de 16 px"
+
+#~ msgid "48px, 64px, and 128px app icons"
+#~ msgstr "Icones d'aplicacions de 48 px, 64 px i 128 px"
+
+#~ msgid "Updated families:"
+#~ msgstr "Famílies actualitzades:"
+
+#~ msgid "Make `process-stop` and `process-completed` visually match"
+#~ msgstr ""
+#~ "Fa que process-stop i process-completed tinguin un aspecte visual "
+#~ "coherent."
+
+#~ msgid "Removals:"
+#~ msgstr "Supressions:"
+
+#~ msgid "`office-calendar`"
+#~ msgstr "office-calendar"
+
+#~ msgid "`start-here`"
+#~ msgstr "començar-aquí"
+
+#~ msgid "Add Adwaita as a fallback for icon names"
+#~ msgstr "Afegeix Adwaita com a alternativa per als noms d'icones"
+
+#~ msgid ""
+#~ "16px `accessories-character-map`, `document-properties`, `preferences-"
+#~ "system`"
+#~ msgstr ""
+#~ "16px: mapa-de-caràcters-d'accessoris, propietats-del-document, sistema-de-"
+#~ "preferències"
+
+#~ msgid "24px `list-add-symbolic`"
+#~ msgstr "24px: llista-afegir-simbòlica"
+
+#~ msgid "Add a scroll wheel to mouse"
+#~ msgstr "Afegeix una roda de desplaçament al ratolí"
+
+#~ msgid "Use outline style for `applications-internet-symbolic`"
+#~ msgstr "Usa l'estil de contorn per a aplicacions-internet-simbòliques"
+
+#~ msgid "Differentiate keyboard device from keyboard preferences"
+#~ msgstr "Diferencia el dispositiu de teclat de les preferències de teclat"
+
+#~ msgid "Round find-location"
+#~ msgstr "Cerca d'ubicació rodona"
+
+#~ msgid "Remove visual artifact from 16px `edit-paste` icon"
+#~ msgstr "Suprimeix l'artefacte visual de la icona editar-enganxar de 16px"
+
+#~ msgid "`view-filter`"
+#~ msgstr "filtre-de-vista"
+
+#~ msgid "`media-memory`"
+#~ msgstr "memòria-multimèdia"
+
+#~ msgid "import and export actions at 16px"
+#~ msgstr "accions d'importació i exportació a 16px"
+
+#~ msgid "`mail-send-receive` now has a color version"
+#~ msgstr "L'enviament i la recepció de correu ara tenen una versió en color."
+
+#~ msgid ""
+#~ "`system-software-install` has a new icon, separate from the AppCenter "
+#~ "branding"
+#~ msgstr ""
+#~ "La instal·lació del programari del sistema té una icona nova, independent "
+#~ "de la marca del Centre d'aplicacions."
+
+#~ msgid "symlinks are now handled in the build system"
+#~ msgstr "Els enllaços simbòlics ara es gestionen al sistema de compilació."
+
+#~ msgid "Fixed color, pagesizes, and grid alignment for all symbolic icons"
+#~ msgstr ""
+#~ "Color, mida de pàgina i alineació de la quadrícula corregits per a totes "
+#~ "les icones simbòliques"
+
+#~ msgid ""
+#~ "`text` and `text-vertical` cursors have new designs, matching the new "
+#~ "cursor style from 8.0.0"
+#~ msgstr ""
+#~ "Els cursors text i text-vertical tenen dissenys nous, que coincideixen "
+#~ "amb el nou estil de cursor de la versió 8.0.0."
+
+#~ msgid "Chat bubbles are now used for `user-*` status icons"
+#~ msgstr "Ara s'usen bombolles de xat per a les icones d'estat usuari-*"
+
+#~ msgid ""
+#~ "`preferences-desktop-locacle-symbolic` has been updated to be closer to "
+#~ "the color version"
+#~ msgstr ""
+#~ "L'indicador preferences-desktop-locacle-symbolic s'ha actualitzat per ser "
+#~ "més semblant a la versió en color."
+
+#~ msgid ""
+#~ "The colors of the magnifying glass in print preview actions has been "
+#~ "unified with that of the find action"
+#~ msgstr ""
+#~ "Els colors de la lupa a les accions de vista prèvia d'impressió s'han "
+#~ "unificat amb els de l'acció de cerca."
+
+#~ msgid "`mail-message-new` has been made more uniform across its variations"
+#~ msgstr ""
+#~ "El nou missatge de correu s'ha fet més uniforme en totes les seves "
+#~ "variacions."
+
+#~ msgid "`save-as-symbolic` has a new design to differentiate from `save`"
+#~ msgstr "Desar-com a-simbòlic té un nou disseny per diferenciar-se de desar."
+
+#~ msgid ""
+#~ "session icons (`system-*`) have had minor updates to shape language and "
+#~ "color added"
+#~ msgstr ""
+#~ "Les icones de sessió (system-*) han tingut petites actualitzacions al "
+#~ "llenguatge de forma i al color afegides."
+
+#~ msgid ""
+#~ "`preferences-desktop-wallpaper` is now a unique icon from `preferences-"
+#~ "desktop` and features a colorful paint roller design"
+#~ msgstr ""
+#~ "El fons de pantalla de preferències ara és una icona única de "
+#~ "l'escriptori de preferències i presenta un disseny de corró de pintura de "
+#~ "colors."
+
+#~ msgid ""
+#~ "`accessories-screenshot-tool` and the symlink `applets-screenshooter` are "
+#~ "added to cover icons expected by the Portals backend"
+#~ msgstr ""
+#~ "Accessories-screenshot-tool i l'enllaç simbòlic applets-screenshooter "
+#~ "s'afegeixen per cobrir les icones esperades pel rerefons de Portals."
+
+#~ msgid "`usb-receiver` to cover peripheral receivers in FWUPD"
+#~ msgstr "Receptor-usb per cobrir els receptors perifèrics a FWUPD"
+
+#~ msgid "`system-log-out-symbolic`"
+#~ msgstr "sistema-tancament-sessió-simbòlic"
+
+#~ msgid "`bug`"
+#~ msgstr "error"
+
+#~ msgid "`preferences-system-parental-controls`"
+#~ msgstr "preferències-sistema-controls-parentals"
+
+#~ msgid ""
+#~ "Cursors have been completely redrawn with a new base pointer shape, "
+#~ "colorful badges, and a new color wheel design for waiting states"
+#~ msgstr ""
+#~ "Els cursors s'han redissenyat completament amb una nova forma de punter "
+#~ "base, distintius de colors i un nou disseny de roda de colors per als "
+#~ "estats d'espera."
+
+#~ msgid ""
+#~ "Use brighter colors for `edit-find` icons and add missing 16px `edit-find-"
+#~ "replace`"
+#~ msgstr ""
+#~ "Usa colors més brillants per a les icones edit-find i s'afegeix edit-find-"
+#~ "replace de 16 px que falta."
+
+#~ msgid "Update the border radius of `preferences-desktop-locale`"
+#~ msgstr "Actualització del radi de la vora de preferences-desktop-locale"
+
+#~ msgid "`window-*` icons use more rounded arrow shapes"
+#~ msgstr "Les icones window-* usen formes de fletxa més arrodonides."
+
+#~ msgid "`system-*-symbolic` icons are a more uniform size"
+#~ msgstr "Les icones system-*-symbolic tenen una mida més uniforme."
+
+#~ msgid "halign checkmark on 32px `process-completed`"
+#~ msgstr "marca de verificació a 32px de procés-completat"
+
+#~ msgid "redesign `preferences-system` with higher contrast and more detail"
+#~ msgstr ""
+#~ "Redisseny del preferències-del-sistema amb un contrast més alt i més "
+#~ "detalls"
+
+#~ msgid "clean up 128 drive-harddisk"
+#~ msgstr "netejar el disc dur de 128"
+
+#~ msgid "Fix grid alignment of several `document-*` icons"
+#~ msgstr ""
+#~ "Corregeix l'alineació de la quadrícula de diverses icones document-*"
+
+#~ msgid "Use a bell for `preferences-system-notification`"
+#~ msgstr ""
+#~ "Usa una campana per a les preferències de notificacions del sistema."
+
+#~ msgid ""
+#~ "non-fd.o \"bluetooth-*\", \"microphone-sensitivity-*\", and \"night-"
+#~ "light\" symbolic panel icons"
+#~ msgstr ""
+#~ "icones del tauler simbòlic \"bluetooth-*\", \"sensibilitat del micròfon-"
+#~ "*\" i \"llum nocturna\" no fd.o"
+
+#~ msgid "\"mail-archive\" and \"mail-move\""
+#~ msgstr "\"mail-archive\" i \"mail-move\""
+
+#~ msgid "\"insert-image-symbolic\" is now more detailed"
+#~ msgstr "\"insert-image-symbolic\" ara és més detallat"
+
+#~ msgid "\"media-record\" has an updated palette"
+#~ msgstr "\"media-record\" té una paleta actualitzada"
+
+#~ msgid ""
+#~ "\"document-page-setup\", \"edit-copy\", \"edit-cut\", \"media-optical\", "
+#~ "\"open-menu\", \"system-run\" look better on dark backgrounds"
+#~ msgstr ""
+#~ "\"document-page-setup\", \"edit-copy\", \"edit-cut\", \"media-optical\", "
+#~ "\"open-menu\", \"system-run\" es veuen millor en fons foscos"
+
+#~ msgid ""
+#~ "Improved arrow shape for \"browser-download\", \"document-send\", "
+#~ "\"document-import/export\", \"object-merge\", \"object-rotate\", \"pane-"
+#~ "hide/show\", and \"view-refresh\""
+#~ msgstr ""
+#~ "Forma de fletxa millorada per a \"descàrrega del navegador\", \"enviament "
+#~ "de documents\", \"importació/exportació de documents\", \"fusion "
+#~ "d'objectes\", \"rotació d'objectes\", \"ocultació/mostra del panell\" i "
+#~ "\"actualització de visualització\""
+
+#~ msgid "\"list-drag-handle-symbolic\" as used in draggable list box rows"
+#~ msgstr ""
+#~ "\"list-drag-handle-symbolic\" tal com s'usa a les files de quadres de "
+#~ "llista arrossegables"
+
+#~ msgid ""
+#~ "\"selection-mode-symbolic\" as used in apps which have a button to switch "
+#~ "a list into a selection mode"
+#~ msgstr ""
+#~ "\"selecció-mode-simbòlic\" tal com s'usa a les aplicacions que tenen un "
+#~ "botó per canviar una llista a un mode de selecció"
+
+#~ msgid "\"adw-expander-arrow-symbolic\" as used in Adw.PreferencesWindow"
+#~ msgstr ""
+#~ "\"adw-expander-arrow-symbolic\" tal com s'usa a Adw.PreferencesWindow"
+
+#~ msgid "\"adw-external-link-symbolic\" as used in Adw.AboutWindow"
+#~ msgstr "\"adw-external-link-symbolic\" tal com s'usa a Adw.AboutWindow"
+
+#~ msgid "\"adw-tab-*\" icons as used with Adw.Tabbar"
+#~ msgstr "icones \"adw-tab-*\" tal com s'usen amb Adw.Tabbar"
+
+#~ msgid ""
+#~ "\"network-*\" status icons which are not in the FreeDesktop icon name "
+#~ "specification"
+#~ msgstr ""
+#~ "Icones d'estat de la \"xarxa-*\" que no es troben a l'especificació del "
+#~ "nom de la icona de FreeDesktop"
+
+#~ msgid ""
+#~ "Device icons which are not in the FreeDesktop icon name specification: "
+#~ "\"camera\", \"drive-cdrom\", \"media-cdrom\", \"music-player\", \"printer-"
+#~ "remote\", and \"system\""
+#~ msgstr ""
+#~ "Icones de dispositiu que no es troben a l'especificació del nom de la "
+#~ "icona de FreeDesktop: \"camera\", \"drive-cdrom\", \"media-cdrom\", "
+#~ "\"music-player\", \"printer-remote\" i \"system\"."
+
+#~ msgid ""
+#~ "\"process-completed\" uses a new checkmark shape, has a 32px version, and "
+#~ "symlinks were added for \"emblem-default\""
+#~ msgstr ""
+#~ "\"procés completat\" usa una nova forma de marca de verificació, té una "
+#~ "versió de 32 píxels i s'han afegit enllaços simbòlics per a \"emblem-"
+#~ "default\""
+
+#~ msgid "Updated corner radius of \"edit-clear\" and \"document-*-symbolic\""
+#~ msgstr ""
+#~ "S'ha actualitzat el radi de la cantó d'\"edit-clear\" i \"document-*-"
+#~ "symbolic\""
+
+#~ msgid "Updated \"preferences-desktop-display\" and added a 64px version"
+#~ msgstr ""
+#~ "S'ha actualitzat \"preferences-desktop-display\" i s'ha afegit una versió "
+#~ "de 64 píxels"
+
+#~ msgid "\"panel-left/right\""
+#~ msgstr "\"plafó-esquerra/dreta\""
+
+#~ msgid "Symlink to \"application-x-xpinstall\" for web extension files"
+#~ msgstr ""
+#~ "Enllaç simbòlic a \"application-x-xpinstall\" per als fitxers d'extensió "
+#~ "web"
+
+#~ msgid "\"internet-web-browser\""
+#~ msgstr "\"Navegador-Internet-web\""
+
+#~ msgid "\"system-os-install\""
+#~ msgstr "\"instal·lació-SO\""
+
+#~ msgid "\"preferences-desktop-accessibility-pointing\""
+#~ msgstr "\"preferències-escriptori-accessibilitat-apuntar\""
+
+#~ msgid "\"preferences-desktop-accessibility-zoom\""
+#~ msgstr "\"preferències-escriptori-accessibilitat-zoom\""
+
+#~ msgid "\"preferences-color\""
+#~ msgstr "\"preferències-color\""
+
+#~ msgid "\"preferences-system-windows\""
+#~ msgstr "\"preferències-sistema-finestres\""
+
+#~ msgid "\"applications-education\""
+#~ msgstr "\"aplicacions-educació\""
+
+#~ msgid "\"applications-interfacedesign\""
+#~ msgstr "\"disseny d'aplicacions-interfície\""
+
+#~ msgid "\"applications-photography\""
+#~ msgstr "\"aplicacions-fotografia\""
+
+#~ msgid "\"view-list-compact\""
+#~ msgstr "\"vista-lista-compacta\""
+
+#~ msgid ""
+#~ "\"applications-development\" uses a purple tile and the same hammer glyph "
+#~ "as build system file types"
+#~ msgstr ""
+#~ "\"desenvolupament d'aplicacions\" usa una rajola porpra i el mateix glif "
+#~ "de martell que els tipus de fitxers del sistema de compilació"
+
+#~ msgid "\"system-file-manager\" is blue and tile shaped"
+#~ msgstr "\"gestor-fitxers-sistema\" és blau i té forma de rajoles"
+
+#~ msgid "\"accessories-calculator\" redesigned as a tile shape"
+#~ msgstr "\"accessoris-calculadora\" redissenyada amb forma de rajola"
+
+#~ msgid "Update the border radius of several tile-shaped icons"
+#~ msgstr ""
+#~ "Actualització del radi de la vora de diverses icones amb forma de rajoles"
+
+#~ msgid "\"view-*\" symbolic icons"
+#~ msgstr "\"visualitza-*\" icones simbòliques"
+
+#~ msgid "\"computer-fail\""
+#~ msgstr "\"fallada de l'ordinador\""
+
+#~ msgid "\"preferences-desktop-theme\""
+#~ msgstr "\"preferències-tema-escriptori\""
+
+#~ msgid "\"application-x-sharedlib\""
+#~ msgstr "\"aplicació-bibliocompatida-x\""
+
+#~ msgid "\"process-paused\""
+#~ msgstr "\"procés-interromput\""
+
+#~ msgid "\"office-address-book\""
+#~ msgstr "\"Llibreta d'adreces d'oficina\""
+
+#~ msgid "Flash file types"
+#~ msgstr "Tipus de fitxers Flash"
+
+#~ msgid "Clean up \"preferences-desktop-workspaces\""
+#~ msgstr "Neteja de \"preferències-escriptori-espais de treball\""
+
+#~ msgid "Update \"preferences-desktop\" to new tile shape"
+#~ msgstr ""
+#~ "Actualització de \"preferències-escriptori\" a una nova forma de rajoles"
+
+#~ msgid "Update \"image-missing\" to new tile shape"
+#~ msgstr "Actualització de \"falta imatge\" a una nova forma de rajola"
+
+#~ msgid "Update \"preferences-desktop-keyboard\" to new tile shape"
+#~ msgstr ""
+#~ "Actualització de \"preferències-escriptori-teclat\" a una nova forma de "
+#~ "rajoles"
+
+#~ msgid "Update \"document-import\" and \"document-export\" to new tile shape"
+#~ msgstr ""
+#~ "Actualització de \"document-importació\" i \"document-exportació\" a una "
+#~ "nova forma de rajola"
+
+#~ msgid "Update many file types with new arrow shape"
+#~ msgstr ""
+#~ "Actualització de molts tipus de fitxers amb una forma de fletxa nova"
+
+#~ msgid "\"application-default-icon\" is now brightly colored"
+#~ msgstr "\"application-default-icon\" ara té colors brillants"
+
+#~ msgid "\"media-stop\" is now a square"
+#~ msgstr "\"media-stop\" és ara un quadrat"
+
+#~ msgid "Round symbolic location status icons"
+#~ msgstr "Icones d'estat d'ubicació simbòlica rodones"
+
+#~ msgid "Use an outlined shape for symbolic tag icons"
+#~ msgstr "Usa una forma de contorn per a les icones d'etiquetes simbòliques"
+
+#~ msgid "Use a rounded star for symbolic bookmark icons"
+#~ msgstr ""
+#~ "Usa una estrella arrodonida per a les icones simbòliques d'adreces "
+#~ "d'interès"
+
+#~ msgid "Redesign Night Light"
+#~ msgstr "Redisseny de la llum nocturna"
+
+#~ msgid "Use latest Flatpak branding"
+#~ msgstr "Usa la marca de Flatpak més recent"
+
+#~ msgid "Symbolic volume icons use a rounded shape and a slash when muted"
+#~ msgstr ""
+#~ "Les icones de volum simbòlic usen una forma arrodonida i una barra "
+#~ "inclinada quan estan silenciades"
+
+#~ msgid "Other Changes:"
+#~ msgstr "Altres canvis:"
+
+#~ msgid "Fix broken link for SVG file types"
+#~ msgstr "Correcció de l'enllaç trencat per als tipus de fitxers SVG"
+
+#~ msgid "Fix missing links for PGP file types"
+#~ msgstr "Correcció dels enllaços que falten per als tipus de fitxers PGP"
+
+#~ msgid "Scale some icons to more sizes"
+#~ msgstr "Escala algunes icones a més mides"
+
+#~ msgid "eye-not-looking-symbolic"
+#~ msgstr "ull-no-mira-simbòlic"
+
+#~ msgid "eye-open-negative-filled-symbolic"
+#~ msgstr "ull-obert-omple-negatiu-simbòlic"
+
+#~ msgid "Redesign media-playlist-repeat"
+#~ msgstr "Redisseny de la llista de reproducció multimèdia-repetició"
+
+#~ msgid "Update media-playlist-shuffle and media-playlist-consecutive"
+#~ msgstr ""
+#~ "Actualitza la llista de reproducció multimèdia-aleatòria i la llista de "
+#~ "reproducció multimèdia-consecutiva"
+
+#~ msgid "Rounder square icons"
+#~ msgstr "Icones quadrades més arrodonides"
+
+#~ msgid "Rounded arrow corners on Downloads folder"
+#~ msgstr "Cantons de fletxa arrodonides a la carpeta Baixades"
+
+#~ msgid "Deb and Flatpak Bundle files use a package metaphor"
+#~ msgstr "Els fitxers Deb i Flatpak Bundle usen una metàfora de paquet"
+
+#~ msgid "Updates arrow points up"
+#~ msgstr "La fletxa d'actualització mira amunt"
+
+#~ msgid "Redesigned package with new colors"
+#~ msgstr "Paquet redissenyat amb colors nous"
+
+#~ msgid "notification-*"
+#~ msgstr "notificació-*"
+
+#~ msgid "Non-FDO network-*"
+#~ msgstr "Xarxa no FDO-*"
+
+#~ msgid "Non-FDO app icons"
+#~ msgstr "Icones d'aplicacions que no són FDO"
+
+#~ msgid "Additional sizes for playlist-queue"
+#~ msgstr "Mides addicionals per a la cua de llistes de reproducció"
+
+#~ msgid "Redesign PDF file type"
+#~ msgstr "Redisseny del tipus de fitxer PDF"
+
+#~ msgid "Additional sizes for emblem-downloads"
+#~ msgstr "Mides addicionals per a descàrregues d'emblemes"
+
+#~ msgid "Remove arrows from Copy and Paste actions"
+#~ msgstr "Se suprimeixen les fletxes de les accions de copiar i enganxar."
+
+#~ msgid "Improved consistency between arrow shapes"
+#~ msgstr "Millora de la coherència entre les formes de les fletxes"
+
+#~ msgid "Improved appearance of color icons against dark backgrounds"
+#~ msgstr "Aspecte millorat de les icones de color sobre fons fosc"
+
+#~ msgid "More gender-neutral people icons"
+#~ msgstr "Més icones de persones neutres de gènere"
+
+#~ msgid "Rounded media controls"
+#~ msgstr "Controls de mitjans arrodonits"
+
+#~ msgid "Rounded lightning bolt shape"
+#~ msgstr "Forma de llamp arrodonida"
+
+#~ msgid "More colorful battery icons"
+#~ msgstr "Icones de bateria més acolorides"
+
+#~ msgid "thunderbolt devices"
+#~ msgstr "dispositius thunderbolt"
+
+#~ msgid "symbolic headphones"
+#~ msgstr "auriculars simbòlics"
+
+#~ msgid "status emblems"
+#~ msgstr "emblemes d'estat"
+
+#~ msgid "notification bell animations"
+#~ msgstr "animacions de campana de notificació"
+
+#~ msgid "Minor updates"
+#~ msgstr "Actualitzacions menors"
+
+#~ msgid ""
+#~ "Update emoji names for emoji picker in elementary OS 6 and latest GTK"
+#~ msgstr ""
+#~ "Actualització dels noms de les emoticones per al selector a l'elementary "
+#~ "6 i al darrer GTK"
+
+#~ msgid "Replace Inkscape with rsvg for building cursors"
+#~ msgstr "Substitució d'Inkscape per rsvg per crear cursors"
+
+#~ msgid "New Palette Colors:"
+#~ msgstr "Noves paletes de colors:"
+
+#~ msgid "Add Bubblegum and Mint to official palette"
+#~ msgstr "Addició de Bubblegum i Mint a la paleta oficial"
+
+#~ msgid "Updated all eraser icons to use Bubblegum palette"
+#~ msgstr ""
+#~ "Actualització de totes les icones de goma d'esborrar per usar la paleta "
+#~ "Bubblegum"
+
+#~ msgid "Updated \"path\" icons to use Mint palette"
+#~ msgstr "Actualització de les icones de camí per usar la paleta Mint"
+
+#~ msgid "Updated all pencil icons to use Banana palette"
+#~ msgstr ""
+#~ "Actualització de totes les icones de llapis per usar la paleta Banana"
+
+#~ msgid "New Icons:"
+#~ msgstr "Icones noves:"
+
+#~ msgid "Add \"software-update-urgent\""
+#~ msgstr "Addició de \"programari-actualització-urgent\""
+
+#~ msgid "Add \"sync-synchronizing\""
+#~ msgstr "Addició de \"sync-synchronizing\""
+
+#~ msgid "Scaled Icon Sizes:"
+#~ msgstr "Mides de les icones a escala:"
+
+#~ msgid "Add 24px \"window-close-symbolic\""
+#~ msgstr "Addició de \"window-close-symbolic\""
+
+#~ msgid "Add 48px preferences icons"
+#~ msgstr "Addició d'icones de preferències de 48 píxels"
+
+#~ msgid "Provide large cursors"
+#~ msgstr "Proporció de cursors grans"
+
+#~ msgid "Use palette colors in copy cursors"
+#~ msgstr "Ús dels colors de la paleta als cursors de còpia"
+
+#~ msgid "Fix direction of the ban symbol cursor and use red"
+#~ msgstr ""
+#~ "Correcció de la direcció del cursor del símbol de prohibició i ús del "
+#~ "vermell"
+
+#~ msgid ""
+#~ "Add \"All Scroll\", \"No Drop\", \"Vertical Text\", and \"Zoom\" cursors"
+#~ msgstr ""
+#~ "Addició dels cursors Tot el desplaçament, Sense caiguda, Text vertical i "
+#~ "Zoom"
+
+#~ msgid "Add 64px prefs locale"
+#~ msgstr "Addició de preferències regionals de 64 píxels"
+
+#~ msgid "Make symbol on 32px places home larger"
+#~ msgstr ""
+#~ "Augment del símbol dels llocs de la carpeta de l'usuari de 32 píxels"
+
+#~ msgid "New icons for Workspace preferences"
+#~ msgstr "Icones noves per a les preferències de l'espai de treball"
+
+#~ msgid "Give browser-download its own unique icon"
+#~ msgstr "La baixada del navegador té la seva icona única."
+
+#~ msgid "Use a more scalable metaphor for system updates"
+#~ msgstr ""
+#~ "Ús d'una metàfora més escalable per a les actualitzacions del sistema"
+
+#~ msgid "New view-reader icon"
+#~ msgstr "Icona nova del lector de visualització"
+
+#~ msgid "Add 32px wireless signal icons"
+#~ msgstr "Addició d'icones de senyal sense fil de 32 píxels"
+
+#~ msgid "Add 24px user status icons"
+#~ msgstr "Addició d'icones d'estat d'usuari de 24 píxels"

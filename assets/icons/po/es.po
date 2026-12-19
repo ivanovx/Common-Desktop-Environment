@@ -1,0 +1,516 @@
+# Spanish translations for extra package.
+# Copyright (C) 2021 THE extra'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the extra package.
+# Automatically generated, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: extra\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-22 01:29+0000\n"
+"PO-Revision-Date: 2026-10-20 22:04+0000\n"
+"Last-Translator: Italo Felipe Capasso Ballesteros <italo@gp-mail.com>\n"
+"Language-Team: Spanish <https://l10n.elementaryos.org/projects/desktop/icons-"
+"extra/es/>\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.5\n"
+
+#: data/icons.metainfo.xml.in:10
+msgid "elementary Icons"
+msgstr "Iconos de elementary"
+
+#: data/icons.metainfo.xml.in:11
+msgid "Named, vector icons for elementary OS"
+msgstr "Iconos vectoriales con nombre para elementary OS"
+
+#: data/icons.metainfo.xml.in:14
+msgid ""
+"An original set of vector icons designed specifically for elementary OS and "
+"its desktop environment: Pantheon."
+msgstr ""
+"Un conjunto original de iconos vectoriales diseñados específicamente para el "
+"sistema operativo elementary y su entorno de escritorio: Pantheon."
+
+#: data/icons.metainfo.xml.in:26
+msgid "elementary, Inc."
+msgstr "elementary, Inc."
+
+#~ msgid "Additions:"
+#~ msgstr "Iconos agregados:"
+
+#~ msgid "Tool icons for Inkscape"
+#~ msgstr "Iconos de herramientas para Inkscape"
+
+#~ msgid "16px `camera-photo`"
+#~ msgstr "Icono de 16px «camera-photo»"
+
+#~ msgid "48px, 64px, and 128px app icons"
+#~ msgstr "Iconos de 48px, 64px, y 128px"
+
+#~ msgid "Updated families:"
+#~ msgstr "Familias actualizadas:"
+
+#~ msgid "Make `process-stop` and `process-completed` visually match"
+#~ msgstr ""
+#~ "Ahora los iconos de `process-stop` y `process-completed` («process-"
+#~ "detenido» y «proceso-finalizado») coinciden visualmente"
+
+#~ msgid "Removals:"
+#~ msgstr "Iconos retirados:"
+
+#~ msgid "`office-calendar`"
+#~ msgstr "Icono de `office-calendar` («calendario-oficina»)"
+
+#~ msgid "`start-here`"
+#~ msgstr "`start-here` (Comienza aquí)"
+
+#~ msgid "Add Adwaita as a fallback for icon names"
+#~ msgstr "Se agregó Addwaita como iconos predeterminados en caso de fallas"
+
+#~ msgid ""
+#~ "16px `accessories-character-map`, `document-properties`, `preferences-"
+#~ "system`"
+#~ msgstr ""
+#~ "16px `accessories-character-map`, `document-properties`, `preferences-"
+#~ "system` («accesorios-mapa-caracteres», «documento-propiedades», «sistema-"
+#~ "preferencias»)"
+
+#~ msgid "24px `list-add-symbolic`"
+#~ msgstr "24px `list-add-symbolic` («lista-agregar-simbólico»)"
+
+#~ msgid "Add a scroll wheel to mouse"
+#~ msgstr "Se agregó desplazamiento de rueda para la familia de ratón"
+
+#~ msgid "Use outline style for `applications-internet-symbolic`"
+#~ msgstr ""
+#~ "Se utiliza un estilo de borde para `applications-internet-symbolic` "
+#~ "(«aplicaciones-internet-simbólico»)"
+
+#~ msgid "Differentiate keyboard device from keyboard preferences"
+#~ msgstr ""
+#~ "Se diferencia entre el icono de dispositivo de teclado y el icono de "
+#~ "preferencias de teclado"
+
+#~ msgid "Round find-location"
+#~ msgstr "Icono «encontrar ubicación redondo»"
+
+#~ msgid "Remove visual artifact from 16px `edit-paste` icon"
+#~ msgstr ""
+#~ "Se eliminó un artefacto visual del icono 16px `edit-paste`(editor-pegar)"
+
+#~ msgid "`view-filter`"
+#~ msgstr "`view-filter` («vista-filtro»)"
+
+#~ msgid "`media-memory`"
+#~ msgstr "`media-memory` («medios-memoria»)"
+
+#~ msgid "import and export actions at 16px"
+#~ msgstr "Acciones de importar y exportar en 16px"
+
+#~ msgid "`mail-send-receive` now has a color version"
+#~ msgstr ""
+#~ "Se agregó una versión a color del icono`mail-send-receive` («correo-"
+#~ "enviar-recibir»)"
+
+#~ msgid ""
+#~ "`system-software-install` has a new icon, separate from the AppCenter "
+#~ "branding"
+#~ msgstr ""
+#~ "`system-software-install` («sistema-software.instalar») tiene un nuevo "
+#~ "icono , que se diferencie de la marca del Centro de Aplicaciones"
+
+#~ msgid "symlinks are now handled in the build system"
+#~ msgstr "Los enlaces simbólicos ahora se manejan en el sistema de «build»"
+
+#~ msgid "Fixed color, pagesizes, and grid alignment for all symbolic icons"
+#~ msgstr ""
+#~ "Se corrigió el color, tamaño y alineamiento de todos los iconos simbólicos"
+
+#~ msgid ""
+#~ "`text` and `text-vertical` cursors have new designs, matching the new "
+#~ "cursor style from 8.0.0"
+#~ msgstr ""
+#~ "Los cursores de `text` («texto») y `text-vertical` («texto-vertical») "
+#~ "tiene nuevos diseños que coinciden con el estilo de cursores de 8.0.0"
+
+#~ msgid "Chat bubbles are now used for `user-*` status icons"
+#~ msgstr ""
+#~ "La burbujas de chat ahora se usan para los iconos de status tipo `user-*` "
+#~ "(«usuario-*»)"
+
+#~ msgid ""
+#~ "`preferences-desktop-locacle-symbolic` has been updated to be closer to "
+#~ "the color version"
+#~ msgstr ""
+#~ "Se actualizó `preferences-desktop-locale-symbolic` («preferencias-"
+#~ "escritorio-locale-simbólico») para parecerse más a la versión a color"
+
+#~ msgid ""
+#~ "The colors of the magnifying glass in print preview actions has been "
+#~ "unified with that of the find action"
+#~ msgstr ""
+#~ "Se unificaron los colores de la lupa en la vista previa de impresión y la "
+#~ "de la acción de buscar"
+
+#~ msgid "`mail-message-new` has been made more uniform across its variations"
+#~ msgstr ""
+#~ "`mail-message-new` («correo-mensaje-nuevo») se ha cambiado para ser más "
+#~ "uniforme en sus variaciones"
+
+#~ msgid "`save-as-symbolic` has a new design to differentiate from `save`"
+#~ msgstr ""
+#~ "`save-as-symbolic`(«guardar-como-simbólico») tiene un nuevo diseño para "
+#~ "diferenciarse de `save` («guardar»)"
+
+#~ msgid ""
+#~ "session icons (`system-*`) have had minor updates to shape language and "
+#~ "color added"
+#~ msgstr ""
+#~ "Lo iconos de sesión `system-*` («sistema-*») han tenido actualizaciones "
+#~ "menores para representar idioma y color"
+
+#~ msgid ""
+#~ "`preferences-desktop-wallpaper` is now a unique icon from `preferences-"
+#~ "desktop` and features a colorful paint roller design"
+#~ msgstr ""
+#~ "`preferences-desktop-wallpaper` («preferencias-escritorio-fondo») tiene "
+#~ "una forma única, diferente de `preferences-desktop` («preferencias-"
+#~ "escritorio») y dispone de un diseño de rodillo de pintura colorido"
+
+#~ msgid ""
+#~ "`accessories-screenshot-tool` and the symlink `applets-screenshooter` are "
+#~ "added to cover icons expected by the Portals backend"
+#~ msgstr ""
+#~ "Se agregaron los iconos `accessories-screenshot-tool` y el enlace "
+#~ "`applets-screenshooter` para cubrir lo esperado por el «backend» de "
+#~ "Portales"
+
+#~ msgid "`usb-receiver` to cover peripheral receivers in FWUPD"
+#~ msgstr ""
+#~ "Se agregó `usb-receiver` («usb-receptor») para cubrir los receptores de "
+#~ "periféricos en FWUPD"
+
+#~ msgid "`system-log-out-symbolic`"
+#~ msgstr "`system-log-out-symbolic` («sistema-cerrar-sesión-simbólico»)"
+
+#~ msgid "`bug`"
+#~ msgstr "`bug` («error»)"
+
+#~ msgid "`preferences-system-parental-controls`"
+#~ msgstr ""
+#~ "`preferences-system-parental-controls` («preferencias-controles-"
+#~ "parentales»)"
+
+#~ msgid ""
+#~ "Cursors have been completely redrawn with a new base pointer shape, "
+#~ "colorful badges, and a new color wheel design for waiting states"
+#~ msgstr ""
+#~ "Los cursores se han re-dibujado con una nueva base de puntero, insignias "
+#~ "coloridas, y un nuevo diseño de rueda de color para estados de espera"
+
+#~ msgid ""
+#~ "Use brighter colors for `edit-find` icons and add missing 16px `edit-find-"
+#~ "replace`"
+#~ msgstr ""
+#~ "Ahora se utilizan colores mas brillantes para los iconos `edit-"
+#~ "find`(«editar-buscar»), y se agregó un icono de 16 px `edit-find-replace` "
+#~ "(«editar-buscar-reemplazar») faltante"
+
+#~ msgid "Update the border radius of `preferences-desktop-locale`"
+#~ msgstr ""
+#~ "Se actualizó el radio de las esquinas de `preferences-desktop-"
+#~ "locale`(«preferencia-escritorio-localización»)"
+
+#~ msgid "`window-*` icons use more rounded arrow shapes"
+#~ msgstr ""
+#~ "Lo iconos de `window-*`(«ventana-*») ahora utilizan flechas con formas "
+#~ "más redondeadas"
+
+#~ msgid "`system-*-symbolic` icons are a more uniform size"
+#~ msgstr ""
+#~ "Los iconos de `system-*-symbolic` («sistma-*-simbólicos») tienen ahora un "
+#~ "tamaño más uniforme"
+
+#~ msgid "halign checkmark on 32px `process-completed`"
+#~ msgstr ""
+#~ "Se agrego una casilla de alienación horizontal en el icono de 32 px "
+#~ "`process-completed` («proceso-finalizado»)"
+
+#~ msgid "redesign `preferences-system` with higher contrast and more detail"
+#~ msgstr ""
+#~ "Se ah rediseñado `preferences-system`con un mayor contraste y más detalle"
+
+#~ msgid "clean up 128 drive-harddisk"
+#~ msgstr "Se ha limpiado el icono de 128 px drive-harddisk («disco-duro»)"
+
+#~ msgid "Fix grid alignment of several `document-*` icons"
+#~ msgstr ""
+#~ "Se corrigió el alineamiento de grilla de varios iconos de `document-*` "
+#~ "(«documento-*»)"
+
+#~ msgid "Use a bell for `preferences-system-notification`"
+#~ msgstr ""
+#~ "Ahora se usa una campana para `preferences-system-notification` "
+#~ "(«preferencias-sistema-notificación»)"
+
+#~ msgid ""
+#~ "non-fd.o \"bluetooth-*\", \"microphone-sensitivity-*\", and \"night-"
+#~ "light\" symbolic panel icons"
+#~ msgstr ""
+#~ "Panel de iconos simbólicos no definidos en Freedesktop (non-fd.o) "
+#~ "«bluetooth-*», «microphone-sensitivity-*» (sensibilidad del micrófono) y "
+#~ "«night-light» (luz nocturna)"
+
+#~ msgid "\"mail-archive\" and \"mail-move\""
+#~ msgstr "«mail-archive» (archivo del correo) y «mail-move» (mover correo)"
+
+#~ msgid "\"insert-image-symbolic\" is now more detailed"
+#~ msgstr ""
+#~ "«insert-image-symbolic» (insertar imagen simbólica) ahora es más detallada"
+
+#~ msgid "\"media-record\" has an updated palette"
+#~ msgstr "«media-record» (grabador de medios) tiene una paleta actualizada"
+
+#~ msgid ""
+#~ "\"document-page-setup\", \"edit-copy\", \"edit-cut\", \"media-optical\", "
+#~ "\"open-menu\", \"system-run\" look better on dark backgrounds"
+#~ msgstr ""
+#~ "«document-page-setup» (configurar página de documento), «edit-copy» "
+#~ "(edición copiar), «edit-cut» (edición, cortar), «media-optical» (medios "
+#~ "ópticos), «open-menu» (abrir menú), «system-run» (ejecutar sistema) se "
+#~ "ven mejor en fondos oscuros"
+
+#~ msgid ""
+#~ "Improved arrow shape for \"browser-download\", \"document-send\", "
+#~ "\"document-import/export\", \"object-merge\", \"object-rotate\", \"pane-"
+#~ "hide/show\", and \"view-refresh\""
+#~ msgstr ""
+#~ "Forma de flecha mejorada para «browser-download» (descargar navegador), "
+#~ "«document-send» (enviar documento), «document-import/export» (importar/"
+#~ "exportar documento), «object-merge» (fusionar objetos), «object-rotate» "
+#~ "(rotar objeto), «pane-hide/show» (ocultar/mostrar panel) y «view-refresh» "
+#~ "(refrescar vista)"
+
+#~ msgid "\"list-drag-handle-symbolic\" as used in draggable list box rows"
+#~ msgstr ""
+#~ "«list-drag-handle-symbolic» (arrastrar lista simbólica) usado en filas de "
+#~ "listas en forma de caja"
+
+#~ msgid ""
+#~ "\"selection-mode-symbolic\" as used in apps which have a button to switch "
+#~ "a list into a selection mode"
+#~ msgstr ""
+#~ "«selection-mode-symbolic» (modo de selección simbólico) usado en "
+#~ "aplicaciones que tengan un botón para cambiar entre una vista de lista y "
+#~ "otro modo de selección"
+
+#~ msgid "\"adw-expander-arrow-symbolic\" as used in Adw.PreferencesWindow"
+#~ msgstr ""
+#~ "«adw-expander-arrow-symbolic» (flecha expansora simbólica de Adwaita) "
+#~ "usado en Adw.PreferencesWindow (Ventana de preferencias)"
+
+#~ msgid "\"adw-external-link-symbolic\" as used in Adw.AboutWindow"
+#~ msgstr ""
+#~ "«adw-external-link-symbolic» (enlace externo simbólico de Adwaita) usada "
+#~ "en Adw.AboutWindow (ventana acerca de)"
+
+#~ msgid "\"adw-tab-*\" icons as used with Adw.Tabbar"
+#~ msgstr ""
+#~ "«adw-tab-*» (pestañas de Adwaita) usados con Adw.Tabbar (barra de "
+#~ "pestañas)"
+
+#~ msgid ""
+#~ "\"network-*\" status icons which are not in the FreeDesktop icon name "
+#~ "specification"
+#~ msgstr ""
+#~ "«network-*» (red), iconos de estatus que no se encuentran en la "
+#~ "especificación de nombres de FreeDesktop"
+
+#~ msgid ""
+#~ "Device icons which are not in the FreeDesktop icon name specification: "
+#~ "\"camera\", \"drive-cdrom\", \"media-cdrom\", \"music-player\", \"printer-"
+#~ "remote\", and \"system\""
+#~ msgstr ""
+#~ "Iconos de dispositivos que no se encuentran en la especificación de "
+#~ "nombres de FreeDesktop: «camera» (cámara), «drive-cdrom» (unidad de CD), "
+#~ "«media-cdrom» (medio de CD), «music-player» (reproductor de música), "
+#~ "«printer-remote» (impresora remota) y «system» (sistema)"
+
+#~ msgid ""
+#~ "\"process-completed\" uses a new checkmark shape, has a 32px version, and "
+#~ "symlinks were added for \"emblem-default\""
+#~ msgstr ""
+#~ "«process-completed» (proceso finalizado) utiliza una nueva forma de "
+#~ "casilla de verificación, tiene una versión de 32px y se agregaron enlaces "
+#~ "simbólicos para «emblem-default» (emblema predeterminado)"
+
+#~ msgid "Updated corner radius of \"edit-clear\" and \"document-*-symbolic\""
+#~ msgstr ""
+#~ "Se actualizaron los radios de las esquinas para «edit-clear» (editar, "
+#~ "limpiar) y «document-*-symbolic» (documentos simbólicos)"
+
+#~ msgid "Updated \"preferences-desktop-display\" and added a 64px version"
+#~ msgstr ""
+#~ "Se actualizó «preferences-desktop-display» (preferencias del escritorio o "
+#~ "pantalla) y se agregó una versión de 64px"
+
+#~ msgid "\"panel-left/right\""
+#~ msgstr "«panel-left/right» (panel izquierdo/derecho)"
+
+#~ msgid "Symlink to \"application-x-xpinstall\" for web extension files"
+#~ msgstr ""
+#~ "Enlace simbólico a «application-x-xpinstall» (instalación de aplicación "
+#~ "en forma de x) para archivos de extensiones web"
+
+#~ msgid "\"internet-web-browser\""
+#~ msgstr "«internet-web-browser» (navegador de web, internet)"
+
+#~ msgid "\"system-os-install\""
+#~ msgstr "«system-os-install» (instalación de sistema operativo)"
+
+#~ msgid "\"preferences-desktop-accessibility-pointing\""
+#~ msgstr ""
+#~ "«preferences-desktop-accessibility-pointing» (preferencias de escritorio, "
+#~ "accesibilidad: punteros)"
+
+#~ msgid "\"preferences-desktop-accessibility-zoom\""
+#~ msgstr ""
+#~ "«preferences-desktop-accessibility-zoom» (preferencias de escritorio, "
+#~ "accesibilidad: escalado)"
+
+#~ msgid "\"preferences-color\""
+#~ msgstr "«preferences-color» (preferencias de color)"
+
+#~ msgid "\"preferences-system-windows\""
+#~ msgstr "«preferences-system-windows» (preferencias de ventanas del sistema)"
+
+#~ msgid "\"applications-education\""
+#~ msgstr "«applications-education» (aplicaciones educativas)"
+
+#~ msgid "\"applications-interfacedesign\""
+#~ msgstr "«applications-interfacedesign» (aplicaciones de diseño e interfaz)"
+
+#~ msgid "\"applications-photography\""
+#~ msgstr "«applications-photography» (aplicaciones de fotografía)"
+
+#~ msgid "\"view-list-compact\""
+#~ msgstr "«view-list-compact» (vista de lista compacta)"
+
+#~ msgid ""
+#~ "\"applications-development\" uses a purple tile and the same hammer glyph "
+#~ "as build system file types"
+#~ msgstr ""
+#~ "«applications-development» (aplicaciones de desarrollo) utiliza un "
+#~ "mosaico púrpura y el mismo glifo de martillo que los archivos de tipo "
+#~ "compilación de sistema"
+
+#~ msgid "\"system-file-manager\" is blue and tile shaped"
+#~ msgstr ""
+#~ "«system-file-manager» (gestor de archivos del sistema) es azul y en forma "
+#~ "de mosaico"
+
+#~ msgid "\"accessories-calculator\" redesigned as a tile shape"
+#~ msgstr ""
+#~ "«accessories-calculator» (accesorios, calculadora) se ha rediseñado en "
+#~ "forma de mosaico"
+
+#~ msgid "Update the border radius of several tile-shaped icons"
+#~ msgstr ""
+#~ "Se actualizó el radio de las esquinas de varios iconos en forma de mosaico"
+
+#~ msgid "\"view-*\" symbolic icons"
+#~ msgstr "Iconos simbólicos de «view-*» (vistas)"
+
+#~ msgid "\"computer-fail\""
+#~ msgstr "«computer-fail» (falla del computador)"
+
+#~ msgid "\"preferences-desktop-theme\""
+#~ msgstr "«preferences-desktop-theme» (preferencias del tema del escritorio)"
+
+#~ msgid "\"application-x-sharedlib\""
+#~ msgstr "«application-x-sharedlib» (biblioteca compartida de aplicación x)"
+
+#~ msgid "\"process-paused\""
+#~ msgstr "«process-paused» (proceso pausado)"
+
+#~ msgid "\"office-address-book\""
+#~ msgstr "«office-address-book» (libreta de direcciones de oficina)"
+
+#~ msgid "Flash file types"
+#~ msgstr "Tipos de archivo de Flash"
+
+#~ msgid "Clean up \"preferences-desktop-workspaces\""
+#~ msgstr ""
+#~ "Se limpió el icono «preferences-desktop-workspaces» (preferencias de "
+#~ "áreas de trabajo del escritorio)"
+
+#~ msgid "Update \"preferences-desktop\" to new tile shape"
+#~ msgstr ""
+#~ "Se actualizó «preferences-desktop» (preferencias de escritorio) a una "
+#~ "nueva forma de mosaico"
+
+#~ msgid "Update \"image-missing\" to new tile shape"
+#~ msgstr ""
+#~ "Se actualizó «image-missing» (imagen faltante) a una nueva forma de "
+#~ "mosaico"
+
+#~ msgid "Update \"preferences-desktop-keyboard\" to new tile shape"
+#~ msgstr ""
+#~ "Se actualizó «preferences-desktop-keyboard» (preferencias del escritorio "
+#~ "del teclado) a una nueva forma de mosaico"
+
+#~ msgid "Update \"document-import\" and \"document-export\" to new tile shape"
+#~ msgstr ""
+#~ "Se actualizó «document-import» (importar documento) y «document-export» "
+#~ "(exportar documento) a nuevas formas de mosaico"
+
+#~ msgid "Update many file types with new arrow shape"
+#~ msgstr ""
+#~ "Se actualizaron muchos tipos de archivo con un nuevo glifo de flecha"
+
+#~ msgid "\"application-default-icon\" is now brightly colored"
+#~ msgstr ""
+#~ "«application-default-icon» (icono de aplicación predeterminado) es ahora "
+#~ "más colorido y brillante"
+
+#~ msgid "\"media-stop\" is now a square"
+#~ msgstr "«media-stop» (medios, detener) es ahora un cuadrado"
+
+#~ msgid "Round symbolic location status icons"
+#~ msgstr "Iconos redondos de estatus de ubicación simbólicos"
+
+#~ msgid "Use an outlined shape for symbolic tag icons"
+#~ msgstr ""
+#~ "Ahora se utiliza una forma con borde pata, iconos simbólicos de etiquetas"
+
+#~ msgid "Use a rounded star for symbolic bookmark icons"
+#~ msgstr ""
+#~ "Ahora se utiliza una estrella redondeada para iconos simbólicos de "
+#~ "marcadores"
+
+#~ msgid "Redesign Night Light"
+#~ msgstr "Se rediseñó el icono de Luz nocturna"
+
+#~ msgid "Use latest Flatpak branding"
+#~ msgstr "Se utiliza las últimas marcas de Flatkpak"
+
+#~ msgid "Symbolic volume icons use a rounded shape and a slash when muted"
+#~ msgstr ""
+#~ "Los iconos simbólicos de volumen utilizan una forma redondeada y una "
+#~ "línea cruzada cuando se está silenciado"
+
+#~ msgid "Other Changes:"
+#~ msgstr "Otros cambios:"
+
+#~ msgid "Fix broken link for SVG file types"
+#~ msgstr "Se corrigieron enlaces rotos para archivos de tipo SVG"
+
+#~ msgid "Fix missing links for PGP file types"
+#~ msgstr "Se corrigieron enlaces rotor para archivos de tipo PGP"
+
+#~ msgid "Scale some icons to more sizes"
+#~ msgstr "Se agregaron más tamaños a algunos iconos"

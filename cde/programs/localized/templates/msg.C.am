@@ -2,16 +2,12 @@
 
 # BROKEN (always has been): fmt_tbl.cat
 
-BUILT_SOURCES = DtHelp.cat		\
-      DtPrint.cat DtWidget.cat SUNW_TOOLTALK.cat dt.cat	\
-      dtact.cat dtbuilder.cat dtcalc.cat dtcm.cat dtcodegen.cat		\
-      dtconfig.cat dtcopy.cat dtcreate.cat dtfile.cat dthello.cat	\
-      dthelpgen.cat dthelpprint.cat dtimsstart.cat		\
-      dtksh.cat dtlogin.cat dtlp.cat dtpad.cat		\
-      dtpdm.cat dtpdmd.cat dtprintinfo.cat dtscreen.cat dtsearch.cat	\
-      dtsession.cat dtstyle.cat dtterm.cat dttypes.cat dtwm.cat		\
-      dtudcexch.cat dtudcfonted.cat libdtcm.cat		\
-      dtinfo.cat dtinfo_start.cat
+BUILT_SOURCES = DtHelp.cat DtPrint.cat DtWidget.cat dt.cat dtact.cat \
+      dtcalc.cat dtcm.cat dtconfig.cat dtcopy.cat dtcreate.cat \
+      dtfile.cat dthello.cat dtimsstart.cat dtlogin.cat dtlp.cat \
+      dtpad.cat dtpdm.cat dtpdmd.cat dtprintinfo.cat dtscreen.cat \
+      dtsession.cat dtstyle.cat dtterm.cat dttypes.cat dtwm.cat \
+      libdtcm.cat
 
 CLEANFILES = $(BUILT_SOURCES)
 
@@ -45,23 +41,11 @@ DtWidget.cat: $(TOPLIB)/DtWidget/DtWidget.msg
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 
-SUNW_TOOLTALK.cat: $(TOPLIB)/tt/SUNW_TOOLTALK.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
 dt.cat: $(TOPLIB)/DtSvc/dtsvc.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 dtact.cat: $(TOP)/dtaction/dtact.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dtcodegen.cat: $(TOP)/dtappbuilder/src/libAButil/libAButil.msg $(TOP)/dtappbuilder/src/libABobjXm/libABobjXm.msg $(TOP)/dtappbuilder/src/libABil/libABil.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dtbuilder.cat: $(TOP)/dtappbuilder/src/libAButil/libAButil.msg $(TOP)/dtappbuilder/src/libABobjXm/libABobjXm.msg $(TOP)/dtappbuilder/src/libABil/libABil.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -93,28 +77,8 @@ dthello.cat: $(TOP)/dthello/dthello.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dthelpgen.cat: $(TOP)/dthelp/dthelpgen/dthelpgen.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dthelpprint.cat: $(TOP)/dthelp/dthelpprint/dthelpprint.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
 
 dtimsstart.cat: $(TOP)/dtimsstart/dtimsstart.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dtinfo.cat: $(TOP)/dtinfo/dtinfo/src/dtinfo.msg.updated
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dtinfo_start.cat: $(TOP)/dtinfo/clients/dtinfo_start/dtinfo_start.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dtksh.cat: $(TOP)/dtksh/dtksh.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -148,10 +112,6 @@ dtscreen.cat: $(TOP)/dtscreen/dtscreen.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtsearch.cat: $(TOPLIB)/DtSearch/dtsearch.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
 dtsession.cat: $(TOP)/dtsession/dtsession.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
@@ -169,26 +129,6 @@ dttypes.cat: $(TOP)/util/dttypes/dttypes.msg
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 dtwm.cat: $(TOP)/dtwm/dtwm.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dtudcexch.cat: $(TOP)/dtudcexch/dtudcexch.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dtudcfonted.cat: $(TOP)/dtudcfonted/dtudcfonted.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-libABil.cat: $(TOP)/dtappbuilder/src/libABil/libABil.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-libABobjXm.cat: $(TOP)/dtappbuilder/src/libABobjXm/libABobjXm.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-libAButil.cat: $(TOP)/dtappbuilder/src/libAButil/libAButil.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 

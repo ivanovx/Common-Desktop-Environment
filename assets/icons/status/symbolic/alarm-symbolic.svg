@@ -1,0 +1,46 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <path
+          id='path8371'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          d='M 7.492 5.992 A 0.5 0.5 0 0 0 7 6.5 L 7 9 L 5.5 9 A 0.5 0.5 0 1 0 5.5 10 L 7.5 10 A 0.5 0.5 0 0 0 8 9.5 L 8 6.5 A 0.5 0.5 0 0 0 7.492 5.992 Z'
+          class="foreground"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path8365'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          d='M 10.7188 1 C 9.77369 1, 8.92442 1.40622, 8.32812 2.04688 C 10.6067 2.30064, 12.5866 3.58691, 13.7852 5.42383 A 3.14 3.14 0 0 0 14 4.28125 A 3.289 3.289 0 0 0 10.7188 1 Z'
+          class="foreground"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path7924-3'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='evenodd'
+          stroke-linecap='round'
+          stroke-linejoin='round'
+          paint-order='markers fill stroke'
+          d='M 7.5 3 C 3.922 3, 1 5.922, 1 9.5 C 1 11.1831, 1.64777 12.72, 2.70508 13.877 L 2.29297 14.2891 C 1.90123 14.6808, 1.90123 15.3133, 2.29297 15.7051 C 2.68471 16.0968, 3.31725 16.0968, 3.70898 15.7051 L 4.27539 15.1387 C 5.22688 15.6859, 6.32818 16, 7.5 16 C 8.67182 16, 9.77312 15.6859, 10.7246 15.1387 L 11.291 15.7051 C 11.6827 16.0968, 12.3133 16.0968, 12.7051 15.7051 C 13.0968 15.3133, 13.0968 14.6808, 12.7051 14.2891 L 12.2949 13.8789 C 13.3528 12.7219, 14 11.1836, 14 9.5 C 14 5.922, 11.078 3, 7.5 3 Z M 7.5 5 C 9.99712 5, 12 7.00288, 12 9.5 C 12 11.9971, 9.99712 14, 7.5 14 C 5.00288 14, 3 11.9971, 3 9.5 C 3 7.00288, 5.00288 5, 7.5 5 Z'
+          class="foreground">
+  </path>
+  <path
+          id='path8405'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          d='M 4.28125 1 C 5.22631 1, 6.07558 1.40622, 6.67188 2.04688 C 4.39335 2.30064, 2.41342 3.58691, 1.21484 5.42383 A 3.14 3.14 0 0 1 1 4.28125 A 3.289 3.289 0 0 1 4.28125 1 Z'
+          class="foreground"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+</svg>

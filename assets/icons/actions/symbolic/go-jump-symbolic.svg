@@ -1,0 +1,19 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 8 1 A 6.963 6.963 0 0 0 1.031 7.969 A 6.963 6.963 0 0 0 8.001 14.937 A 6.963 6.963 0 0 0 14.969 7.969 A 6.963 6.963 0 0 0 8 1 Z M 8 3.938 L 13 7.968 L 8 11.968 L 8 8.968 L 4 8.968 L 4 6.968 L 8 6.968 Z'
+          class="foreground">
+  </path>
+</svg>

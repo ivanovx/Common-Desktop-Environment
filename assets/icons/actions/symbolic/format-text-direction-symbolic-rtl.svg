@@ -1,0 +1,67 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg3'
+        width='16'
+        height='16'>
+  <rect
+          id='rect1'
+          transform='scale(-1, 1)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='-15.001'
+          y='1'
+          width='14'
+          height='1'
+          class="foreground">
+  </rect>
+  <rect
+          id='rect2'
+          transform='scale(-1, 1)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='-15.001'
+          y='4'
+          width='14'
+          height='1'
+          class="foreground">
+  </rect>
+  <path
+          id='path2'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 15.001 10 L 5.001 10 L 5.001 11 L 15.001 11 Z M 3.001 11 L 3.001 13 L 13.001 13 L 13.001 14 L 3.001 14 L 3.001 16 L 0.001 13.5 Z'
+          class="foreground">
+  </path>
+  <rect
+          id='rect3'
+          transform='scale(-1, 1)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='-15.001'
+          y='7'
+          width='14'
+          height='1'
+          class="foreground">
+  </rect>
+</svg>

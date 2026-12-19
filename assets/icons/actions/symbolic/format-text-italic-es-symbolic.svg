@@ -1,0 +1,19 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <path
+          id='path1'
+          font-family='&apos;Helvetica World&apos;'
+          font-style='italic'
+          font-weight='700'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          d='M 11.07 6.031 Q 11.046 4.062, 8.96 4.062 Q 7.24 4.062, 6.186 5.798 Q 5.131 7.528, 5.131 9.488 Q 5.131 10.728, 5.697 11.333 Q 6.263 11.938, 7.287 11.938 Q 9.527 11.938, 10.255 9.791 L 12.635 9.791 Q 11.225 14, 7 14 Q 4.954 14, 3.799 12.922 Q 2.652 11.845, 2.652 9.946 Q 2.652 6.651, 4.535 4.326 Q 6.419 2, 9.373 2 Q 11.295 2, 12.388 2.953 Q 13.481 3.899, 13.481 5.295 Q 13.481 5.721, 13.451 6.031 L 11.071 6.031 Z'
+          letter-spacing='0'
+          class="foreground">
+  </path>
+</svg>

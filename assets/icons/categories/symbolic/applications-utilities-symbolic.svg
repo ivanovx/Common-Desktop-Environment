@@ -1,0 +1,38 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg1'
+        width='16'
+        height='16'>
+  <rect
+          id='rect1'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          x='1.41602e-05'
+          y='0'
+          width='6'
+          height='16'
+          rx='2.934'
+          ry='2.986'
+          class='foreground foreground-fill'>
+  </rect>
+  <path
+          id='path1'
+          color='rgb(0,0,0)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 5.406 1.94851e-06 C 6.284 0.713002, 6.875 1.792, 6.875 3 L 6.875 4 L 9 4 C 8.926 2.907, 10.249 2, 11 2 C 11.68 2, 12 2.011, 12 3 L 12 4 L 13.219 4 C 14.447 3.4, 14.999 2.03, 14.999 1.312 C 14.999 0.576002, 12.614 1.94851e-06, 11.312 1.94851e-06 Z M 7 5 L 7 9.313 C 9.766 11.974, 13.125 11.719, 13.125 11.719 C 13.125 11.719, 13.478 10.199, 11.219 7.688 L 8.844 5 L 7.062 5 C 7.042 5.002, 7.022 4.998, 7 5 Z M 9.975 7.532 L 11.658 9.269 C 9.859 9.434, 9.508 8.413, 9.975 7.532 Z'
+          class='foreground foreground-fill'>
+  </path>
+</svg>

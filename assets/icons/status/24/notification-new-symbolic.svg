@@ -1,0 +1,36 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg8'
+        width="24"
+        height="24">
+  <path
+          id='path2-3-7-9-8-3-7-2'
+          color='rgb(190,190,190)'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 11.5449 5.74219 C 10.3275 6.07354, 9.27142 6.97141, 8.77344 8.16992 C 8.77344 8.16992, 6.85918 12.79, 5.08789 12.7285 C 5.06889 12.7325, 5.05546 12.7474, 5.03516 12.752 C 4.95806 12.7735, 4.88433 12.8082, 4.81836 12.8535 C 4.79136 12.8716, 4.76383 12.8818, 4.74023 12.9023 C 4.65033 12.9766, 4.57955 13.0708, 4.5332 13.1777 C 4.37401 13.5621, 4.55605 13.9994, 4.93945 14.1582 L 14.6406 18.1758 C 15.025 18.335, 15.4599 18.1558, 15.6191 17.7715 C 15.662 17.6631, 15.679 17.5457, 15.668 17.4297 C 15.666 17.3985, 15.6542 17.3704, 15.6484 17.3398 C 15.6336 17.2609, 15.6061 17.185, 15.5664 17.1152 C 15.5562 17.098, 15.5584 17.0772, 15.5469 17.0605 C 14.7745 16.3408, 15.1434 14.418, 15.5664 12.9746 A 5 5 0 0 1 11 8 A 5 5 0 0 1 11.5449 5.74219 Z M 10.4062 17.5039 C 10.4798 18.442, 11.2082 19.2253, 12.1777 19.332 C 12.7474 19.3944, 13.2851 19.2078, 13.6895 18.8633 L 10.4062 17.5039 Z'
+          class="foreground"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+  <path
+          id='path4'
+          color='rgb(190,190,190)'
+          fill='url(#gpa:error) #c6262e'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          overflow='visible'
+          d='M 20 8 A 4 4 0 0 1 12 8 A 4 4 0 1 1 20 8 Z'
+          class="error"
+          style='mix-blend-mode: normal; isolation: auto'>
+  </path>
+</svg>

@@ -1,0 +1,28 @@
+<svg
+        xmlns='http://www.w3.org/2000/svg'
+        xmlns:svg='http://www.w3.org/2000/svg'
+        id='svg7435'
+        width='16'
+        height='16'>
+  <path
+          id='path8335-7-6-2-0'
+          opacity='1'
+          fill='url(#gpa:foreground) #555761'
+          fill-opacity='1'
+          fill-rule='nonzero'
+          stroke='none'
+          stroke-opacity='1'
+          stroke-width='1'
+          stroke-linecap='butt'
+          stroke-linejoin='miter'
+          stroke-miterlimit='4'
+          stroke-dasharray='none'
+          stroke-dashoffset='0'
+          marker-start='none'
+          marker-mid='none'
+          marker-end='none'
+          paint-order='normal'
+          d='M 11.5 0 C 9.02064 0, 7 2.02064, 7 4.5 C 7 6.97936, 9.02064 9, 11.5 9 C 13.9794 9, 16 6.97936, 16 4.5 C 16 2.02064, 13.9794 0, 11.5 0 Z M 11.5 1 C 13.4389 1, 15 2.56108, 15 4.5 C 15 6.43892, 13.4389 8, 11.5 8 C 9.56108 8, 8 6.43892, 8 4.5 C 8 2.56108, 9.56108 1, 11.5 1 Z M 4.5 7 C 2.02064 7, 0 9.02064, 0 11.5 C 0 13.9794, 2.02064 16, 4.5 16 C 6.97936 16, 9 13.9794, 9 11.5 C 9 9.02064, 6.97936 7, 4.5 7 Z M 4.5 8 C 6.43892 8, 8 9.56108, 8 11.5 C 8 13.4389, 6.43892 15, 4.5 15 C 2.56108 15, 1 13.4389, 1 11.5 C 1 9.56108, 2.56108 8, 4.5 8 Z'
+          class="foreground">
+  </path>
+</svg>
