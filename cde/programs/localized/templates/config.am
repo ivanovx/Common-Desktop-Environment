@@ -5,10 +5,6 @@ BUILT_SOURCES = sys.resources sys.session sys.font sys.dtwmrc	\
 	display.home.session display.current.session 0100.session \
 	0120.session 0140.session 0160.session
 
-if SOLARIS
-BUILT_SOURCES += Xresources.ow
-endif
-
 CLEANFILES = $(BUILT_SOURCES)
 
 cfgmaindir = $(CDE_INSTALLATION_TOP)/config/$(LANG)
@@ -42,38 +38,33 @@ MERGE = $(top_builddir)/programs/localized/util/merge
 
 
 # these are the real targets
-sys.resources: $(TOP)/dtsession/sys.resources sys.resources.tmsg
+sys.resources: $(TOP)/session-files/sys.resources sys.resources.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-sys.session: $(TOP)/dtsession/sys.session sys.session.tmsg
+sys.session: $(TOP)/session-files/sys.session sys.session.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-sys.font: $(TOP)/dtsession/sys.font sys.font.tmsg
+sys.font: $(TOP)/session-files/sys.font sys.font.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-sys.dtwmrc: $(TOP)/dtwm/sys.dtwmrc sys.dtwmrc.tmsg
+sys.dtwmrc: $(TOP)/session-files/sys.dtwmrc sys.dtwmrc.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Xresources: $(TOP)/dtlogin/config/Xresources Xresources.tmsg
+Xresources: $(TOP)/session-files/Xresources Xresources.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-if SOLARIS
-Xresources.ow: $(TOP)/dtlogin/config/Xresources.ow Xresources.ow.tmsg
-	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
-endif
-
-dtfile.config: $(TOP)/dtfile/dtfile.config dtfile.config.tmsg
+dtfile.config: $(TOP)/session-files/dtfile.config dtfile.config.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-home.session: $(TOP)/dtlogin/config/home.session _common.session.tmsg
+home.session: $(TOP)/session-files/home.session _common.session.tmsg
 	$(MERGE) -lang $(LANG) _common.session.tmsg < $< > $@ || $(RM) $@
 
-current.session: $(TOP)/dtlogin/config/current.session _common.session.tmsg
+current.session: $(TOP)/session-files/current.session _common.session.tmsg
 	$(MERGE) -lang $(LANG) _common.session.tmsg < $< > $@ || $(RM) $@
 
-display.home.session: $(TOP)/dtlogin/config/display.home.session _common.session.tmsg
+display.home.session: $(TOP)/session-files/display.home.session _common.session.tmsg
 	$(MERGE) -lang $(LANG) _common.session.tmsg < $< > $@ || $(RM) $@
 
-display.current.session: $(TOP)/dtlogin/config/display.current.session _common.session.tmsg
+display.current.session: $(TOP)/session-files/display.current.session _common.session.tmsg
 	$(MERGE) -lang $(LANG) _common.session.tmsg < $< > $@ || $(RM) $@
 

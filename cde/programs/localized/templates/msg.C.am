@@ -15,6 +15,7 @@ msgcatdir = $(CDE_DATA_TOP)/lib/nls/msg/$(LANG)
 dist_msgcat_DATA = $(BUILT_SOURCES)
 
 TOP = $(top_builddir)/programs
+UTILS = $(abs_top_srcdir)/../utils
 TOPLIB = $(top_builddir)/lib
 TOPMOTIF = $(top_builddir)/imports/
 
@@ -45,7 +46,7 @@ dt.cat: $(TOPLIB)/DtSvc/dtsvc.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtact.cat: $(TOP)/dtaction/dtact.msg
+dtact.cat: $(UTILS)/dtaction/dtact.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -61,7 +62,7 @@ dtconfig.cat: $(TOP)/dtconfig/dtconfig.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtcopy.cat: $(TOP)/dtfile/dtcopy/dtcopy.msg
+dtcopy.cat: $(UTILS)/dtfile/dtcopy.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -69,7 +70,7 @@ dtcreate.cat: $(TOP)/dtcreate/dtcreate.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtfile.cat: $(TOP)/dtfile/dtfile.msg
+dtfile.cat: $(UTILS)/dtfile/dtfile.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -82,7 +83,7 @@ dtimsstart.cat: $(TOP)/dtimsstart/dtimsstart.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtlogin.cat: $(TOP)/dtlogin/dtlogin.msg
+dtlogin.cat: $(UTILS)/dtlogin/dtlogin.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -91,7 +92,7 @@ dtlp.cat: $(TOP)/dtprintegrate/dtlp.msg
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 
-dtpad.cat: $(TOP)/dtpad/dtpad.msg
+dtpad.cat: $(UTILS)/dtpad/dtpad.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -112,7 +113,7 @@ dtscreen.cat: $(TOP)/dtscreen/dtscreen.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtsession.cat: $(TOP)/dtsession/dtsession.msg
+dtsession.cat: $(TOP)/session-files/dtsession.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -120,7 +121,7 @@ dtstyle.cat: $(TOP)/dtstyle/dtstyle.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtterm.cat: $(TOP)/dtterm/dtterm.msg
+dtterm.cat: $(UTILS)/dtterm/dtterm.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -128,7 +129,7 @@ dttypes.cat: $(TOP)/util/dttypes/dttypes.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtwm.cat: $(TOP)/dtwm/dtwm.msg
+dtwm.cat: $(UTILS)/dtwm/dtwm.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 

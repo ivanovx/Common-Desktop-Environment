@@ -11,6 +11,7 @@ appdefdir = $(CDE_DATA_TOP)/app-defaults/$(LANG)
 dist_appdef_DATA = $(BUILT_SOURCES)
 
 TOP = $(top_builddir)/programs
+UTILS = $(abs_top_srcdir)/../utils
 DTSVCSRC = $(top_builddir)/lib/DtSvc
 MERGE = $(top_builddir)/programs/localized/util/merge
 
@@ -18,28 +19,28 @@ MERGE = $(top_builddir)/programs/localized/util/merge
 Dtimsstart: $(TOP)/dtimsstart/Dtimsstart Dtimsstart.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtlogin: $(TOP)/dtlogin/config/Dtlogin Dtlogin.tmsg
+Dtlogin: $(TOP)/session-files/Dtlogin Dtlogin.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dthello: $(TOP)/dthello/Dthello Dthello.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtsession: $(TOP)/dtsession/Dtsession Dtsession.tmsg
+Dtsession: $(TOP)/session-files/Dtsession Dtsession.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtscreen: $(TOP)/dtscreen/Dtscreen Dtscreen.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtwm: $(TOP)/dtwm/Dtwm.defs Dtwm.tmsg
+Dtwm: $(TOP)/session-files/Dtwm.defs Dtwm.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtfile: $(TOP)/dtfile/Dtfile Dtfile.tmsg
+Dtfile: $(UTILS)/dtfile/Dtfile Dtfile.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtstyle: $(TOP)/dtstyle/Dtstyle Dtstyle.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtpad: $(TOP)/dtpad/Dtpad Dtpad.tmsg
+Dtpad: $(UTILS)/dtpad/Dtpad Dtpad.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 
@@ -52,7 +53,7 @@ Dtcalc: $(TOP)/dtcalc/Dtcalc Dtcalc.tmsg
 Dtcm: $(TOP)/dtcm/dtcm/Dtcm.ad Dtcm.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtterm: $(TOP)/dtterm/Dtterm.ad Dtterm.tmsg
+Dtterm: $(TOP)/session-files/Dtterm.ad Dtterm.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 

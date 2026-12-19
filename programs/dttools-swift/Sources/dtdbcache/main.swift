@@ -61,7 +61,7 @@ while true {
             }
             message.destroy()
         }
-    } catch { fail("The connection to ToolTalk was lost", error) }
+    } catch { break } // the session has ended
     var entry = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
     let ready = poll(&entry, 1, idleTime)
     if ready == 0 || (ready < 0 && errno != EINTR) { break }

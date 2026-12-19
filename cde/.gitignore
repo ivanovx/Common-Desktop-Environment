@@ -35,23 +35,16 @@ examples/tt/broadcast
 # Compiled binaries and misc generated program files
 programs/dtopen/dtopen
 programs/dsdm/dsdm
-programs/dtaction/dtaction
 programs/dtappintegrate/dtappintegrate
 programs/dtcalc/dtcalc
 programs/dtcm/libDtCmP/y.tab.h
-programs/dtexec/dtexec
 programs/dthello/Dthello
 programs/dthello/dthello
 programs/dticon/dticon
 programs/dtimsstart/0020.dtims
 programs/dtimsstart/dtimsstart
-programs/dtlogin/dtchooser
-programs/dtlogin/dtgreet
-programs/dtlogin/dtlogin
-programs/dtlogin/config/dtlogin
 programs/dtmail/dtmail/dtmail
 programs/dtmail/dtmailpr/dtmailpr
-programs/dtpad/dtpad
 programs/dtpdm/dtpdm
 programs/dtpdmd/dtpdmd
 programs/dtprintegrate/dtlp
@@ -60,12 +53,6 @@ programs/dtprintegrate/dtprintegrate
 programs/dtprintinfo/dtprintinfo
 programs/dtscreen/Dtscreen
 programs/dtscreen/dtscreen
-programs/dtsearchpath/dtsp/dtsp
-programs/dtsession/Dtsession
-programs/dtsession/dtloadresources
-programs/dtsession/dtsession
-programs/dtsession/dtsession_res
-programs/dtsession/config/dtsession
 programs/dtstyle/Backdrops
 programs/dtstyle/Backdrops.iso
 programs/dtstyle/Dtstyle
@@ -73,10 +60,6 @@ programs/dtstyle/Dtstyle.iso
 programs/dtstyle/Palettes
 programs/dtstyle/Palettes.iso
 programs/dtstyle/dtstyle
-programs/dtterm/Dtterm.ad
-programs/dtterm/dtterm
-programs/dtterm/dtterm.ti
-programs/dtwm/dtwm
 
 programs/localized/C/msg/*.nls
 programs/localized/*/types/*.dt
@@ -205,49 +188,11 @@ programs/dtconfig/sun/dtlogin.rc
 
 # programs/ dtcreate, dtdbcache, dtdspmsg
 programs/dtcreate/dtcreate
-programs/dtdbcache/dtdbcache
-programs/dtdspmsg/dtdspmsg
 
 # programs/dtfile
-programs/dtfile/dtcopy/dtfile_copy
-programs/dtfile/dtfile
-programs/dtfile/dtfile.config
-programs/dtfile/dtfile_error
-programs/dtfile/dterror.ds
 
-# programs/dtexec
-programs/dtexec/DtGetMessage.c
-programs/dtexec/DtSvcLock.h
-programs/dtexec/MsgLog.c
 
 # programs/dtlogin
-programs/dtlogin/config/0015.sun.env
-programs/dtlogin/config/0060.dtsysenv
-programs/dtlogin/config/Dtlogin
-programs/dtlogin/config/Xaccess
-programs/dtlogin/config/Xconfig
-programs/dtlogin/config/Xconfig.con
-programs/dtlogin/config/Xconfig.nc
-programs/dtlogin/config/Xfailsafe
-programs/dtlogin/config/Xreset
-programs/dtlogin/config/Xresources
-programs/dtlogin/config/Xresources.ive
-programs/dtlogin/config/Xresources.ow
-programs/dtlogin/config/Xservers
-programs/dtlogin/config/Xservers.con
-programs/dtlogin/config/Xservers.nc
-programs/dtlogin/config/Xsession
-programs/dtlogin/config/Xsession.ive
-programs/dtlogin/config/Xsession.ow
-programs/dtlogin/config/Xsession.ow2
-programs/dtlogin/config/Xsetup
-programs/dtlogin/config/Xstartup
-programs/dtlogin/config/current.session
-programs/dtlogin/config/display.current.session
-programs/dtlogin/config/display.home.session
-programs/dtlogin/config/dtlslocale
-programs/dtlogin/config/dtprofile
-programs/dtlogin/config/home.session
 
 # programs/dtprintinfo
 programs/dtprintinfo/dtprintinfo.msg
@@ -255,22 +200,10 @@ programs/dtprintinfo/dtprintinfo_cat.h
 programs/dtprintinfo/dtprintinfo_msg.h
 programs/dtprintinfo/libUI/Test
 
-# programs/dtsearchpath
-programs/dtsearchpath/0010.dtpaths
-programs/dtsearchpath/0030.dttmpdir
-programs/dtsearchpath/dtappg/dtappgather
-programs/dtsearchpath/dtsp/dtsearchpath
 
 # programs/dtsession
-programs/dtsession/dtsession.msg
-programs/dtsession/sys.font
-programs/dtsession/sys.resources
-programs/dtsession/sys.resources.ive
-programs/dtsession/sys.session
-programs/dtsession/sys.session.ive
 
 # programs/dtterm
-programs/dtterm/util/logger
 
 # programs/dtudcexch
 programs/dtudcexch/dtudcexch
@@ -287,10 +220,6 @@ programs/dtudcfonted/dtlsgpf/dtlsgpf
 programs/dtudcfonted/dtudcfonted
 programs/dtudcfonted/libfal/fonts.list
 
-# programs/dtwm
-programs/dtwm/Dtwm.defs
-programs/dtwm/dtfplist
-programs/dtwm/sys.dtwmrc
 
 # programs/fontaliases
 programs/fontaliases/dtinfo.pcf.gz
@@ -1584,8 +1513,6 @@ debian/patches
 debian/.debhelper
 
 # MSGCAT changes
-programs/dtdspmsg/MsgCat.c
-programs/dtexec/MsgCat.c
 programs/localized/util/MsgCat.c
 
 # autotools things...
@@ -1624,15 +1551,12 @@ lib/csa/y.tab.c
 lib/csa/y.tab.h
 util/tradcpp/tradcpp
 
-programs/dtlogin/config/sys.dtprofile
 programs/localized/*/config/0100.session
 programs/localized/*/config/0120.session
 programs/localized/*/config/0140.session
 programs/localized/*/config/0160.session
 
 # MSGCAT changes
-programs/dtdspmsg/MsgCat.c
-programs/dtexec/MsgCat.c
 programs/localized/util/MsgCat.c
 
 # Some font changes for linux/en_US
@@ -1657,3 +1581,5 @@ contrib/rc/systemd/dtlogin.service
 contrib/xinetd/cmsd
 contrib/xinetd/ttdbserver
 /swift-build/
+programs/session-files/*
+!programs/session-files/Makefile.am

@@ -346,6 +346,8 @@ while running {
     var descriptors = [pollfd(fd: process.master, events: Int16(POLLIN | POLLHUP) | process.pendingWriteEvents, revents: 0)]
     _ = poll(&descriptors, 1, 16)
     if descriptors[0].revents & Int16(POLLOUT) != 0 { process.flushPendingInput() }
+    // First the question, so that the last output is still read.
+    process.checkForEnd()
     let output = process.readAvailable()
     if !output.isEmpty {
         let previousTitle = terminal.title
@@ -505,6 +507,7 @@ while running {
         }
     }
     if dirty { render() }
+    if process.hasEnded { running = false }
 }
 process.terminate()
 _ = XCloseDisplay(display)

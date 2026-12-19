@@ -27,7 +27,7 @@ dist_tttypes_DATA = $(BUILT_SOURCES)
 
 types.xdr: $(LOCALDEPFILES)
 
-TT_TYPE_COMP = $(top_builddir)/lib/tt/bin/tt_type_comp/tt_type_comp
+TT_TYPE_COMP = $(abs_top_builddir)/swift-build/tooltalk/release/tt_type_comp-swift
 
 # Let the dtinfo ptypes pick up CDE_DATA_TOP / CDE_INSTALLATION_TOP from
 # cde_config.h via tt_type_comp's internal cpp pass, so their start

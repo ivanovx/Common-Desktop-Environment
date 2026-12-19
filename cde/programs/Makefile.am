@@ -1,8 +1,8 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-SUBDIRS = icons dtpad dtfile dtwm dtlogin		\
-        dtsession dthello dtstyle dtterm	\
-        dtcalc dtscreen dtcm dtsearchpath		\
+SUBDIRS = icons session-files		\
+        dthello dtstyle			\
+        dtcalc dtscreen dtcm		\
         palettes dtappintegrate dtprintegrate dtconfig	\
         dtcreate dtprintinfo fontaliases dtimsstart	\
         dtpdm dtpdmd types tttypes util dtopen localized
@@ -18,7 +18,7 @@ swift_terminal_srcdir = $(abs_top_srcdir)/../programs/dtterm-swift
 swift_session_srcdir = $(swift_programs_srcdir)/dtsession-swift
 swift_session_config = $(swift_session_srcdir)/dtsession-swift.resources
 # The login manager, its login screen and the XDMCP chooser. They replace the C
-# programs, whose sources in dtlogin/ are no longer built by default.
+# programs; their scripts and settings are in utils/ (see session-files/).
 swift_login_srcdir = $(swift_programs_srcdir)/dtlogin-swift
 swift_login_programs = dtlogin dtgreet dtchooser
 # The small programs: dtaction, dtexec, ... They replace the C programs.
@@ -26,15 +26,14 @@ swift_login_programs = dtlogin dtgreet dtchooser
 swift_tools_srcdir = $(swift_programs_srcdir)/dttools-swift
 swift_tools_programs = dtaction dtexec dtdbcache dtdspmsg dtsearchpath dtappgather
 swift_builddir = $(abs_top_builddir)/swift-build
-# The Swift ToolTalk (libs/tt-swift). Installed next to the C ToolTalk with a
-# -swift suffix. Xsession starts ttsession-swift; the C libtt and the C tools stay
-# in use until the tests in libs/tt-swift/MIGRATION.md are complete.
+# The Swift ToolTalk (libs/tt-swift), installed with a -swift suffix. lib/tt
+# builds it; the C programs link with its libtt-swift.so.
 swift_tooltalk_programs = ttsession-swift rpc.ttdbserver-swift tt_type_comp-swift \
 	ttauth-swift tttrace-swift tttar-swift ttdbck-swift \
 	ttcp-swift ttmv-swift ttrm-swift ttrmdir-swift
 # Desktop backgrounds. The whole collection is about 700 MB, so only a
 # selection is installed; "make install SWIFT_WALLPAPERS=all" takes them all.
-swift_wallpaper_srcdir = $(abs_top_srcdir)/../wallpapers
+swift_wallpaper_srcdir = $(abs_top_srcdir)/../assets/wallpapers
 SWIFT_WALLPAPERS = default.jpg explorer_green_day.jpg explorer_orange_sunset.jpg \
 	northern-night.jpg mountain-with-snow.jpg lake-mcdonald.jpg nature.jpg \
 	fantasy-mountain2.jpg lofoten1.jpg sand-dunes.jpg deer_and_sunset.jpg \
@@ -97,7 +96,6 @@ $(swift_builddir)/.built: $(swift_sources)
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_session_srcdir)" --scratch-path "$(swift_builddir)/dtsession"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_login_srcdir)" --scratch-path "$(swift_builddir)/dtlogin"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_tools_srcdir)" --scratch-path "$(swift_builddir)/dttools"
-	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_tooltalk_srcdir)" --scratch-path "$(swift_builddir)/tooltalk"
 	$(SWIFT) build -c release $(swift_link_flags) --package-path "$(swift_terminal_srcdir)" --scratch-path "$(swift_builddir)/dtterm"
 	$(SWIFT) build -c release --product mwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"
 	$(SWIFT) build -c release --product dtwm-swift $(swift_link_flags) --package-path "$(swift_wm_srcdir)" --scratch-path "$(swift_builddir)/dtwm"

@@ -168,7 +168,8 @@ AM_CONDITIONAL([AARCH64], [test "is_aarch64" = yes])
 dnl our main libraries
 dnl we use single quotes so that $top_buildir is evaluated in the makefiles,
 dnl not here.
-AC_SUBST(LIBTT, '$(top_builddir)/lib/tt/lib/libtt.la')
+dnl ToolTalk is the Swift package libs/tt-swift, built by lib/tt
+AC_SUBST(LIBTT, '-L$(abs_top_builddir)/swift-build/tooltalk/release -ltt-swift')
 AC_SUBST(LIBXIN, '$(top_builddir)/lib/DtXinerama/libDtXinerama.la')
 AC_SUBST(LIBWIDGET, '$(top_builddir)/lib/DtWidget/libDtWidget.la')
 AC_SUBST(LIBSVC, '$(top_builddir)/lib/DtSvc/libDtSvc.la')
@@ -689,6 +690,8 @@ util/tradcpp/Makefile
 
 lib/Makefile
 
+lib/tt/Makefile
+
 lib/DtXinerama/Makefile
 
 lib/DtSvc/Makefile
@@ -708,32 +711,13 @@ programs/palettes/Makefile
 
 programs/icons/Makefile
 
-programs/dtpad/Makefile
-
-programs/dtfile/Makefile
-programs/dtfile/dtcopy/Makefile
-
-programs/dtwm/Makefile
-
-programs/dtlogin/Makefile
-programs/dtlogin/config/Makefile
-
-programs/dtsession/Makefile
-programs/dtsession/config/Makefile
+programs/session-files/Makefile
 
 programs/dthello/Makefile
 
 programs/dtstyle/Makefile
 
-programs/dtexec/Makefile
-
-programs/dtdbcache/Makefile
-
-programs/dtterm/Makefile
-
 programs/dtcalc/Makefile
-
-programs/dtaction/Makefile
 
 programs/dtscreen/Makefile
 
@@ -741,11 +725,6 @@ programs/dtcm/Makefile
 programs/dtcm/libDtCmP/Makefile
 programs/dtcm/server/Makefile
 programs/dtcm/dtcm/Makefile
-
-programs/dtsearchpath/Makefile
-programs/dtsearchpath/libCliSrv/Makefile
-programs/dtsearchpath/dtsp/Makefile
-programs/dtsearchpath/dtappg/Makefile
 
 programs/dtappintegrate/Makefile
 
@@ -759,8 +738,6 @@ programs/dtcreate/Makefile
 programs/dtprintinfo/Makefile
 
 programs/fontaliases/Makefile
-
-programs/dtdspmsg/Makefile
 
 programs/dtimsstart/Makefile
 

@@ -1,3 +1,3 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-SUBDIRS = DtXinerama DtSvc DtWidget DtHelp DtPrint csa
+SUBDIRS = tt DtXinerama DtSvc DtWidget DtHelp DtPrint csa

@@ -79,9 +79,19 @@ final class PTYProcess {
         return result
     }
 
+    /// Whether the command has ended. Programs that it left behind can
+    /// still have the terminal open.
+    private(set) var hasEnded = false
+
+    func checkForEnd() {
+        guard !hasEnded else { return }
+        var status: Int32 = 0
+        hasEnded = waitpid(pid, &status, WNOHANG) == pid
+    }
+
     func terminate() {
-        _ = close(master)
-        _ = kill(pid, SIGHUP)
+        // After its end the number can belong to another process.
+        if !hasEnded { _ = kill(pid, SIGHUP) }
     }
 
     deinit { _ = close(master) }
