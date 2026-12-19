@@ -1,32 +1,75 @@
-# PAMCore (Swift)
+# pam-swift
 
-This package ports the CDE PAM framework core to Swift and exports the
-traditional `pam_*` C ABI from `libpam-swift.so`. It includes classic
-`pam.conf` parsing, service and `other` selection, transaction items and data
-cleanup, PAM control-stack evaluation, conversation handling, dynamic provider
-loading, and the two-phase password-change flow.
+PAM на Swift: заменя `libs/pam` (C библиотеката на CDE) и се ползва от
+`dtlogin-swift`. Спазва интерфейса на Linux-PAM, затова работи със същите файлове
+в `/etc/pam.d` и със същите модули (`pam_unix.so`, `pam_systemd.so`...) като
+системната libpam. Системната `libpam.so` не се пипа и не се заменя.
 
-The legacy source remains in `libs/pam` and the CDE build copy remains in
-`cde/lib/pam` as behavioral references. The CDE `make` step builds the Swift
-shared library and `make install` installs `libpam-swift.so` plus isolated
-headers under `include/pam-swift/security`; this does not replace the host's
-`libpam.so`.
+## Два начина за ползване
 
-To link `dtlogin` against it for testing, install once, then reconfigure CDE
-with `--with-pam-library=swift` and rebuild. The default remains system PAM.
-The Swift bridge exposes the PAM calls used by CDE `dtlogin` and dynamically
-loads provider modules through the CDE PAM module ABI. Providers must be built
-for that ABI and resolve their PAM calls against `libpam-swift`. It also exports
-the CDE module helpers for prompts, response cleanup, authentication-token
-retrieval, and fallback message text so existing CDE modules can link against
-the Swift framework.
+**От Swift**: продуктът `PAMCore`, свързан статично.
 
-This is an opt-in migration/testing path, not yet a drop-in replacement for
-every Linux PAM stack. It parses the classic CDE/Solaris
-`service type control module args...` syntax and Linux `pam.d` bracket
-controls (`ok`, `done`, `bad`, `die`, `ignore`, `reset`, and numeric jumps).
-Linux `include`/`substack` directives,
-the legacy CDE `pam_unix` provider, and DCE providers are not implemented.
-System Linux PAM modules are not drop-in providers for this framework. Use a
-dedicated classic-format service configuration and a compatible provider, and
-verify the full login and session flow before selecting it for `dtlogin`.
+```swift
+import PAMCore
+
+let pam = try PAMTransaction(service: "dtlogin", user: "niels")
+pam.setConversation { messages in messages.map { _ in PAMResponse(text: askUser()) } }
+guard pam.authenticate() == .success, pam.accountManagement() == .success else { return }
+pam.setCredentials()
+pam.openSession()
+```
+
+Програмата трябва да изнася символите си (`-Xlinker --export-dynamic`, виж
+`programs/dtlogin-swift/Package.swift`). Системните модули са свързани с libpam и
+викат `pam_get_item` и другите; те трябва да попаднат на нашите функции. Ако не
+попадат, pam-swift отказва да зареди модула, вместо да му даде чужд
+`pam_handle_t`.
+
+**От C**: `libpam-swift.so` и заглавията в `include/pam-swift/security`. Останалите
+C програми на CDE се свързват с нея при `./configure --with-pam-library=swift`
+(след един `make install`). Без тази опция ползват системната libpam.
+
+## Конфигурация
+
+Търси се първо файл на услугата в `/etc/pam.d`, `/usr/etc/pam.d`,
+`/usr/lib/pam.d` и `<CDE>/etc/pam.d`, после ред в `/etc/pam.conf` и
+`<CDE>/lib/security/pam.conf`. Липсващ вид (auth, account...) се взима от `other`.
+
+- Поддържат се `include`, `substack`, `@include`, `-` пред вида, скобите
+  `[success=1 default=ignore]` и редовете, продължени с `\`.
+- Файловете и модулите трябва да са на root и никой друг да не може да ги
+  променя. Иначе услугата се отказва.
+- `CDE_PAM_CONFIG` сочи друга папка или файл за проби. В setuid програма не важи.
+
+## Модули
+
+Файл от диска има предимство. Ако го няма, или редът е `swift:име`, се ползва
+вграденият модул: `unix` (парола, срок и смяна по `/etc/shadow`), `nologin`,
+`rootok`, `permit`, `deny`, `rhosts_auth` и `dial_auth`.
+
+## Разлики
+
+От Linux-PAM:
+
+- Грешен ред в конфигурацията спира цялата услуга, а не само един стек. Причината
+  е в системния журнал.
+- `PAM_INCOMPLETE` не се подновява: прекъснат разговор започва отначало.
+- Няма запис в подсистемата audit на ядрото.
+- Съобщенията са само на английски.
+
+От `libs/pam`:
+
+- Модулът за DCE е махнат.
+- Потребителите от NIS и NIS+ влизат, ако NSS ги вижда, но паролата им не се
+  сменя оттук.
+
+## Компилация и проверка
+
+```sh
+swift build
+swift test
+```
+
+Тестовете компилират истински C модул и C програма със заглавията на пакета,
+затова искат и C компилатор. Пробван е на Debian с glibc; на BSD и musl не е
+пускан.

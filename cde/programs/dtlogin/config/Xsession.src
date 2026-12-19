@@ -298,7 +298,9 @@ XCOMM ##########################################################################
   dtstart_session[3]="$XDIR/xterm -geometry 80x24+10+10"
   dtstart_hello[1]="$XDIR/xsetroot -default &"
   dtstart_searchpath="$DT_BINPATH/dtsearchpath -ksh"
-  dtstart_ttsession="$DT_BINPATH/ttsession -s"
+  HASH The ToolTalk server is chosen below, once .dtprofile has been read.
+  dtstart_ttsession[0]="$DT_BINPATH/ttsession-swift -s"
+  dtstart_ttsession[1]="$DT_BINPATH/ttsession -s"
   dtstart_dtdbcache="$DT_BINPATH/dtdbcache -init"
   HASH
   HASH dtdbcache file's directory should match
@@ -496,22 +498,30 @@ StartFirst()
     StartFirst xdmstart_hello               # start xdm hello client
   else
     if [ "$SESSIONTYPE" != "altDt" ]; then
-      if [ -n "$DTSESSION_ARGS" ]; then
-        Log "using C dtsession because named session restore is not implemented in dtsession-swift"
-      elif [ "$DTSESSION_IMPLEMENTATION" = "c" ]; then
-        dtstart_session[0]="$DT_BINPATH/dtsession"
+      if [ "$DTSESSION_IMPLEMENTATION" = "c" ]; then
+        dtstart_session[0]="$DT_BINPATH/dtsession $DTSESSION_ARGS"
       elif [ -x "$DT_BINPATH/dtsession-swift" ]; then
-        dtstart_session[0]="$DT_BINPATH/dtsession-swift"
+        dtstart_session[0]="$DT_BINPATH/dtsession-swift $DTSESSION_ARGS"
       else
         Log "dtsession-swift is missing; falling back to C dtsession"
-        dtstart_session[0]="$DT_BINPATH/dtsession"
+        dtstart_session[0]="$DT_BINPATH/dtsession $DTSESSION_ARGS"
       fi
     fi
     startup=$(GetFirst dtstart_session)     # get desktop session client
     StartFirst dtstart_hello                # start desktop hello client
     StartFirst dtstart_searchpath eval      # setup desktop search paths
 
+    HASH
+    HASH TTSESSION_IMPLEMENTATION=c selects the C ToolTalk server. Clients that
+    HASH find no server start the same one.
+    HASH
+    if [ "$TTSESSION_IMPLEMENTATION" = "c" ]; then
+      dtstart_ttsession[0]="$DT_BINPATH/ttsession -s"
+    fi
     tooltalk=$(GetFirst dtstart_ttsession)  # get tooltalk client
+    if [ -z "$TTSESSION_CMD" -a -n "$tooltalk" ]; then
+      export TTSESSION_CMD="$tooltalk"
+    fi
     dtdbcache=$(GetFirst dtstart_dtdbcache) # get dtdbcache client
 
 #if defined(sun)

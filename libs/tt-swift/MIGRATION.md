@@ -55,7 +55,9 @@ format), DES authentication.
 
 1. Mixed sessions: C clients linked with legacy `libtt` against
    `ttsession-swift`, and C clients linked with `tt-swift` against the legacy
-   `ttsession`.
+   `ttsession`. (2026-12-19: `dtaction`, `tttrace`, `ttcp` and `dtstyle` work
+   with `ttsession-swift`, which the login now starts. The other direction is
+   untested.)
 2. Desktop clients: `dtsession`, `dtfile`, `dtpad`, `dtwm` and actions working
    through the Swift session server.
 3. Types: databases compiled by the C `tt_type_comp` loaded by Swift, and the

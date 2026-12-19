@@ -98,8 +98,8 @@ DTSESSION_IMPLEMENTATION=c; export DTSESSION_IMPLEMENTATION
 ```
 
 If `dtsession-swift` is missing at login, `Xsession` falls back to C
-`dtsession`. A login requesting a named session with `-session` also uses C
-until named-session restore is ported. Swift is the default process supervisor,
+`dtsession`. The `-session` option of a login is passed on to the session
+manager that starts. Swift is the default process supervisor,
 but session restore, lock and logout UI, and other listed parity work remain
 incomplete; keep the C fallback available for those workflows.
 

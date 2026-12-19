@@ -48,13 +48,13 @@ private func systemSleep(_ seconds: Int) {
     if seconds > 0 { _ = sleep(UInt32(seconds)) }
 }
 
-private func monotonicSeconds() -> Double {
+func monotonicSeconds() -> Double {
     var ts = timespec()
     clock_gettime(CLOCK_MONOTONIC, &ts)
     return Double(ts.tv_sec) + Double(ts.tv_nsec) / 1_000_000_000
 }
 
-private func withCStrings<R>(
+func withCStrings<R>(
     _ strings: [String],
     _ body: (UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> R
 ) -> R {

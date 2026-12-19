@@ -1,6 +1,8 @@
 SUBDIRS = config
 
-bin_PROGRAMS = dtlogin dtgreet dtchooser
+# The installed login manager is programs/dtlogin-swift; see ../Makefile.am. The
+# C programs are built only on request: make -C programs/dtlogin dtlogin dtgreet dtchooser
+EXTRA_PROGRAMS = dtlogin dtgreet dtchooser
 
 XDMDIR = $(CDE_LOGFILES_TOP)
 
@@ -27,7 +29,7 @@ dtlogin_SOURCES = access.c auth.c genauth.c daemon.c dm.c \
 		  xdmcp.c
 
 # We play a game here with resources.o (dtlogin).  It needs special options.
-noinst_LIBRARIES = libresource.a
+EXTRA_LIBRARIES = libresource.a
 libresource_a_SOURCES = resource.c
 libresource_a_CFLAGS = $(AM_CFLAGS) \
 		 -DDEF_SESSION=\"$(CDE_INSTALLATION_TOP)/bin/Xsession\" \

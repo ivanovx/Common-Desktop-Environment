@@ -5,6 +5,4 @@
 * Resousrse manager
 * Desktop managager
 
-* Login and session
 * PAM module
-* ToolTalk

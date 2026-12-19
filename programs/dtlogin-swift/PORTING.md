@@ -1,49 +1,31 @@
-# План за портване на dtlogin към Swift
+# dtlogin: от C към Swift
 
-Само Linux и BSD. Solaris, AIX и HP-UX се махат.
+Без посочена папка файлът е в `Sources/DtLoginCore/`.
 
-## Файлове, които се изхвърлят изцяло
-solaris.c, solaris.h, vgsiaform.c (SIA е Tru64/HP-UX), bootxutil/, config/0015.sun.env.src,
-config/Xresources.ow.src, config/Xsession.ow*.src, config/*.ive, config/rc.bootx.src
+| C | Swift |
+|---|---|
+| `dtlogin_main.c`, `dm.c`, `file.c` | `DtLogin/main.swift`, `DisplayManager.swift`, `SignalPipe.swift`, `XserversParser.swift` |
+| `session.c` | `SessionController.swift`, `SessionResources.swift`, `ProcessLauncher.swift` |
+| `pam_svc.c`, `sysauth.c` | `LoginAuthenticator.swift`, `SystemAuth.swift`, библиотеката `libs/pam-swift` |
+| `verify.c` | `Verify.swift` |
+| `vgproto.h`, `vgcallback.c` | `GreeterProtocol.swift`, `GreeterChannel.swift` (демонът), `GreeterConversation.swift` (екранът) |
+| `vgmain.c`, `vgutil.c`, `vglogo.c`, `vglang.c` | `Sources/DtGreetUI/` (нов екран, без Motif/Xt) |
+| `chooser.c`, `dtchooser.c` | `DtGreetUI/ChooserApp.swift` |
+| `choose.c` | `Chooser.swift` |
+| `xdmcp.c`, `socket.c`, `netaddr.c` | `XdmcpService.swift`, `XdmcpWire.swift`, `XdmcpSockets.swift`, `NetAddress.swift` |
+| `access.c`, `policy.c` | `AccessControl.swift`, `Policy.swift` |
+| `auth.c`, `mitauth.c`, `genauth.c` | `Authorization.swift`, `UserAuthorization.swift`, `XauthFile.swift`, `MitAuth.swift`, `AuthData.swift` |
+| `server.c`, `reset.c`, `fontpath.c` | `XServer.swift`, `Timeout.swift`, `FontPath.swift`, `DtLoginX11/XlibConnection.swift` |
+| `dpylist.c`, `protodpy.c` | `Display.swift`, `ProtoDisplay.swift` |
+| `resource.c`, `error.c`, `util.c`, `daemon.c`, `qualify.c` | `ResourceDatabase.swift`, `Resources.swift`, `Logger.swift`, `Messages.swift`, `ProcessEnvironment.swift`, `ChildProcess.swift`, `Language.swift`, `Daemon.swift`, `Qualify.swift` |
+| няма | `BackgroundStore.swift`, `DtGreetUI/Background.swift` (тапетът), `DtGreetUI/Users.swift` (списъкът) |
 
-## Готово
-- daemon.c  -> Daemon.swift
-- qualify.c -> Qualify.swift
-- policy.c  -> Policy.swift (с тестове)
-- netaddr.c -> NetAddress.swift (+IPv6, без DECnet/Chaos)
-- genauth.c -> AuthData.swift (не 1:1: /dev/urandom вместо слабия генератор)
-- mitauth.c -> MitAuth.swift
-- file.c (само разборът на Xservers) -> XserversParser.swift
-- dpylist.c -> Display.swift (+ споделена памет за езика)
-- protodpy.c -> ProtoDisplay.swift
-- fontpath.c -> FontPath.swift (Xlib частта е зад протокол FontPathServer)
-- sysauth.c (generic/Linux) -> SystemAuth.swift: shadow + crypt, поведение 1:1
-  (getspnam/crypt през dlsym, без зависимост от <shadow.h>/<crypt.h>)
-- pam_svc.c + PAM клона на sysauth.c -> PamService.swift (1:1, зад протоколи; НЕ се ползва
-  от твоята Linux сборка, там няма -DPAM; липсва само връзката към libpam)
-- verify.c -> Verify.swift (1:1, включително lastsession с '\n')
-- auth.c -> XauthFile.swift, Authorization.swift, UserAuthorization.swift
-  (xdmauth.c НЕ е портнат: DES/XDM-AUTHORIZATION-1 е счупен и е махнат)
-- access.c -> AccessControl.swift; choose.c -> Chooser.swift (регистър, chooser сокет, команда за RunChooser)
-- socket.c, xdmcp.c -> XdmcpSockets.swift, XdmcpService.swift, XdmcpWire.swift (протоколът без libXdmcp)
-- reset.c, server.c -> XServer.swift (+ Timeout.swift, XConnection.swift: Xlib е зад протоколи)
-- resource.c -> ResourceDatabase.swift (Xrm на чист Swift), Resources.swift
-- error.c -> Logger.swift (+ MessageFormat в Messages.swift)
-- util.c -> ProcessEnvironment.swift, ChildProcess.swift, Language.swift, Messages.swift
-  (SetHourGlassCursor е Motif: отива при GUI частта; SetDefaultLanguage е AIX: махнат)
+## Не се пренася
 
-## В процес
-- dm.c -> wip/DisplayManager.swift.txt (чернова, без тестове; виж wip/README.md)
-
-## Следва (по ред)
-1. истински XConnection над libxcb или libX11
-2. довършване на dm.c, после session.c (с тестове и ревю, работи като root)
-3. dtgreet/dtchooser/vg*.c (Motif интерфейс): последно, и през C interop
-
-## Как се проверява това, което вече е написано
-Нищо от Swift кода не е компилирано (в средата, където е писан, няма Swift).
-1. `swift build` и `swift test` на Linux (препоръчително в контейнер или VM:
-   тестовете за сървъра правят fork() и пращат SIGUSR1).
-2. Първо оправи грешките от компилатора, после провалените тестове.
-3. Сравни Xrm предимството (ResourceDatabase) с реалния libX11 върху вашия Xconfig.
-4. Едва след това продължи към auth/session: те работят като root.
+| Какво | Защо |
+|---|---|
+| `solaris.c`, `vgsiaform.c`, `bootxutil/`, всичко за AIX и HP-UX | тези системи не се поддържат |
+| `xdmauth.c` (XDM-AUTHORIZATION-1), SUN-DES-1, MIT-KERBEROS-5 | DES и secure RPC; остава MIT-MAGIC-COOKIE-1 |
+| `BYPASSLOGIN`, AFS, BLS, AUDIT, DECnet | не са били включени в нашата компилация |
+| getty върху конзолата | `GETTYPATH` не е дефиниран за Linux |
+| utmp/wtmp в самия демон | както и преди, ги пише `sessreg` от `Xstartup` и `Xreset` |

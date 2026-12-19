@@ -188,11 +188,23 @@ public struct TtProcID: Hashable, Sendable {
     public func encode(to w: inout XDRWriter) {
         w.ttString(id)
         w.int(pid) // xdr_long is four bytes on the wire
-        w.ttString(hostAddress)
+        w.ttBytes(hostAddress.map(Self.addressBytes))
     }
 
     public static func decode(from r: inout XDRReader) throws -> TtProcID {
-        TtProcID(id: try r.ttString(), pid: try r.int(), hostAddress: try r.ttString())
+        TtProcID(id: try r.ttString(), pid: try r.int(), hostAddress: try r.ttBytes().map(addressText))
+    }
+
+    /// libtt sends the IPv4 address as its four bytes (`_Tt_host_equiv::addr`),
+    /// not as dotted text; the server connects back to it.
+    private static func addressBytes(_ text: String) -> [UInt8] {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        guard parts.count == 4, !parts.contains(nil) else { return Array(text.utf8) }
+        return parts.compactMap { $0 }
+    }
+
+    private static func addressText(_ bytes: [UInt8]) -> String {
+        bytes.count == 4 ? bytes.map(String.init).joined(separator: ".") : String(decoding: bytes, as: UTF8.self)
     }
 }
 

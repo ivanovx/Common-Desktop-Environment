@@ -51,6 +51,7 @@ public struct ResourceDefaults: Equatable {
     var authDir: String { paths.logfilesTop }
     var session: String { paths.installationTop + "/bin/Xsession" }
     var chooser: String { paths.installationTop + "/bin/dtchooser" }
+    var greeter: String { paths.installationTop + "/bin/dtgreet" }
     var keyFile: String { paths.configurationTop + "/Xkeys" }
 
     /// DEF_PM_PATH / DEF_BM_PATH: конфигурация, после данни; %L, после C.
@@ -96,6 +97,13 @@ public struct DmConfig: Equatable {
     public var wakeupInterval = 0
     public var langListTimeout = 0
     public var networkDevice: String?
+    // Няма ги в C:
+    /// PAM услугата; nil = проверка направо през passwd/shadow, без PAM
+    public var pamService: String?
+    /// Потребителят, от чието име върви екранът за вход
+    public var greeterUser: String?
+    public var shutdownCommand: String?
+    public var rebootCommand: String?
     /// true, ако session е зададен изрично (session_set)
     public var sessionSet = false
 
@@ -125,6 +133,9 @@ public struct DisplayResources: Equatable {
     public var langList: String?, environStr: String?
     public var dtlite = false, xdmMode = false
     public var verifyName: String?, pmSearchPath: String?, bmSearchPath: String?
+    // Няма ги в C (там програмата на екрана е зашита в кода):
+    public var greeter: String?
+    public var allowShutdown = false, showUsers = false, showLanguage = false
     public init() {}
 }
 
@@ -242,7 +253,9 @@ public final class ResourceLoader {
         ("timeZone", "TimeZone"), ("fontPathHead", "FontPathHead"),
         ("fontPathTail", "FontPathTail"), ("sysParmsFile", "SysParmsFile"),
         ("wakeupInterval", "WakeupInterval"), ("langListTimeout", "langListTimeout"),
-        ("networkDevice", "NetworkDevice"),
+        ("networkDevice", "NetworkDevice"), ("pamService", "PamService"),
+        ("greeterUser", "GreeterUser"), ("shutdownCommand", "ShutdownCommand"),
+        ("rebootCommand", "RebootCommand"),
     ]
 
     public init(argv: [String], defaults: ResourceDefaults = ResourceDefaults(),
@@ -348,6 +361,10 @@ public final class ResourceLoader {
         c.wakeupInterval = i("wakeupInterval", "WakeupInterval", "10")
         c.langListTimeout = i("langListTimeout", "langListTimeout", "30")
         c.networkDevice = s("networkDevice", "NetworkDevice", d.networkDevice)
+        c.pamService = s("pamService", "PamService", "dtlogin")
+        c.greeterUser = s("greeterUser", "GreeterUser", "")
+        c.shutdownCommand = s("shutdownCommand", "ShutdownCommand", "/sbin/shutdown -h now")
+        c.rebootCommand = s("rebootCommand", "RebootCommand", "/sbin/shutdown -r now")
 
         c.servers = fullFileName(c.servers, mode: .servers)
         c.keyFile = fullFileName(c.keyFile, mode: .plain)
@@ -424,6 +441,10 @@ public final class ResourceLoader {
         r.verifyName = s("authenticationName", "AuthenticationName", "")
         r.pmSearchPath = s("pmSearchPath", "PmSearchPath", d.pmSearchPath)
         r.bmSearchPath = s("bmSearchPath", "bmSearchPath", d.bmSearchPath)
+        r.greeter = s("greeter", "Greeter", d.greeter)
+        r.allowShutdown = b("allowShutdown", "AllowShutdown", "true", r.allowShutdown)
+        r.showUsers = b("showUsers", "ShowUsers", "true", r.showUsers)
+        r.showLanguage = b("showLanguage", "ShowLanguage", "false", r.showLanguage)
 
         // Непразният досегашен език печели пред заредения.
         if current.language.isEmpty {

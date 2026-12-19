@@ -62,6 +62,7 @@ The build requires Swift 5.9 or newer and the Swift packages in the sibling
 `../programs/` and `../libs/` directories (including `../libs/motif`). The normal top-level `make` builds these
 Swift products along with the CDE programs: `dtfile`, `dtfile_copy`, `dtpad`,
 `dtpanel`, `dticon-swift`, `dtwm-swift`, `mwm-swift`, `dtsession-swift`,
+`dtlogin-swift`, `dtgreet-swift`, `dtchooser-swift`,
 `ttsession-swift`, and `libpam-swift.so`. `make install` installs them too.
 The `ttsession-swift` and `libpam-swift.so` products use separate names and
 paths; the original ToolTalk and PAM implementations remain installed for
@@ -85,9 +86,18 @@ The Swift session manager is installed as both `dtsession-swift` and the default
 `dtsession` command. CDE login starts `dtsession-swift` by default; set
 `DTSESSION_IMPLEMENTATION=c` in `~/.dtprofile` to select the C implementation.
 If the Swift executable is missing, login falls back to C `dtsession`. Named
-session requests also use C until Swift session restore is implemented. The
-Swift implementation does not yet include XSMP save/restore, CDE lock/logout
-UI, or all legacy startup behavior; see `../programs/dtsession-swift/README.md`.
+session requests (`-session`) are passed to whichever one starts. The login also
+starts `ttsession-swift`; `TTSESSION_IMPLEMENTATION=c` in `~/.dtprofile` selects
+the C ToolTalk server.
+
+The login manager (`dtlogin`), its login screen (`dtgreet`) and the XDMCP chooser
+(`dtchooser`) are the Swift programs of `../programs/dtlogin-swift`. They check
+users through `../libs/pam-swift`, with the service file `dtlogin` that
+`make install` puts in the PAM configuration directory. The C programs are built
+only on request: `make -C programs/dtlogin dtlogin dtgreet dtchooser`.
+
+The Swift session manager does not yet include the CDE lock/logout
+UI or all legacy startup behavior; see `../programs/dtsession-swift/README.md`.
 `make install` also installs `config/dtsession-swift.resources` with the Swift
 window-manager, panel, and ready-timeout defaults. User values in X resources
 override these factory defaults. `Xsession` exports `DT_CONFIG_PATH`; Swift

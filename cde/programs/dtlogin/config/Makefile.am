@@ -177,6 +177,10 @@ home.session: home.session.src
 	$(RM) $@
 	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
 
+# The PAM service builds on the shared stack of the distribution, if it has one.
 dtlogin: dtlogin.src
 	$(RM) $@
-	$(GENCPP) -P -DXCOMM=# $(AM_CPPFLAGS) $< > $@
+	stack=; \
+	if test -f $(PAM_CONFDIR)/common-auth; then stack=-DPAM_STACK_DEBIAN; \
+	elif test -f $(PAM_CONFDIR)/system-auth; then stack=-DPAM_STACK_REDHAT; fi; \
+	$(GENCPP) -P -DXCOMM=# $$stack $(AM_CPPFLAGS) $< > $@

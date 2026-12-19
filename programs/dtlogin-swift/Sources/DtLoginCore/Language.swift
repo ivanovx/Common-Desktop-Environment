@@ -50,7 +50,7 @@ public enum LanguageList {
         if timeout > 0 {
             let box = Box()
             let done = DispatchSemaphore(value: 0)
-            DispatchQueue.global().async {
+            startDetachedThread {
                 box.names = LanguageList.localeNames(in: nlsDir)
                 done.signal()
             }

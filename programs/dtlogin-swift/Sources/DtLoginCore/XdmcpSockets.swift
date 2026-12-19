@@ -151,22 +151,15 @@ public final class XdmcpSockets {
     }
 
     /// Замества select() върху двата сокета във WaitForSomething (dm.c).
-    /// `timeout` в секунди; nil = безкрайно.
-    public func pollReadable(timeout: Double?) -> (xdmcp: Bool, chooser: Bool) {
-        var fds: [pollfd] = []
-        var map: [(isXdmcp: Bool, index: Int)] = []
-        if xdmcpFd != -1 { map.append((true, fds.count)); fds.append(pollfd(fd: xdmcpFd, events: Int16(POLLIN), revents: 0)) }
-        if chooserFd != -1 { map.append((false, fds.count)); fds.append(pollfd(fd: chooserFd, events: Int16(POLLIN), revents: 0)) }
-        guard !fds.isEmpty else { return (false, false) }
-
+    /// `timeout` в секунди; nil = безкрайно. `wakeFd` е допълнителен дескриптор
+    /// (сигналите), който само прекратява чакането.
+    public func pollReadable(timeout: Double?, wakeFd: Int32 = -1) -> (xdmcp: Bool, chooser: Bool) {
+        let descriptors = [xdmcpFd, chooserFd, wakeFd]
+        guard descriptors.contains(where: { $0 != -1 }) else { return (false, false) }
+        // poll() пропуска отрицателните дескриптори и им връща revents = 0.
+        var fds = descriptors.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
         let ms = timeout.map { Int32(max(0, $0 * 1000)) } ?? -1
-        let n = poll(&fds, nfds_t(fds.count), ms)
-        guard n > 0 else { return (false, false) }
-
-        var result = (xdmcp: false, chooser: false)
-        for entry in map where fds[entry.index].revents & Int16(POLLIN) != 0 {
-            if entry.isXdmcp { result.xdmcp = true } else { result.chooser = true }
-        }
-        return result
+        guard poll(&fds, nfds_t(fds.count), ms) > 0 else { return (false, false) }
+        return (fds[0].revents & Int16(POLLIN) != 0, fds[1].revents & Int16(POLLIN) != 0)
     }
 }

@@ -179,6 +179,37 @@ XCOMM  Dtlogin*grabServer:        False
 
 
 XCOMM #########################################################################
+XCOMM  To hide the pictures of the users on the login screen, the button that
+XCOMM  turns the computer off, or to show a list of languages.
+XCOMM
+XCOMM  Dtlogin*showUsers:         False
+XCOMM  Dtlogin*allowShutdown:     False
+XCOMM  Dtlogin*showLanguage:      True
+
+
+XCOMM #########################################################################
+XCOMM  To specify the commands behind "Turn Off" and "Restart".
+XCOMM
+XCOMM  Dtlogin.shutdownCommand:   <command>
+XCOMM  Dtlogin.rebootCommand:     <command>
+
+
+XCOMM #########################################################################
+XCOMM  To specify the PAM service that checks users (a file in /etc/pam.d), and
+XCOMM  the unprivileged user that the login screen runs as.
+XCOMM
+XCOMM  Dtlogin.pamService:        dtlogin
+XCOMM  Dtlogin.greeterUser:       <user>
+
+
+XCOMM #########################################################################
+XCOMM  To specify another login screen program. It must speak the protocol of
+XCOMM  dtgreet on its standard input and output.
+XCOMM
+XCOMM  Dtlogin*greeter:           <program>
+
+
+XCOMM #########################################################################
 XCOMM  To specify the maximum size of the Login Manager error log file in
 XCOMM  kilobytes.
 XCOMM

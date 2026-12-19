@@ -17,13 +17,14 @@ swift_panel_core_srcdir = $(abs_top_srcdir)/../libs/dtpanel-core-swift
 swift_terminal_srcdir = $(abs_top_srcdir)/../programs/dtterm-swift
 swift_session_srcdir = $(swift_programs_srcdir)/dtsession-swift
 swift_session_config = $(swift_session_srcdir)/dtsession-swift.resources
-# Ported dtlogin modules (library and tests only; the C dtlogin stays installed
-# until the Swift login program exists).
+# The login manager, its login screen and the XDMCP chooser. They replace the C
+# programs, whose sources in dtlogin/ are no longer built by default.
 swift_login_srcdir = $(swift_programs_srcdir)/dtlogin-swift
+swift_login_programs = dtlogin dtgreet dtchooser
 swift_builddir = $(abs_top_builddir)/swift-build
 # The Swift ToolTalk (libs/tt-swift). Installed next to the C ToolTalk with a
-# -swift suffix; the C libtt, ttsession and tools stay in use until the Swift
-# one has passed the tests in libs/tt-swift/MIGRATION.md.
+# -swift suffix. Xsession starts ttsession-swift; the C libtt and the C tools stay
+# in use until the tests in libs/tt-swift/MIGRATION.md are complete.
 swift_tooltalk_programs = ttsession-swift rpc.ttdbserver-swift tt_type_comp-swift \
 	ttauth-swift tttrace-swift tttar-swift ttdbck-swift \
 	ttcp-swift ttmv-swift ttrm-swift ttrmdir-swift
@@ -62,7 +63,7 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_icon_srcdir)/Package.swift $(swift_icon_srcdir)/Sources/*/* \
 	$(swift_icon_srcdir)/Sources/*/*/* \
 	$(swift_pam_srcdir)/Package.swift $(swift_pam_srcdir)/Sources/*/*.swift \
-	$(swift_pam_srcdir)/Sources/CPAM/* \
+	$(swift_pam_srcdir)/Sources/CPAM/*.c $(swift_pam_srcdir)/Sources/CPAM/include/*.h \
 	$(swift_pam_srcdir)/Include/security/* \
 	$(swift_tooltalk_srcdir)/Package.swift $(swift_tooltalk_srcdir)/Sources/*/*.swift \
 	$(swift_tooltalk_srcdir)/Sources/TttkConstants/*.c $(swift_tooltalk_srcdir)/Sources/TttkConstants/include/*.h \
@@ -99,7 +100,12 @@ swift-check:
 	$(SWIFT) test --package-path "$(swift_programs_srcdir)/dtpad-swift" --scratch-path "$(swift_builddir)/dtpad-tests"
 	$(SWIFT) test --package-path "$(swift_panel_core_srcdir)" --scratch-path "$(swift_builddir)/dtpanel-core-tests"
 	$(SWIFT) test --package-path "$(swift_session_srcdir)" --scratch-path "$(swift_builddir)/dtsession-tests"
-	$(SWIFT) test --package-path "$(swift_login_srcdir)" --scratch-path "$(swift_builddir)/dtlogin-tests"
+	$(SWIFT) test --package-path "$(swift_pam_srcdir)" --scratch-path "$(swift_builddir)/pam-tests"
+	$(SWIFT) build --build-tests --package-path "$(swift_login_srcdir)" --scratch-path "$(swift_builddir)/dtlogin-tests"
+# The login tests start and signal processes; where the system allows it they
+# get a process namespace of their own.
+	isolate="unshare -Urpf --mount-proc"; $$isolate true 2>/dev/null || isolate=; \
+	$$isolate $(SWIFT) test --skip-build --package-path "$(swift_login_srcdir)" --scratch-path "$(swift_builddir)/dtlogin-tests"
 
 # Make install usable on its own as well as after make: ensure all Swift
 # products exist before the hook copies them into the installation tree.
@@ -117,6 +123,10 @@ install-exec-hook: swift-applications
 		{ echo "Missing Swift icon editor dticon-swift; run make before make install" >&2; exit 1; }
 	test -x "$(swift_builddir)/dtsession/release/dtsession-swift" || \
 		{ echo "Missing Swift session manager dtsession-swift; run make before make install" >&2; exit 1; }
+	@for app in $(swift_login_programs); do \
+		test -x "$(swift_builddir)/dtlogin/release/$$app-swift" || \
+			{ echo "Missing Swift login program $$app-swift; run make before make install" >&2; exit 1; }; \
+	done
 	test -f "$(swift_builddir)/pam/release/libpam-swift.so" || \
 		{ echo "Missing Swift PAM library; run make before make install" >&2; exit 1; }
 	@for tool in $(swift_tooltalk_programs); do \
@@ -140,6 +150,11 @@ install-exec-hook: swift-applications
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtwm/release/mwm-swift" "$(DESTDIR)$(bindir)/mwm"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtsession/release/dtsession-swift" "$(DESTDIR)$(bindir)/dtsession-swift"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/dtsession/release/dtsession-swift" "$(DESTDIR)$(bindir)/dtsession"
+	@for app in $(swift_login_programs); do \
+		echo " $(INSTALL_PROGRAM) $$app"; \
+		$(INSTALL_PROGRAM) "$(swift_builddir)/dtlogin/release/$$app-swift" "$(DESTDIR)$(bindir)/$$app-swift" || exit 1; \
+		$(INSTALL_PROGRAM) "$(swift_builddir)/dtlogin/release/$$app-swift" "$(DESTDIR)$(bindir)/$$app" || exit 1; \
+	done
 	@for tool in $(swift_tooltalk_programs); do \
 		echo " $(INSTALL_PROGRAM) $$tool"; \
 		$(INSTALL_PROGRAM) "$(swift_builddir)/tooltalk/release/$$tool" "$(DESTDIR)$(bindir)/$$tool" || exit 1; \
@@ -158,6 +173,9 @@ uninstall-hook:
 		"$(DESTDIR)$(bindir)/dtwm-swift" "$(DESTDIR)$(bindir)/mwm-swift" \
 		"$(DESTDIR)$(bindir)/dtsession" "$(DESTDIR)$(bindir)/dtsession-swift" \
 		"$(DESTDIR)$(bindir)/dticon" "$(DESTDIR)$(bindir)/dticon-swift" \
+		"$(DESTDIR)$(bindir)/dtlogin" "$(DESTDIR)$(bindir)/dtlogin-swift" \
+		"$(DESTDIR)$(bindir)/dtgreet" "$(DESTDIR)$(bindir)/dtgreet-swift" \
+		"$(DESTDIR)$(bindir)/dtchooser" "$(DESTDIR)$(bindir)/dtchooser-swift" \
 		"$(DESTDIR)$(bindir)/ttsession-swift" \
 		"$(DESTDIR)$(bindir)/rpc.ttdbserver-swift" \
 		"$(DESTDIR)$(bindir)/tt_type_comp-swift" \

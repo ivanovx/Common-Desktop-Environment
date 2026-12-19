@@ -37,6 +37,9 @@ public enum Notify {
     public static let xdm = 10
     public static let badSecLevel = 11
     public static let lastDt = 12
+    // Нови: бутонът Shutdown... на екрана за вход
+    public static let shutdown = 13
+    public static let reboot = 14
     public static let altDts = 20
 }
 
