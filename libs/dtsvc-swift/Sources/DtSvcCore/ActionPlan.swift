@@ -20,6 +20,16 @@ public struct CommandPlan: Equatable, Sendable {
     public var directory: String
     /// EXEC_HOST, when it is given.
     public var hosts: [String]
+
+    public init(arguments: [String], window: WindowType, terminalOptions: [String] = [], title: String,
+                directory: String, hosts: [String] = []) {
+        self.arguments = arguments
+        self.window = window
+        self.terminalOptions = terminalOptions
+        self.title = title
+        self.directory = directory
+        self.hosts = hosts
+    }
 }
 
 public struct MessagePlan: Equatable, Sendable {

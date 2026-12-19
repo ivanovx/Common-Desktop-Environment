@@ -257,6 +257,8 @@ extension ToolTalkClient {
             if !ptypes.isEmpty { try? onDatabase(of: file) { _ = try $0.dequeue(for: ptypes, on: file) } }
         }
         return locked { () -> TtClientMessage? in
+            // Answers come without their sender, as it is ourselves.
+            if incoming.sender?.id.isEmptyTt ?? true { incoming.sender = process.ref }
             if incoming.handler?.id.isEmptyTt ?? false { incoming.handler = nil }
             if incoming.state == .started, process.isProcessing(incoming) {
                 incoming.state = .sent

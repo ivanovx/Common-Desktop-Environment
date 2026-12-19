@@ -37,6 +37,8 @@ public final class ActionInvoker: @unchecked Sendable {
         public var terminalOptions: [String] = []
         /// For relative names, and for commands that say no other.
         public var directory = FileManager.default.currentDirectoryPath
+        /// Where commands run, instead of their EXEC_HOST.
+        public var host: String?
         public init() {}
     }
 
@@ -185,7 +187,9 @@ public final class ActionInvoker: @unchecked Sendable {
                 let plan = planner.plan(resolved, objects: arguments, answers: texts, directory: options.directory,
                                         terminalOptions: options.terminalOptions)
                 switch plan {
-                case .command(let command): try launch(command, files)
+                case .command(var command):
+                    if let host = options.host { command.hosts = [host] }
+                    try launch(command, files)
                 case .message(let message): send(message, label: resolved.label, places: objects.map(\.0))
                 case nil: break
                 }
