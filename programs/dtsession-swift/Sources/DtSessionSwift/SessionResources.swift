@@ -3,6 +3,7 @@
 // RestoreIndependentResources, SmSave.c OutputResource), with the
 // dtsession_res script folded in.
 
+import DtSvcCore
 import DtsessionX11
 import Foundation
 

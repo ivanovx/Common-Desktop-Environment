@@ -34,6 +34,7 @@ clients share one definition of the C types.
 | `MotifGraphics` | Cairo rasterization and upload: `RasterSurface`, `XImageBlitter`, `PixelRect`/`DamageRegion`, `CairoDrawing`, `CairoFonts`, `ColorResolver`, `ParallelRaster` | Xlib, Cairo, theme |
 | `MotifControls` | controls: `ControlWindow` (retained window), `Controls` painters (dialog chrome, push button, check box, text field, menu rows), `ControlStyle`; `CascadeMenu` (start menu with banner, cascades, keyboard); `PanelControls` (Launch button, two-line LCD clock, `SevenSegment`) | the three layers above |
 | `MotifDesktop` | desktop shell pieces shared by both panels: `LaunchMenuModel` (standard Launch menu structure), `DesktopIconCache` (icon lookup and decoding on worker threads), `DesktopLauncher` | MotifControls, DtPanelCore |
+| `MotifDtSvc` | what actions show (`ActionDialogs`: questions, errors) and the workspaces for other programs (`WorkspaceClient`) | MotifControls, DtSvc (../dtsvc-swift) |
 | `Dtwm` | the window manager: X11 protocol handling, frames, front panel, CDE integration, WM dialogs | everything above |
 
 `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifTheme` and `DtwmCore` are

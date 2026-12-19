@@ -6,11 +6,11 @@
 Общи услуги: пътища и среда, работни плотове, сесия, лог. Част от тях вече ги има в dtwm, dtpanel и dtsession и трябва само да се съберат.
 
 # Етап 2. Малките програми върху него
-* dtaction, 
-* dtexec, 
-* dtsearchpath, 
-* dtdbcache, 
-* dtdspmsg. 
+* dtaction
+* dtexec
+* dtsearchpath 
+* dtdbcache
+* dtdspmsg
 * Панелът още вика C dtaction, така че това маха реална зависимост.
 
 # Етап 3. 

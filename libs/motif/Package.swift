@@ -29,11 +29,15 @@ let package = Package(
         .library(name: "MotifControls", targets: ["MotifControls"]),
         .library(name: "MotifDesktop", targets: ["MotifDesktop"]),
         .library(name: "MotifTheme", targets: ["MotifTheme"]),
+        // What DtSvc shows on the screen: the windows of actions, and the
+        // workspaces as other programs see them.
+        .library(name: "MotifDtSvc", targets: ["MotifDtSvc"]),
         // Window-manager model (no X11): policies, resources, .mwmrc, WSM.
         .library(name: "DtwmCore", targets: ["DtwmCore"]),
     ],
     dependencies: [
         .package(path: "../dtpanel-core-swift"),
+        .package(path: "../dtsvc-swift"),
     ],
     // System packages: .apt for Debian/Ubuntu, .yum for Fedora/RHEL. SwiftPM has
     // no .dnf case; dnf installs the packages listed under .yum.
@@ -94,6 +98,13 @@ let package = Package(
         .target(
             name: "MotifDesktop",
             dependencies: ["MotifControls", "CCairo", .product(name: "DtPanelCore", package: "dtpanel-core-swift")]
+        ),
+        .target(
+            name: "MotifDtSvc",
+            dependencies: [
+                "MotifControls", "MotifGraphics", "MotifX11", "CX11", "CCairo",
+                .product(name: "DtSvc", package: "dtsvc-swift"), .product(name: "DtSvcCore", package: "dtsvc-swift"),
+            ]
         ),
         // Application: the window manager itself.
         .executableTarget(

@@ -7,6 +7,7 @@
 //   ~/.dt/sessions/sessionetc, sessionexit
 //   <config>/<LANG>/sys.session      first login (no saved session)
 
+import DtSvcCore
 import DtsessionX11
 import Foundation
 
@@ -32,41 +33,7 @@ enum SessionFiles {
     static let runningLock = "dtsession_running"
 }
 
-/// CDE install locations: `CDE_INSTALLATION_TOP` and
-/// `CDE_CONFIGURATION_TOP` (/etc/dt).
-enum CDEPaths {
-    static var installation: String {
-        let environment = ProcessInfo.processInfo.environment
-        if let top = environment["CDE_INSTALLATION_TOP"], !top.isEmpty { return top }
-        if let own = executablePath(CommandLine.arguments.first ?? "dtsession-swift") {
-            return URL(fileURLWithPath: own).resolvingSymlinksInPath()
-                .deletingLastPathComponent().deletingLastPathComponent().path
-        }
-        return "/usr/dt"
-    }
-
-    static var configuration: String {
-        let value = ProcessInfo.processInfo.environment["CDE_CONFIGURATION_TOP"] ?? ""
-        return value.isEmpty ? "/etc/dt" : value
-    }
-
-    /// `FixPath` (`_DtQualifyWithFirst`): the first of `<config>/config`
-    /// and `<install>/config` holding `relative`.
-    static func qualify(_ relative: String) -> String? {
-        for base in [configuration + "/config", installation + "/config"] {
-            let path = base + relative
-            if FileManager.default.fileExists(atPath: path) { return path }
-        }
-        return nil
-    }
-}
-
-private func makeDirectory(_ path: String) -> Bool {
-    // As C: mkdir 0000 then chmod 0755, so no other mode is ever visible.
-    guard mkdir(path, 0) == 0 else { return false }
-    _ = chmod(path, 0o755)
-    return true
-}
+private func makeDirectory(_ path: String) -> Bool { SessionDirectories.make(path) }
 
 private func exists(_ path: String) -> Bool {
     var st = stat()
@@ -252,37 +219,11 @@ struct SessionPaths {
 
     // MARK: - ~/.dt (`_DtCreateDtDirs`)
 
-    /// Creates ~/.dt, ~/.dt/types and ~/.dt/tmp, and returns the session
-    /// directory: the one named by _DT_RESTORE_DIR, else an existing
-    /// display directory (~/.dt/<host>:<n>, from CDE 1.0), else
-    /// ~/.dt/sessions.
+    /// The session directory, created when it has to be.
     static func createDtDirectories(_ display: OpaquePointer) -> String? {
-        let dt = userHomeDirectory().path + "/.dt"
-        if !exists(dt) && !makeDirectory(dt) { return nil }
-        for sub in ["/types", "/tmp"] where !exists(dt + sub) { _ = makeDirectory(dt + sub) }
-
-        var path: String?
-        var useOldSession = false
-        switch restoreDirectoryProperty(display) {
-        case SessionFiles.sessionsDirectory?:
-            break
-        case SessionFiles.displayDirectory?:
-            if let name = displayDirectoryName(display) {
-                let candidate = dt + "/" + name
-                if exists(candidate) || makeDirectory(candidate) { path = candidate } else { useOldSession = true }
-            } else {
-                useOldSession = true
-            }
-        default:
-            useOldSession = true
-        }
-        if useOldSession, let name = displayDirectoryName(display), exists(dt + "/" + name) {
-            path = dt + "/" + name
-        }
-        if let path { return path }
-        let sessions = dt + "/" + SessionFiles.sessionsDirectory
-        if !exists(sessions) && !makeDirectory(sessions) { return nil }
-        return sessions
+        SessionDirectories.create(home: userHomeDirectory().path,
+                                  displayName: XDisplayString(display).map { String(cString: $0) },
+                                  restoreDirectory: restoreDirectoryProperty(display))
     }
 
     private static func restoreDirectoryProperty(_ display: OpaquePointer) -> String? {
@@ -294,29 +235,6 @@ struct SessionPaths {
         defer { XFree(data) }
         guard type != 0, format == 8, count > 0 else { return nil }
         return String(decoding: UnsafeBufferPointer(start: data, count: Int(count)), as: UTF8.self)
-    }
-
-    /// `GetDisplayName`: short host name plus ":<n>", at most 14 bytes.
-    static func displayDirectoryName(_ display: OpaquePointer) -> String? {
-        guard let cName = XDisplayString(display) else { return nil }
-        let name = String(cString: cName)
-        guard let colon = name.firstIndex(of: ":") else { return nil }
-        var host = String(name[..<colon])
-        if let dot = host.firstIndex(of: ".") { host = String(host[..<dot]) }
-        if host.isEmpty || host == "unix" || host == "local" {
-            var buffer = [CChar](repeating: 0, count: 256)
-            gethostname(&buffer, 255)
-            host = String(cString: buffer)
-            if let dot = host.firstIndex(of: ".") { host = String(host[..<dot]) }
-            if host.utf8.count > 24 { host = String(decoding: host.utf8.prefix(24), as: UTF8.self) }
-        }
-        var number = String(name[colon...])
-        if let dot = number.firstIndex(of: ".") { number = String(number[..<dot]) }
-        if number.utf8.count + host.utf8.count > 14 {
-            while number.utf8.count > 12 { number.removeLast() }
-            while host.utf8.count + number.utf8.count > 14 && !host.isEmpty { host.removeLast() }
-        }
-        return host + number
     }
 
     // MARK: - saving (`SetSavePath`, `UndoSetSavePath`)

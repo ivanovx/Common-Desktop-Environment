@@ -94,7 +94,7 @@ public enum Controls {
 
     /// Single-line entry with a caret after the text.
     public static func textField(_ context: OpaquePointer, _ rect: PixelRect, text: String,
-                                 style: ControlStyle = .standard) {
+                                 showsCaret: Bool = true, style: ControlStyle = .standard) {
         CairoDrawing.setSource(context, style.fieldFill)
         cairo_rectangle(context, Double(rect.x), Double(rect.y), Double(rect.width), Double(rect.height))
         cairo_fill_preserve(context)
@@ -104,8 +104,10 @@ public enum Controls {
         cairo_save(context)
         cairo_rectangle(context, Double(rect.x + 6), Double(rect.y + 1), Double(rect.width - 12), Double(rect.height - 2))
         cairo_clip(context)
+        defer { cairo_restore(context) }
         CairoDrawing.setSource(context, style.fieldText)
         CairoDrawing.showText(context, text, x: Double(rect.x + 7), y: Double(rect.y + 20))
+        guard showsCaret else { return }
         let extents = CairoDrawing.extents(context, text)
         let caretX = min(Double(rect.x + 7) + extents.x_advance, Double(rect.maxX - 7))
         CairoDrawing.setSource(context, style.caret)
@@ -113,7 +115,6 @@ public enum Controls {
         cairo_move_to(context, caretX, Double(rect.y + 4))
         cairo_line_to(context, caretX, Double(rect.y + 26))
         cairo_stroke(context)
-        cairo_restore(context)
     }
 
     // MARK: Lists and menus

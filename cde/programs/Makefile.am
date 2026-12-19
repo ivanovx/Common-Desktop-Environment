@@ -12,6 +12,7 @@ swift_programs_srcdir = $(abs_top_srcdir)/../programs
 swift_icon_srcdir = $(abs_top_srcdir)/../programs/dticon-swift
 swift_pam_srcdir = $(abs_top_srcdir)/../libs/pam-swift
 swift_tooltalk_srcdir = $(abs_top_srcdir)/../libs/tt-swift
+swift_services_srcdir = $(abs_top_srcdir)/../libs/dtsvc-swift
 swift_panel_core_srcdir = $(abs_top_srcdir)/../libs/dtpanel-core-swift
 swift_terminal_srcdir = $(abs_top_srcdir)/../programs/dtterm-swift
 swift_session_srcdir = $(swift_programs_srcdir)/dtsession-swift
@@ -58,6 +59,8 @@ swift_sources = $(wildcard $(swift_programs_srcdir)/dtfile-swift/Package.swift \
 	$(swift_wm_srcdir)/Sources/Dtwm/*/*.swift $(swift_wm_srcdir)/Sources/DtwmCore/*/*.swift \
 	$(swift_wm_srcdir)/Sources/MotifX11/*.swift $(swift_wm_srcdir)/Sources/MotifGraphics/*.swift \
 	$(swift_wm_srcdir)/Sources/MotifControls/*.swift $(swift_wm_srcdir)/Sources/CXext/* \
+	$(swift_wm_srcdir)/Sources/MotifDtSvc/*.swift \
+	$(swift_services_srcdir)/Package.swift $(swift_services_srcdir)/Sources/*/*.swift \
 	$(swift_wm_srcdir)/Sources/MotifDesktop/*.swift $(swift_wm_srcdir)/Sources/CCairo/* \
 	$(swift_icon_srcdir)/Package.swift $(swift_icon_srcdir)/Sources/*/* \
 	$(swift_icon_srcdir)/Sources/*/*/* \
