@@ -1,0 +1,110 @@
+# Архитектура и структура на CDE на Swift
+
+За да държиш пренаписването на **CDE на Swift** чисто, компилируемо и без циклични зависимости, най-добрата структура е **слоест monorepo с Swift Package Manager (SPM)**, където C/системните биндинги са напълно изолирани от `CDECore` и `dt/*` приложенията.
+
+Основното правило: **зависимостите вървят само надолу** (`dt/*` → `UI/Core` → `Platform wrappers` → `C system shims`). Никоя библиотека в `libs/` не трябва да знае за `dtpanel`, `dtfile` или `dtsession`.
+
+---
+
+## Препоръчителна структура на директориите
+
+```text
+cde-swift/
+├── Package.swift                  # Коренов манифест (или workspace с няколко пакета)
+├── Sources/
+│   ├── CShim/                     # Само modulemap + C headers (без бизнес логика)
+│   │   ├── CPAM/
+│   │   ├── CToolTalk/
+│   │   ├── CX11/
+│   │   └── CMotif/
+│   ├── Platform/                  # Безопасни Swift обвивки около ниското ниво
+│   │   ├── CDEAuth/               # PAM сесии, RAII handles, async/sync граници
+│   │   ├── CDEMessaging/          # ToolTalk протокол + евентуално модерен IPC адаптер
+│   │   └── CDEMotifBridge/        # Хендъли, callbacks, lifetime management за Motif/X11
+│   ├── Core/                      # Домейн и инфраструктура (независими от UI)
+│   │   ├── CDECore/               # Пътища, ресурси, Xrm/Dt config парсер, логове
+│   │   ├── CDESession/            # Състояние на сесия, env, lock/unlock модели
+│   │   └── CDETheme/              # Color sets, 3D bevel метрики, шрифтови правила
+│   ├── AssetsKit/                 # Типизиран достъп до икони/тапети + резолвър на пътища
+│   └── Apps/                      # Тънки executable таргети (`dt/*`)
+│       ├── dtpanel/
+│       ├── dtsession/
+│       ├── dtfile/
+│       └── dtpad/
+├── Assets/                        # Сурови ресурси (не се компилират в .swift файлове)
+│   ├── icons/                     # XPM, PNG, SVG, размерни варианти
+│   └── wallpapers/
+├── Packaging/                     # FreeBSD/Linux инсталационни правила (PREFIX, desktop/session)
+└── Tests/
+```
+
+---
+
+## Как да разпределиш текущите модули
+
+| Текущо | Къде отива | Защо |
+| :--- | :--- | :--- |
+| `libs/pam`, `tooltalk`, `motif` | `CShim/*` + `Platform/*` | Разделяш суровия C ABI (`module.modulemap`) от Swift типовете, `defer`/RAII освобождаването и `Sendable` границите. |
+| `libs/core` | `Core/CDECore` (+ `CDESession`, `CDETheme`) | Избягваш „god module“. Сесийната логика и темите еволюират по-често от базовите типове. |
+| `assets/wallpapers`, `icons` | `Assets/` + `AssetsKit` | Тапетите не бива да влизат в статични архиви на бинаритата; `AssetsKit` търси по тема, DPI и `CDE_DATA_DIRS` / `PREFIX`. |
+| `application/dt` | `Apps/dt*` | Всеки `dt*` бинарен файл остава тънък composition root (CLI парсинг + event loop + wiring). |
+
+---
+
+## Ключови архитектурни решения за Swift 6
+
+1. **Изолирай X11/Motif нишката още от ден 1**
+   Motif и Xlib не са безопасно многонишкови. Дръж всички X11/Widget вызови в `CDEMotifBridge` зад ясно дефиниран нишков модел (един UI/X11 loop или контролиран executor), а фоновите операции (PAM проверки, индексация на файлове, IPC) връщай през структурирани събития към този loop.
+2. **Не смесвай `ToolTalk` типове в `CDECore`**
+   Ако утре добавиш D-Bus, Unix sockets или локален daemon мост, `dtpanel` и `dtfile` трябва да говорят с абстракция в `CDEMessaging` (напр. съобщения/схеми), а не директно с нисконивови C структури.
+3. **Раздели `CShim` от `Platform` в `Package.swift`**
+   Така можеш да слагаш специфични `linkerSettings` (`-lpam`, `-lXm`, `-lXt`, `-lX11`, `-lTT`) само където са нужни и да пишеш unit тестове за `CDECore` и `CDETheme` без работещ X сървър.
+4. **Третирай `Assets/` като runtime данни, не като codegen**
+   Дръж манифест/индекс (напр. JSON или генериран списък с имена на икони по време на build/install), а реалните файлове инсталирай в `$PREFIX/share/dt/icons` и `$PREFIX/share/dt/wallpapers` (с fallback към локалната папка при разработка).
+5. **Версионирай съвместимостта с оригиналния CDE**
+   Запази малък `Compat` слой (парсване на стари `.dt` / X resources и env променливи), за да не цапаш новите Swift модели с legacy quirks.
+
+---
+
+## Минимален скелет за `Package.swift`
+
+```swift
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "CDE",
+    platforms: [.macOS(.v14)], // само за IDE/индексация при нужда; реалният таргет е Linux/FreeBSD
+    products: [
+        .executable(name: "dtpanel", targets: ["dtpanel"]),
+        .library(name: "CDECore", targets: ["CDECore"]),
+    ],
+    targets: [
+        .systemLibrary(name: "CPAM", path: "Sources/CShim/CPAM"),
+        .systemLibrary(name: "CX11", path: "Sources/CShim/CX11"),
+        .systemLibrary(name: "CMotif", path: "Sources/CShim/CMotif"),
+        .systemLibrary(name: "CToolTalk", path: "Sources/CShim/CToolTalk"),
+
+        .target(name: "CDEAuth", dependencies: ["CPAM"]),
+        .target(name: "CDEMessaging", dependencies: ["CToolTalk"]),
+        .target(name: "CDEMotifBridge", dependencies: ["CX11", "CMotif"]),
+
+        .target(name: "CDECore", dependencies: []),
+        .target(name: "CDETheme", dependencies: ["CDECore"]),
+        .target(name: "AssetsKit", dependencies: ["CDECore"]),
+
+        .executableTarget(
+            name: "dtpanel",
+            dependencies: ["CDECore", "CDETheme", "AssetsKit", "CDEMotifBridge", "CDEMessaging"]
+        ),
+    ]
+)
+```
+
+---
+
+## Практичен ред за миграция
+
+1. Първо стабилизирай границата **`CShim` → `Platform`** за `dtpanel` (най-видимият таргет).
+2. Изнеси общите типове за пътища, теми и икони в `CDECore` / `AssetsKit`.
+3. Едва след като имаш 2–3 работещи `dt*` приложения, унифицирай `CDEMessaging` и `CDEAuth` интерфейсите.
