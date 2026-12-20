@@ -1,5 +1,6 @@
 pkg update
 pkg install libtool
+pkg install opensp
 pkg install autoconf automake libtool pkgconf gmake
 pkg install -y \
   autoconf automake libtool git gmake gcc \
