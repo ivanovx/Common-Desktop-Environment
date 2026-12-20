@@ -1,4 +1,5 @@
 pkg update
+pkg install bdftopcf
 pkg install libtool
 pkg install opensp
 pkg install autoconf automake libtool pkgconf gmake
