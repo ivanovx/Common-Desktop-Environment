@@ -1,4 +1,6 @@
 pkg update
+pkg install libtool
+pkg install autoconf automake libtool pkgconf gmake
 pkg install -y \
   autoconf automake libtool git gmake gcc \
   ksh93 m4 ncompress patch bison flex opensp \
