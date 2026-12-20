@@ -1,9 +1,7 @@
 pkg update
-pkg install bdftopcf
-pkg install libtool
-pkg install opensp
-pkg install autoconf automake libtool pkgconf gmake
+
 pkg install -y \
+  bdftopcf libtool opensp autoconf automake libtool pkgconf gmake \
   autoconf automake libtool git gmake gcc \
   ksh93 m4 ncompress patch bison flex opensp \
   xset xsetroot xauth xbitmaps font-util \
@@ -14,7 +12,9 @@ pkg install -y \
   jpeg-turbo freetype2 \
   gmake autoconf automake libtool m4 pkgconf \
   git bison flex ncurses \
-  libX11 libXt libXext libXmu libXp libXpm libXft libXinerama libXrandr libXrender libXcursor libXfixes \
+  libX11 libXt libXext libXmu libXp libXpm libXft \
+  libXinerama libXrandr \
+  libXrender libXcursor libXfixes \
   libICE libSM fontconfig freetype cairo pango \
   rpcgen
 
