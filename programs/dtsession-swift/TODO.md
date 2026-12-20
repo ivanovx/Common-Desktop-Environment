@@ -34,7 +34,7 @@ implementation remains available under `ude/dtsession` for comparison).
 - [x] Persist restartable XSMP clients to the CDE Xrm `dtsession.db` format.
 - [x] Restore saved local XSMP clients after the window manager is ready,
   passing the saved client ID, environment, and working directory.
-- [x] Colour server (`ColorServer.swift`, `MotifColorCalculation.swift`):
+- [x] Colour server (`ColorServer.swift`, `MotifColorCalculation.swift` in `DtSvcCore`):
   "Customize Data" selections, palettes, the "SDT Pixel Set" property.
 - [x] Session paths (`SessionPaths.swift`): `-session`, `-norestore`,
   display-specific sessions, `.old` archives, `PruneSessionDirectory` with the

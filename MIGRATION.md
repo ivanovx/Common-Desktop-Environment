@@ -32,9 +32,7 @@
 * dtpdmd
 * dtimsstart 
 * dthello
-
-# Етап 5. 
 * dtcm с iCalendar файлове и внос на старите календари. 
 * После се махат csa и rpc.cmsd.
 
-# Етап 6. Край на C билда: отпадат останалите библиотеки, include, m4 и tradcpp. Autotools се заменя със SwiftPM и кратък инсталационен скрипт.
+# Етап 5. Край на C билда: отпадат останалите библиотеки, include, m4 и tradcpp. Autotools се заменя със SwiftPM и кратък инсталационен скрипт.

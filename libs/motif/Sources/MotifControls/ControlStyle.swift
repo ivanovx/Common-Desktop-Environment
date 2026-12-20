@@ -11,6 +11,8 @@ public struct ControlStyle: Sendable {
     public var titleText = RGBColor(red: 1, green: 1, blue: 1)
 
     public var text = RGBColor(red: 0.16, green: 0.17, blue: 0.18)
+    public var disabledText = RGBColor(red: 0.58, green: 0.60, blue: 0.62)
+    public var focus = RGBColor(red: 0.31, green: 0.43, blue: 0.56)
     public var listText = RGBColor(red: 0.14, green: 0.15, blue: 0.16)
     public var rowHighlight = RGBColor(red: 0.87, green: 0.89, blue: 0.91)
     public var divider = RGBColor(red: 0.69, green: 0.71, blue: 0.73)

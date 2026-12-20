@@ -2,6 +2,7 @@
 // smSettings; SmMain.c start up order; SmRestore.c RestoreState;
 // SmSave.c SetupSaveState/CompleteSave).
 
+import DtSvcCore
 import DtsessionX11
 import Foundation
 

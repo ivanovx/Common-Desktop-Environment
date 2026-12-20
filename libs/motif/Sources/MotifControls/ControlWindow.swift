@@ -23,6 +23,8 @@ public final class ControlWindow: XEventTarget {
     /// Core-X drawing layered over the uploaded image (e.g. client icon
     /// pixmaps that live on the server). Runs after every upload.
     public var overlay: (() -> Void)?
+    /// Events other than Expose that come here through the router.
+    public var inputHandler: ((inout XEvent) -> Bool)?
 
     private let blitter: XImageBlitter
     private let raster = RasterSurface()
@@ -148,7 +150,7 @@ public final class ControlWindow: XEventTarget {
     // MARK: XEventTarget
 
     public func handle(_ event: inout XEvent) -> Bool {
-        guard event.type == XEventKind.expose else { return false }
+        guard event.type == XEventKind.expose else { return inputHandler?(&event) ?? false }
         let expose = event.xexpose
         if valid {
             blitter.put(raster, rect: PixelRect(x: Int(expose.x), y: Int(expose.y),

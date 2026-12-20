@@ -11,71 +11,9 @@
 // _DT_SM_STM_PROTOCOL (_DT_SM_SAVE_TO_HOME, _DT_SM_RESTORE_DEFAULT).
 
 import Dispatch
+import DtSvcCore
 import DtsessionX11
 import Foundation
-
-/// `SmStateInfo` (DtSvc SessionP.h), the 13 CARDINALs of _DT_SM_STATE_INFO.
-struct SessionStateInfo: Equatable {
-    struct Flags: OptionSet {
-        let rawValue: UInt
-        static let start = Flags(rawValue: 1 << 0)
-        static let confirm = Flags(rawValue: 1 << 1)
-        static let compat = Flags(rawValue: 1 << 2)
-        static let send = Flags(rawValue: 1 << 3)
-        static let cover = Flags(rawValue: 1 << 4)
-        static let lockOnTimeout = Flags(rawValue: 1 << 5)
-        static let lockOnTimeoutStatus = Flags(rawValue: 1 << 6)
-        static let cycleTimeout = Flags(rawValue: 1 << 7)
-        static let lockTimeout = Flags(rawValue: 1 << 8)
-        static let saverTimeout = Flags(rawValue: 1 << 9)
-        static let random = Flags(rawValue: 1 << 10)
-        static let displaySpecific = Flags(rawValue: 1 << 11)
-        static let all: Flags = [.start, .confirm, .compat, .send, .cover, .lockOnTimeout,
-                                 .lockOnTimeoutStatus, .cycleTimeout,
-                                 .lockTimeout, .saverTimeout, .random, .displaySpecific]
-    }
-
-    var flags: Flags = .all
-    var startState = 0
-    var confirmMode = 0
-    var compatMode = false
-    var sendSettings = false
-    var coverScreen = false
-    var lockOnTimeout = false
-    var lockOnTimeoutStatus = false
-    var cycleTimeout = 0
-    var lockTimeout = 0
-    var saverTimeout = 0
-    var random = false
-    var displaySpecific = false
-
-    var cardinals: [UInt] {
-        [flags.rawValue, UInt(startState), UInt(confirmMode), compatMode ? 1 : 0, sendSettings ? 1 : 0,
-         coverScreen ? 1 : 0, lockOnTimeout ? 1 : 0, lockOnTimeoutStatus ? 1 : 0,
-         UInt(bitPattern: cycleTimeout), UInt(bitPattern: lockTimeout), UInt(bitPattern: saverTimeout),
-         random ? 1 : 0, displaySpecific ? 1 : 0]
-    }
-
-    init() {}
-
-    init?(_ values: [UInt]) {
-        guard values.count >= 13 else { return nil }
-        func signed(_ value: UInt) -> Int { Int(Int32(truncatingIfNeeded: value)) }
-        flags = Flags(rawValue: values[0])
-        startState = signed(values[1])
-        confirmMode = signed(values[2])
-        compatMode = values[3] != 0
-        sendSettings = values[4] != 0
-        coverScreen = values[5] != 0
-        lockOnTimeout = values[6] != 0
-        lockOnTimeoutStatus = values[7] != 0
-        cycleTimeout = signed(values[8])
-        lockTimeout = signed(values[9])
-        saverTimeout = signed(values[10])
-        random = values[11] != 0
-        displaySpecific = values[12] != 0
-    }
-}
 
 enum SessionWindowEvent {
     case windowManagerReady

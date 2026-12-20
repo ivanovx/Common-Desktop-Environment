@@ -91,7 +91,7 @@ let package = Package(
         .target(name: "MotifX11", dependencies: ["CX11"]),
         // Layer 2: Cairo rasterization and upload (no widgets, no WM).
         .target(name: "MotifGraphics", dependencies: ["MotifTheme", "CX11", "CCairo"]),
-        // Layer 3: controls (buttons, check boxes, fields, menus, retained windows).
+        // Layer 3: controls (buttons, toggles, sliders, lists, fields, menus), retained windows, forms.
         .target(name: "MotifControls", dependencies: ["MotifX11", "MotifGraphics", "MotifTheme", "CX11", "CCairo"]),
         // Layer 4: desktop shell pieces shared by dtwm's front panel and dtpanel
         // (launch menu model, application catalog, icon theme cache).
@@ -102,7 +102,7 @@ let package = Package(
         .target(
             name: "MotifDtSvc",
             dependencies: [
-                "MotifControls", "MotifGraphics", "MotifX11", "CX11", "CCairo",
+                "MotifControls", "DtwmCore", "MotifGraphics", "MotifX11", "CX11", "CCairo",
                 .product(name: "DtSvc", package: "dtsvc-swift"), .product(name: "DtSvcCore", package: "dtsvc-swift"),
             ]
         ),
@@ -115,6 +115,7 @@ let package = Package(
                 .product(name: "DtPanelCore", package: "dtpanel-core-swift"),
             ]
         ),
+        .testTarget(name: "MotifControlsTests", dependencies: ["MotifControls", "MotifGraphics"]),
         .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CEXrm"], exclude: ["Fixtures"]),
     ]
 )

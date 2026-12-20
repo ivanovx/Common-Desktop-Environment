@@ -100,6 +100,10 @@ public final class CascadeMenu {
 
     public var iconProvider: (String, Int) -> OpaquePointer? = { _, _ in nil }
 
+    /// Events of the menu's own windows that are not Expose; nil when the
+    /// owner sees every event before the router does.
+    public var inputHandler: ((inout XEvent) -> Bool)?
+
     private struct Level {
         let entries: [CascadeMenuEntry]
         let surface: ControlWindow
@@ -156,6 +160,14 @@ public final class CascadeMenu {
     deinit { close() }
 
     public var isOpen: Bool { !levels.isEmpty }
+
+    /// How many levels are open.
+    public var depth: Int { levels.count }
+    /// The selected item of the deepest level has a submenu.
+    public var selectionHasCascade: Bool {
+        guard let level = levels.last, let row = level.selected else { return false }
+        return level.entries[row].isSelectable && level.entries[row].children != nil
+    }
 
     public func owns(_ window: Window) -> Bool {
         levels.contains { $0.surface.window == window }
@@ -374,6 +386,7 @@ public final class CascadeMenu {
         let level = Level(entries: entries, surface: surface, x: x, y: top, width: width, height: height,
                           banner: bannerWidth, rowHeight: rowHeight, iconSize: iconSize,
                           rowOffsets: offsets, selected: nil)
+        surface.inputHandler = inputHandler
         surface.paint = { [unowned self, unowned surface] context in
             // Read the live level so repaints see the current highlight;
             // the first paint happens before the level is appended.

@@ -46,7 +46,7 @@ public enum Controls {
     // MARK: Buttons
 
     public static func pushButton(_ context: OpaquePointer, _ rect: PixelRect, label: String,
-                                  pressed: Bool = false, style: ControlStyle = .standard) {
+                                  pressed: Bool = false, enabled: Bool = true, style: ControlStyle = .standard) {
         cairo_rectangle(context, Double(rect.x), Double(rect.y), Double(rect.width), Double(rect.height))
         CairoDrawing.verticalGradient(
             context, top: Double(rect.y), bottom: Double(rect.maxY),
@@ -58,7 +58,7 @@ public enum Controls {
         cairo_stroke(context)
         CairoDrawing.font(context, style.fontFamily, size: 11, bold: true)
         let extents = CairoDrawing.extents(context, label)
-        CairoDrawing.setSource(context, style.text)
+        CairoDrawing.setSource(context, enabled ? style.text : style.disabledText)
         CairoDrawing.showText(context, label, x: Double(rect.x) + (Double(rect.width) - extents.width) / 2,
                               y: Double(rect.y + 16))
     }

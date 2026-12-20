@@ -17,8 +17,11 @@
 //  - messages go to stderr (the session log) instead of ~/.dt/errorlog.
 
 import Dispatch
+import DtSvcCore
 import DtsessionX11
 import Foundation
+
+typealias RGB = MotifColorCalculation.RGB
 
 enum MonitorType: Int32 {
     case blackWhite = 0, lowColor, mediumColor, highColor

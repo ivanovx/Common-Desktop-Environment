@@ -6,16 +6,15 @@
 // libXm; the default thresholds are used (Motif reads them from screen
 // resources, which CDE does not set).
 
-struct RGB: Equatable {
-    var red: UInt16
-    var green: UInt16
-    var blue: UInt16
+public enum MotifColorCalculation {
+    public struct RGB: Equatable, Sendable {
+        public var red: UInt16, green: UInt16, blue: UInt16
+        public init(red: UInt16, green: UInt16, blue: UInt16) { (self.red, self.green, self.blue) = (red, green, blue) }
 
-    static let black = RGB(red: 0, green: 0, blue: 0)
-    static let white = RGB(red: 65535, green: 65535, blue: 65535)
-}
+        public static let black = RGB(red: 0, green: 0, blue: 0)
+        public static let white = RGB(red: 65535, green: 65535, blue: 65535)
+    }
 
-enum MotifColorCalculation {
     private static let maxShort = 65535
     private static let percentile = maxShort / 100
     private static let darkThreshold = 20 * percentile
@@ -29,7 +28,7 @@ enum MotifColorCalculation {
     private static let darkSelect = 15, darkBottom = 30, darkTop = 50
 
     /// `Brightness`: 75% intensity, 25% luminosity.
-    static func brightness(_ c: RGB) -> Int {
+    public static func brightness(_ c: RGB) -> Int {
         let r = Int(c.red), g = Int(c.green), b = Int(c.blue)
         let intensity = (r + g + b) / 3
         let luminosity = Int(0.30 * Float(r) + 0.59 * Float(g) + 0.11 * Float(b))
@@ -37,14 +36,14 @@ enum MotifColorCalculation {
         return (intensity * 75 + light * 0 + luminosity * 25) / 100
     }
 
-    struct Derived: Equatable {
-        var foreground: RGB
-        var select: RGB
-        var topShadow: RGB
-        var bottomShadow: RGB
+    public struct Derived: Equatable, Sendable {
+        public var foreground: RGB
+        public var select: RGB
+        public var topShadow: RGB
+        public var bottomShadow: RGB
     }
 
-    static func derive(from bg: RGB) -> Derived {
+    public static func derive(from bg: RGB) -> Derived {
         let level = brightness(bg)
         func map(_ f: (Int) -> Int) -> RGB {
             RGB(red: UInt16(clamping: f(Int(bg.red))), green: UInt16(clamping: f(Int(bg.green))),

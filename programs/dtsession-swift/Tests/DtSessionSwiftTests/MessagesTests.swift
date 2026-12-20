@@ -1,3 +1,4 @@
+import DtSvcCore
 import XCTest
 @testable import DtSessionSwift
 

@@ -190,17 +190,17 @@ final class ActionDialog: XEventTarget {
         case XEventKind.keyPress: key(&event.xkey)
         case XEventKind.buttonPress where event.xbutton.button == 1:
             let x = Int(event.xbutton.x), y = Int(event.xbutton.y)
-            if let index = prompts.indices.first(where: { field($0).holds(x, y) }) {
+            if let index = prompts.indices.first(where: { field($0).contains(x: x, y: y) }) {
                 focus = index
                 surface.redraw()
             }
-            pressed = buttons.indices.first { button($0).holds(x, y) }
+            pressed = buttons.indices.first { button($0).contains(x: x, y: y) }
             if let pressed { surface.redraw(button(pressed)) }
         case XEventKind.buttonRelease where event.xbutton.button == 1:
             guard let index = pressed else { break }
             pressed = nil
             surface.redraw(button(index))
-            if button(index).holds(Int(event.xbutton.x), Int(event.xbutton.y)) { finish(index == 0) }
+            if button(index).contains(x: Int(event.xbutton.x), y: Int(event.xbutton.y)) { finish(index == 0) }
         case XEventKind.clientMessage where Atom(bitPattern: event.xclient.data.l.0) == deleteWindow:
             finish(false)
         default: return false
@@ -234,7 +234,7 @@ final class ActionDialog: XEventTarget {
             if values.indices.contains(focus), !values[focus].isEmpty { values[focus].removeLast() }
             redrawField()
         default:
-            guard !command, values.indices.contains(focus), let text = KeyText.text(for: symbol) else { return }
+            guard !command, values.indices.contains(focus), let text = KeySymbolText.text(for: symbol) else { return }
             values[focus] += text
             redrawField()
         }
@@ -247,25 +247,4 @@ final class ActionDialog: XEventTarget {
     }
 
     private func redrawField() { if values.indices.contains(focus) { surface.redraw(field(focus)) } }
-}
-
-private extension PixelRect {
-    func holds(_ px: Int, _ py: Int) -> Bool { px >= x && px < x + width && py >= y && py < y + height }
-}
-
-/// The character of a key. XLookupString knows Latin-1 only.
-enum KeyText {
-    /// Keysyms 0x6c0 and on have the order of KOI8.
-    private static let cyrillic = Array("юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ")
-
-    static func text(for symbol: KeySym) -> String? {
-        switch symbol {
-        case 0x20...0x7e, 0xa0...0xff: return Unicode.Scalar(UInt32(symbol)).map { String($0) }
-        case 0x6c0...0x6ff: return String(cyrillic[Int(symbol) - 0x6c0])
-        case 0x0100_0100...0x0110_ffff: return Unicode.Scalar(UInt32(symbol - 0x0100_0000)).map { String($0) }
-        case 0xffaa...0xffb9: return String(Character(Unicode.Scalar(UInt8(symbol - 0xff80)))) // keypad
-        case 0xff80: return " "
-        default: return nil
-        }
-    }
 }
