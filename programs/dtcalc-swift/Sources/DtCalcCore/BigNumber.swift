@@ -15,7 +15,7 @@ public struct BigNumber: Sendable {
     private(set) var limbs: [UInt32]
 
     public static let zero = BigNumber(sign: 0, exponent: 0, limbs: zeros)
-    public static let one = BigNumber(1), half = BigNumber(sign: 1, exponent: 0, limbs: [500_000_000] + zeros.dropFirst())
+    public static let one = BigNumber(1), half = BigNumber(sign: 1, exponent: 0, limbs: [500_000_000] + Array(zeros.dropFirst()))
     public static let pi = BigNumber(digits: "3.14159265358979323846264338327950288419716939937510582097494459230781640628620899")
 
     private init(sign: Int, exponent: Int, limbs: [UInt32]) { (self.sign, self.exponent, self.limbs) = (sign, exponent, limbs) }
@@ -62,8 +62,10 @@ public struct BigNumber: Sendable {
 
     public var double: Double {
         guard sign != 0 else { return 0 }
-        let mantissa = Double(limbs[0]) + (Double(limbs[1]) + Double(limbs[2]) / 1e9) / 1e9
-        return Double(sign) * mantissa * pow(1e9, Double(exponent - 1))
+        // Beyond the range of a double the text would say inf or 0 too.
+        guard abs(exponent) < 40 else { return exponent > 0 ? Double(sign) * .infinity : 0 }
+        // The text rounds once, as strtod does; the limbs would round thrice.
+        return Double(CalcFormat.exact(self)) ?? 0
     }
 
     public var isZero: Bool { sign == 0 }
@@ -175,7 +177,7 @@ public struct BigNumber: Sendable {
     public var truncated: BigNumber {
         guard sign != 0, exponent > 0 else { return .zero }
         guard exponent < Self.count else { return self }
-        return BigNumber(sign: sign, exponent: exponent, limbs: limbs.prefix(exponent) + Self.zeros.dropFirst(exponent))
+        return BigNumber(sign: sign, exponent: exponent, limbs: Array(limbs.prefix(exponent)) + Array(Self.zeros.dropFirst(exponent)))
     }
 
     public var fraction: BigNumber { self - truncated }

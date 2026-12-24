@@ -714,13 +714,9 @@ programs/icons/Makefile
 
 programs/session-files/Makefile
 
-programs/dthello/Makefile
 
-programs/dtstyle/Makefile
 
-programs/dtcalc/Makefile
 
-programs/dtscreen/Makefile
 
 programs/dtcm/Makefile
 programs/dtcm/libDtCmP/Makefile
@@ -729,15 +725,11 @@ programs/dtcm/dtcm/Makefile
 
 programs/dtprintegrate/Makefile
 
-programs/dtcreate/Makefile
 
-programs/dtprintinfo/Makefile
 
 programs/fontaliases/Makefile
 
-programs/dtpdm/Makefile
 
-programs/dtpdmd/Makefile
 
 programs/types/Makefile
 

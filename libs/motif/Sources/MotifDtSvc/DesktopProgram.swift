@@ -85,7 +85,7 @@ open class DesktopProgram {
 
     private lazy var dialogs = ActionDialogs(blitter: blitter, root: forms.root, router: router)
     public private(set) lazy var actions: ActionInvoker = {
-        let invoker = ActionInvoker(database: .load(environment: environment), environment: environment) { [mailbox] in mailbox.post($0) }
+        let invoker = ActionInvoker(database: .load(environment: environment), environment: environment, deliver: { [mailbox] in mailbox.post($0) })
         invoker.interface = dialogs
         return invoker
     }()

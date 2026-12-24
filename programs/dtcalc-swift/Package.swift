@@ -18,6 +18,7 @@ let package = Package(
             .product(name: "MotifGraphics", package: "motif"),
             .product(name: "MotifControls", package: "motif"),
             .product(name: "MotifDtSvc", package: "motif"),
+            .product(name: "DtwmCore", package: "motif"),
         ]),
         .testTarget(name: "DtCalcCoreTests", dependencies: ["DtCalcCore"]),
     ]

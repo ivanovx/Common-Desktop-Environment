@@ -9,9 +9,9 @@ import PackageDescription
 // SwiftPM has no version or author fields: it takes the version of a package
 // from its git tag, so keep the number above in step with the release tag.
 
-#if !os(Linux)
-fatalError("muster supports Linux only")
-#endif
+//#if !os(Linux)
+//fatalError("muster supports Linux only")
+//#endif
 
 let package = Package(
     name: "muster",

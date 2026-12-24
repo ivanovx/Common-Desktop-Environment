@@ -63,7 +63,8 @@ LOGIN_FILES = 0060.dtsysenv Dtlogin Xaccess Xconfig Xfailsafe Xreset \
 SESSION_FILES = Dtsession dtloadresources dtsession.msg sys.font \
 	sys.resources sys.session
 BUILT_SOURCES = $(LOGIN_FILES) $(SESSION_FILES) sys.dtprofile dtsession_res \
-	dtfile.config Dtterm.ad Dtwm.defs sys.dtwmrc 0010.dtpaths 0030.dttmpdir
+	dtfile.config Dtterm.ad Dtwm.defs sys.dtwmrc 0010.dtpaths 0030.dttmpdir \
+	Dthello Dtscreen Dtstyle Palettes
 CLEANFILES = $(BUILT_SOURCES)
 
 # Some of these are installed here, others by programs/localized.
@@ -214,6 +215,23 @@ Dtwm.defs: $(utils)/dtwm/Dtwm.defs.src
 sys.dtwmrc: $(utils)/dtwm/sys.dtwmrc.src
 	$(RM) $@
 	$(GENERATE) -DXCOMM=# $(utils)/dtwm/sys.dtwmrc.src > $@
+
+# app-defaults and palette names for programs/localized
+Dthello: $(utils)/dthello/Dthello.src
+	$(RM) $@
+	$(GENERATE) -DXCOMM=# $(utils)/dthello/Dthello.src > $@
+
+Dtscreen: $(utils)/dtscreen/Dtscreen.src
+	$(RM) $@
+	$(GENERATE) -DXCOMM=# $(utils)/dtscreen/Dtscreen.src > $@
+
+Dtstyle: $(utils)/dtstyle/Dtstyle.src
+	$(RM) $@
+	$(GENERATE) -DXCOMM=# $(utils)/dtstyle/Dtstyle.src > $@
+
+Palettes: $(utils)/dtstyle/Palettes.src
+	$(RM) $@
+	$(GENERATE) -DXCOMM=# $(utils)/dtstyle/Palettes.src > $@
 
 0010.dtpaths: $(utils)/dtsearchpath/0010.dtpaths.src
 	$(RM) $@

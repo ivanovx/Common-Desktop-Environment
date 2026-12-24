@@ -104,7 +104,7 @@ public final class FormGroup: FormControl {
 
 public final class FormButton: FormControl {
     public var label: String { didSet { redraw() } }
-    private let action: () -> Void
+    public var action: () -> Void
     private var isPressed = false { didSet { if isPressed != oldValue { redraw() } } }
     private var isHeld = false
 

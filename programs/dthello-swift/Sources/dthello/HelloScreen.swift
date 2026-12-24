@@ -38,10 +38,11 @@ final class HelloScreen {
             let widest = lines.map { TextLayout.width($0, size: metrics.fontSize) }.max() ?? 0
             let fits = Int(widest) + metrics.offset + metrics.box <= width
             if fits {
-                cairo_set_line_width(cairo, Double(metrics.box))
-                let inset = Double(metrics.box) / 2
-                cairo_rectangle(cairo, inset, inset, Double(width) - 2 * inset, Double(height) - 2 * inset)
-                cairo_stroke(cairo)
+                let box = metrics.box
+                for side in [PixelRect(x: 0, y: 0, width: width, height: box), PixelRect(x: 0, y: height - box, width: width, height: box),
+                             PixelRect(x: 0, y: 0, width: box, height: height), PixelRect(x: width - box, y: 0, width: box, height: height)] {
+                    CairoDrawing.fill(cairo, side, foreground)
+                }
             }
             let x = fits ? Double(metrics.offset + metrics.box) : 0
             var y = (Double(height) - Double(lines.count) * lineHeight) / 2 + metrics.fontSize

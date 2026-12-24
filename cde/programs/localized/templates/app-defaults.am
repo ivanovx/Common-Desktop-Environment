@@ -19,13 +19,13 @@ MERGE = $(top_builddir)/programs/localized/util/merge
 Dtlogin: $(TOP)/session-files/Dtlogin Dtlogin.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dthello: $(TOP)/dthello/Dthello Dthello.tmsg
+Dthello: $(TOP)/session-files/Dthello Dthello.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtsession: $(TOP)/session-files/Dtsession Dtsession.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtscreen: $(TOP)/dtscreen/Dtscreen Dtscreen.tmsg
+Dtscreen: $(TOP)/session-files/Dtscreen Dtscreen.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtwm: $(TOP)/session-files/Dtwm.defs Dtwm.tmsg
@@ -34,17 +34,17 @@ Dtwm: $(TOP)/session-files/Dtwm.defs Dtwm.tmsg
 Dtfile: $(UTILS)/dtfile/Dtfile Dtfile.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtstyle: $(TOP)/dtstyle/Dtstyle Dtstyle.tmsg
+Dtstyle: $(TOP)/session-files/Dtstyle Dtstyle.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtpad: $(UTILS)/dtpad/Dtpad Dtpad.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 
-Dtcreate: $(TOP)/dtcreate/Dtcreate Dtcreate.tmsg
+Dtcreate: $(UTILS)/dtcreate/Dtcreate Dtcreate.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtcalc: $(TOP)/dtcalc/Dtcalc Dtcalc.tmsg
+Dtcalc: $(UTILS)/dtcalc/Dtcalc Dtcalc.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtcm: $(TOP)/dtcm/dtcm/Dtcm.ad Dtcm.tmsg

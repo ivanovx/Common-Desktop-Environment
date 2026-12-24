@@ -136,6 +136,11 @@ public struct CalcEngine: Sendable {
             guard ["\u{7f}", "k", "q"].contains(key) else { wantsBell = true; return }
         }
         if key == "k" { showsKeys.toggle(); return }
+        // Escape: a key that waits for a number waits no more.
+        if key == "\u{1b}" {
+            if pending != nil { (pending, memoryOperation, operatorText) = (nil, nil, "") }
+            return
+        }
         if key == "q" { wantsQuit = true; return }
         do {
             if key == "\u{7f}" { clear() }
@@ -418,7 +423,7 @@ public struct CalcEngine: Sendable {
         if index == nil, !(["<", ">"].contains(waiting) && key.hexDigitValue != nil) { wantsBell = true }
         leave()
         // The number that is being typed stays as it is.
-        if !(waiting == "S" || (wantsBell && !startsNew)) { show() }
+        if !(wantsBell && !startsNew) { show() }
     }
 
     /// Presses the keys of the user's function.
@@ -460,10 +465,10 @@ public struct CalcEngine: Sendable {
     private mutating func showExpression() {
         guard let expression else { return }
         let text = expression.prefix + expression.keys.map { key -> String in
-            if key.isLetter && key.hexDigitValue == nil || (key.asciiValue ?? 32) < 32, let button = CalcButtons.find(key, in: settings.mode) {
+            if key != "x", key.isLetter && key.hexDigitValue == nil || (key.asciiValue ?? 32) < 32, let button = CalcButtons.find(key, in: settings.mode) {
                 return button.label + " "
             }
-            return key.isLetter ? key.uppercased() : String(key)
+            return key.isLetter && key != "x" ? key.uppercased() : String(key)
         }.joined()
         display = String(text.suffix(CalcFormat.maximumDigits))
     }

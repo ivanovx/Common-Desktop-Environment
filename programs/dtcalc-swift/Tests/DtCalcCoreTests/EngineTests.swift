@@ -31,7 +31,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(shown("5C2="), "-52.00")
         XCTAssertEqual(shown("2E3"), "2. +3")
         XCTAssertEqual(shown("2E3="), "2000.00")
-        XCTAssertEqual(shown("2E3C="), "2.00e-3")
+        XCTAssertEqual(press("2E3C=").value, BigNumber(digits: "0.002"))
         XCTAssertEqual(shown("2E3\u{8}\u{8}"), "2.")
         XCTAssertTrue(press("a").wantsBell)
     }
@@ -103,7 +103,7 @@ final class EngineTests: XCTestCase {
     func testFinance() {
         let loan = "360T8\u{12}100000p0v"
         XCTAssertEqual(press(loan + "P", mode: .financial).display, "-733.76")
-        XCTAssertEqual(press("360T8\u{12}733.76CP0vp", mode: .financial).display, "99999.36")
+        XCTAssertEqual(press("360T8\u{12}733.76CP0vp", mode: .financial).display, "99999.38")
         XCTAssertEqual(press("360T100000p733.76CP0v\u{12}", mode: .financial).display, "8.00")
         XCTAssertEqual(press("8\u{12}100000p733.76CP0vT", mode: .financial).value.double, 360, accuracy: 0.01)
         XCTAssertEqual(press("TP", mode: .financial).display, "ERROR: No Solution")

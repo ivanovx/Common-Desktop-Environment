@@ -2,10 +2,10 @@
 
 # BROKEN (always has been): fmt_tbl.cat
 
-BUILT_SOURCES = DtHelp.cat DtPrint.cat DtWidget.cat dt.cat dtact.cat \
+BUILT_SOURCES = DtHelp.cat DtWidget.cat dt.cat dtact.cat \
       dtcalc.cat dtcm.cat dtcopy.cat dtcreate.cat \
       dtfile.cat dthello.cat dtlogin.cat dtlp.cat \
-      dtpad.cat dtpdm.cat dtpdmd.cat dtprintinfo.cat dtscreen.cat \
+      dtpad.cat dtpdm.cat dtscreen.cat \
       dtsession.cat dtstyle.cat dtterm.cat dttypes.cat dtwm.cat \
       libdtcm.cat
 
@@ -33,10 +33,6 @@ DtHelp.cat: $(TOPLIB)/DtHelp/DtHelp.msg
 #	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
 
-DtPrint.cat: $(TOPLIB)/DtPrint/DtPrint.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
 DtWidget.cat: $(TOPLIB)/DtWidget/DtWidget.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
@@ -50,7 +46,7 @@ dtact.cat: $(UTILS)/dtaction/dtact.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtcalc.cat: $(TOP)/dtcalc/dtcalc.msg
+dtcalc.cat: $(UTILS)/dtcalc/dtcalc.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -62,7 +58,7 @@ dtcopy.cat: $(UTILS)/dtfile/dtcopy.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtcreate.cat: $(TOP)/dtcreate/dtcreate.msg
+dtcreate.cat: $(UTILS)/dtcreate/dtcreate.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -70,7 +66,7 @@ dtfile.cat: $(UTILS)/dtfile/dtfile.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dthello.cat: $(TOP)/dthello/dthello.msg
+dthello.cat: $(UTILS)/dthello/dthello.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -88,20 +84,11 @@ dtpad.cat: $(UTILS)/dtpad/dtpad.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtpdm.cat: $(TOP)/dtpdm/dtpdm.msg
+dtpdm.cat: $(UTILS)/dtpdm/dtpdm.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtpdmd.cat: $(TOP)/dtpdmd/dtpdmd.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-# This one assumes that sym2num was already run on this berfore we get here
-dtprintinfo.cat: $(TOP)/dtprintinfo/dtprintinfo.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-dtscreen.cat: $(TOP)/dtscreen/dtscreen.msg
+dtscreen.cat: $(UTILS)/dtscreen/dtscreen.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -109,7 +96,7 @@ dtsession.cat: $(TOP)/session-files/dtsession.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtstyle.cat: $(TOP)/dtstyle/dtstyle.msg
+dtstyle.cat: $(UTILS)/dtstyle/dtstyle.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
