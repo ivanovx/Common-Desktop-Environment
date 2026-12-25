@@ -122,7 +122,7 @@ final class SessionInterop {
     @discardableResult
     func processMessages() -> Bool {
         guard let connection, let ice = SmcGetIceConnection(connection) else { return false }
-        return IceProcessMessages(ice, nil, nil) == IceProcessMessagesSuccess
+        return cde_ice_process_messages_ok(ice) != 0
     }
 
     func saveYourselfDone(success: Bool) {

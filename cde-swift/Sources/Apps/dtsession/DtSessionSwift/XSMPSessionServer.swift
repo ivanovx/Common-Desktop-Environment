@@ -253,8 +253,7 @@ final class XSMPSessionServer {
         for index in 0..<Int(listenerCount) {
             guard let listener = listeners[index],
                   IceGetListenConnectionNumber(listener) == listenerFD else { continue }
-            var status = IceAcceptSuccess
-            guard let ice = IceAcceptConnection(listener, &status), status == IceAcceptSuccess else {
+            guard let ice = dtsession_ice_accept(listener) else {
                 break
             }
             let fd = IceConnectionNumber(ice)
@@ -296,9 +295,9 @@ final class XSMPSessionServer {
             iceConnections.removeValue(forKey: fd)
             return false
         }
-        let status = IceProcessMessages(ice, nil, nil)
+        let succeeded = dtsession_ice_process_messages_ok(ice) != 0
         guard let current = iceConnections[fd] else { return false }
-        if status == IceProcessMessagesSuccess, current != nil { return true }
+        if succeeded, current != nil { return true }
         iceConnections.removeValue(forKey: fd)
         guard let failed = current else { return false }
         for client in clients where client.ice == failed {
@@ -375,7 +374,7 @@ final class XSMPSessionServer {
     private func writeAuthFile(restore: Bool) -> Bool {
         guard let name = IceAuthFileName() else { return false }
         let path = String(cString: name)
-        guard IceLockAuthFile(path, 10, 2, 600) == IceAuthLockSuccess else { return false }
+        guard dtsession_ice_lock_auth_file(path) != 0 else { return false }
         defer { IceUnlockAuthFile(path) }
 
         var preserved: [UnsafeMutablePointer<IceAuthFileEntry>] = []
