@@ -4,7 +4,8 @@ import MotifGraphics
 
 /// Measuring and breaking text without a window at hand.
 public enum TextLayout {
-    private static let context: OpaquePointer? = {
+    /// Measuring only, on the X thread.
+    nonisolated(unsafe) private static let context: OpaquePointer? = {
         guard let surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1) else { return nil }
         defer { cairo_surface_destroy(surface) } // the context keeps a reference
         return cairo_create(surface)

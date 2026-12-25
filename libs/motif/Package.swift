@@ -1,4 +1,4 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 // CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
@@ -94,14 +94,14 @@ let package = Package(
         ),
 
         // Layer 0: pure models.
-        .target(name: "MotifTheme"),
+        .target(name: "MotifTheme", swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "DtwmCore"),
         // Layer 1: X11 runtime (event loop, timers, mailbox, atoms, properties).
-        .target(name: "MotifX11", dependencies: ["CX11"]),
+        .target(name: "MotifX11", dependencies: ["CX11"], swiftSettings: [.swiftLanguageMode(.v6)]),
         // Layer 2: Cairo rasterization and upload (no widgets, no WM).
-        .target(name: "MotifGraphics", dependencies: ["MotifTheme", "CX11", "CCairo"]),
+        .target(name: "MotifGraphics", dependencies: ["MotifTheme", "CX11", "CXext", "CCairo"], swiftSettings: [.swiftLanguageMode(.v6)]),
         // Layer 3: controls (buttons, toggles, sliders, lists, fields, menus), retained windows, forms.
-        .target(name: "MotifControls", dependencies: ["MotifX11", "MotifGraphics", "MotifTheme", "CX11", "CCairo"]),
+        .target(name: "MotifControls", dependencies: ["MotifX11", "MotifGraphics", "MotifTheme", "CX11", "CCairo"], swiftSettings: [.swiftLanguageMode(.v6)]),
         // Layer 4: desktop shell pieces shared by dtwm's front panel and dtpanel
         // (launch menu model, application catalog, icon theme cache).
         .target(
@@ -124,12 +124,15 @@ let package = Package(
                 .product(name: "DtPanelCore", package: "dtpanel-core-swift"),
             ]
         ),
-        .testTarget(name: "MotifControlsTests", dependencies: ["MotifControls", "MotifGraphics"]),
+        .testTarget(name: "MotifControlsTests", dependencies: ["MotifControls", "MotifGraphics", "MotifX11", "MotifTheme"]),
         .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CX11"], exclude: ["Fixtures"]),
         .target(name: "WMToolSupport", dependencies: ["CX11"], path: "tools/WMToolSupport"),
         .executableTarget(name: "ewmhcheck", dependencies: ["WMToolSupport", "CX11", "CXext"], path: "tools/ewmhcheck"),
         .executableTarget(name: "wmstress", dependencies: ["WMToolSupport", "CX11"], path: "tools/wmstress"),
         .executableTarget(name: "wmclose", dependencies: ["WMToolSupport", "CX11"], path: "tools/wmclose"),
         .executableTarget(name: "xshot", dependencies: ["WMToolSupport", "CX11", "CCairo"], path: "tools/xshot"),
-    ]
+    ],
+    // Dtwm, DtwmCore and the tools stay in Swift 5 mode; the toolkit
+    // modules above opt into Swift 6 (strict concurrency) one by one.
+    swiftLanguageModes: [.v5]
 )

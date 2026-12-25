@@ -89,6 +89,7 @@ final class ScreenWindow {
         root = XRootWindow(display, screen)
         blitter = XImageBlitter(display: display, root: root, visual: XDefaultVisual(display, screen),
                                 depth: XDefaultDepth(display, screen))
+        blitter.share(raster)
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = 1
         attributes.event_mask = XEventMask.keyPress | XEventMask.buttonPress | XEventMask.buttonRelease

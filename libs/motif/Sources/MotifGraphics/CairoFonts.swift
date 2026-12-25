@@ -9,7 +9,8 @@ import Foundation
 /// rasterizer workers.
 public enum CairoFonts {
     private static let lock = NSLock()
-    private static var faces: [String: OpaquePointer] = [:]
+    /// Guarded by `lock`.
+    nonisolated(unsafe) private static var faces: [String: OpaquePointer] = [:]
 
     public static func face(_ family: String, bold: Bool) -> OpaquePointer? {
         let key = "\(family)|\(bold ? "b" : "n")"

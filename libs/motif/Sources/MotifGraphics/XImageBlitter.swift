@@ -1,6 +1,10 @@
 import CCairo
 import CX11
+import CXext
 import MotifTheme
+#if canImport(Glibc)
+import Glibc
+#endif
 
 /// Uploads RasterSurface pixels to X drawables with core XPutImage.
 ///
@@ -13,14 +17,28 @@ import MotifTheme
 /// Direct upload needs a TrueColor visual whose pixels are 32-bit x8r8g8b8,
 /// which is what every 24/32-bit Linux X server provides. Other visuals fall
 /// back to letting Cairo convert through a temporary Xlib surface.
+///
+/// Rasters handed to `share(_:)` live in MIT-SHM segments when the server
+/// is local: XShmPutImage then passes only the rectangle, not the pixels.
+/// Before such a raster is drawn into again, `finishUploads()` waits (one
+/// XSync, only if a shared upload is outstanding) until the server has read
+/// it. Share only rasters that are drawn on the X thread.
 public final class XImageBlitter {
     public let display: OpaquePointer
     private let visual: UnsafeMutablePointer<Visual>
     private let depth: Int32
     private let direct: Bool
     public private(set) var gc: GC?
+    public private(set) var isClosed = false
+    /// MIT-SHM is usable: local server, direct pixel format, not disabled
+    /// with CDE_NO_SHM.
+    public private(set) var canShare: Bool
+    /// A shared upload was sent and the server may still be reading.
+    private var sharedUploadPending = false
 
     public init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, depth: Int32) {
+        // Every client makes its blitter before it starts any workers.
+        ProcessMemory.limitArenas()
         self.display = display
         self.visual = visual
         self.depth = depth
@@ -32,11 +50,35 @@ public final class XImageBlitter {
         direct = visual.pointee.`class` == trueColor && masksMatch
             && (depth == 24 || depth == 32)
             && Self.bitsPerPixel(display: display, depth: depth) == 32
+        canShare = direct && XShmQueryExtension(display) != 0 && getenv("CDE_NO_SHM") == nil
     }
 
     public func close() {
+        finishUploads()
         if let gc { XFreeGC(display, gc) }
         gc = nil
+        isClosed = true
+    }
+
+    /// Lets `raster` keep its pixels in shared memory from its next allocation.
+    public func share(_ raster: RasterSurface) {
+        if canShare { raster.sharer = self }
+    }
+
+    /// Waits until the server has read every shared upload.
+    public func finishUploads() {
+        guard sharedUploadPending, !isClosed else { return }
+        XSync(display, 0)
+        sharedUploadPending = false
+    }
+
+    func makeSegment(size: Int) -> SharedSegment? {
+        guard canShare, !isClosed else { return nil }
+        guard let segment = SharedSegment(blitter: self, size: size) else {
+            canShare = false // e.g. a remote server: use XPutImage from now on
+            return nil
+        }
+        return segment
     }
 
     /// Copy `width` x `height` pixels at (`sourceX`, `sourceY`) of `raster`
@@ -63,8 +105,15 @@ public final class XImageBlitter {
             image.green_mask = 0x00FF00
             image.blue_mask = 0x0000FF
             guard XInitImage(&image) != 0 else { return }
-            XPutImage(display, drawable, gc, &image, Int32(sourceX), Int32(sourceY),
-                      Int32(x), Int32(y), UInt32(width), UInt32(height))
+            if let segment = raster.segment {
+                image.obdata = UnsafeMutableRawPointer(segment.info).assumingMemoryBound(to: CChar.self)
+                XShmPutImage(display, drawable, gc, &image, Int32(sourceX), Int32(sourceY),
+                             Int32(x), Int32(y), UInt32(width), UInt32(height), 0)
+                sharedUploadPending = true
+            } else {
+                XPutImage(display, drawable, gc, &image, Int32(sourceX), Int32(sourceY),
+                          Int32(x), Int32(y), UInt32(width), UInt32(height))
+            }
             return
         }
         guard let source = raster.surface,

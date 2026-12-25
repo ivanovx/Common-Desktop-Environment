@@ -653,12 +653,7 @@ final class WindowManager {
     }
 
     func run() throws {
-        scheduler.schedule("tick", after: 1, repeating: true) { [unowned self] in
-            frontPanel?.tick()
-            wsmTransport.expireRequests()
-            expireSaveYourselfCloses()
-            if sessionSavePending { saveSessionInBackground() }
-        }
+        scheduleClock()
         var sources: [X11EventLoop.Source] = []
         if let descriptor = sessionInterop?.fileDescriptor {
             sources.append(X11EventLoop.Source(fileDescriptor: descriptor) { [weak self] in
@@ -682,7 +677,33 @@ final class WindowManager {
     /// End of an event batch: everything invalidated while handling the
     /// batch is painted and published once, then the connection is flushed
     /// with a single write.
+    /// The panel clock shows minutes: wake once at the start of each minute
+    /// instead of every second.
+    private func scheduleClock() {
+        var now = timespec()
+        clock_gettime(CLOCK_REALTIME, &now)
+        let intoMinute = Double(now.tv_sec % 60) + Double(now.tv_nsec) / 1_000_000_000
+        scheduler.schedule("clock", after: 60 - intoMinute + 0.05) { [unowned self] in
+            frontPanel?.tick()
+            scheduleClock()
+        }
+    }
+
+    /// Timeouts and the throttled session save are checked once a second,
+    /// but only while one of them is pending: an idle WM has no timer but
+    /// the clock.
+    private func scheduleHousekeepingIfNeeded() {
+        guard sessionSavePending || !pendingCloseDeadlines.isEmpty || wsmTransport.hasPendingRequests else { return }
+        scheduler.scheduleIfIdle("housekeeping", after: 1) { [unowned self] in
+            wsmTransport.expireRequests()
+            expireSaveYourselfCloses()
+            if sessionSavePending { saveSessionInBackground() }
+            scheduleHousekeepingIfNeeded()
+        }
+    }
+
     func commitBatch() {
+        scheduleHousekeepingIfNeeded()
         if let pending = pendingPointerFocus {
             if !scheduler.isScheduled("pointer-focus") {
                 scheduler.schedule("pointer-focus", after: pending.deadline.timeIntervalSinceNow) { [unowned self] in

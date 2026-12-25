@@ -1,4 +1,4 @@
-public struct RGBColor: Equatable, Sendable {
+public struct RGBColor: Hashable, Sendable {
     public let red: Double
     public let green: Double
     public let blue: Double
@@ -17,7 +17,7 @@ public struct RGBColor: Equatable, Sendable {
 }
 
 /// One color of a multi-stop gradient; `offset` runs from 0 to 1.
-public struct GradientStop: Equatable, Sendable {
+public struct GradientStop: Hashable, Sendable {
     public let offset: Double
     public let color: RGBColor
 

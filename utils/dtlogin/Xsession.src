@@ -220,8 +220,11 @@ XCOMM ##########################################################################
   [ -z "$LANG" ] && LANG="C"
   TERM=dtterm
   SESSION_SVR=`hostname`
+XCOMM glibc gives every thread that allocates an arena of its own and keeps
+XCOMM freed memory there; two arenas keep the desktop's footprint small.
+  [ -z "$MALLOC_ARENA_MAX" ] && MALLOC_ARENA_MAX=2
 
-  export PATH EDITOR MAIL TERM SESSION_SVR LANG
+  export PATH EDITOR MAIL TERM SESSION_SVR LANG MALLOC_ARENA_MAX
 
 #if defined (_AIX) && defined (AIXV4)
 XCOMM

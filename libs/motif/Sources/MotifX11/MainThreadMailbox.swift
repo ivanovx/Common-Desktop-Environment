@@ -1,4 +1,3 @@
-import Foundation
 #if canImport(Glibc)
 import Glibc
 #endif
@@ -9,13 +8,16 @@ import Glibc
 /// runs X11EventLoop. Worker threads never touch them: they `post` a closure,
 /// which writes one byte to a self-pipe. The event loop polls the pipe next
 /// to the X connection and runs the closures in order on the X thread.
-public final class MainThreadMailbox {
-    private let lock = NSLock()
+public final class MainThreadMailbox: @unchecked Sendable {
+    private let mutex = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
     private var pending: [() -> Void] = []
+    /// Swapped with `pending` on drain, so neither array reallocates once warm.
+    private var running: [() -> Void] = []
     private var readDescriptor: Int32 = -1
     private var writeDescriptor: Int32 = -1
 
     public init() {
+        pthread_mutex_init(mutex, nil)
         var descriptors: [Int32] = [-1, -1]
         if pipe(&descriptors) == 0 {
             readDescriptor = descriptors[0]
@@ -31,6 +33,8 @@ public final class MainThreadMailbox {
     deinit {
         if readDescriptor >= 0 { close(readDescriptor) }
         if writeDescriptor >= 0 { close(writeDescriptor) }
+        pthread_mutex_destroy(mutex)
+        mutex.deallocate()
     }
 
     /// Descriptor the event loop polls for POLLIN.
@@ -38,10 +42,10 @@ public final class MainThreadMailbox {
 
     /// Thread-safe: queue `work` to run on the X thread.
     public func post(_ work: @escaping () -> Void) {
-        lock.lock()
+        pthread_mutex_lock(mutex)
         let wasEmpty = pending.isEmpty
         pending.append(work)
-        lock.unlock()
+        pthread_mutex_unlock(mutex)
         guard wasEmpty, writeDescriptor >= 0 else { return }
         var byte: UInt8 = 1
         _ = write(writeDescriptor, &byte, 1)
@@ -50,13 +54,14 @@ public final class MainThreadMailbox {
     /// X thread only: run every queued closure.
     public func drain() {
         if readDescriptor >= 0 {
-            var buffer = [UInt8](repeating: 0, count: 64)
-            while read(readDescriptor, &buffer, buffer.count) > 0 {}
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 64) { buffer in
+                while read(readDescriptor, buffer.baseAddress, buffer.count) > 0 {}
+            }
         }
-        lock.lock()
-        let work = pending
-        pending.removeAll()
-        lock.unlock()
-        for item in work { item() }
+        pthread_mutex_lock(mutex)
+        swap(&pending, &running)
+        pthread_mutex_unlock(mutex)
+        for item in running { item() }
+        running.removeAll(keepingCapacity: true)
     }
 }

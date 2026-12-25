@@ -86,6 +86,11 @@ if options.help {
 }
 _ = setlocale(LC_CTYPE, "")
 
+// Two malloc arenas are enough for the X thread and the PTY reader; the
+// default (eight per core) keeps freed memory in each. The environment wins.
+#if os(Linux)
+if getenv("MALLOC_ARENA_MAX") == nil { _ = mallopt(M_ARENA_MAX, 2) }
+#endif
 guard let display = XOpenDisplay(nil) else { fputs("dtterm: cannot open X display\n", stderr); exit(EXIT_FAILURE) }
 let screen = XDefaultScreen(display)
 let root = XRootWindow(display, screen)
@@ -182,6 +187,10 @@ var scrollbackOffset = 0
 var showScrollbar = showScrollbarInitially
 var cursorBlink = shouldBlink
 var cursorPhase = true
+/// The cursor stops blinking (and dtterm stops waking up) 10 s after the
+/// last key press, click or output.
+var lastActivity = Date()
+var isBlinking: Bool { cursorBlink && Date().timeIntervalSince(lastActivity) < 10 }
 var nextCursorBlink = Date().addingTimeInterval(Double(max(50, blinkRateMilliseconds)) / 1000)
 var visualBellUntil = Date.distantPast
 var activeMenu: Int?
@@ -343,13 +352,28 @@ func handleDialogClick(_ y: Int) {
 }
 
 while running {
-    var descriptors = [pollfd(fd: process.master, events: Int16(POLLIN | POLLHUP) | process.pendingWriteEvents, revents: 0)]
-    _ = poll(&descriptors, 1, 16)
+    // Sleep until the shell writes, the X server sends something, or the
+    // next blink or bell deadline: an idle terminal does not wake up.
+    // XEventsQueued(QueuedAfterFlush) also sends what is still buffered.
+    var descriptors = [pollfd(fd: process.master, events: Int16(POLLIN | POLLHUP) | process.pendingWriteEvents, revents: 0),
+                       pollfd(fd: XConnectionNumber(display), events: Int16(POLLIN), revents: 0)]
+    var timeout: Int32 = -1
+    if dirty || XEventsQueued(display, 2) > 0 {
+        timeout = 0
+    } else {
+        var wake: Date? = isBlinking ? nextCursorBlink : nil
+        if !isBlinking && !cursorPhase { cursorPhase = true; dirty = true; timeout = 0 }
+        let now = Date()
+        if visualBellUntil > now { wake = min(wake ?? visualBellUntil, visualBellUntil) }
+        if let wake { timeout = Int32(max(0, min(60_000, (wake.timeIntervalSince(now) * 1000).rounded(.up)))) }
+    }
+    _ = poll(&descriptors, 2, timeout)
     if descriptors[0].revents & Int16(POLLOUT) != 0 { process.flushPendingInput() }
     // First the question, so that the last output is still read.
     process.checkForEnd()
     let output = process.readAvailable()
     if !output.isEmpty {
+        lastActivity = Date()
         let previousTitle = terminal.title
         terminal.feed(bytes: output)
         if terminal.bellCount != seenBellCount {
@@ -365,7 +389,7 @@ while running {
             currentTitle.withCString { _ = XStoreName(display, window, $0) }
         }
     }
-    if cursorBlink && Date() >= nextCursorBlink {
+    if isBlinking && Date() >= nextCursorBlink {
         cursorPhase.toggle(); dirty = true
         nextCursorBlink = Date().addingTimeInterval(Double(max(50, blinkRateMilliseconds)) / 1000)
     }
@@ -382,6 +406,7 @@ while running {
             renderer.resize(width: windowWidth, height: windowHeight)
             resizeGridToCurrentWindow(); dirty = true
         case XEventType.keyPress:
+            lastActivity = Date()
             var keyEvent = event.xkey
             var bytes = [CChar](repeating: 0, count: 256), keysym: KeySym = 0
             var lookupStatus: Int32 = 0
@@ -437,6 +462,7 @@ while running {
             else if keysym == 0xffff { process.write(Array("\u{1b}[3~".utf8)) }
             else if data.count > 0 { process.write(data) }
         case XEventType.buttonPress:
+            lastActivity = Date()
             let button = event.xbutton, x = Int(button.x), y = Int(button.y)
             if dialog != .none { handleDialogClick(y) }
             else if y < renderer.menuHeight, let menu = MenuDefinition.starts.indices.first(where: { x >= MenuDefinition.starts[$0] && x <= MenuDefinition.ends[$0] }) {

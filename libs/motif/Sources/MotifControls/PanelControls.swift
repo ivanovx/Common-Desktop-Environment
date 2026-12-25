@@ -193,18 +193,12 @@ public enum PanelControls {
         let y = Double(rect.y)
         let bottom = Double(rect.maxY)
         launchButtonPath(context, rect, style: style)
-        if let gradient = cairo_pattern_create_linear(0, y, 0, bottom) {
-            let top = pressed ? style.pressedTop : style.top
-            let end = pressed ? style.pressedBottom : style.bottom
-            cairo_pattern_add_color_stop_rgb(gradient, 0, top.red, top.green, top.blue)
-            if !pressed {
-                cairo_pattern_add_color_stop_rgb(gradient, 0.48, style.middle.red, style.middle.green,
-                                                 style.middle.blue)
-            }
-            cairo_pattern_add_color_stop_rgb(gradient, 1, end.red, end.green, end.blue)
+        let stops = pressed
+            ? [GradientStop(0, style.pressedTop), GradientStop(1, style.pressedBottom)]
+            : [GradientStop(0, style.top), GradientStop(0.48, style.middle), GradientStop(1, style.bottom)]
+        if let gradient = ThemeCache.shared.verticalGradient(top: y, bottom: bottom, stops: stops) {
             cairo_set_source(context, gradient)
             cairo_fill_preserve(context)
-            cairo_pattern_destroy(gradient)
         }
         // Gloss on the upper half, clipped to the button shape.
         if !pressed {

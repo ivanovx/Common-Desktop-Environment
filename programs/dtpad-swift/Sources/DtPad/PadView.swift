@@ -57,6 +57,10 @@ final class PadView {
     private var needsRedraw = true
     private var caretOn = true
     private var lastBlink = Date()
+    /// The caret stops blinking (and the editor stops waking up) this long
+    /// after the last key press.
+    private var lastTyping = Date()
+    private var isBlinking: Bool { Date().timeIntervalSince(lastTyping) < 10 }
     private var wmDelete: Atom = 0
     private var formatSettings = FormatSettings()
     private var lastFind = ""
@@ -100,11 +104,21 @@ final class PadView {
                 XNextEvent(canvas.display, &ev)
                 handle(&ev)
             }
-            if Date().timeIntervalSince(lastBlink) > 0.5 { lastBlink = Date(); caretOn.toggle(); needsRedraw = true }
+            if isBlinking {
+                if Date().timeIntervalSince(lastBlink) > 0.5 { lastBlink = Date(); caretOn.toggle(); needsRedraw = true }
+            } else if !caretOn {
+                caretOn = true; needsRedraw = true
+            }
             if needsRedraw { redraw() }
             if let t = exitAfter, Date().timeIntervalSince(started) > t { running = false }
+            // Sleep until an event or the next caret blink. QueuedAfterFlush
+            // sends the buffered requests and catches events Xlib already read.
+            guard running, XEventsQueued(canvas.display, 2) == 0, !needsRedraw else { continue }
+            var wake: Date? = isBlinking ? lastBlink.addingTimeInterval(0.5) : nil
+            if let t = exitAfter { wake = min(wake ?? .distantFuture, started.addingTimeInterval(t)) }
+            let timeout = wake.map { Int32(max(0, min(60_000, ($0.timeIntervalSinceNow * 1000).rounded(.up)))) } ?? -1
             var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            _ = poll(&pfd, 1, 100)
+            _ = poll(&pfd, 1, timeout)
         }
     }
 
@@ -258,7 +272,7 @@ final class PadView {
         let n = Int(XLookupString(&k, &buf, 32, &sym, nil))
         let ctrl = k.state & XConst.controlMask != 0
         let shift = k.state & XConst.shiftMask != 0
-        caretOn = true; lastBlink = Date(); needsRedraw = true
+        caretOn = true; lastBlink = Date(); lastTyping = lastBlink; needsRedraw = true
 
         if case .input = mode { inputKey(sym, n, buf); return }
         if case .confirm(_, let keys, let handler) = mode {

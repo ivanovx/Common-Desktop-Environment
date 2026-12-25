@@ -45,7 +45,12 @@ public final class FormContext {
 open class FormWindow: XEventTarget {
     public let context: FormContext
     public let surface: ControlWindow
-    public private(set) var controls: [FormControl] = []
+    /// Geometry, state and paint order of the controls (flat arena).
+    public private(set) var tree = WidgetTree()
+    /// The control object of each tree slot.
+    private var objects: ContiguousArray<FormControl?> = []
+    /// The controls in paint order.
+    public var controls: [FormControl] { tree.paintOrder().compactMap { object($0) } }
     public private(set) var isShown = false
     /// Where Return goes when the focused control does not use it.
     public var defaultAction: () -> Void = {}
@@ -86,11 +91,30 @@ open class FormWindow: XEventTarget {
 
     deinit { context.router.unregister(surface.window) }
 
+    /// Adds `control` on top of the others, or inside `parent` (a box): a
+    /// hidden or disabled parent hides or disables what is inside.
     @discardableResult
-    public func add<Control: FormControl>(_ control: Control) -> Control {
+    public func add<Control: FormControl>(_ control: Control, in parent: FormControl? = nil) -> Control {
+        if control.form === self { remove(control) }
         control.form = self
-        controls.append(control)
+        control.id = tree.add(frame: control.frame, parent: parent?.form === self ? parent!.id : .none)
+        let index = Int(control.id.index)
+        if index >= objects.count { objects.append(contentsOf: repeatElement(nil, count: index - objects.count + 1)) }
+        objects[index] = control
+        syncNode(control)
         return control
+    }
+
+    private func object(_ id: WidgetID) -> FormControl? {
+        Int(id.index) < objects.count ? objects[Int(id.index)] : nil
+    }
+
+    /// Copies what the tree keeps of `control` from the object.
+    func syncNode(_ control: FormControl) {
+        guard control.form === self, tree.contains(control.id) else { return }
+        tree.setFrame(control.id, control.frame)
+        tree.setHidden(control.id, control.isHidden)
+        tree.setEnabled(control.id, control.isEnabled)
     }
 
     // MARK: window
@@ -115,12 +139,19 @@ open class FormWindow: XEventTarget {
         if isShown { surface.redraw() }
     }
 
+    /// Removes `control` and the controls inside it.
     public func remove(_ control: FormControl) {
-        controls.removeAll { $0 === control }
-        controlChanged(control)
-        control.form = nil
-        if focused === control { focused = focusable.first }
-        if pressed === control { pressed = nil }
+        guard control.form === self else { return }
+        for id in tree.remove(control.id) {
+            guard let removed = object(id) else { continue }
+            objects[Int(id.index)] = nil
+            removed.form = nil
+            removed.id = .none
+            if focused === removed { focused = nil }
+            if pressed === removed { pressed = nil }
+        }
+        if focused == nil { focused = focusable.first }
+        if isShown { surface.redraw() }
     }
 
     private func setProperties(title: String, owner: FormWindow?) {
@@ -197,14 +228,22 @@ open class FormWindow: XEventTarget {
         if owner?.modal === self { owner?.modal = nil }
         // Withdrawn, not only unmapped, so the window manager lets it go.
         XWithdrawWindow(context.display, window, context.screen)
+        surface.releasePixels()
+        ProcessMemory.trim()
     }
 
     // MARK: painting
 
+    /// Paints what the clip of `cairo` lets through: on a damage repaint
+    /// only the controls that meet the damaged area are drawn.
     private func paint(_ cairo: OpaquePointer) {
-        CairoDrawing.fill(cairo, PixelRect(x: 0, y: 0, width: surface.width, height: surface.height),
-                          ControlStyle.standard.windowBackground)
-        for control in controls where !control.isHidden { control.draw(cairo, focused: control === focused) }
+        let area = CairoDrawing.clipBounds(cairo)
+        CairoDrawing.fill(cairo, area, ControlStyle.standard.windowBackground)
+        // Focus rings reach a little outside the frames.
+        for id in tree.paintOrder(intersecting: area.insetBy(-4, -4)) {
+            guard let control = object(id) else { continue }
+            control.draw(cairo, focused: control === focused)
+        }
     }
 
     func redraw(_ control: FormControl) {
@@ -220,8 +259,19 @@ open class FormWindow: XEventTarget {
 
     // MARK: focus
 
-    private func isFocusable(_ control: FormControl) -> Bool { control.acceptsFocus && control.isEnabled && !control.isHidden }
-    private var focusable: [FormControl] { controls.filter(isFocusable) }
+    private func isFocusable(_ control: FormControl) -> Bool {
+        control.form === self && control.acceptsFocus && tree.isInteractive(control.id)
+    }
+    /// Tab order: paint order, skipping disabled subtrees.
+    private var focusable: [FormControl] {
+        var result: [FormControl] = []
+        tree.forEach { id, node in
+            guard node.isEnabled else { return false }
+            if let control = object(id), control.acceptsFocus { result.append(control) }
+            return true
+        }
+        return result
+    }
 
     public func focus(on control: FormControl) {
         guard isFocusable(control), control !== focused else { return }
@@ -283,7 +333,7 @@ open class FormWindow: XEventTarget {
     private func buttonPress(_ event: XButtonEvent) {
         let x = Int(event.x), y = Int(event.y)
         // Boxes lie under the controls inside them.
-        guard let control = controls.last(where: { $0.isEnabled && !$0.isHidden && $0.frame.contains(x: x, y: y) }) else {
+        guard let control = tree.hitTest(x: x, y: y).flatMap(object) else {
             if event.button == 3 { menuRequest(x: x, y: y, time: event.time) }
             return
         }
@@ -312,8 +362,11 @@ open class FormWindow: XEventTarget {
 
     private func key(_ event: inout XKeyEvent) {
         var symbol: KeySym = 0
-        var bytes = [CChar](repeating: 0, count: 32)
-        XLookupString(&event, &bytes, 32, &symbol, nil)
+        // The typed text is not needed here, only the keysym: a stack
+        // buffer instead of an array per key press.
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: 32) {
+            _ = XLookupString(&event, $0.baseAddress, 32, &symbol, nil)
+        }
         let shift = event.state & 1 != 0, control = event.state & 4 != 0, alt = event.state & 8 != 0
         let pressed = FormKey(keysym: symbol, isControl: control, isAlt: alt, isShift: shift)
         if control || alt || symbol >= 0xff00,

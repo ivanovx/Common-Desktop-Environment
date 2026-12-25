@@ -100,7 +100,7 @@ public final class FileSelectionForm: FormWindow {
         add(FormButton(PixelRect(x: 3 * gap + 2 * buttonWidth, y: y, width: buttonWidth, height: 25), "Cancel") { [unowned self] in close() })
 
         filterField.onReturn = { [unowned self] in display(FileListing(filter: filterField.text)) }
-        selectionField.onReturn = { ok.activate() }
+        selectionField.onReturn = { _ = ok.activate() }
         folderList.onActivate = { [unowned self] index in
             guard listing.folders.indices.contains(index) else { return }
             display(listing.entering(listing.folders[index]))
@@ -114,7 +114,7 @@ public final class FileSelectionForm: FormWindow {
             selectionField.text = listing.path(listing.files[index])
             accept()
         }
-        defaultAction = { ok.activate() }
+        defaultAction = { _ = ok.activate() }
         cancelAction = { [unowned self] in close() }
         display(listing)
         if selection.isEmpty { selectionField.text = listing.directory + "/" }

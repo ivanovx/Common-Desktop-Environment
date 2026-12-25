@@ -55,6 +55,7 @@ final class WsmSelectionTransport {
     private let propertyPrefix: String
     private var nextPropertyID: UInt32 = 1
     private var pending: [Atom: Pending] = [:]
+    var hasPendingRequests: Bool { !pending.isEmpty }
     private var selectionTimestamps: [Atom: Time] = [:]
     private var formatsByClient: [Window: WSMProtocol.ConfigFormats] = [:]
     private var protocolSessions: [WSMProtocol.ClientType: WSMProtocol.Session] = [:]

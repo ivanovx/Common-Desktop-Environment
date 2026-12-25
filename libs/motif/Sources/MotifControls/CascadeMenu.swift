@@ -4,9 +4,10 @@ import MotifGraphics
 import MotifTheme
 import MotifX11
 
-/// One row of a cascading menu.
-public final class CascadeMenuEntry {
-    public enum Kind {
+/// One row of a cascading menu: a value, so a whole menu is a tree of
+/// arrays without reference counting per row.
+public struct CascadeMenuEntry: Sendable {
+    public indirect enum Kind: Sendable {
         case item
         case submenu([CascadeMenuEntry])
         case separator
@@ -433,15 +434,13 @@ public final class CascadeMenu {
     }
 
     private func paintBanner(_ text: String, width: Int, height: Int, context: OpaquePointer) {
-        let gradient = cairo_pattern_create_linear(0, 0, Double(width), 0)
-        cairo_pattern_add_color_stop_rgb(gradient, 0, style.bannerLeft.red, style.bannerLeft.green,
-                                         style.bannerLeft.blue)
-        cairo_pattern_add_color_stop_rgb(gradient, 1, style.bannerRight.red, style.bannerRight.green,
-                                         style.bannerRight.blue)
-        cairo_rectangle(context, 0, 0, Double(width), Double(height))
-        cairo_set_source(context, gradient)
-        cairo_fill(context)
-        cairo_pattern_destroy(gradient)
+        if let gradient = ThemeCache.shared.linearGradient(
+            x0: 0, y0: 0, x1: Double(width), y1: 0,
+            stops: [GradientStop(0, style.bannerLeft), GradientStop(1, style.bannerRight)]) {
+            cairo_rectangle(context, 0, 0, Double(width), Double(height))
+            cairo_set_source(context, gradient)
+            cairo_fill(context)
+        }
         // Reads bottom to top, anchored at the bottom like the JDS banner.
         CairoDrawing.font(context, style.fontFamily, size: style.bannerFontSize, bold: true)
         cairo_save(context)

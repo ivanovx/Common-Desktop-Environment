@@ -38,10 +38,30 @@ public struct FormKey: Sendable {
 /// and repaints nothing else.
 open class FormControl {
     public internal(set) weak var form: FormWindow?
+    /// Where the form keeps this control's geometry and state.
+    public internal(set) var id = WidgetID.none
     /// A program moves its controls when the window gets another size.
-    public var frame: PixelRect { didSet { if frame != oldValue { frameChanged() } } }
-    public var isEnabled = true { didSet { if isEnabled != oldValue { form?.controlChanged(self) } } }
-    public var isHidden = false { didSet { if isHidden != oldValue { form?.controlChanged(self) } } }
+    public var frame: PixelRect {
+        didSet {
+            guard frame != oldValue else { return }
+            form?.syncNode(self)
+            frameChanged()
+        }
+    }
+    public var isEnabled = true {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            form?.syncNode(self)
+            form?.controlChanged(self)
+        }
+    }
+    public var isHidden = false {
+        didSet {
+            guard isHidden != oldValue else { return }
+            form?.syncNode(self)
+            form?.controlChanged(self)
+        }
+    }
 
     public init(_ frame: PixelRect) { self.frame = frame }
 

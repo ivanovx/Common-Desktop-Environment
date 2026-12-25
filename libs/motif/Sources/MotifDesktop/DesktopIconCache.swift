@@ -1,5 +1,6 @@
 import CCairo
 import DtPanelCore
+import MotifGraphics
 import Foundation
 
 /// Icons for menus and panels as ready-to-paint Cairo image surfaces.
@@ -38,18 +39,20 @@ public final class DesktopIconCache {
     /// then runs there once the new icons are in the cache.
     public func preload(_ keys: [String], sizes: [Int], deliver: @escaping (@escaping () -> Void) -> Void,
                         completion: @escaping () -> Void) {
-        var jobs: [(key: String, size: Int)] = []
+        var wanted: [(key: String, size: Int)] = []
         for key in Set(keys) {
             for size in sizes {
                 let cacheKey = Self.cacheKey(key, size)
                 guard surfaces[cacheKey] == nil, pending.insert(cacheKey).inserted else { continue }
-                jobs.append((key, size))
+                wanted.append((key, size))
             }
         }
-        guard !jobs.isEmpty else { return }
+        guard !wanted.isEmpty else { return }
         let resolver = resolver
-        queue.async {
-            let results = UnsafeMutableBufferPointer<OpaquePointer?>.allocate(capacity: jobs.count)
+        let jobs = wanted // fixed from here on: workers only read it
+        queue.async { [weak self] in
+            // Each worker writes only its own slot.
+            nonisolated(unsafe) let results = UnsafeMutableBufferPointer<OpaquePointer?>.allocate(capacity: jobs.count)
             results.initialize(repeating: nil)
             DispatchQueue.concurrentPerform(iterations: jobs.count) { index in
                 results[index] = resolver.surface(for: jobs[index].key, size: jobs[index].size)
@@ -66,6 +69,8 @@ public final class DesktopIconCache {
                     self.pending.remove(cacheKey)
                     if let surface { self.surfaces[cacheKey] = surface }
                 }
+                // The decoders' scratch memory is free now: give it back.
+                ProcessMemory.trim()
                 completion()
             }
         }

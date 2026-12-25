@@ -169,15 +169,11 @@ enum DecorationPainter {
         case (_, true):
             face = [GradientStop(0, 0x0B2E86), GradientStop(0.6, 0x1B47B0), GradientStop(1, 0x3B68CE)]
         }
-        if let gradient = cairo_pattern_create_linear(x + 1, y + 1, x + size - 1, y + size - 1) {
-            for stop in face {
-                cairo_pattern_add_color_stop_rgb(gradient, stop.offset,
-                                                 stop.color.red, stop.color.green, stop.color.blue)
-            }
+        if let gradient = ThemeCache.shared.linearGradient(x0: x + 1, y0: y + 1, x1: x + size - 1, y1: y + size - 1,
+                                                           stops: face) {
             CairoDrawing.roundedRectangle(context, x: x + 1, y: y + 1, width: size - 2, height: size - 2, radius: 2)
             cairo_set_source(context, gradient)
             cairo_fill(context)
-            cairo_pattern_destroy(gradient)
         }
 
         CairoDrawing.setSource(context, RGBColor(hex: pressed ? 0xC8D4F0 : 0xFFFFFF))

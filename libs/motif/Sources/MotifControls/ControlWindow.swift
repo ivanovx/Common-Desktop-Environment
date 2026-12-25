@@ -39,6 +39,7 @@ public final class ControlWindow: XEventTarget {
         self.width = max(1, width)
         self.height = max(1, height)
         self.router = router
+        blitter.share(raster)
         let display = blitter.display
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = overrideRedirect ? 1 : 0
@@ -95,6 +96,14 @@ public final class ControlWindow: XEventTarget {
     public func hide() {
         guard window != 0 else { return }
         XUnmapWindow(blitter.display, window)
+        releasePixels()
+    }
+
+    /// Drops the retained pixels of a hidden window; showing it repaints.
+    public func releasePixels() {
+        raster.release()
+        damage.removeAll()
+        valid = false
     }
 
     public func destroy() {

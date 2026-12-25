@@ -1,5 +1,4 @@
 import CX11
-import Foundation
 #if canImport(Glibc)
 import Glibc
 #endif
@@ -13,7 +12,9 @@ import Glibc
 ///    mouse would otherwise trigger one move/resize per hardware sample).
 ///    Requests produced while dispatching are *not* flushed per event;
 ///    XPending() would flush the output buffer on every call and turn one
-///    batch into hundreds of small writes;
+///    batch into hundreds of small writes. ConfigureNotify runs for the same
+///    window are collapsed the same way: a window manager resize produces
+///    one per step, and only the last size needs a layout;
 /// 2. commit: `onBatchEnd` repaints invalidated widgets, publishes coalesced
 ///    properties and flushes the connection once;
 /// 3. wait: poll() on the X connection, extra descriptors (XSMP) and the
@@ -43,6 +44,8 @@ public final class X11EventLoop {
     private var sources: [Source]
     private let scheduler: TimerScheduler
     private let mailbox: MainThreadMailbox
+    /// Reused by every wait(): an idle-wake must not allocate.
+    private var descriptors: ContiguousArray<pollfd> = []
 
     public init(display: OpaquePointer, sources: [Source] = [],
                 scheduler: TimerScheduler, mailbox: MainThreadMailbox,
@@ -62,7 +65,11 @@ public final class X11EventLoop {
                     && XEventsQueued(display, QueueMode.afterReading) > 0 {
                 var event = XEvent()
                 XNextEvent(display, &event)
-                if event.type == XEventKind.motionNotify { collapseMotion(into: &event) }
+                if event.type == XEventKind.motionNotify {
+                    collapseMotion(into: &event)
+                } else if event.type == XEventKind.configureNotify {
+                    collapseConfigure(into: &event)
+                }
                 dispatch(&event)
                 handledEvents += 1
             }
@@ -92,8 +99,21 @@ public final class X11EventLoop {
         }
     }
 
+    /// Replace `event` by later ConfigureNotify events of the same window
+    /// that are next in the queue; the last one carries the final geometry.
+    private func collapseConfigure(into event: inout XEvent) {
+        while XEventsQueued(display, QueueMode.alreadyQueued) > 0 {
+            var next = XEvent()
+            XPeekEvent(display, &next)
+            guard next.type == XEventKind.configureNotify, next.xconfigure.window == event.xconfigure.window,
+                  next.xconfigure.event == event.xconfigure.event else { return }
+            XNextEvent(display, &event)
+        }
+    }
+
     private func wait() {
-        var descriptors = [pollfd(fd: XConnectionNumber(display), events: Int16(POLLIN), revents: 0)]
+        descriptors.removeAll(keepingCapacity: true)
+        descriptors.append(pollfd(fd: XConnectionNumber(display), events: Int16(POLLIN), revents: 0))
         let mailboxIndex: Int?
         if let descriptor = mailbox.fileDescriptor {
             mailboxIndex = descriptors.count
@@ -105,14 +125,10 @@ public final class X11EventLoop {
         for source in sources {
             descriptors.append(pollfd(fd: source.fileDescriptor, events: Int16(POLLIN), revents: 0))
         }
-        let timeout: Int32
-        if let deadline = scheduler.nextDeadline {
-            let milliseconds = (deadline.timeIntervalSinceNow * 1_000).rounded(.up)
-            timeout = Int32(max(0, min(milliseconds, 60_000)))
-        } else {
-            timeout = -1
+        let timeout = scheduler.pollTimeout()
+        let ready = descriptors.withUnsafeMutableBufferPointer {
+            poll($0.baseAddress, nfds_t($0.count), timeout)
         }
-        let ready = poll(&descriptors, nfds_t(descriptors.count), timeout)
         guard ready > 0 else { return }
         if let mailboxIndex, descriptors[mailboxIndex].revents != 0 {
             mailbox.drain()

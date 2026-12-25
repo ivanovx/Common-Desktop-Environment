@@ -11,34 +11,87 @@ public enum CairoDrawing {
         cairo_set_source_rgb(context, color.red, color.green, color.blue)
     }
 
+    /// Runs `body` with antialiasing off. Motif edges are 1px and 2px lines
+    /// on whole pixels: without coverage computation Cairo fills them much
+    /// faster, and they stay sharp.
+    @inline(__always)
+    public static func crisp(_ context: OpaquePointer, _ body: () -> Void) {
+        let previous = cairo_get_antialias(context)
+        cairo_set_antialias(context, CAIRO_ANTIALIAS_NONE)
+        body()
+        cairo_set_antialias(context, previous)
+    }
+
     public static func fill(_ context: OpaquePointer, _ rect: PixelRect, _ color: RGBColor) {
-        setSource(context, color)
-        cairo_rectangle(context, Double(rect.x), Double(rect.y), Double(rect.width), Double(rect.height))
-        cairo_fill(context)
+        guard !rect.isEmpty else { return }
+        crisp(context) {
+            setSource(context, color)
+            cairo_rectangle(context, Double(rect.x), Double(rect.y), Double(rect.width), Double(rect.height))
+            cairo_fill(context)
+        }
     }
 
     /// Fills the current path, or `rect`, with a vertical two-stop gradient.
     public static func verticalGradient(_ context: OpaquePointer, top: Double, bottom: Double,
                                         from start: RGBColor, to end: RGBColor, preserve: Bool = false) {
-        guard let gradient = cairo_pattern_create_linear(0, top, 0, bottom) else { return }
-        cairo_pattern_add_color_stop_rgb(gradient, 0, start.red, start.green, start.blue)
-        cairo_pattern_add_color_stop_rgb(gradient, 1, end.red, end.green, end.blue)
+        guard let gradient = ThemeCache.shared.verticalGradient(
+            top: top, bottom: bottom, stops: [GradientStop(0, start), GradientStop(1, end)]) else { return }
         cairo_set_source(context, gradient)
         if preserve { cairo_fill_preserve(context) } else { cairo_fill(context) }
-        cairo_pattern_destroy(gradient)
     }
 
     /// Fills the current path with a vertical multi-stop gradient.
     public static func verticalGradient(_ context: OpaquePointer, top: Double, bottom: Double,
                                         stops: [GradientStop]) {
-        guard let gradient = cairo_pattern_create_linear(0, top, 0, bottom) else { return }
-        for stop in stops {
-            cairo_pattern_add_color_stop_rgb(gradient, stop.offset,
-                                             stop.color.red, stop.color.green, stop.color.blue)
-        }
+        guard let gradient = ThemeCache.shared.verticalGradient(top: top, bottom: bottom, stops: stops) else { return }
         cairo_set_source(context, gradient)
         cairo_fill(context)
-        cairo_pattern_destroy(gradient)
+    }
+
+    /// Motif 3D frame of `thickness` pixels inside `rect`: top and left in
+    /// the top shadow, bottom and right in the bottom shadow (swapped when
+    /// sunken). The edges meet on the diagonal, as XmeDrawShadows draws them.
+    public static func bevel(_ context: OpaquePointer, _ rect: PixelRect, thickness: Int = 2,
+                             colors: BevelColors, sunken: Bool = false) {
+        let thickness = min(thickness, rect.width / 2, rect.height / 2)
+        guard thickness > 0 else { return }
+        let (light, dark) = sunken ? (colors.bottomShadow, colors.topShadow) : (colors.topShadow, colors.bottomShadow)
+        crisp(context) {
+            for line in 0..<thickness {
+                cairo_rectangle(context, Double(rect.x), Double(rect.y + line), Double(rect.width - line), 1)
+                cairo_rectangle(context, Double(rect.x + line), Double(rect.y), 1, Double(rect.height - line))
+            }
+            setSource(context, light)
+            cairo_fill(context)
+            for line in 0..<thickness {
+                cairo_rectangle(context, Double(rect.x + line + 1), Double(rect.maxY - 1 - line),
+                                Double(rect.width - line - 1), 1)
+                cairo_rectangle(context, Double(rect.maxX - 1 - line), Double(rect.y + line + 1),
+                                1, Double(rect.height - line - 1))
+            }
+            setSource(context, dark)
+            cairo_fill(context)
+        }
+    }
+
+    /// Covers `rect` with every other pixel of `color`: the stipple Motif
+    /// lays over insensitive widgets.
+    public static func stipple(_ context: OpaquePointer, _ rect: PixelRect, _ color: RGBColor) {
+        guard !rect.isEmpty, let mask = ThemeCache.shared.stipple else { return }
+        cairo_save(context)
+        cairo_rectangle(context, Double(rect.x), Double(rect.y), Double(rect.width), Double(rect.height))
+        cairo_clip(context)
+        setSource(context, color)
+        cairo_mask(context, mask)
+        cairo_restore(context)
+    }
+
+    /// The area `context` may still change (its clip), in whole pixels.
+    public static func clipBounds(_ context: OpaquePointer) -> PixelRect {
+        var x1 = 0.0, y1 = 0.0, x2 = 0.0, y2 = 0.0
+        cairo_clip_extents(context, &x1, &y1, &x2, &y2)
+        let left = Int(x1.rounded(.down)), top = Int(y1.rounded(.down))
+        return PixelRect(x: left, y: top, width: Int(x2.rounded(.up)) - left, height: Int(y2.rounded(.up)) - top)
     }
 
     public static func roundedRectangle(_ context: OpaquePointer, x: Double, y: Double,
@@ -89,14 +142,16 @@ public enum CairoDrawing {
 /// work is spread over all cores.
 public enum ParallelRaster {
     /// Below this many pixels in total the batch runs on the calling thread.
-    public static var parallelThreshold = 96 * 1024
+    public static let parallelThreshold = 96 * 1024
 
     public static func perform(_ count: Int, pixels: Int, _ work: (Int) -> Void) {
         guard count > 0 else { return }
         if count == 1 || pixels < parallelThreshold {
             for index in 0..<count { work(index) }
         } else {
-            DispatchQueue.concurrentPerform(iterations: count, execute: work)
+            // Each job touches only its own raster; the caller guarantees that.
+            nonisolated(unsafe) let work = work
+            DispatchQueue.concurrentPerform(iterations: count) { work($0) }
         }
     }
 }

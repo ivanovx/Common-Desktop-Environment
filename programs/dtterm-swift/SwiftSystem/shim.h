@@ -5,6 +5,7 @@
 #include <libutil.h>
 #else
 #include <pty.h>
+#include <malloc.h>
 #endif
 #include <termios.h>
 #include <sys/ioctl.h>

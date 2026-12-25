@@ -110,6 +110,8 @@ final class FrontPanel {
          blitter: XImageBlitter) {
         self.display = display
         self.blitter = blitter
+        blitter.share(panelRaster)
+        blitter.share(subpanelRaster)
         self.root = root
         self.visual = visual
         self.screen = screen

@@ -126,14 +126,21 @@ that runs `X11EventLoop`. An iteration has three phases:
 
 1. **Dispatch** events already read from the socket
    (`XEventsQueued(QueuedAfterReading)`, which does not flush). Consecutive
-   `MotionNotify` events for the same window collapse into the newest one.
+   `MotionNotify` events for the same window collapse into the newest one,
+   and so do consecutive `ConfigureNotify` events: only the final geometry
+   of an interactive resize reaches layout and drawing.
    Expose events of widgets go through `XEventRouter` (one hash lookup) and
    are repaired from retained pixels.
 2. **Commit** (`WindowManager.commitBatch`): repaint every invalidated frame,
    refresh the front panel once, and flush the connection with one write.
 3. **Wait** in `poll()` on the X connection, extra sources (XSMP) and the
    `MainThreadMailbox` pipe, until the next `TimerScheduler` deadline. An
-   idle WM does not wake up.
+   idle WM does not wake up. The poll timeout plays the part of timerfd or
+   `EVFILT_TIMER`. Deadlines are `CLOCK_MONOTONIC` nanoseconds
+   (`MonotonicClock`), so the event loop, the timers and the mailbox use no
+   Foundation, no `RunLoop` and no `DispatchQueue`, and a wake-up allocates
+   nothing: the `pollfd` array is reused, and the mailbox swaps two
+   preallocated queues under a `pthread_mutex`.
 
 Load distribution:
 
@@ -181,6 +188,33 @@ removes the `BadMatch`/`RenderBadPicture` failure class described in
 
 Frames are created with the body color as background pixel, so the server
 never shows black while a frame or client repaints.
+
+### Widget tree, damage and the Motif look
+
+`FormWindow` keeps its controls in a `WidgetTree`: one
+`ContiguousArray<WidgetNode>` arena where every control is a `WidgetID`
+(`UInt32`) and parent, first child and next sibling are indices. Painting,
+hit testing and Tab order walk these value types depth-first without
+recursion, a stack or reference counting. The control objects keep only
+behaviour and sit in a side table indexed by the same id. `add(_:in:)`
+nests controls in a box; hiding or disabling the box hides or disables
+what is inside.
+
+`DamageRegion` merges rectangles that overlap or touch (a pressed button
+and its focus ring become one repaint). `ControlWindow` repaints each
+merged rectangle with a Cairo clip, and `FormWindow` draws only the
+controls whose frame meets that clip (`CairoDrawing.clipBounds`).
+
+Painters draw on whole pixels. `CairoDrawing.fill`, `bevel` and the
+`crisp` helper turn antialiasing off (`CAIRO_ANTIALIAS_NONE`), which keeps
+1 and 2 pixel edges sharp and skips coverage computation. `ThemeCache` is
+the flyweight for what used to be rebuilt in every `draw()`:
+
+- `BevelColors` (top shadow, bottom shadow, select/arm) derived from one
+  background by Motif's `XmeGetDefaultThreeDColors` rules;
+- the gradient patterns of title bars and buttons;
+- the 50% insensitive stipple, a 2x2 `CAIRO_FORMAT_A8` surface repeated
+  with `CAIRO_EXTEND_REPEAT`.
 
 ### Launch menu and panel widgets
 

@@ -14,10 +14,28 @@ public final class RasterSurface {
     private var capacityWidth = 0
     private var capacityHeight = 0
     private static let growthStep = 128
+    /// Set by XImageBlitter.share(_:): allocate in MIT-SHM memory.
+    weak var sharer: XImageBlitter?
+    /// The shared memory under `surface`, if it lives in one.
+    private(set) var segment: SharedSegment?
 
     deinit {
         if let surface { cairo_surface_destroy(surface) }
+        segment = nil
     }
+
+    /// Frees the pixels; the next prepare() allocates them again. For
+    /// windows that are hidden and may stay so for long.
+    public func release() {
+        if segment != nil { sharer?.finishUploads() }
+        if let surface { cairo_surface_destroy(surface) }
+        surface = nil
+        segment = nil
+        (width, height, capacityWidth, capacityHeight) = (0, 0, 0, 0)
+    }
+
+    /// True when the pixels live in memory shared with the X server.
+    public var isShared: Bool { segment != nil }
 
     /// Prepare a drawing area of `width` x `height`. Returns false when the
     /// area is empty or Cairo cannot allocate it.
@@ -28,19 +46,22 @@ public final class RasterSurface {
             self.height = 0
             return false
         }
+        // Callers draw right after prepare(), some straight into `surface`.
+        if segment != nil { sharer?.finishUploads() }
         let tooSmall = width > capacityWidth || height > capacityHeight
         // Release a buffer that is more than four times larger than needed.
         let wasteful = capacityWidth * capacityHeight > max(4 * width * height, 64 * 64)
         if surface == nil || tooSmall || wasteful {
             if let surface { cairo_surface_destroy(surface) }
+            surface = nil
+            segment = nil
             capacityWidth = Self.roundUp(width)
             capacityHeight = Self.roundUp(height)
-            let created = cairo_image_surface_create(
-                CAIRO_FORMAT_RGB24, Int32(capacityWidth), Int32(capacityHeight)
-            )
+            let created = allocate()
             guard let created, cairo_surface_status(created) == CAIRO_STATUS_SUCCESS else {
                 if let created { cairo_surface_destroy(created) }
                 surface = nil
+                segment = nil
                 capacityWidth = 0
                 capacityHeight = 0
                 self.width = 0
@@ -54,6 +75,18 @@ public final class RasterSurface {
         return true
     }
 
+    private func allocate() -> OpaquePointer? {
+        let stride = Int(cairo_format_stride_for_width(CAIRO_FORMAT_RGB24, Int32(capacityWidth)))
+        if let sharer, stride == capacityWidth * 4,
+           let shared = sharer.makeSegment(size: stride * capacityHeight) {
+            segment = shared
+            return cairo_image_surface_create_for_data(
+                shared.address.assumingMemoryBound(to: UInt8.self), CAIRO_FORMAT_RGB24,
+                Int32(capacityWidth), Int32(capacityHeight), Int32(stride))
+        }
+        return cairo_image_surface_create(CAIRO_FORMAT_RGB24, Int32(capacityWidth), Int32(capacityHeight))
+    }
+
     /// Run `body` with a fresh Cairo context; the surface is flushed after.
     public func draw(_ body: (OpaquePointer) -> Void) {
         draw(clip: PixelRect(x: 0, y: 0, width: width, height: height), body)
@@ -63,7 +96,10 @@ public final class RasterSurface {
     /// previous content, so a widget can repaint one row or button only.
     public func draw(clip: PixelRect, _ body: (OpaquePointer) -> Void) {
         let area = clip.intersection(PixelRect(x: 0, y: 0, width: width, height: height))
-        guard !area.isEmpty, let surface, let context = cairo_create(surface) else { return }
+        guard !area.isEmpty, let surface else { return }
+        // The server may still be reading the previous upload.
+        if segment != nil { sharer?.finishUploads() }
+        guard let context = cairo_create(surface) else { return }
         if cairo_status(context) == CAIRO_STATUS_SUCCESS {
             cairo_rectangle(context, Double(area.x), Double(area.y), Double(area.width), Double(area.height))
             cairo_clip(context)
