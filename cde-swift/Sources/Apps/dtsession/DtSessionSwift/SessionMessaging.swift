@@ -147,19 +147,15 @@ final class SessionMessaging {
 
     /// `dbus-daemon --session --fork`: prints the address and its pid.
     private func startDaemon() {
-        let out = Pipe()
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1"]
-        process.standardOutput = out
-        do { try process.run() } catch {
-            fputs("dtsession-swift: could not start dbus-daemon: \(error)\n", stderr)
+        // Not Foundation's Process: see ShortCommand.
+        guard let path = executablePath("dbus-daemon"),
+              let result = ShortCommand.run(path, ["--session", "--fork", "--print-address=1", "--print-pid=1"],
+                                            capture: true) else {
+            fputs("dtsession-swift: could not start dbus-daemon\n", stderr)
             return
         }
-        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        let lines = text.split(separator: "\n").map(String.init)
-        guard process.terminationStatus == 0, let address = lines.first, !address.isEmpty else {
+        let lines = String(decoding: result.output, as: UTF8.self).split(separator: "\n").map(String.init)
+        guard result.status ?? 0 == 0, let address = lines.first, !address.isEmpty else {
             fputs("dtsession-swift: dbus-daemon did not start\n", stderr)
             return
         }

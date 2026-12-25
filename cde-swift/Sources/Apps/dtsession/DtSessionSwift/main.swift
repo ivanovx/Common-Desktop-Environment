@@ -59,21 +59,10 @@ func resourceValue(_ name: String, in files: [URL], resourceDatabase: String? = 
 
 func currentXResourceDatabase() -> String? {
     guard let xrdb = executablePath("xrdb") else { return nil }
-    let process = Process()
-    let output = Pipe()
-    process.executableURL = URL(fileURLWithPath: xrdb)
-    process.arguments = ["-query"]
-    process.standardOutput = output
-    process.standardError = FileHandle.nullDevice
-    do {
-        try process.run()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)
-    } catch {
-        return nil
-    }
+    // Not Foundation's Process: see ShortCommand.
+    guard let result = ShortCommand.run(xrdb, ["-query"], capture: true, quietErrors: true),
+          result.status ?? 0 == 0 else { return nil }
+    return String(data: result.output, encoding: .utf8)
 }
 
 func configFiles() -> [URL] {

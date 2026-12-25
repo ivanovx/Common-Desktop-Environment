@@ -48,21 +48,13 @@ enum SessionResources {
             fputs("dtsession-swift: xrdb was not found; the session resources were not loaded\n", stderr)
             return false
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: xrdb)
-        process.arguments = ["-quiet", mode.rawValue, "-DDISPLAY_" + displayDefine()]
-        let pipe = Pipe()
-        process.standardInput = pipe
-        do {
-            try process.run()
-        } catch {
-            fputs("dtsession-swift: could not run xrdb: \(error)\n", stderr)
+        // Not Foundation's Process: see ShortCommand.
+        guard let result = ShortCommand.run(xrdb, ["-quiet", mode.rawValue, "-DDISPLAY_" + displayDefine()],
+                                            input: input) else {
+            fputs("dtsession-swift: could not run xrdb\n", stderr)
             return false
         }
-        pipe.fileHandleForWriting.write(input)
-        try? pipe.fileHandleForWriting.close()
-        process.waitUntilExit()
-        return process.terminationStatus == 0
+        return result.status ?? 0 == 0
     }
 
     /// `${DISPLAY##:}` without the screen, ":" and "." made "_".
