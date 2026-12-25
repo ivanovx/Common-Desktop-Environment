@@ -29,18 +29,19 @@ vary.
 
 # Compiling
 
-The desktop is written in Swift. The programs and libraries are the Swift
-packages in `../programs/` and `../libs/`; this directory holds the data
-they install (icons, palettes, types, session files, translations, help
-sources). There is no configure step:
+The desktop is written in Swift. The programs and libraries are the one
+Swift package in `../cde-swift/`, and so is the build; this directory holds
+the data they install (icons, palettes, types, session files, translations,
+help sources). There is no configure step:
 
 ```
-$ ./make.sh                   # build into ../build/root
+$ cd ../cde-swift
+$ ./make.sh                   # build into cde-swift/build/root
 $ ./make.sh check             # run the tests
-$ sudo ./make.sh install      # copy ../build/root onto the system
+$ sudo ./make.sh install      # copy cde-swift/build/root onto the system
 ```
 
-`./make.sh` builds `cdeinstall` (`../programs/dtbuild-swift`) and runs it.
+`./make.sh` builds `cdeinstall` (`Sources/Tools/dtbuild`) and runs it.
 `./make.sh --help` lists the options. The ones configure had:
 
 | Option | Default |
@@ -57,7 +58,7 @@ $ sudo ./make.sh install      # copy ../build/root onto the system
 
 Run `install` with the same options as the build: then it copies the tree
 as it is and needs no Swift. `./make.sh uninstall` removes what was
-installed, and `./make.sh clean` removes `../build`.
+installed, and `./make.sh clean` removes `cde-swift/build`.
 
 Needed for the build:
 - Swift 5.9 or newer. On Linux the programs are linked with Swift's static
@@ -73,8 +74,8 @@ libraries in other places with
 
 The templates (`*.src`) are run through `dtcpp`, the Swift port of tradcpp,
 and the translations are merged in by `dtmerge`. Both are in
-`../programs/dtbuild-swift`. `../build/contrib/` gets the service files
-(`dtlogin` rc scripts, systemd unit, xinetd `ttdbserver`, `cde.desktop`) for
+`../cde-swift/Sources/Tools/dtbuild`. `../cde-swift/build/contrib/` gets the service files
+(`dtlogin` rc scripts, systemd unit, `cde.desktop`) for
 packagers. The SGML help volumes and guides of the C release (`doc/`) were
 removed with the tools that built them (dthelptag, dtdocbook, dtinfogen); they
 are in the git history.

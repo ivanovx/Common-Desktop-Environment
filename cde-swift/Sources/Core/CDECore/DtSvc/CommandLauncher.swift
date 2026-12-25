@@ -3,7 +3,6 @@
 
 import DtSvcCore
 import Foundation
-import ToolTalkCore
 
 public struct CommandLauncher: Sendable {
     public var environment: Environment
@@ -87,8 +86,6 @@ public struct CommandLauncher: Sendable {
         let variables: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { (arguments + variables).forEach { free($0) } }
         var pid: pid_t = 0
-        descriptorLock.lock()
-        defer { descriptorLock.unlock() }
         let status = posix_spawn(&pid, words[0], &actions, &attributes, arguments, variables)
         guard status == 0 else {
             throw status == ENOENT || status == EACCES || status == ENOEXEC

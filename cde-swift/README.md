@@ -119,15 +119,15 @@ let package = Package(
 
 | Слой | Модули |
 | :--- | :--- |
-| `Sources/CShim/` | `CX11`, `CXT`, `CXm`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtPanelCairo`, `DtsessionX11/SM/ICE`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar` |
+| `Sources/CShim/` | `CX11`, `CXT`, `CXm`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtPanelCairo`, `DtsessionX11/SM/ICE`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar`, `CDBus` |
 | `Sources/Platform/CDEMotifBridge/` | `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc` |
-| `Sources/Platform/CDEMessaging/` | `ToolTalkCore`, `ToolTalkSwift`, `ToolTalkC` (`libtt-swift.so`), `ToolTalkServer`, `ToolTalkDatabase`, `ToolTalkTools`, `TtShellTools`, `TttkConstants`, C заглавия в `Include/` |
+| `Sources/Platform/CDEMessaging/` | `CDEBus`: D-Bus session шината (над libdbus-1, shim `CShim/CDBus`); ToolTalk е премахнат |
 | `Sources/Platform/CDEAuth/` | `PAMCore` (`libpam-swift.so`), C заглавия в `Include/` |
 | `Sources/Core/CDECore/` | `DtSvcCore`, `DtSvc` |
 | `Sources/Core/CDETheme/` | `MotifTheme` |
 | `Sources/Core/` | `DtwmCore` (модел на прозоречния мениджър, без X11) |
 | `Sources/AssetsKit/` | `DtPanelCore` (иконите и резолвърът им, моделът на панела) |
-| `Sources/Apps/<програма>/` | изпълнимите target-и и техните `*Core` модули: dtwm, dtpanel, dtfile, dtpad, dtterm, dticon, dtlogin, dtsession, dtstyle, dtcalc, dtcm, dtcreate, dthello, dtpdm, dtprintinfo, dtscreen, dttools, tooltalk |
+| `Sources/Apps/<програма>/` | изпълнимите target-и и техните `*Core` модули: dtwm, dtpanel, dtfile, dtpad, dtterm, dticon, dtlogin, dtsession, dtstyle, dtcalc, dtcm, dtcreate, dthello, dtpdm, dtprintinfo, dtscreen, dttools |
 | `Sources/Tools/` | `dtbuild` (`cdeinstall`, `dtcpp`, `dtmerge`), `WMToolSupport`, `ewmhcheck`, `wmstress`, `wmclose`, `xshot` |
 | `Tests/` | тестовете на всички модули |
 
@@ -137,7 +137,7 @@ let package = Package(
 swift build --package-path cde-swift              # всичко
 swift build --package-path cde-swift --product dtwm-swift
 swift test  --package-path cde-swift
-cde/make.sh                                       # пълен билд с данните (cdeinstall)
+cde-swift/make.sh                                 # пълен билд с данните (cdeinstall) в cde-swift/build
 ```
 
 Иконите и тапетите остават в `assets/` в корена на репото; `cdeinstall`

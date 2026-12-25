@@ -223,6 +223,13 @@ XCOMM ##########################################################################
 XCOMM glibc gives every thread that allocates an arena of its own and keeps
 XCOMM freed memory there; two arenas keep the desktop's footprint small.
   [ -z "$MALLOC_ARENA_MAX" ] && MALLOC_ARENA_MAX=2
+  HASH The session bus finds the CDE programs it starts on request
+  HASH (dbus-1/services) through XDG_DATA_DIRS.
+  case ":${XDG_DATA_DIRS:=/usr/local/share:/usr/share}:" in
+    *:CDE_INSTALLATION_TOP/share:*) ;;
+    *) XDG_DATA_DIRS="CDE_INSTALLATION_TOP/share:$XDG_DATA_DIRS" ;;
+  esac
+  export XDG_DATA_DIRS
 
   export PATH EDITOR MAIL TERM SESSION_SVR LANG MALLOC_ARENA_MAX
 
@@ -301,9 +308,6 @@ XCOMM ##########################################################################
   dtstart_session[3]="$XDIR/xterm -geometry 80x24+10+10"
   dtstart_hello[1]="$XDIR/xsetroot -default &"
   dtstart_searchpath="$DT_BINPATH/dtsearchpath -ksh"
-  HASH The ToolTalk server is chosen below, once .dtprofile has been read.
-  dtstart_ttsession[0]="$DT_BINPATH/ttsession-swift -s"
-  dtstart_ttsession[1]="$DT_BINPATH/ttsession -s"
   dtstart_dtdbcache="$DT_BINPATH/dtdbcache -init"
   HASH
   HASH dtdbcache file's directory should match
@@ -515,16 +519,9 @@ StartFirst()
     StartFirst dtstart_searchpath eval      # setup desktop search paths
 
     HASH
-    HASH TTSESSION_IMPLEMENTATION=c selects the C ToolTalk server. Clients that
-    HASH find no server start the same one.
+    HASH The desktop message bus is the D-Bus session bus. dtsession starts
+    HASH one when the login gave none (DBUS_SESSION_BUS_ADDRESS unset).
     HASH
-    if [ "$TTSESSION_IMPLEMENTATION" = "c" ]; then
-      dtstart_ttsession[0]="$DT_BINPATH/ttsession -s"
-    fi
-    tooltalk=$(GetFirst dtstart_ttsession)  # get tooltalk client
-    if [ -z "$TTSESSION_CMD" -a -n "$tooltalk" ]; then
-      export TTSESSION_CMD="$tooltalk"
-    fi
     dtdbcache=$(GetFirst dtstart_dtdbcache) # get dtdbcache client
 
 #if defined(sun)
@@ -577,25 +574,21 @@ StartFirst()
       sh | bash) $SHELL -c "$source_profile; \
 			   unset DT; \
 			   $dtdbcache; \
-                           PATH=$DT_BINPATH:\$PATH $tooltalk;   \
                            $startup > $dtstart_sessionlogfile 2>&1" ;;
 
       ksh | ksh93 | dtksh) $SHELL -c "$source_profile; \
 			   unset DT; \
 			   $dtdbcache; \
-                           PATH=$DT_BINPATH:\$PATH $tooltalk;\
                            $startup >| $dtstart_sessionlogfile 2>&1" ;;
 
       csh | tcsh) $SHELL -c "unsetenv _ PWD;       \
                            $source_login; \
                            unsetenv DT;          \
 			   $dtdbcache; \
-                           (set path = ( $DT_BINPATH \$path ); $tooltalk ); \
                            $startup  >&! $dtstart_sessionlogfile" ;;
 
       *) unset DT
 	 $dtdbcache
-         StartFirst dtstart_ttsession
          $startup >| $dtstart_sessionlogfile 2>&1 ;;
   esac
 

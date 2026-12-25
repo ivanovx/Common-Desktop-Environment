@@ -1,15 +1,16 @@
-// The session manager's ToolTalk side (C SmCommun.c StartMsgServer,
-// handleSessionMgrRequest, ProcessSaveSessionMessage), on the Swift
-// ToolTalk client of libs/tt-swift.
+// The session manager's side of the desktop message bus (C SmCommun.c
+// StartMsgServer, handleSessionMgrRequest, ProcessSaveSessionMessage), on
+// the D-Bus session bus through CDEBus.
 //
 // It handles the session requests other programs send (dtaction, the
 // panel, dtstyle): Display_Lock, XSession_Exit, Resources_Reload and
 // Save_Session, and announces saves with DtActivity_Beginning/_Began.
-// tt_open starts ttsession for the display when none runs, as with C.
+// When the session has no bus yet (no DBUS_SESSION_BUS_ADDRESS) it starts
+// one, for itself and the programs it starts.
 
 import Dispatch
 import Foundation
-import ToolTalkSwift
+import CDEBus
 
 enum SessionRequest {
     case lockDisplay
@@ -62,128 +63,107 @@ struct SaveRequest: Equatable {
 final class SessionMessaging {
     static let operations = ["Display_Lock", "XSession_Exit", "Resources_Reload", "Save_Session"]
 
-    private let client = ToolTalkClient.shared
-    private let queue = DispatchQueue(label: "dtsession-swift.tooltalk")
-    private var source: DispatchSourceRead?
-    private var pattern: TtClientPattern?
+    private let queue = DispatchQueue(label: "dtsession-swift.bus")
+    private var bus: DesktopBus?
     private let handler: (SessionRequest) -> Void
-    /// False when ToolTalk could not be reached (C smGD.bmsDead).
+    /// False when the session bus could not be reached (C smGD.bmsDead).
     private(set) var isConnected = false
+    /// The bus daemon this session started, if any.
+    private var daemon: pid_t?
 
     init(handler: @escaping (SessionRequest) -> Void) {
         self.handler = handler
     }
 
-    /// `StartMsgServer`: opens a procid in the display's session and
-    /// registers the handler pattern for the session requests.
+    /// `StartMsgServer`: connects to the session bus and handles the
+    /// session requests, and org.freedesktop.ScreenSaver.Lock as well.
     func start() {
-        queue.sync {
-            do {
-                _ = try client.open()
-                let fd = try client.fileDescriptor()
-                let pattern = try client.createPattern()
-                pattern.setCategory(.handle)
-                pattern.add(class: .request)
-                pattern.add(scope: .session)
-                try pattern.add(session: try client.defaultSession())
-                for op in Self.operations { pattern.add(op: op) }
-                pattern.addCallback { [weak self] message, _ in
-                    self?.handle(message) ?? .proceed
-                }
-                let status = try pattern.register()
-                guard status == .ok else { throw status }
-                self.pattern = pattern
-
-                let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-                source.setEventHandler { [weak self] in self?.receive() }
-                self.source = source
-                source.resume()
-                isConnected = true
-            } catch let status as TtStatus {
-                fputs("dtsession-swift: could not connect to the ToolTalk message server: \(status.message)\n", stderr)
-            } catch {
-                fputs("dtsession-swift: could not connect to the ToolTalk message server: \(error)\n", stderr)
-            }
-        }
-    }
-
-    private func receive() {
+        if ProcessInfo.processInfo.environment["DBUS_SESSION_BUS_ADDRESS"]?.isEmpty ?? true { startDaemon() }
         do {
-            // Callbacks handle the session requests; whatever else arrives
-            // is not ours and goes back.
-            while let message = try client.receive() {
-                if message.messageClass == .request && message.state == .sent {
-                    _ = try? message.reject()
-                }
-                message.destroy()
+            let bus = try DesktopBus(queue: queue)
+            bus.onLost = { [weak self] in
+                fputs("dtsession-swift: the session bus went away\n", stderr)
+                self?.isConnected = false
             }
+            try bus.handle(Self.operations) { [weak self] request in self?.handle(request) }
+            // Other desktops' programs lock the screen this way.
+            try? bus.serve(name: "org.freedesktop.ScreenSaver", interface: "org.freedesktop.ScreenSaver",
+                           members: ["Lock"]) { [weak self] request in
+                self?.handler(.lockDisplay)
+                request.reply()
+            }
+            self.bus = bus
+            isConnected = true
         } catch {
-            fputs("dtsession-swift: ToolTalk connection lost: \(error)\n", stderr)
-            source?.cancel()
-            source = nil
-            isConnected = false
+            fputs("dtsession-swift: could not use the session bus: \(error)\n", stderr)
         }
     }
 
     /// `handleSessionMgrRequest`.
-    private func handle(_ message: TtClientMessage) -> TtCallbackAction {
-        // A reply to something we sent.
-        guard message.state == .sent, let op = message.op else { return .proceed }
-        switch op {
+    private func handle(_ request: BusRequest) {
+        switch request.member {
         case "Display_Lock":
             handler(.lockDisplay)
         case "XSession_Exit":
             let lock = NSLock()
             var answered = false
-            handler(.exitSession(finish: { [queue] ended in
+            handler(.exitSession(finish: { ended in
                 lock.lock()
                 defer { lock.unlock() }
                 guard !answered else { return }
                 answered = true
-                queue.async {
-                    _ = ended ? try? message.reply() : try? message.fail()
-                    message.destroy()
-                }
+                if ended { request.reply() } else { request.fail("The session goes on.", canceled: true) }
             }))
-            return .processed
+            return
         case "Resources_Reload":
             handler(.reloadResources)
         case "Save_Session":
-            let arguments: [(type: String, value: String)] = (0..<message.args.count).compactMap { index in
-                guard let arg = try? message.arg(index), let type = arg.type,
-                      case .bytes(let bytes?) = arg.value else { return nil }
-                return (type, String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self))
-            }
-            if let request = SaveRequest(arguments: arguments) {
-                handler(.saveSession(request))
+            let arguments = request.arguments.map { (type: $0.type, value: $0.text) }
+            if let save = SaveRequest(arguments: arguments) {
+                handler(.saveSession(save))
             } else {
                 fputs("dtsession-swift: Save_Session without a valid save_type; nothing saved\n", stderr)
+                return request.fail("Save_Session needs a save_type")
             }
         default:
-            return .proceed
+            return request.fail("Not handled here")
         }
-        _ = try? message.reply()
-        message.destroy()
-        return .processed
+        request.reply(request.arguments)
     }
 
     /// DtActivity_Beginning / DtActivity_Began notices around a save.
     func announce(_ op: String) {
-        queue.async { [client] in
-            guard self.isConnected, let message = try? client.createMessage(.notice, scope: .session, op: op) else { return }
-            _ = try? message.send()
-            message.destroy()
-        }
+        guard isConnected else { return }
+        bus?.notify(op)
     }
 
     func stop() {
-        queue.sync {
-            source?.cancel()
-            source = nil
-            _ = try? pattern?.destroy()
-            pattern = nil
-            if isConnected { try? client.close() }
-            isConnected = false
+        bus?.close()
+        bus = nil
+        isConnected = false
+        if let daemon { kill(daemon, SIGTERM) }
+        daemon = nil
+    }
+
+    /// `dbus-daemon --session --fork`: prints the address and its pid.
+    private func startDaemon() {
+        let out = Pipe()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1"]
+        process.standardOutput = out
+        do { try process.run() } catch {
+            fputs("dtsession-swift: could not start dbus-daemon: \(error)\n", stderr)
+            return
         }
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        let lines = text.split(separator: "\n").map(String.init)
+        guard process.terminationStatus == 0, let address = lines.first, !address.isEmpty else {
+            fputs("dtsession-swift: dbus-daemon did not start\n", stderr)
+            return
+        }
+        setenv("DBUS_SESSION_BUS_ADDRESS", address, 1)
+        daemon = lines.dropFirst().first.flatMap { pid_t($0) }
     }
 }

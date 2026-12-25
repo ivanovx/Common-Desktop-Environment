@@ -2,7 +2,6 @@
 
 import DtSearchPaths
 import Foundation
-import ToolTalkSwift
 
 func fail(_ text: String) -> Never {
     FileHandle.standardError.write(Data((text + "\n").utf8))
@@ -24,11 +23,7 @@ if let user = options.user {
     }
 }
 
-let paths = SearchPaths(options: options, environment: environment, home: home, remotePath: { host, path in
-    // The other host knows where the file really is.
-    guard let name = try? NetworkFileName.make(path, host: host) else { return nil }
-    return try? NetworkFileName.path(name)
-}, isDirectory: { path in
+let paths = SearchPaths(options: options, environment: environment, home: home, isDirectory: { path in
     var isDirectory: ObjCBool = false
     return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
 })

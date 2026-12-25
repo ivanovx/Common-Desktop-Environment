@@ -8,12 +8,12 @@
 # --prefix, --with-cde-config-dir, --with-cde-state-dir, etc.
 #
 # Usage:
-#   ./make.sh install --destdir=$PWD/staging
+#   ../cde-swift/make.sh install --destdir=$PWD/staging
 #   ./util/check-fhs.sh staging
 #
 # Or, more usefully, build with non-default paths and run the check:
 #
-#   ./make.sh install --prefix=/usr \
+#   ../cde-swift/make.sh install --prefix=/usr \
 #     --data-dir=/usr/share/cde \
 #     --config-dir=/etc/cde \
 #     --state-dir=/var/lib/cde \

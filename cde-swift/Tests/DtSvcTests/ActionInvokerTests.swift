@@ -1,6 +1,6 @@
 import DtSvcCore
 @testable import DtSvc
-import ToolTalkSwift
+import CDEBus
 import XCTest
 
 /// Answers what a user would.
@@ -123,37 +123,23 @@ final class ActionInvokerTests: XCTestCase {
         XCTAssertGreaterThan(Date().timeIntervalSince(start), 1.5)
     }
 
-    /// Needs ttsession: `TT_SESSION` or a display with one. Run it under
-    /// `ttsession-swift -c`.
-    func testToolTalk() throws {
-        guard ProcessInfo.processInfo.environment["DTSVC_TEST_TOOLTALK"] != nil else { throw XCTSkip("no ToolTalk session") }
-        let handler = ToolTalkClient()
-        try handler.open()
-        let pattern = try handler.createPattern()
-        pattern.setCategory(.handle)
-        pattern.add(class: .request)
-        pattern.add(scope: .session)
-        try pattern.add(session: handler.defaultSession())
-        for op in ["DtSvcTest_Edit", "DtSvcTest_Fail"] { pattern.add(op: op) }
+    /// Runs a private session bus with a handler for two operations.
+    func testMessages() throws {
+        let daemon = try PrivateBus()
+        defer { daemon.stop() }
+        let handler = try DesktopBus()
+        defer { handler.close() }
         nonisolated(unsafe) var file: String?
-        pattern.addCallback { message, _ in
-            guard message.state == .sent else { return .proceed }
-            file = message.localFile
-            if message.op == "DtSvcTest_Fail" {
-                message.setStatusText("not today")
-                _ = try? message.fail()
+        try handler.handle(["DtSvcTest_Edit", "DtSvcTest_Fail"]) { request in
+            file = request.file
+            if request.member == "DtSvcTest_Fail" {
+                request.fail("not today")
             } else {
-                try? message.setArg(0, .bytes(Array("changed".utf8)))
-                _ = try? message.reply()
+                var results = request.arguments
+                results[0].bytes = Array("changed".utf8)
+                request.reply(results)
             }
-            message.destroy()
-            return .processed
         }
-        try pattern.register()
-        let source = DispatchSource.makeReadSource(fileDescriptor: try handler.fileDescriptor(), queue: DispatchQueue(label: "handler"))
-        source.setEventHandler { _ = try? handler.receive() }
-        source.resume()
-        defer { source.cancel() }
 
         func record(_ name: String, _ op: String) -> String {
             """
@@ -173,7 +159,7 @@ final class ActionInvokerTests: XCTestCase {
         }
         let records = record("Edit", "DtSvcTest_Edit") + record("Fail", "DtSvcTest_Fail") + record("Nobody", "DtSvcTest_Nobody")
         let objects: [ActionObject] = [.buffer(ActionBuffer(contents: [65], type: "T", isWritable: true)), .file("f")]
-        let sender = MessageSender(client: ToolTalkClient())
+        let sender = MessageSender()
         XCTAssertEqual(run(records, "Edit", objects, messages: sender).buffers, [0: Array("changed".utf8)])
         XCTAssertEqual(file, home + "/f")
         XCTAssertEqual(run(records, "Fail", objects, messages: sender).errors, [.message("not today")])
@@ -182,5 +168,44 @@ final class ActionInvokerTests: XCTestCase {
         // It connects again when it has to.
         XCTAssertEqual(run(records, "Edit", objects, messages: sender).errors, [])
         sender.close()
+    }
+}
+
+/// A dbus-daemon of its own for the test; skips the test without one.
+final class PrivateBus {
+    private let process = Process()
+    private let saved = ProcessInfo.processInfo.environment["DBUS_SESSION_BUS_ADDRESS"]
+
+    init() throws {
+        guard let daemon = ["/usr/bin/dbus-daemon", "/usr/local/bin/dbus-daemon"]
+            .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { throw XCTSkip("no dbus-daemon") }
+        let config = NSTemporaryDirectory() + "cde-test-bus-\(getpid()).conf"
+        try """
+        <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+         "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+        <busconfig><type>session</type><listen>unix:tmpdir=\(NSTemporaryDirectory())</listen>
+        <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy>
+        </busconfig>
+        """.write(toFile: config, atomically: true, encoding: .utf8)
+        let out = Pipe()
+        process.executableURL = URL(fileURLWithPath: daemon)
+        process.arguments = ["--config-file=" + config, "--nofork", "--nopidfile", "--print-address=1"]
+        process.standardOutput = out
+        try process.run()
+        var line = Data()
+        while !line.contains(10) {
+            let chunk = out.fileHandleForReading.availableData
+            if chunk.isEmpty { break }
+            line.append(chunk)
+        }
+        let address = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { throw XCTSkip("dbus-daemon did not start") }
+        setenv("DBUS_SESSION_BUS_ADDRESS", address, 1)
+    }
+
+    func stop() {
+        process.terminate()
+        process.waitUntilExit()
+        if let saved { setenv("DBUS_SESSION_BUS_ADDRESS", saved, 1) } else { unsetenv("DBUS_SESSION_BUS_ADDRESS") }
     }
 }

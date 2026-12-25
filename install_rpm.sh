@@ -3,7 +3,7 @@
 # openSUSE and SUSE (zypper), Fedora, AlmaLinux, Rocky Linux and RHEL (dnf,
 # or yum on older releases).
 # Usage: sudo ./install_rpm.sh
-# Then:  cd cde && ./make.sh && sudo ./make.sh install
+# Then:  cd cde-swift && ./make.sh && sudo ./make.sh install
 
 set -e
 
@@ -24,11 +24,11 @@ case "$family" in
         git pkg-config \
         libX11-devel libXt-devel libXext-devel libXpm-devel libSM-devel libICE-devel \
         motif-devel cairo-devel librsvg-devel pango-devel \
-        pam-devel glibc-devel ncurses-utils
+        pam-devel dbus-1-devel glibc-devel ncurses-utils
 
     echo "=== What the session runs ==="
     zypper --non-interactive install \
-        ksh xrdb xset xsetroot sessreg xauth rpcbind \
+        ksh xrdb xset xsetroot sessreg xauth dbus-1 \
         xorg-x11-fonts xorg-x11-fonts-core
     ;;
 *fedora*|*rhel*|*centos*)
@@ -58,10 +58,10 @@ case "$family" in
         git pkgconf-pkg-config \
         libX11-devel libXt-devel libXext-devel libXpm-devel libSM-devel libICE-devel \
         motif-devel cairo-devel librsvg2-devel pango-devel \
-        pam-devel glibc-devel glibc-common ncurses
+        pam-devel dbus-devel glibc-devel glibc-common ncurses
 
     echo "=== What the session runs ==="
-    $pm install -y ksh xorg-x11-xauth rpcbind \
+    $pm install -y ksh xorg-x11-xauth dbus-daemon \
         xorg-x11-fonts-misc xorg-x11-fonts-75dpi xorg-x11-fonts-100dpi
     # Fedora and release 9 ship the X tools one by one, release 8 in one package.
     $pm install -y xrdb xset xsetroot sessreg ||
@@ -73,10 +73,6 @@ case "$family" in
     ;;
 esac
 
-if command -v systemctl >/dev/null 2>&1; then
-    systemctl enable --now rpcbind || true
-fi
-
 if ! command -v swift >/dev/null 2>&1; then
     echo ""
     echo "Swift is not installed: run ./swift.sh (swiftly) as your user."
@@ -85,7 +81,7 @@ fi
 echo ""
 echo "=== Dependencies installed ==="
 echo "Build from the repo:"
-echo "  cd cde"
+echo "  cd cde-swift"
 echo "  ./make.sh"
 echo "  sudo ./make.sh install"
 echo ""

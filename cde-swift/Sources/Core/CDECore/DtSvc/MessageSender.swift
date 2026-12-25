@@ -1,8 +1,9 @@
-// Actions of type TT_MSG (DtSvc ActionTt.c).
+// Actions of type TT_MSG (DtSvc ActionTt.c). The action database keeps the
+// ToolTalk words; the messages go over the D-Bus session bus (CDEBus).
 
+import CDEBus
 import DtSvcCore
 import Foundation
-import ToolTalkSwift
 
 /// The answer to a request, by the argument of the message.
 struct MessageReply {
@@ -17,118 +18,87 @@ public final class MessageSender: @unchecked Sendable {
     /// One connection for the program.
     public static let shared = MessageSender()
 
-    private let client: ToolTalkClient
-    private let queue = DispatchQueue(label: "DtSvc.ToolTalk")
-    private var source: DispatchSourceRead?
+    private let lock = NSLock()
+    private var bus: DesktopBus?
+    private let connect: () throws -> DesktopBus
 
-    public init(client: ToolTalkClient = .shared) { self.client = client }
-
-    /// Connects unless the program is connected already; then the program
-    /// itself receives the messages, and the answers with them.
-    private func connect() throws {
-        if (try? client.defaultProcid()) != nil { return }
-        try client.open()
-        let source = DispatchSource.makeReadSource(fileDescriptor: try client.fileDescriptor(), queue: queue)
-        source.setEventHandler { [weak self] in self?.receive() }
-        self.source = source
-        source.resume()
+    public init(connect: @escaping () throws -> DesktopBus = { try DesktopBus(queue: DispatchQueue(label: "DtSvc.bus")) }) {
+        self.connect = connect
     }
 
-    private func receive() {
-        do {
-            while let message = try client.receive() {
-                if message.messageClass == .request && message.state == .sent { _ = try? message.reject() }
-                message.destroy()
-            }
-        } catch {
-            MessageLog.shared.log(.warning, "ToolTalk connection lost: \(error)")
-            source?.cancel()
-            source = nil
-            _ = try? client.close()
+    /// The connection, opened on first use and again after it broke.
+    private func connection() throws -> DesktopBus {
+        lock.lock()
+        defer { lock.unlock() }
+        if let bus { return bus }
+        let bus = try connect()
+        bus.onLost = { [weak self] in
+            MessageLog.shared.log(.warning, "The desktop message bus went away.")
+            self?.dropConnection()
         }
+        self.bus = bus
+        return bus
     }
 
-    /// Ends a connection that `send` opened.
-    public func close() {
-        queue.sync {
-            guard let source else { return }
-            source.cancel()
-            self.source = nil
-            _ = try? client.close()
-        }
+    private func dropConnection() {
+        lock.lock()
+        let bus = self.bus
+        self.bus = nil
+        lock.unlock()
+        bus?.close()
     }
+
+    /// Ends the connection that `send` opened.
+    public func close() { dropConnection() }
 
     /// `completion` runs once: for a notice as soon as it is sent, for a
     /// request when it is answered.
     func send(_ plan: MessagePlan, completion: @escaping (Result<MessageReply, ActionError>) -> Void) {
-        queue.async { [self] in
-            do {
-                try connect()
-                let message = try client.createMessage(plan.messageClass == .request ? .request : .notice,
-                                                       scope: scope(plan.scope), op: plan.operation)
-                if let file = plan.file { message.setFile(file) }
-                for argument in plan.arguments {
-                    let value: TtArg.Value = switch argument.value {
-                    case .none: .unset
-                    case .text(let text): .bytes(Array(text.utf8))
-                    case .bytes(let bytes): .bytes(bytes)
-                    case .integer(let number): .int(number)
-                    }
-                    let mode: TtMode = switch argument.mode {
-                    case .input: .in
-                    case .output: .out
-                    case .both: .inout
-                    }
-                    message.addArg(mode, argument.type, value: value)
-                }
-                if plan.messageClass == .request {
-                    message.addCallback { [weak self] message, _ in self?.answered(message, completion) ?? .proceed }
-                }
-                let status = try message.send()
-                guard status.rawValue < TtStatus.wrnLast.rawValue else { throw status }
-                if plan.messageClass == .notice {
-                    message.destroy()
-                    completion(.success(MessageReply()))
-                }
-            } catch {
-                completion(.failure(.message(Self.explain(error))))
-            }
+        let bus: DesktopBus
+        do { bus = try connection() } catch {
+            return completion(.failure(.message(Self.explain(error))))
         }
-    }
-
-    private func answered(_ message: TtClientMessage,
-                          _ completion: @escaping (Result<MessageReply, ActionError>) -> Void) -> TtCallbackAction {
-        var reply = MessageReply()
-        switch message.state {
-        case .handled:
-            for (index, argument) in message.args.enumerated() where argument.mode != .in {
-                if case .bytes(let bytes?) = argument.value { reply.values[index] = bytes }
+        let arguments = plan.arguments.map { argument in
+            let bytes: [UInt8] = switch argument.value {
+            case .none: []
+            case .text(let text): Array(text.utf8)
+            case .bytes(let bytes): bytes
+            case .integer(let number): Array(String(number).utf8)
             }
-        case .failed, .rejected:
-            let canceled: Int32 = 1147 // TT_DESKTOP_ECANCELED
-            reply.isCanceled = message.status == canceled
-            let status = TtStatus(rawValue: message.status)
-            reply.failure = message.statusString.flatMap { $0.isEmpty ? nil : $0 } ?? status.message
-        default:
-            // TT_STARTED, and our own request when we also handle it.
-            return .proceed
+            let mode: BusArgument.Mode = switch argument.mode {
+            case .input: .input
+            case .output: .output
+            case .both: .both
+            }
+            return BusArgument(type: argument.type, mode: mode, bytes: bytes)
         }
-        message.destroy()
-        completion(.success(reply))
-        return .processed
-    }
-
-    private func scope(_ scope: MessageScope) -> TtScope {
-        switch scope {
-        case .session: .session
-        case .file: .file
-        case .both: .both
-        case .fileInSession: .fileInSession
+        // The handler is another process: the file by its whole path.
+        let file = plan.file.map { $0.hasPrefix("/") ? $0
+            : URL(fileURLWithPath: $0, relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath + "/")).path }
+        guard plan.messageClass == .request else {
+            bus.notify(plan.operation, file: file, arguments)
+            return completion(.success(MessageReply()))
+        }
+        bus.request(plan.operation, file: file, arguments) { answer in
+            var reply = MessageReply()
+            switch answer {
+            case .success(let results):
+                for (index, argument) in results.enumerated() where argument.mode != .input {
+                    reply.values[index] = argument.bytes
+                }
+            case .failure(.canceled):
+                reply.isCanceled = true
+                reply.failure = BusError.canceled.description
+            case .failure(.unavailable(let why)):
+                return completion(.failure(.message(Self.explain(BusError.unavailable(why)))))
+            case .failure(let error):
+                reply.failure = error.description
+            }
+            completion(.success(reply))
         }
     }
 
     private static func explain(_ error: Error) -> String {
-        let reason = (error as? TtStatus).map(\.message) ?? "\(error)"
-        return "The ToolTalk message could not be sent:\n\(reason)"
+        "The desktop message could not be sent:\n\(error)"
     }
 }

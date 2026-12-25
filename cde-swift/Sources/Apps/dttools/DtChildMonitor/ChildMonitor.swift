@@ -8,8 +8,6 @@ import Foundation
 public final class ChildMonitor: @unchecked Sendable {
     private enum Phase { case running, reporting, lingering }
 
-    /// A caller that does not answer is not waited for longer than this.
-    private static let answerTime = 300.0
     /// After a SIGTERM the command has this long to end by itself.
     private static let terminationTime = 5.0
 
@@ -21,7 +19,6 @@ public final class ChildMonitor: @unchecked Sendable {
     private var phase = Phase.running
     private var lingering: Lingering
     private var started = Date()
-    private var link: CallerLink?
     private var signals: [DispatchSourceSignal] = []
     private var errorPipe: FileHandle?
     private var errors: DispatchSourceRead?
@@ -40,14 +37,6 @@ public final class ChildMonitor: @unchecked Sendable {
         catchSignals()
         started = Date()
         if options.command.isEmpty { queue.async { self.ended() } } else { launch() }
-        guard let caller = options.caller else { return }
-        do {
-            link = try CallerLink(caller, queue: queue)
-            link?.onLost = { [weak self] in self?.callerIsGone() }
-        } catch {
-            MessageLog(program: "Dtexec", environment: environment)
-                .log(.standardError, "Could not connect to ToolTalk:\n\(error)\n")
-        }
     }
 
     // MARK: - signals
@@ -79,7 +68,7 @@ public final class ChildMonitor: @unchecked Sendable {
 
     /// Leaves the command to itself.
     private func abandon() {
-        if let link { link.finish(.failed) } else { removeFiles() }
+        removeFiles()
         flushErrors()
         _exit(0)
     }
@@ -128,16 +117,6 @@ public final class ChildMonitor: @unchecked Sendable {
     private func ended() {
         guard phase == .running else { return }
         phase = .reporting
-        guard let link else { return callerIsGone() }
-        link.finish(.done) { [weak self] in self?.linger() }
-        queue.asyncAfter(deadline: .now() + Self.answerTime) { [weak self] in self?.callerIsGone() }
-    }
-
-    /// Nobody else will remove the temporary files.
-    private func callerIsGone() {
-        link?.close()
-        link = nil
-        guard phase == .reporting else { return }
         removeFiles()
         linger()
     }
@@ -152,8 +131,6 @@ public final class ChildMonitor: @unchecked Sendable {
     private func linger() {
         guard phase == .reporting else { return }
         phase = .lingering
-        link?.close()
-        link = nil
         if errors != nil { readErrors() }
         flushErrors()
         switch lingering {

@@ -3,7 +3,6 @@
 
 import DtSvcCore
 import Foundation
-import ToolTalkCore
 
 /// What the user sees of an action. `ActionDialogs` in MotifDtSvc shows
 /// windows. Called where the invoker delivers; each completion runs once,

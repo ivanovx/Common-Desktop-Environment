@@ -9,7 +9,7 @@
 
 import DtSvcCore
 import Foundation
-import ToolTalkSwift
+import CDEBus
 
 let log = MessageLog(program: "dtdbcache")
 
@@ -38,32 +38,28 @@ func fail(_ text: String, _ error: Error) -> Never {
     exit(1)
 }
 
-// Started by ttsession for a request.
-let client = ToolTalkClient()
-do { _ = try client.open() } catch { fail("Could not connect to ToolTalk", error) }
-let descriptor: Int32
-do {
-    descriptor = try client.fileDescriptor()
-    _ = try client.declarePtype("SDTDTSCACHE")
-} catch { fail("Could not declare SDTDTSCACHE ptype", error) }
+// Started by the session bus for a request (D-Bus activation through
+// org.cde.Handler.DtDtsCache.service); ends when idle for a while.
+let queue = DispatchQueue.main
+let bus: DesktopBus
+do { bus = try DesktopBus(queue: queue) } catch { fail("Could not connect to the session bus", error) }
+bus.onLost = { exit(0) }
 
-let idleTime: Int32 = 30_000
-while true {
-    do {
-        while let message = try client.receive() {
-            if message.messageClass == .request, message.state == .sent {
-                if message.op == "DtDtsCache" {
-                    check()
-                    try message.reply()
-                } else {
-                    try message.reject()
-                }
-            }
-            message.destroy()
-        }
-    } catch { break } // the session has ended
-    var entry = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
-    let ready = poll(&entry, 1, idleTime)
-    if ready == 0 || (ready < 0 && errno != EINTR) { break }
+let idleTime = 30.0
+var idle: DispatchWorkItem?
+func rest() {
+    idle?.cancel()
+    let item = DispatchWorkItem { bus.close(); exit(0) }
+    idle = item
+    queue.asyncAfter(deadline: .now() + idleTime, execute: item)
 }
-_ = try? client.close()
+
+do {
+    try bus.handle(["DtDtsCache"]) { request in
+        check()
+        request.reply(request.arguments)
+        rest()
+    }
+} catch { fail("Could not handle DtDtsCache", error) }
+rest()
+dispatchMain()

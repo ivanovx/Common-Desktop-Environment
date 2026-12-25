@@ -26,7 +26,7 @@ pam.openSession()
 `pam_handle_t`.
 
 **От C**: `libpam-swift.so` и заглавията в `include/pam-swift/security`, които
-`cde/make.sh install` слага, за C програми извън CDE. Програмите на CDE вече са на
+`cde-swift/make.sh install` слага, за C програми извън CDE. Програмите на CDE вече са на
 Swift и ползват пакета направо.
 
 ## Конфигурация

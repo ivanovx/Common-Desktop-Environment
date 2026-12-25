@@ -2,7 +2,7 @@
 
 Това ръководство описва изграждане от сорс код и добавяне на CDE като графична сесия в минимална инсталация на Debian. То е съобразено с текущия build на хранилището: `make` компилира CDE компонентите и мигрираните Swift пакети, а `make install` ги инсталира.
 
-> **Състояние на миграцията:** това е хибридна среда. Swift версиите на `dtfile`, `dtpad`, `dtterm`, `dticon`, `dtpanel`, `dtsession`, `dtwm` и `mwm` се включват в интегрирания build. Някои други CDE инструменти и услуги, включително части от login/session инфраструктурата и ToolTalk, все още са на C. Swift `dtsession` също няма пълния набор от legacy функции. Запазете работеща TTY сесия и не премахвайте другия си login manager, докато CDE не е проверена на машината.
+> **Състояние на миграцията:** това е хибридна среда. Swift версиите на `dtfile`, `dtpad`, `dtterm`, `dticon`, `dtpanel`, `dtsession`, `dtwm` и `mwm` се включват в интегрирания build. Някои други CDE инструменти и услуги, включително части от login/session инфраструктурата, все още са на C. Swift `dtsession` също няма пълния набор от legacy функции. Запазете работеща TTY сесия и не премахвайте другия си login manager, докато CDE не е проверена на машината.
 
 Командите по-долу са за Debian 12/13, x86_64 или aarch64. Ако използвате друга версия или архитектура, сверете имената на пакетите и Swift toolchain-а с официалните инструкции.
 
@@ -21,12 +21,12 @@ sudo apt install -y \
   libx11-dev libxt-dev libxmu-dev libxft-dev libxinerama-dev \
   libxpm-dev libxrender-dev libxaw7-dev libxss-dev libtirpc-dev \
   libmotif-dev libjpeg62-turbo-dev libfreetype6-dev libssl-dev \
-  libcrypt-dev libpam0g-dev libice-dev libsm-dev \
+  libcrypt-dev libpam0g-dev libdbus-1-dev libice-dev libsm-dev \
   libcairo2-dev librsvg2-dev libpango1.0-dev \
   xserver-xorg xinit x11-xserver-utils xbitmaps \
   xfonts-base xfonts-100dpi xfonts-75dpi \
   xfonts-100dpi-transcoded xfonts-75dpi-transcoded \
-  fonts-dejavu-core dbus-x11 rpcbind
+  fonts-dejavu-core dbus-daemon
 ```
 
 При Debian 13 инсталирайте и `libstdc++-14-dev`, ако Swift install страницата за избраната версия го посочва:
@@ -37,12 +37,7 @@ sudo apt install libstdc++-14-dev
 
 Проверете актуалните зависимости за конкретния Debian release в [официалната страница за Swift на Debian](https://www.swift.org/install/linux/debian/).
 
-За ползване на legacy ToolTalk RPC услугите включете `rpcbind`:
-
-```sh
-sudo systemctl enable --now rpcbind
-systemctl status rpcbind --no-pager
-```
+Програмите на CDE говорят помежду си по D-Bus session шината (ToolTalk вече го няма). `dtsession` пуска `dbus-daemon`, ако сесията няма шина.
 
 ## 2. Инсталиране на Swift
 
@@ -115,7 +110,7 @@ startx
 
 ```sh
 tail -n 200 ~/.dt/startlog ~/.dt/errorlog
-ps -eo pid,ppid,stat,etime,args | grep -E 'dtsession|dtwm|dtpanel|dtfile|dtterm|ttsession' | grep -v grep
+ps -eo pid,ppid,stat,etime,args | grep -E 'dtsession|dtwm|dtpanel|dtfile|dtterm|dbus-daemon' | grep -v grep
 ```
 
 За да отмените `startx` настройката:

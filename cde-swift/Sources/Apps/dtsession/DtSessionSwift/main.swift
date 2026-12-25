@@ -207,7 +207,7 @@ final class SessionSupervisor {
     private var windowManagerRestartAttempts = 0
     /// The session manager's window: dtwm and dtstyle talk to it.
     private var sessionWindow: SessionWindow?
-    /// ToolTalk: Display_Lock, XSession_Exit, Resources_Reload, Save_Session.
+    /// The session bus: Display_Lock, XSession_Exit, Resources_Reload, Save_Session.
     private var messaging: SessionMessaging?
     /// _DT_WM_READY messages seen so far.
     private let readyCondition = NSCondition()
@@ -296,8 +296,8 @@ final class SessionSupervisor {
         _ = setenv("SESSION_MANAGER", xsmp.networkIDs, 1)
         sessionWindow?.setSessionManager(xsmp.networkIDs)
 
-        // StartMsgServer: ToolTalk before any client (tt_open starts
-        // ttsession for the display when there is none).
+        // StartMsgServer: the session bus before any client (started here
+        // when the session has none).
         let messaging = SessionMessaging { [weak self] request in self?.handleSessionRequest(request) }
         messaging.start()
         self.messaging = messaging
@@ -463,7 +463,7 @@ final class SessionSupervisor {
         }
     }
 
-    /// The ToolTalk requests.
+    /// The requests from the session bus.
     private func handleSessionRequest(_ request: SessionRequest) {
         switch request {
         case .lockDisplay:

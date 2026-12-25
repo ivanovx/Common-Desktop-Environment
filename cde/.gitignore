@@ -1,4 +1,4 @@
-# Everything is built outside this directory, in ../build (see make.sh).
+# Everything is built outside this directory, in ../cde-swift/build (see ../cde-swift/make.sh).
 
 # Backups and editor created backups
 *.bak

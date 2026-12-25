@@ -1,7 +1,7 @@
 #!/bin/sh
 # Dependencies for building and running CDE on Debian and Ubuntu (apt).
 # Usage: sudo ./install_apt.sh
-# Then:  cd cde && ./make.sh && sudo ./make.sh install
+# Then:  cd cde-swift && ./make.sh && sudo ./make.sh install
 
 set -e
 
@@ -18,17 +18,13 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
     git pkg-config \
     libx11-dev libxt-dev libxext-dev libxpm-dev libsm-dev libice-dev \
     libmotif-dev libcairo2-dev librsvg2-dev libpango1.0-dev \
-    libpam0g-dev libc6-dev libc-dev-bin ncurses-bin
+    libpam0g-dev libdbus-1-dev libc6-dev libc-dev-bin ncurses-bin
 
 echo "=== What the session runs ==="
-# ksh scripts, xrdb/xset/xsetroot, sessreg, xauth, rpcbind (ToolTalk), fonts.
+# ksh scripts, xrdb/xset/xsetroot, sessreg, xauth, the D-Bus session bus, fonts.
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
-    ksh x11-xserver-utils x11-session-utils xauth rpcbind \
+    ksh x11-xserver-utils x11-session-utils xauth dbus-daemon \
     xfonts-base xfonts-100dpi xfonts-75dpi
-
-if command -v systemctl >/dev/null 2>&1; then
-    systemctl enable --now rpcbind || true
-fi
 
 if ! command -v swift >/dev/null 2>&1; then
     echo ""
@@ -38,7 +34,7 @@ fi
 echo ""
 echo "=== Dependencies installed ==="
 echo "Build from the repo:"
-echo "  cd cde"
+echo "  cd cde-swift"
 echo "  ./make.sh"
 echo "  sudo ./make.sh install"
 echo ""

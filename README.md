@@ -13,7 +13,7 @@ Swift 5.9 or newer is also needed. On Linux `./swift.sh` installs it with
 swiftly; on FreeBSD `install_freebsd.sh` installs the `swift` package. Then:
 
 ```bash
-cd cde
+cd cde-swift
 ./make.sh                 # build into build/root
 sudo ./make.sh install    # install (prefix /usr/dt; ./make.sh --help for options)
 ```

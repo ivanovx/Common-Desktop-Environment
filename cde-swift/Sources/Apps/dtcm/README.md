@@ -53,7 +53,7 @@ reads other `.ics` files or callog files.
 | Options dialog (Properties) | Not ported. Hour display comes from the `hourDisplay` resource (12 or 24), the first view from `defaultView` |
 | "Repeat on these days" in V4 callogs (any set of weekdays) | Imported as Weekly, unless the set is Mon–Fri, Mon/Wed/Fri or Tue/Thu |
 | Help volumes | About message |
-| Drag and drop of appointments; ToolTalk messages | Not available. `dtcm_insert -a file` reads the appointment text format |
+| Drag and drop of appointments; desktop bus messages | Not available. `dtcm_insert -a file` reads the appointment text format |
 
 ## Tests
 

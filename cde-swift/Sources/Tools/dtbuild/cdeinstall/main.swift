@@ -26,7 +26,7 @@ usage: cdeinstall build|install|uninstall|check|clean [options]
   --wtmp-file=FILE        wtmp file for sessreg
   --wallpapers=all        install every wallpaper, not a selection
   --destdir=DIR           install under DIR (packaging)
-  --build-dir=DIR         where to build (default SOURCE/build)
+  --build-dir=DIR         where to build (default SOURCE/cde-swift/build)
   --source=DIR            the repository (default: found from here)
   --debug                 build the Swift programs without optimization
 
@@ -238,9 +238,7 @@ let binaries: [(String, [String])] = [
     ("dtterm", ["dtterm"]),
     ("dtcm_insert", ["dtcm_insert"]), ("dtcm_delete", ["dtcm_delete"]),
     ("dtcm_lookup", ["dtcm_lookup"]),
-] + ["ttsession-swift", "rpc.ttdbserver-swift", "tt_type_comp-swift", "ttauth-swift", "tttrace-swift",
-     "tttar-swift", "ttdbck-swift", "ttcp-swift", "ttmv-swift", "ttrm-swift", "ttrmdir-swift"]
-    .map { ($0, [$0]) }
+]
   + ["dtaction", "dtexec", "dtdbcache", "dtdspmsg", "dtsearchpath", "dtappgather", "dttypes"]
     .map { ($0, [$0]) }
   + desktopPrograms.map { ($0, [$0]) }
@@ -358,14 +356,15 @@ let appManager: [(String, [String])] = [
     ("Information", ["OpenDtIntro"]),
 ]
 
-/// ToolTalk types compiled into types.xdr, in this order.
-let ptypes = ["dtfile", "dticon", "dtpad", "dtcm", "dtdbcache", "dtterm"]
+/// Desktop operations a program does when D-Bus starts it for a request:
+/// (operation, program).
+let busActivated = [("DtDtsCache", "dtdbcache")]
 
 /// The .in templates that configure filled in; made into build/contrib for packagers.
 let contribTemplates = [
     "contrib/desktopentry/cde.desktop", "contrib/rc/systemd/dtlogin.service",
     "contrib/rc/linux/dtlogin", "contrib/rc/freebsd/dtlogin", "contrib/rc/netbsd/dtlogin",
-    "contrib/rc/openbsd/dtlogin", "contrib/xinetd/ttdbserver", "contrib/desktop2dt/desktop2dt",
+    "contrib/rc/openbsd/dtlogin", "contrib/desktop2dt/desktop2dt",
 ]
 
 // MARK: Building
@@ -383,7 +382,7 @@ final class Builder {
     init(_ o: Options) {
         self.o = o
         source = findSource()
-        build = absolute(o.buildDir ?? source + "/build")
+        build = absolute(o.buildDir ?? source + "/cde-swift/build")
         stage = Stage(root: build + "/root")
         gen = build + "/gen"
         defines = TemplateDefines(layout: o.layout, platform: platform, tools: HostTools.detect(),
@@ -425,12 +424,13 @@ final class Builder {
             for name in names { try stage.copy(built, to: l.bin + "/" + name, mode: 0o755) }
         }
         try stage.copy(swiftOut + "/libpam-swift.so", to: l.lib + "/libpam-swift.so", mode: 0o755)
-        try stage.copy(swiftOut + "/libtt-swift.so", to: l.lib + "/libtt-swift.so", mode: 0o755)
         for h in ["pam_appl.h", "pam_modules.h"] {
             try stage.copy(src(swiftPackage + "/Sources/Platform/CDEAuth/Include/security/" + h), to: l.include + "/pam-swift/security/" + h)
         }
-        for h in ["tt_c.h", "tttk.h"] {
-            try stage.copy(src(swiftPackage + "/Sources/Platform/CDEMessaging/Include/Tt/" + h), to: l.include + "/Tt/" + h)
+        // D-Bus activation: dbus-daemon reads $XDG_DATA_DIRS/dbus-1/services.
+        for (operation, program) in busActivated {
+            try stage.write("[D-BUS Service]\nName=org.cde.Handler.\(operation)\nExec=\(l.bin)/\(program)\n",
+                            to: l.share + "/dbus-1/services/org.cde.Handler.\(operation).service")
         }
         try stage.copy(src(swiftPackage + "/Sources/Apps/dtsession/dtsession-swift.resources"),
                        to: l.config + "/dtsession-swift.resources")
@@ -565,23 +565,6 @@ final class Builder {
         }
     }
 
-    /// types.xdr, by the ToolTalk type compiler with dtcpp as its cpp.
-    func stageToolTalkTypes() throws {
-        let dir = gen + "/tttypes"
-        try? fm.removeItem(atPath: dir)
-        try makeDirectory(dir)
-        let compiler = swiftOut + "/tt_type_comp-swift"
-        let cpp = (CommandLine.arguments[0] as NSString).deletingLastPathComponent + "/dtcpp"
-        var env = ["TTPATH": "."]
-        if fm.isExecutableFile(atPath: cpp) { env["TT_CPP"] = cpp }
-        for name in ptypes {
-            try fm.copyItem(atPath: src("cde/programs/tttypes/\(name).ptype"), toPath: dir + "/\(name).ptype")
-            try mustRun([compiler, "-sd", "user", "-m", name + ".ptype"], cwd: dir, env: env)
-            try? fm.removeItem(atPath: dir + "/.tt_lock")
-        }
-        try stage.copy(dir + "/types.xdr", to: l.data + "/appconfig/tttypes/types.xdr")
-    }
-
     // MARK: Languages
 
     func merge(_ template: String, messages: String) throws -> String {
@@ -714,8 +697,6 @@ final class Builder {
         try stageScripts()
         say("  STAGE    icons, palettes, wallpapers, fonts")
         try stageData()
-        say("  STAGE    ToolTalk types")
-        try stageToolTalkTypes()
         for lang in locales {
             say("  STAGE    \(lang)")
             try stageLocale(lang)

@@ -152,14 +152,10 @@ final class DtToolsTests: XCTestCase {
     // MARK: dtexec
 
     func testMonitorOptions() {
-        let options = MonitorOptions(["-open", "3", "-ttprocid", "1.X_y 01_7_2", "-tmp", "/a", "-tmp", "/b", "ls", "-open"])
+        let options = MonitorOptions(["-open", "3", "-tmp", "/a", "-tmp", "/b", "ls", "-open"])
         XCTAssertEqual(options?.lingering, .ifShorter(3))
-        XCTAssertEqual(options?.caller?.procid, "1.X_y 01")
-        XCTAssertEqual(options?.caller?.invocation, 7)
-        XCTAssertEqual(options?.caller?.child, 2)
         XCTAssertEqual(options?.temporaryFiles, ["/a", "/b"])
         XCTAssertEqual(options?.command, ["ls", "-open"])
-        XCTAssertNil(MonitorOptions(["-ttprocid", "x_0_2", "ls"])?.caller)
         XCTAssertNil(MonitorOptions(["-h"]))
         XCTAssertNil(MonitorOptions(["-open"]))
     }

@@ -44,10 +44,11 @@ This package currently implements the session process-supervision slice:
 - provides `--dry-run` to inspect startup resolution without launching the WM or panel.
 
 It answers dtwm and dtstyle on its session window (exit, save as home,
-screen saver and lock timeouts, which settings to save) and the ToolTalk
-session requests (`XSession_Exit`, `Save_Session`, `Resources_Reload`,
-`Display_Lock`) through the Swift ToolTalk client in `cde-swift/Sources/Platform/CDEMessaging`; it
-starts `ttsession` for the display when none runs, as C did. Non-XSMP
+screen saver and lock timeouts, which settings to save) and the session
+requests (`XSession_Exit`, `Save_Session`, `Resources_Reload`,
+`Display_Lock`, and `org.freedesktop.ScreenSaver.Lock`) on the D-Bus session
+bus through `CDEBus` in `cde-swift/Sources/Platform/CDEMessaging`; it starts
+`dbus-daemon` for the session when there is no bus. Non-XSMP
 clients are saved from their `WM_COMMAND`.
 
 It is **not yet a complete dtsession replacement**. Remote and multi-screen
