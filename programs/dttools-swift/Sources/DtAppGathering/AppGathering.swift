@@ -8,8 +8,6 @@
 
 #if canImport(Glibc)
 import Glibc
-#else
-import Darwin
 #endif
 
 public struct GatheringError: Error, CustomStringConvertible {

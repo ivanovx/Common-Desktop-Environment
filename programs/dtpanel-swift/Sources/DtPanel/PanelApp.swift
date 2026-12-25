@@ -8,8 +8,6 @@ import MotifGraphics
 import MotifX11
 #if canImport(Glibc)
 import Glibc
-#elseif canImport(Darwin)
-import Darwin
 #endif
 
 private var panelXErrorApplication = "dtpanel"

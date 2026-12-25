@@ -1,6 +1,12 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+// FreeBSD has no SwiftPM provider: pkg install libX11 libXt open-motif libSM libICE cairo libXpm libXext
+
 // muster
 // Version: 0.0.139
 // Authors: Ivan Ivanov and Starken team

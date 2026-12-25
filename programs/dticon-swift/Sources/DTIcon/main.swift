@@ -1,11 +1,7 @@
 import Foundation
 import CX11
 import CCairo
-#if os(Linux)
 import Glibc
-#else
-import Darwin
-#endif
 
 private enum Tool: String, CaseIterable { case pencil="Pencil", line="Line", rectangle="Rectangle", ellipse="Ellipse", fill="Flood fill", erase="Eraser", picker="Pick color", select="Select", paste="Paste", hotspot="Hot spot", polyline="Polyline", polygon="Polygon" }
 private enum PromptAction { case open, save, resize, color }

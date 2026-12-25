@@ -5,8 +5,6 @@ import DtwmCore
 import Foundation
 #if canImport(Glibc)
 import Glibc
-#elseif canImport(Darwin)
-import Darwin
 #endif
 
 // Keyboard focus policy, activation and pointer-focus timing.

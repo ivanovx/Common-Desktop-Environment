@@ -6,8 +6,6 @@ import Dispatch
 import Foundation
 #if canImport(Glibc)
 import Glibc
-#elseif canImport(Darwin)
-import Darwin
 #endif
 
 private func displayScreenCount(_ name: String?) -> Int32? {

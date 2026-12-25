@@ -4,8 +4,6 @@
 
 #if canImport(Glibc)
 import Glibc
-#else
-import Darwin
 #endif
 import Foundation
 

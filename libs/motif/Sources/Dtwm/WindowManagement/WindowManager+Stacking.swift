@@ -5,8 +5,6 @@ import DtwmCore
 import Foundation
 #if canImport(Glibc)
 import Glibc
-#elseif canImport(Darwin)
-import Darwin
 #endif
 
 // Window stacking order and transient families.

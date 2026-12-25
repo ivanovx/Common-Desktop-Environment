@@ -5,8 +5,6 @@ import DtwmCore
 import Foundation
 #if canImport(Glibc)
 import Glibc
-#elseif canImport(Darwin)
-import Darwin
 #endif
 
 // _MOTIF_WM_*_COMMAND client command protocol.

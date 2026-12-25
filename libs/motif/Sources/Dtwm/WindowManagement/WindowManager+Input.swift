@@ -5,8 +5,6 @@ import DtwmCore
 import Foundation
 #if canImport(Glibc)
 import Glibc
-#elseif canImport(Darwin)
-import Darwin
 #endif
 
 // Pointer and keyboard input, bindings and interactive move/resize.

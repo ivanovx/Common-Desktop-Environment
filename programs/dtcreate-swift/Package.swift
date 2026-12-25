@@ -1,6 +1,11 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 // Create Action. DtCreateCore knows no X11: the action and its datatypes,
 // the definition file in ~/.dt/types and the icons in ~/.dt/icons.
 let package = Package(

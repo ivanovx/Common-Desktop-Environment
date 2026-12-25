@@ -10,7 +10,7 @@ final class SVGRendererTests: XCTestCase {
         <rect x="0" y="0" width="8" height="4" fill="#ff0000"/></svg>
         """.write(toFile: path, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(atPath: path) }
-        guard dlopen("librsvg-2.so.2", RTLD_NOW) != nil || dlopen("librsvg-2.dylib", RTLD_NOW) != nil else {
+        guard dlopen("librsvg-2.so.2", RTLD_NOW) != nil else {
             throw XCTSkip("librsvg is not installed")
         }
         var pixels = [UInt32](repeating: 0, count: 64)

@@ -4,8 +4,6 @@ import CNLTypes
 import DtMessageText
 #if canImport(Glibc)
 import Glibc
-#else
-import Darwin
 #endif
 
 func isOpen(_ catalog: nl_catd?) -> Bool { catalog != nil && Int(bitPattern: catalog) != -1 }

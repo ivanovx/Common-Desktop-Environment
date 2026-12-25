@@ -67,8 +67,6 @@ public final class Preprocessor {
         names += ["__FreeBSD__", "__unix__"]
         #elseif os(OpenBSD)
         names += ["__OpenBSD__", "__unix__"]
-        #elseif os(macOS)
-        names += ["__APPLE__", "__unix__"]
         #else
         names.append("__unix__")
         #endif
@@ -82,9 +80,7 @@ public final class Preprocessor {
         names.append("__ARM__")
         #endif
         names.append(MemoryLayout<Int>.size == 8 ? "__LP64__" : "__ILP32__")
-        #if !os(macOS)
         names.append("__ELF__")
-        #endif
         return names
     }
 

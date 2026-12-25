@@ -1,7 +1,11 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#if defined(__FreeBSD__)
+#include <libutil.h>
+#else
 #include <pty.h>
+#endif
 #include <termios.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>

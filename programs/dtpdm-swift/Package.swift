@@ -1,6 +1,11 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 // Print setup. DtPdmCore knows no X11: the options of a printer and the
 // lpoptions and lp commands that keep or use them.
 let package = Package(

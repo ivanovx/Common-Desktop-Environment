@@ -1,8 +1,6 @@
 import Foundation
 #if canImport(Glibc)
 import Glibc
-#else
-import Darwin
 #endif
 
 /// The client database `dtsession.db` (C SmDB.c): an Xrm file with the

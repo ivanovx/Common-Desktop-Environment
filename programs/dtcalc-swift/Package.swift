@@ -1,6 +1,11 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 // The calculator. DtCalcCore knows no X11: numbers of high precision, the
 // keys and what they do, the user's constants and functions.
 let package = Package(

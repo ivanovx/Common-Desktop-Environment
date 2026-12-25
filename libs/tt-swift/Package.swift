@@ -1,9 +1,13 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 let package = Package(
     name: "tooltalk-swift",
-    platforms: [.macOS(.v13)],
     products: [
         // The client library for Swift programs.
         .library(name: "ToolTalkSwift", targets: ["ToolTalkSwift"]),

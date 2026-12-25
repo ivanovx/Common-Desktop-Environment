@@ -17,14 +17,8 @@ private struct RSVG {
     let errorFree: Free?
 
     static let shared: RSVG? = {
-        #if os(macOS)
-        let names = (["librsvg-2.dylib", "/opt/homebrew/lib/librsvg-2.dylib"],
-                     ["libgobject-2.0.dylib", "/opt/homebrew/lib/libgobject-2.0.dylib"],
-                     ["libglib-2.0.dylib", "/opt/homebrew/lib/libglib-2.0.dylib"])
-        #else
         let names = (["librsvg-2.so.2", "librsvg-2.so"], ["libgobject-2.0.so.0", "libgobject-2.0.so"],
                      ["libglib-2.0.so.0", "libglib-2.0.so"])
-        #endif
         func open(_ candidates: [String]) -> UnsafeMutableRawPointer? {
             candidates.lazy.compactMap { dlopen($0, RTLD_NOW | RTLD_LOCAL) }.first
         }

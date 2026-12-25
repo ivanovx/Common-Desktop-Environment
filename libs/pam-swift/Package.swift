@@ -1,6 +1,12 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+// PAM headers: apt libpam0g-dev, dnf pam-devel; FreeBSD has OpenPAM in the base system.
+
 let package = Package(
     name: "pam-swift",
     products: [

@@ -5,8 +5,6 @@ import Foundation
 import Glibc
 #elseif canImport(Musl)
 import Musl
-#else
-import Darwin
 #endif
 
 public struct SocketError: Error, CustomStringConvertible, Sendable {

@@ -1,6 +1,11 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 // Print Manager. DtPrintCore knows no X11: the queues and jobs that lpstat
 // and lpq report, the settings and the actions of the printers.
 let package = Package(

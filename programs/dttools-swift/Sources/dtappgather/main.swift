@@ -3,8 +3,6 @@
 import DtAppGathering
 #if canImport(Glibc)
 import Glibc
-#else
-import Darwin
 #endif
 
 // A file opened later must not become the standard error.

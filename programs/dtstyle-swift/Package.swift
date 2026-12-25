@@ -1,6 +1,11 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 // The Style Manager. DtStyleCore knows no X11: palettes, fonts and what the
 // settings look like in resources and in the properties of the session manager.
 let package = Package(

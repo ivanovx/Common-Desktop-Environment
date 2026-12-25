@@ -1,12 +1,16 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 // The parts of DtSvc that the Swift programs need. No X11 here: the windows
 // (prompts, errors) and the workspace client live in MotifDtSvc, in
 // libs/motif, so that dtwm itself can use this package.
 let package = Package(
     name: "dtsvc-swift",
-    platforms: [.macOS(.v13)],
     products: [
         // .dt files, actions, data types, paths, environment, log. Foundation only.
         .library(name: "DtSvcCore", targets: ["DtSvcCore"]),

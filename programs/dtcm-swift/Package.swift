@@ -1,6 +1,11 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 // Calendar. DtCmCore knows no X11: entries, repeat rules, the iCalendar
 // file in ~/.dt/calendars that replaces rpc.cmsd, and the import of the
 // old callog files. dtcm_insert, dtcm_delete and dtcm_lookup use only it.

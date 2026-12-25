@@ -415,12 +415,18 @@ final class Builder {
     func src(_ relative: String) -> String { source + "/" + relative }
     func swiftOut(_ scratch: String) -> String { build + "/swift/\(scratch)/\(o.configuration)" }
 
-    /// -static-stdlib on Linux, then CDE_SWIFT_FLAGS (for headers and
-    /// libraries in other places).
+    /// -static-stdlib on Linux; on the BSDs the packages' headers and
+    /// libraries in /usr/local (Motif has no pkg-config file); then
+    /// CDE_SWIFT_FLAGS (for headers and libraries in other places).
     var swiftFlags: [String] {
         let extra = ProcessInfo.processInfo.environment["CDE_SWIFT_FLAGS"] ?? ""
-        return (platform == .linux ? ["-Xswiftc", "-static-stdlib"] : [])
-            + extra.split(separator: " ").map(String.init)
+        var flags: [String] = []
+        if platform == .linux { flags += ["-Xswiftc", "-static-stdlib"] }
+        if platform.isBSD {
+            flags += ["-Xcc", "-I/usr/local/include", "-Xlinker", "-L/usr/local/lib",
+                      "-Xlinker", "-rpath", "-Xlinker", "/usr/local/lib"]
+        }
+        return flags + extra.split(separator: " ").map(String.init)
     }
 
     // MARK: Swift

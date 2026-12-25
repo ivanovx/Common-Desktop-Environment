@@ -2,8 +2,6 @@ import Dispatch
 import Foundation
 #if canImport(Glibc)
 import Glibc
-#else
-import Darwin
 #endif
 
 struct SessionOptions {

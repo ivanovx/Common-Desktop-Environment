@@ -1,6 +1,11 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
+#if os(macOS)
+#error("CDE builds on Linux and FreeBSD only, not on macOS")
+#endif
+
 // The small programs on top of dtsvc-swift. They have the names and the
 // options of the C programs that they replace.
 let package = Package(
@@ -24,7 +29,7 @@ let package = Package(
         // Runs as root: the C library only, no Foundation.
         .target(name: "DtAppGathering"),
         .target(name: "DtMessageText"),
-        .systemLibrary(name: "CNLTypes"),
+        .systemLibrary(name: "CNLTypes", providers: [.apt(["libc6-dev"]), .yum(["glibc-devel"])]),
         .executableTarget(name: "dtaction", dependencies: [
             .product(name: "DtSvc", package: "dtsvc-swift"),
             .product(name: "DtSvcCore", package: "dtsvc-swift"),
