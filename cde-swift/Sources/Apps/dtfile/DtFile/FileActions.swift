@@ -430,12 +430,7 @@ final class FolderWatcher {
         for path in directories where watches[path] == nil {
             let folder = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
             guard folder >= 0 else { continue }
-            var change = kevent()
-            change.ident = UInt(folder)
-            change.filter = Int16(EVFILT_VNODE)
-            change.flags = UInt16(EV_ADD | EV_ENABLE | EV_CLEAR)
-            change.fflags = UInt32(NOTE_WRITE | NOTE_EXTEND | NOTE_ATTRIB | NOTE_DELETE | NOTE_RENAME | NOTE_LINK)
-            if kevent(descriptor, &change, 1, nil, 0, nil) == 0 {
+            if cde_kqueue_watch_folder(descriptor, folder) == 0 {
                 watches[path] = folder
             } else {
                 close(folder)
@@ -449,9 +444,7 @@ final class FolderWatcher {
         var buffer = [UInt8](repeating: 0, count: 16_384)
         while read(descriptor, &buffer, buffer.count) > 0 {}
         #else
-        var events = [kevent](repeating: kevent(), count: 32)
-        var now = timespec(tv_sec: 0, tv_nsec: 0)
-        while kevent(descriptor, nil, 0, &events, Int32(events.count), &now) > 0 {}
+        cde_kqueue_drain(descriptor)
         #endif
         guard timer == nil else { return }
         timer = context.after(0.12) { [weak self] in
