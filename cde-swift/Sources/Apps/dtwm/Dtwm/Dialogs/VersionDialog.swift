@@ -1,4 +1,5 @@
 import CCairo
+import CDEVersion
 import CX11
 import MotifControls
 import MotifGraphics
@@ -51,8 +52,10 @@ final class VersionDialog {
                           .init(red: 0.91, green: 0.93, blue: 0.95))
         Controls.label(context, "dtwm", x: 66, y: 66, size: 15, bold: true,
                        color: .init(red: 0.20, green: 0.31, blue: 0.42), style: style)
-        Controls.label(context, "Motif Window Manager 2.3.4 Release", x: 66, y: 84, size: 11,
+        Controls.label(context, CDEVersion.title, x: 66, y: 84, size: 11,
                        color: .init(red: 0.18, green: 0.19, blue: 0.20), style: style)
+        Controls.label(context, CDEVersion.author, x: 66, y: 101, size: 10,
+                       color: .init(red: 0.35, green: 0.36, blue: 0.38), style: style)
         Controls.pushButton(context, closeButton, label: "Close", style: style)
     }
 

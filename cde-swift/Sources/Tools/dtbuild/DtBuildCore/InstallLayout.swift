@@ -1,3 +1,4 @@
+import CDEVersion
 import Foundation
 
 /// The system the desktop is built for; it picks the defines of the
@@ -174,8 +175,9 @@ public struct TemplateDefines {
         let l = layout
         return ["CDE_CONFIGURATION_TOP": l.configTop, "CDE_DATA_TOP": l.data,
                 "CDE_LOGFILES_TOP": l.logTop, "CDE_INSTALLATION_TOP": l.prefix, "bindir": l.bin,
-                "CDE_VERSION_MAJOR": "2", "CDE_VERSION_MINOR": "5", "CDE_VERSION_MICRO": "3",
-                "CDE_VERSION_DEV": ""]
+                "CDE_VERSION_MAJOR": "\(CDEVersion.major)", "CDE_VERSION_MINOR": "\(CDEVersion.minor)",
+                "CDE_VERSION_MICRO": "\(CDEVersion.micro)", "CDE_VERSION_DEV": "",
+                "CDE_VERSION": CDEVersion.string, "CDE_AUTHOR": CDEVersion.author]
     }
 
     /// Replaces @NAME@ as config.status did; unknown names stay.

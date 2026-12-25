@@ -15,6 +15,7 @@ extension WindowManager {
         if event.type == XEventKind.expose, router.route(&event) { return }
         // The open Launch menu holds the pointer and keyboard grab.
         if launchMenu != nil, handleLaunchMenuEvent(&event) { return }
+        if appletMenu != nil, handleAppletMenuEvent(&event) { return }
         // Extension events (SHAPE, SYNC) have codes past the core range.
         if event.type >= 64, processExtensionEvent(&event) { return }
         // WmMain.c invalidates WmGetWindowAttributes' cache once per event.

@@ -21,9 +21,10 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
     libpam0g-dev libdbus-1-dev libc6-dev libc-dev-bin ncurses-bin
 
 echo "=== What the session runs ==="
-# ksh scripts, xrdb/xset/xsetroot, sessreg, xauth, the D-Bus session bus, fonts.
+# ksh scripts, xrdb/xset/xsetroot, sessreg, xauth, the D-Bus session bus,
+# setxkbmap (keyboard languages of the panel), fonts.
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
-    ksh x11-xserver-utils x11-session-utils xauth dbus-daemon \
+    ksh x11-xserver-utils x11-session-utils x11-xkb-utils xauth dbus-daemon \
     xfonts-base xfonts-100dpi xfonts-75dpi
 
 if ! command -v swift >/dev/null 2>&1; then

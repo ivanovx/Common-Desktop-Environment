@@ -1,5 +1,7 @@
 # Архитектура и структура на CDE на Swift
 
+Версия 0.0.185, автор Ivan Ivanov <me@ivanov.pro>. Версията и авторът се задават на едно място: `Sources/Core/CDEVersion/CDEVersion.swift`.
+
 За да държиш пренаписването на **CDE на Swift** чисто, компилируемо и без циклични зависимости, най-добрата структура е **слоест monorepo с Swift Package Manager (SPM)**, където C/системните биндинги са напълно изолирани от `CDECore` и `dt/*` приложенията.
 
 Основното правило: **зависимостите вървят само надолу** (`dt/*` → `UI/Core` → `Platform wrappers` → `C system shims`). Никоя библиотека в `libs/` не трябва да знае за `dtpanel`, `dtfile` или `dtsession`.

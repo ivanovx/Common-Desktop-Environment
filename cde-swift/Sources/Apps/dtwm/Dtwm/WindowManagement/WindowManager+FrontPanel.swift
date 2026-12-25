@@ -45,6 +45,7 @@ extension WindowManager {
             }
         }
         loadApplicationCatalog()
+        setupAppletTray(for: panel)
         panel.show(
             workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
             current: workspaces.current
@@ -55,6 +56,12 @@ extension WindowManager {
     func handleFrontPanelButtonPress(_ event: XButtonEvent) -> Bool {
         guard let frontPanel, frontPanel.containsWindow(event.window) else { return false }
         guard let control = frontPanel.control(at: Int(event.x), y: Int(event.y), in: event.window) else {
+            // The right button on the empty panel: which applets it shows.
+            if event.button == 3, event.window == frontPanel.window { openPanelMenu(event) }
+            return true
+        }
+        if case .applet(let id) = control {
+            handleAppletButton(id, event)
             return true
         }
         switch control {
@@ -72,7 +79,7 @@ extension WindowManager {
             } else {
                 activate(managed, timestamp: event.time)
             }
-        case .clock:
+        case .applet:
             break
         case .launch(let command):
             launch(command)

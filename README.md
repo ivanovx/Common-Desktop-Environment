@@ -1,3 +1,7 @@
+# Common Desktop Environment
+
+Version 0.0.185, by Ivan Ivanov <me@ivanov.pro>.
+
 CDE builds on Linux and FreeBSD; macOS is not supported. Install the
 dependencies and libraries with the script for your system:
 

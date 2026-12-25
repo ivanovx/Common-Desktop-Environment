@@ -2,6 +2,7 @@
 import PackageDescription
 
 // CDE in Swift: one package, layered as described in README.md.
+// Version 0.0.185 (Sources/Core/CDEVersion), by Ivan Ivanov <me@ivanov.pro>.
 // Dependencies point downwards only: Apps -> Core / AssetsKit -> Platform -> CShim.
 //
 // CDE is built on Linux (apt, dnf/yum) and FreeBSD (pkg); macOS is not supported.
@@ -56,10 +57,12 @@ let package = Package(
     ],
     targets: [
         // programs/dtbuild-swift
-        .target(name: "DtBuildCore", path: "Sources/Tools/dtbuild/DtBuildCore"),
+        // The version and author of the desktop.
+        .target(name: "CDEVersion", path: "Sources/Core/CDEVersion"),
+        .target(name: "DtBuildCore", dependencies: ["CDEVersion"], path: "Sources/Tools/dtbuild/DtBuildCore"),
         .executableTarget(name: "dtmerge", dependencies: ["DtBuildCore"], path: "Sources/Tools/dtbuild/dtmerge"),
         .executableTarget(name: "dtcpp", dependencies: ["DtBuildCore"], path: "Sources/Tools/dtbuild/dtcpp"),
-        .executableTarget(name: "cdeinstall", dependencies: ["DtBuildCore"], path: "Sources/Tools/dtbuild/cdeinstall"),
+        .executableTarget(name: "cdeinstall", dependencies: ["DtBuildCore", "CDEVersion"], path: "Sources/Tools/dtbuild/cdeinstall"),
         .testTarget(name: "DtBuildCoreTests", dependencies: ["DtBuildCore"], path: "Tests/DtBuildCoreTests"),
         // programs/dtcalc-swift
         .target(name: "DtCalcCore", path: "Sources/Apps/dtcalc/DtCalcCore"),
@@ -122,7 +125,7 @@ let package = Package(
         .systemLibrary(name: "DtsessionX11", path: "Sources/CShim/DtsessionX11", pkgConfig: "x11", providers: [.apt(["libx11-dev"]), .yum(["libX11-devel"])]),
         .systemLibrary(name: "DtsessionSM", path: "Sources/CShim/DtsessionSM", pkgConfig: "sm", providers: [.apt(["libsm-dev"]), .yum(["libSM-devel"])]),
         .systemLibrary(name: "DtsessionICE", path: "Sources/CShim/DtsessionICE", pkgConfig: "ice", providers: [.apt(["libice-dev"]), .yum(["libICE-devel"])]),
-        .executableTarget(name: "DtSessionSwift", dependencies: ["DtsessionX11", "DtsessionSM", "DtsessionICE", "CDEBus", "DtSvcCore"], path: "Sources/Apps/dtsession/DtSessionSwift"),
+        .executableTarget(name: "DtSessionSwift", dependencies: ["DtsessionX11", "DtsessionSM", "DtsessionICE", "CDEBus", "DtSvcCore", "CDEVersion"], path: "Sources/Apps/dtsession/DtSessionSwift"),
         .testTarget(name: "DtSessionSwiftTests", dependencies: ["DtSessionSwift", "DtsessionSM", "DtsessionICE"], path: "Tests/DtSessionSwiftTests"),
         // programs/dtstyle-swift
         .target(name: "DtStyleCore", dependencies: ["DtSvcCore"], path: "Sources/Apps/dtstyle/DtStyleCore"),
@@ -169,7 +172,7 @@ let package = Package(
         .target(name: "MotifControls", dependencies: ["MotifX11", "MotifGraphics", "MotifTheme", "CX11", "CCairo"], path: "Sources/Platform/CDEMotifBridge/MotifControls", swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "MotifDesktop", dependencies: ["MotifControls", "CCairo", "DtPanelCore"], path: "Sources/Platform/CDEMotifBridge/MotifDesktop"),
         .target(name: "MotifDtSvc", dependencies: ["MotifControls", "DtwmCore", "MotifGraphics", "MotifX11", "CX11", "CCairo", "DtSvc", "DtSvcCore"], path: "Sources/Platform/CDEMotifBridge/MotifDtSvc"),
-        .executableTarget(name: "Dtwm", dependencies: ["DtwmCore", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "CX11", "CXext", "CXT", "CXm", "CSM", "CICE", "CCairo", "CXpm", "DtPanelCore"], path: "Sources/Apps/dtwm/Dtwm"),
+        .executableTarget(name: "Dtwm", dependencies: ["DtwmCore", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "CX11", "CXext", "CXT", "CXm", "CSM", "CICE", "CCairo", "CXpm", "DtPanelCore", "CDEVersion"], path: "Sources/Apps/dtwm/Dtwm"),
         .testTarget(name: "MotifControlsTests", dependencies: ["MotifControls", "MotifGraphics", "MotifX11", "MotifTheme"], path: "Tests/MotifControlsTests"),
         .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CX11"], path: "Tests/DtwmCoreTests", exclude: ["Fixtures"]),
         .target(name: "WMToolSupport", dependencies: ["CX11"], path: "Sources/Tools/WMToolSupport"),

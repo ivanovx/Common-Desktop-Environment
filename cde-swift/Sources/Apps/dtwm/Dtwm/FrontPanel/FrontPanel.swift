@@ -13,7 +13,7 @@ final class FrontPanel {
     enum Control {
         case rootMenu
         case version
-        case clock
+        case applet(String)
         case workspace(Int)
         case window(Window)
         case launch(String)
@@ -58,16 +58,12 @@ final class FrontPanel {
     private let root: Window
     private let visual: UnsafeMutablePointer<Visual>
     private let screen: Int32
-    private let clockFormatter: DateFormatter
-    private let dateFormatter: DateFormatter
+    /// The applets at the right end: keyboard, network, sound, clock, ...
+    var tray: AppletTray?
     private var workspaceNames: [String] = []
     private var currentWorkspace = 0
     private var windowTasks: [WindowTask] = []
     private var buttons: [Button] = []
-    private var clockText = ""
-    private var dateText = ""
-    /// Width of the clock container, sized to the wider of its two lines.
-    private var clockWidth = 84
     private static let launchLabel = "Launch"
     private lazy var launchWidth: Int = measure {
         PanelControls.launchButtonWidth($0, label: Self.launchLabel)
@@ -115,14 +111,6 @@ final class FrontPanel {
         self.root = root
         self.visual = visual
         self.screen = screen
-        let clockFormatter = DateFormatter()
-        clockFormatter.locale = Locale(identifier: "en_US_POSIX")
-        clockFormatter.dateFormat = "HH:mm"
-        self.clockFormatter = clockFormatter
-        let dateFormatter = DateFormatter()
-        dateFormatter.locale = Locale.current
-        dateFormatter.setLocalizedDateFormatFromTemplate("EEE d MMM y")
-        self.dateFormatter = dateFormatter
         let loader = FpLoader()
         controller = FrontPanelController(loader: loader)
         iconLocator = IconLocator(directories: loader.iconDirectories())
@@ -162,7 +150,6 @@ final class FrontPanel {
         guard window != 0 else { return }
         workspaceNames = workspaces
         currentWorkspace = current
-        updateClock()
         XMapRaised(display, window)
         isVisible = true
         render()
@@ -193,10 +180,15 @@ final class FrontPanel {
         render()
     }
 
+    /// The clock's timer.
     func tick() {
-        let old = (clockText, dateText)
-        updateClock()
-        if old != (clockText, dateText) { render() }
+        if tray?.clock.refresh() == true { render() }
+    }
+
+    /// Where applet `id` is on the screen, for its menu.
+    func appletFrame(_ id: String) -> (x: Int, top: Int)? {
+        guard let button = buttons.first(where: { $0.identity == "applet:" + id }) else { return nil }
+        return (button.x, Int(XDisplayHeight(display, screen)) - height)
     }
 
     func control(at x: Int, y: Int) -> Control? {
@@ -407,7 +399,12 @@ final class FrontPanel {
             Button(x: 0, width: launchWidth, title: Self.launchLabel, control: .rootMenu, active: launchPressed,
                    iconPath: nil, subpanel: nil, controlSpec: nil, identity: "launch", y: 0, height: height),
         ]
-        let clockX = availableWidth - clockWidth - 8
+        // The applets, right-aligned; measured once per layout.
+        let applets = tray?.shown ?? []
+        let appletWidths = measure { context in applets.map { $0.width(context) } } ?? applets.map { _ in 34 }
+        let appletGap = 3
+        let trayWidth = appletWidths.reduce(0, +) + appletGap * max(0, applets.count - 1)
+        let trayX = availableWidth - trayWidth - 8
         var x = launchWidth + 8
         let launcherEnd = min(560, availableWidth * 2 / 5)
         for box in controller.configuration?.boxes ?? [] where !box.spec.delete {
@@ -435,7 +432,7 @@ final class FrontPanel {
         let workspaceGap = 2
         let workspaceWidth = min(88, max(48, (workspaceNames.map(\.count).max() ?? 0) * 7 + 14))
         let workspaceTotal = workspaceColumns * (workspaceWidth + workspaceGap)
-        let workspaceStart = clockX - workspaceTotal - 4
+        let workspaceStart = trayX - workspaceTotal - (applets.isEmpty ? 0 : 6)
         let taskStart = min(x + 4, workspaceStart)
         let taskAreaWidth = max(0, workspaceStart - taskStart - 4)
         // Keep every managed top-level window reachable from the panel. The
@@ -463,12 +460,14 @@ final class FrontPanel {
                 identity: "workspace:\(index)", y: 2 + index / workspaceColumns * 21, height: 20
             ))
         }
-        result.append(Button(
-            x: clockX, width: clockWidth,
-            title: clockText, control: .clock, active: false,
-            iconPath: nil, subpanel: nil, controlSpec: nil, identity: "clock",
-            y: 3, height: 39
-        ))
+        var appletX = trayX
+        for (applet, width) in zip(applets, appletWidths) {
+            result.append(Button(
+                x: appletX, width: width, title: applet.title, control: .applet(applet.id), active: false,
+                identity: "applet:" + applet.id, y: 3, height: 39
+            ))
+            appletX += width + appletGap
+        }
         return result
     }
 
@@ -477,8 +476,8 @@ final class FrontPanel {
         switch button.control {
         case .rootMenu:
             PanelControls.launchButton(context, rect, label: button.title, pressed: button.active)
-        case .clock:
-            PanelControls.lcdClock(context, rect, time: clockText, date: dateText)
+        case .applet(let id):
+            tray?.applet(id)?.draw(context, rect)
         default:
             let hasArrow = button.subpanel != nil
             var isTask = false
@@ -614,16 +613,6 @@ final class FrontPanel {
         dropSource = 0
         dropTarget = nil
         dropAccepted = false
-    }
-
-    private func updateClock() {
-        let now = Date()
-        clockText = clockFormatter.string(from: now)
-        let date = dateFormatter.string(from: now)
-        guard date != dateText else { return }
-        dateText = date
-        // The date changes once a day: measure it then, not on every repaint.
-        clockWidth = measure { PanelControls.lcdClockWidth($0, time: clockText, date: date) } ?? clockWidth
     }
 
     /// Text metrics outside a paint pass (layout needs widths first).

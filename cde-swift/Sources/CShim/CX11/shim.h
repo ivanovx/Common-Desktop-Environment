@@ -4,3 +4,4 @@
 #include <X11/cursorfont.h>
 #include <X11/Xresource.h>
 #include <X11/keysym.h>
+#include <X11/XKBlib.h>

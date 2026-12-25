@@ -116,6 +116,12 @@ final class WindowManager {
     var instantTitleTarget: Window?
     var versionDialog: VersionDialog?
     var frontPanel: FrontPanel?
+    /// The panel applets (clock, keyboard, network, ...) and the menu of one.
+    var appletTray: AppletTray?
+    var appletMenu: CascadeMenu?
+    var appletMenuActions: [() -> Void] = []
+    /// XKB events (keyboard group changes) arrive with this code; -1 without XKB.
+    var xkbEventBase: Int32 = -1
     let desktopActionController = FrontPanelController()
     var clientCommandMenus: [String: MwmMenu] = [:]
     var focusConfiguration = FocusConfiguration()
@@ -679,11 +685,14 @@ final class WindowManager {
     /// with a single write.
     /// The panel clock shows minutes: wake once at the start of each minute
     /// instead of every second.
-    private func scheduleClock() {
+    /// With seconds shown it wakes every second, still on the second.
+    func scheduleClock() {
         var now = timespec()
         clock_gettime(CLOCK_REALTIME, &now)
-        let intoMinute = Double(now.tv_sec % 60) + Double(now.tv_nsec) / 1_000_000_000
-        scheduler.schedule("clock", after: 60 - intoMinute + 0.05) { [unowned self] in
+        let fraction = Double(now.tv_nsec) / 1_000_000_000
+        let seconds = appletTray?.clock.showsSeconds ?? false
+        let delay = seconds ? 1 - fraction : 60 - Double(now.tv_sec % 60) - fraction
+        scheduler.schedule("clock", after: delay + 0.05) { [unowned self] in
             frontPanel?.tick()
             scheduleClock()
         }

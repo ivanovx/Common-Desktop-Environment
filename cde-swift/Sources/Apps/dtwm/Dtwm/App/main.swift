@@ -1,3 +1,4 @@
+import CDEVersion
 import CX11
 import MotifGraphics
 import MotifX11
@@ -41,6 +42,7 @@ do {
         // Keep the string from clients/mwm/version.c for scripts and
         // diagnostics that identify the historical mwm release.
         print("Motif mwm 2.3.4 Release.")
+        print("\(CDEVersion.title), \(CDEVersion.author)")
     } else {
         StartupLocale.configure(language: options.language)
         guard XInitThreads() != 0 else {

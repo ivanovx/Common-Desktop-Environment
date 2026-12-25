@@ -1,3 +1,4 @@
+import CDEVersion
 import Dispatch
 import DtsessionICE
 import DtsessionSM
@@ -122,7 +123,7 @@ final class XSMPSessionServer {
             let server = Unmanaged<XSMPSessionServer>.fromOpaque(managerData).takeUnretainedValue()
             return server.accept(sms: sms, mask: maskReturn, callbacks: callbacks) ? 1 : 0
         }
-        guard SmsInitialize("CDE", "2.5.0-swift", newClient,
+        guard SmsInitialize("CDE", CDEVersion.string, newClient,
                             Unmanaged.passUnretained(self).toOpaque(), { _ in 0 },
                             Int32(error.count), &error) != 0 else {
             throw SessionError.usage(failure(error))

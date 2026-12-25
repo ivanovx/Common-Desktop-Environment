@@ -16,13 +16,13 @@ pkg update
 
 echo "=== Swift, build tools and libraries ==="
 pkg install -y \
-    git pkgconf swift \
+    git pkgconf swift6 \
     libX11 libXt libXext libXpm libSM libICE \
     open-motif cairo librsvg2 pango dbus
 
 echo "=== What the session runs ==="
 pkg install -y \
-    ksh xrdb xset xsetroot sessreg xauth \
+    ksh xrdb xset xsetroot sessreg setxkbmap xauth \
     xorg-fonts-100dpi xorg-fonts-75dpi
 
 echo ""

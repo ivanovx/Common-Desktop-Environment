@@ -43,6 +43,6 @@ final class InstallLayoutTests: XCTestCase {
     func testSubstitute() {
         let d = TemplateDefines(layout: InstallLayout(), platform: .linux, tools: HostTools())
         XCTAssertEqual(d.substitute("Version @CDE_VERSION_MAJOR@.@CDE_VERSION_MINOR@ in @bindir@, a@b @X@"),
-                       "Version 2.5 in /usr/dt/bin, a@b @X@")
+                       "Version 0.0 in /usr/dt/bin, a@b @X@")
     }
 }

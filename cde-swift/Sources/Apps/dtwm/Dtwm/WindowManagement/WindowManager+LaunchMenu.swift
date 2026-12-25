@@ -34,6 +34,7 @@ extension WindowManager {
             return
         }
         closePopupMenu()
+        closeAppletMenu()
         guard let frontPanel else { return }
         let (_, entries) = buildLaunchMenu()
         let menu = CascadeMenu(
@@ -63,36 +64,7 @@ extension WindowManager {
     /// Input while the menu holds the grab. Returns false for events the
     /// menu does not consume (they take the normal path).
     func handleLaunchMenuEvent(_ event: inout XEvent) -> Bool {
-        guard let menu = launchMenu else { return false }
-        let outcome: CascadeMenu.Outcome
-        let time: Time
-        switch event.type {
-        case XEventKind.motionNotify:
-            menu.pointerMoved(rootX: Int(event.xmotion.x_root), rootY: Int(event.xmotion.y_root))
-            return true
-        case XEventKind.buttonPress:
-            outcome = menu.buttonPressed(rootX: Int(event.xbutton.x_root), rootY: Int(event.xbutton.y_root))
-            time = event.xbutton.time
-        case XEventKind.buttonRelease:
-            outcome = menu.buttonReleased(rootX: Int(event.xbutton.x_root), rootY: Int(event.xbutton.y_root))
-            time = event.xbutton.time
-        case XEventKind.keyPress:
-            let keysym = XKeycodeToKeysym(display, KeyCode(truncatingIfNeeded: event.xkey.keycode), 0)
-            let key: CascadeMenu.Key
-            switch keysym {
-            case XStringToKeysym("Up"): key = .up
-            case XStringToKeysym("Down"): key = .down
-            case XStringToKeysym("Left"): key = .left
-            case XStringToKeysym("Right"): key = .right
-            case XStringToKeysym("Return"), XStringToKeysym("KP_Enter"), XStringToKeysym("space"): key = .activate
-            case XStringToKeysym("Escape"): key = .escape
-            default: return true
-            }
-            outcome = menu.key(key)
-            time = event.xkey.time
-        default:
-            return false
-        }
+        guard let menu = launchMenu, let (outcome, time) = cascadeInput(menu, &event) else { return false }
         switch outcome {
         case .none:
             break
@@ -104,6 +76,37 @@ extension WindowManager {
             if let action { performLaunchAction(action, time: time) }
         }
         return true
+    }
+
+    /// Pointer and keys for an open cascade menu: nil for events it does
+    /// not take, else what they did and their time.
+    func cascadeInput(_ menu: CascadeMenu, _ event: inout XEvent) -> (CascadeMenu.Outcome, Time)? {
+        switch event.type {
+        case XEventKind.motionNotify:
+            menu.pointerMoved(rootX: Int(event.xmotion.x_root), rootY: Int(event.xmotion.y_root))
+            return (.none, event.xmotion.time)
+        case XEventKind.buttonPress:
+            return (menu.buttonPressed(rootX: Int(event.xbutton.x_root), rootY: Int(event.xbutton.y_root)),
+                    event.xbutton.time)
+        case XEventKind.buttonRelease:
+            return (menu.buttonReleased(rootX: Int(event.xbutton.x_root), rootY: Int(event.xbutton.y_root)),
+                    event.xbutton.time)
+        case XEventKind.keyPress:
+            let keysym = XKeycodeToKeysym(display, KeyCode(truncatingIfNeeded: event.xkey.keycode), 0)
+            let key: CascadeMenu.Key
+            switch keysym {
+            case XStringToKeysym("Up"): key = .up
+            case XStringToKeysym("Down"): key = .down
+            case XStringToKeysym("Left"): key = .left
+            case XStringToKeysym("Right"): key = .right
+            case XStringToKeysym("Return"), XStringToKeysym("KP_Enter"), XStringToKeysym("space"): key = .activate
+            case XStringToKeysym("Escape"): key = .escape
+            default: return (.none, event.xkey.time)
+            }
+            return (menu.key(key), event.xkey.time)
+        default:
+            return nil
+        }
     }
 
     private func performLaunchAction(_ action: LaunchMenuModel.Action, time: Time) {

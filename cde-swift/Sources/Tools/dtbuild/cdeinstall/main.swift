@@ -1,3 +1,4 @@
+import CDEVersion
 import DtBuildCore
 import Foundation
 
@@ -29,6 +30,7 @@ usage: cdeinstall build|install|uninstall|check|clean [options]
   --build-dir=DIR         where to build (default SOURCE/cde-swift/build)
   --source=DIR            the repository (default: found from here)
   --debug                 build the Swift programs without optimization
+  --version               the version of the desktop
 
 Environment: DESTDIR (as --destdir), CDE_SWIFT_FLAGS (more swift build flags)
 
@@ -92,6 +94,7 @@ for arg in CommandLine.arguments.dropFirst() {
     case "--source": options.source = path()
     case "--debug": options.configuration = "debug"
     case "-h", "--help": print(usage, terminator: ""); exit(0)
+    case "--version": print("cdeinstall (\(CDEVersion.title))\n\(CDEVersion.author)"); exit(0)
     default: fail("unknown argument \(arg)\n\(usage)")
     }
 }
@@ -553,10 +556,24 @@ final class Builder {
         }
         try stage.copy(fonts + "/" + (o.miscFixed ? "fixed.alias" : "mixed.alias"),
                        to: l.fontAliasesConf + "/fonts.alias")
-        for name in ["CONTRIBUTORS", "COPYING", "HISTORY", "README.md"] {
-            try stage.copy(src("cde/" + name), to: l.prefix + "/" + name)
+        // The documents of the release, those that are there: cde/ first,
+        // else the ones at the top of the repository.
+        for name in ["CONTRIBUTORS", "COPYING", "HISTORY", "README.md", "LICENSE"] {
+            guard let file = [src("cde/" + name), src(name)].first(where: { fm.fileExists(atPath: $0) }) else { continue }
+            try stage.copy(file, to: l.prefix + "/" + name)
         }
-        try stage.write(defines.substitute(text(src("cde/copyright.in"))), to: l.prefix + "/copyright")
+        let copyright = src("cde/copyright.in")
+        try stage.write(fm.fileExists(atPath: copyright) ? defines.substitute(text(copyright)) : """
+
+                    \(CDEVersion.title)
+                    \(CDEVersion.author)
+
+            Based on CDE: (c) Copyright 1993-2012 The Open Group,
+            (c) Copyright 2012-2022 CDE Project contributors.
+
+            See LICENSE for the terms of use.
+
+            """, to: l.prefix + "/copyright")
         for template in contribTemplates {
             let out = build + "/" + template
             try makeDirectory((out as NSString).deletingLastPathComponent)
@@ -685,7 +702,7 @@ final class Builder {
     // MARK: Commands
 
     func buildAll() throws {
-        say("Building in \(build) for \(platform.rawValue), prefix \(l.prefix)")
+        say("Building \(CDEVersion.title) in \(build) for \(platform.rawValue), prefix \(l.prefix)")
         try compile()
         try? fm.removeItem(atPath: stage.root)
         try? fm.removeItem(atPath: gen)

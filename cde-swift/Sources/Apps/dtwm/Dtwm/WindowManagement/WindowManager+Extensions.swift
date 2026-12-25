@@ -51,6 +51,7 @@ extension WindowManager {
 
     /// Extension events; returns true when handled.
     func processExtensionEvent(_ event: inout XEvent) -> Bool {
+        if processKeyboardEvent(&event) { return true }
         if shapeEventBase >= 0, event.type == shapeEventBase + Shape.notify {
             let shapeEvent = withUnsafePointer(to: &event) {
                 $0.withMemoryRebound(to: XShapeEvent.self, capacity: 1) { $0.pointee }

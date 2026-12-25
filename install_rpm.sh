@@ -28,7 +28,7 @@ case "$family" in
 
     echo "=== What the session runs ==="
     zypper --non-interactive install \
-        ksh xrdb xset xsetroot sessreg xauth dbus-1 \
+        ksh xrdb xset xsetroot sessreg setxkbmap xauth dbus-1 \
         xorg-x11-fonts xorg-x11-fonts-core
     ;;
 *fedora*|*rhel*|*centos*)
@@ -64,8 +64,8 @@ case "$family" in
     $pm install -y ksh xorg-x11-xauth dbus-daemon \
         xorg-x11-fonts-misc xorg-x11-fonts-75dpi xorg-x11-fonts-100dpi
     # Fedora and release 9 ship the X tools one by one, release 8 in one package.
-    $pm install -y xrdb xset xsetroot sessreg ||
-        $pm install -y xorg-x11-server-utils
+    $pm install -y xrdb xset xsetroot sessreg setxkbmap ||
+        $pm install -y xorg-x11-server-utils xorg-x11-xkb-utils
     ;;
 *)
     echo "Unknown RPM system '$ID': use zypper (SUSE) or dnf (Fedora, AlmaLinux)." >&2
