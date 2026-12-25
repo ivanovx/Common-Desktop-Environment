@@ -305,8 +305,8 @@ let sessionTemplates: [(String, String)] = [
 /// The types of every locale (programs/localized/templates/types.am).
 let localizedTypes = """
     autoStart.dt user-prefs.dt uxstd.dt dt.dt develop.dt datatypes.dt dtappman.dt dtfile.dt
-    dtinfo.dt dtpad.dt xclients.dt dthelp.dt dthelpprint.dt print.dt dthelptag.dt dtmail.dt
-    dtwm.fp dtscreen.dt dtcm.dt dtbuilder.dt miscActions.dt miscImages.dt IconBrowse.dt
+    dtinfo.dt dtpad.dt xclients.dt dthelp.dt print.dt dtmail.dt
+    dtwm.fp dtscreen.dt dtcm.dt miscActions.dt miscImages.dt IconBrowse.dt
     DisplayImage.dt DisplayPDF.dt DisplayVideo.dt DisplayPS.dt videoTypes.dt Education.dt
     gcompris.dt geogebra.dt stellarium.dt tuxpaint.dt dreamchess.dt eboard.dt Games.dt
     ktuberling.dt lbreakout2.dt powermanga.dt pychess.dt supertux.dt xboard.dt fontforge.dt

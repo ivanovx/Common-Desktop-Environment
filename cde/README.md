@@ -75,9 +75,9 @@ The templates (`*.src`) are run through `dtcpp`, the Swift port of tradcpp,
 and the translations are merged in by `dtmerge`. Both are in
 `../programs/dtbuild-swift`. `../build/contrib/` gets the service files
 (`dtlogin` rc scripts, systemd unit, xinetd `ttdbserver`, `cde.desktop`) for
-packagers. The help volumes and guides in `doc/` are SGML sources. The tools
-that built them (dthelptag, dtdocbook, dtinfogen) are gone, so they are not
-built.
+packagers. The SGML help volumes and guides of the C release (`doc/`) were
+removed with the tools that built them (dthelptag, dtdocbook, dtinfogen); they
+are in the git history.
 
 What the installed programs are, and how each one differs from the C
 program it replaced, is in the README of each package. Two examples are
