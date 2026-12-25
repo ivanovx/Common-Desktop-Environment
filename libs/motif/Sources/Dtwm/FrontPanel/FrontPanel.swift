@@ -1,6 +1,7 @@
 import CCairo
 import CX11
 import MotifControls
+import MotifDesktop
 import MotifGraphics
 import MotifX11
 import DtPanelCore
@@ -75,8 +76,8 @@ final class FrontPanel {
     private var launchPressed = false
     private let controller: FrontPanelController
     private let iconLocator: IconLocator
-    private let bitmapCache: IconBitmapCache
-    private let iconGC: GC?
+    /// Decoded icons (SVG, PNG, XPM) by "path@size", painted into the rasters.
+    private var iconSurfaces: [String: OpaquePointer] = [:]
     private let blitter: XImageBlitter
     /// Back buffers: the panel is composed off-screen and uploaded in one
     /// request, so it no longer flickers through gradient -> text -> icons.
@@ -131,8 +132,6 @@ final class FrontPanel {
             display, root, 0, Int32(y), UInt32(width), UInt32(height), 0, 0, X11WindowClass.inputOutput,
             visual, 1 << 9, &attributes
         )
-        bitmapCache = IconBitmapCache(display: display, root: root, screen: screen, bitmapDirectory: nil)
-        iconGC = window == 0 ? nil : XCreateGC(display, window, 0, nil)
         xdndAware = XInternAtom(display, "XdndAware", 0)
         xdndEnter = XInternAtom(display, "XdndEnter", 0)
         xdndPosition = XInternAtom(display, "XdndPosition", 0)
@@ -345,7 +344,6 @@ final class FrontPanel {
             let width = Int(XDisplayWidth(display, screen))
             if panelRaster.width == width, panelRaster.height == height {
                 blitter.put(panelRaster, to: window)
-                for button in buttons { drawIcon(button, in: window, x: button.x + 5, y: 13, size: 20) }
             } else {
                 render()
             }
@@ -354,9 +352,6 @@ final class FrontPanel {
         if candidate == popupWindow {
             if subpanelRaster.width == popupWidth, subpanelRaster.height == popupHeight {
                 blitter.put(subpanelRaster, to: popupWindow)
-                for (index, button) in popupButtons.enumerated() {
-                    drawIcon(button, in: popupWindow, x: 8, y: index * 32 + 7, size: 18)
-                }
             } else {
                 renderSubpanel()
             }
@@ -378,7 +373,8 @@ final class FrontPanel {
     func close() {
         guard window != 0 else { return }
         closeSubpanel()
-        if let iconGC { XFreeGC(display, iconGC) }
+        for surface in iconSurfaces.values { cairo_surface_destroy(surface) }
+        iconSurfaces.removeAll()
         XDestroyWindow(display, window)
         window = 0
     }
@@ -390,9 +386,6 @@ final class FrontPanel {
         buttons = makeButtons(availableWidth: width)
         panelRaster.draw { context in drawPanel(context, width: width) }
         blitter.put(panelRaster, to: window)
-        for button in buttons {
-            drawIcon(button, in: window, x: button.x + 5, y: 13, size: 20)
-        }
     }
 
     private func iconPath(for name: String) -> String? {
@@ -494,6 +487,7 @@ final class FrontPanel {
             if hasArrow {
                 PanelControls.arrow(context, x: Double(rect.maxX) - 9, y: Double(rect.y) + 16, .up)
             }
+            paintIcon(button.iconPath, in: context, x: button.x + 5, y: 13, size: 20)
         }
     }
 
@@ -501,9 +495,6 @@ final class FrontPanel {
         guard popupWindow != 0, subpanelRaster.prepare(width: popupWidth, height: popupHeight) else { return }
         subpanelRaster.draw { context in drawSubpanel(context) }
         blitter.put(subpanelRaster, to: popupWindow)
-        for (index, button) in popupButtons.enumerated() {
-            drawIcon(button, in: popupWindow, x: 8, y: index * 32 + 7, size: 18)
-        }
     }
 
     private func drawSubpanel(_ context: OpaquePointer) {
@@ -511,27 +502,24 @@ final class FrontPanel {
         for (index, button) in popupButtons.enumerated() {
             PanelControls.button(context, PixelRect(x: 2, y: index * 32 + 2, width: popupWidth - 4, height: 30),
                                  label: button.title, active: false, leading: 28, centered: false)
+            paintIcon(button.iconPath, in: context, x: 8, y: index * 32 + 7, size: 18)
         }
     }
 
-    private func drawIcon(_ button: Button, in target: Window, x: Int, y: Int, size: Int) {
-        guard let iconPath = button.iconPath,
-              let bitmap = bitmapCache.bitmap(named: iconPath),
-              let iconGC else { return }
-        let drawWidth = min(size, Int(bitmap.width))
-        let drawHeight = min(size, Int(bitmap.height))
-        let drawX = x + (size - drawWidth) / 2
-        let drawY = y + (size - drawHeight) / 2
-        if bitmap.mask != 0 {
-            XSetClipMask(display, iconGC, bitmap.mask)
-            XSetClipOrigin(display, iconGC, Int32(drawX), Int32(drawY))
+    /// Paints the icon at `path` (any format DesktopIconCache decodes) into
+    /// the raster, so an Expose only re-copies the raster.
+    private func paintIcon(_ path: String?, in context: OpaquePointer, x: Int, y: Int, size: Int) {
+        guard let path else { return }
+        let key = "\(path)@\(size)"
+        if iconSurfaces[key] == nil, let decoded = DesktopIconCache.decode(path, size: size) {
+            iconSurfaces[key] = decoded
         }
-        XCopyArea(display, bitmap.pixmap, target, iconGC, 0, 0,
-                  UInt32(drawWidth), UInt32(drawHeight), Int32(drawX), Int32(drawY))
-        if bitmap.mask != 0 {
-            XSetClipMask(display, iconGC, 0)
-            XSetClipOrigin(display, iconGC, 0, 0)
-        }
+        guard let surface = iconSurfaces[key] else { return }
+        let width = Int(cairo_image_surface_get_width(surface)), height = Int(cairo_image_surface_get_height(surface))
+        cairo_save(context)
+        cairo_set_source_surface(context, surface, Double(x + (size - width) / 2), Double(y + (size - height) / 2))
+        cairo_paint(context)
+        cairo_restore(context)
     }
 
     private func closeSubpanel() {

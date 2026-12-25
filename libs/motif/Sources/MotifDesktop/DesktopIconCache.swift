@@ -22,6 +22,12 @@ public final class DesktopIconCache {
         for surface in surfaces.values { cairo_surface_destroy(surface) }
     }
 
+    /// Decodes the icon file at `path` (SVG, PNG, XPM, XBM) now, scaled to
+    /// `size`×`size`. The caller owns the surface.
+    public static func decode(_ path: String, size: Int) -> OpaquePointer? {
+        IconThemeResolver.decode(path, size: size)
+    }
+
     /// The decoded icon for `key` at `size`, or nil while it is not loaded.
     public func surface(for key: String, size: Int) -> OpaquePointer? {
         surfaces[Self.cacheKey(key, size)]
