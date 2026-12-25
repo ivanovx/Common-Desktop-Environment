@@ -1,6 +1,7 @@
 import CX11
 import DtPanelCore
 import Foundation
+import enum DtSvcCore.ShortCommand
 import MotifControls
 import MotifDesktop
 import MotifX11
@@ -76,17 +77,8 @@ extension WindowManager {
     /// Runs `argv` and returns its standard output (worker thread).
     private static func capture(_ argv: [String]) -> String {
         guard let program = argv.first, let path = CommandFinder.find(program) else { return "" }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = Array(argv.dropFirst())
-        let out = Pipe()
-        process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return "" }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
+        // Not Foundation's Process: see ShortCommand.
+        return ShortCommand.run(path, Array(argv.dropFirst()), capture: true, quietErrors: true)?.text ?? ""
     }
 
     // MARK: XKB

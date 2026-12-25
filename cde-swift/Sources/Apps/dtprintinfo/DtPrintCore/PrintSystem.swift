@@ -1,4 +1,5 @@
 import Foundation
+import enum DtSvcCore.ShortCommand
 
 /// The print commands of the system (lpstat, lpq, cancel), run in the C
 /// locale. `run` can be replaced, for tests.
@@ -10,20 +11,14 @@ public struct PrintSystem: Sendable {
 
     /// Runs a program found in PATH and collects what it prints (Invoke.C).
     public static let shell: Runner = { arguments in
-        let process = Process(), pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
         environment["LANG"] = "C"
         environment["LC_ALL"] = "C"
-        process.environment = environment
-        process.standardOutput = pipe
-        process.standardError = pipe
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return (127, "") }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+        // Not Foundation's Process: see ShortCommand.
+        guard let first = arguments.first, let path = ShortCommand.find(first, environment: environment),
+              let result = ShortCommand.run(path, Array(arguments.dropFirst()), capture: true, mergeErrors: true,
+                                            environment: environment) else { return (127, "") }
+        return (result.status ?? 0, result.text)
     }
 
     /// The queues with their state (`PrintSubSystem::InitChildren`, `DtPrinterIcon::Update`).

@@ -1,4 +1,5 @@
-// Short commands dtsession runs and waits for (dbus-daemon --fork, xrdb).
+// Short commands a program runs and waits for (dbus-daemon --fork, xrdb,
+// sh -c, lpstat, the applets' commands, mail).
 //
 // Foundation's Process is not used for them: on FreeBSD it may never see
 // the exit of a child that is already a zombie when it starts to watch it
@@ -8,20 +9,33 @@
 import Foundation
 #if canImport(Glibc)
 import Glibc
+#elseif canImport(Musl)
+import Musl
 #endif
 
-enum ShortCommand {
-    struct Result {
-        /// The exit status; nil when the child was reaped elsewhere.
-        var status: Int32?
-        var output: Data
+public enum ShortCommand {
+    public struct Result: Sendable {
+        /// The exit status (128 + signal when killed); nil when the child
+        /// was reaped elsewhere.
+        public var status: Int32?
+        public var output: Data
+
+        public var text: String { String(decoding: output, as: UTF8.self) }
     }
 
-    /// Runs `path` with `arguments`, writes `input` to its standard input
-    /// (else /dev/null), and reads its standard output when `capture` is
-    /// set. Nil when it could not be started.
-    static func run(_ path: String, _ arguments: [String], input: Data? = nil,
-                    capture: Bool = false, quietErrors: Bool = false) -> Result? {
+    /// Runs `path` with `arguments` and waits for it.
+    ///  - input: written to its standard input (else /dev/null).
+    ///  - capture: its standard output is read and returned.
+    ///  - quietOutput: its standard output goes to /dev/null (without capture).
+    ///  - quietErrors: its standard error goes to /dev/null.
+    ///  - mergeErrors: its standard error goes where its output goes.
+    ///  - environment: the whole environment; nil keeps this process's.
+    /// Nil when it could not be started. Input and capture are not used
+    /// together: the input is written whole before the output is read.
+    public static func run(_ path: String, _ arguments: [String], input: Data? = nil,
+                           capture: Bool = false, quietOutput: Bool = false,
+                           quietErrors: Bool = false, mergeErrors: Bool = false,
+                           environment: [String: String]? = nil) -> Result? {
         var inPipe: [Int32] = [-1, -1], outPipe: [Int32] = [-1, -1]
         if input != nil {
             guard pipe(&inPipe) == 0 else { return nil }
@@ -51,10 +65,18 @@ enum ShortCommand {
         } else {
             posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
         }
-        if capture { posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO) }
-        if quietErrors { posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) }
+        if capture {
+            posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO)
+        } else if quietOutput {
+            posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
+        }
+        if mergeErrors {
+            posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO)
+        } else if quietErrors {
+            posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
+        }
 
-        // dtsession ignores some signals; its children must not.
+        // The caller may ignore or block signals; the child must not.
         var none = sigset_t(), all = sigset_t()
         sigemptyset(&none)
         sigfillset(&all)
@@ -65,8 +87,12 @@ enum ShortCommand {
         let words = [path] + arguments
         let argv: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
         let envp: [UnsafeMutablePointer<CChar>?] =
-            ProcessInfo.processInfo.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+            (environment ?? ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { (argv + envp).forEach { free($0) } }
+
+        // Writing to a command that has gone must not kill the caller. Left
+        // ignored: restoring it would race with other threads that write.
+        if input != nil { _ = signal(SIGPIPE, SIG_IGN) }
 
         var pid: pid_t = 0
         let spawned = posix_spawn(&pid, path, &actions, &attributes, argv, envp)
@@ -79,7 +105,6 @@ enum ShortCommand {
         }
 
         if let input {
-            // Commands here take input or give output, never both at once.
             input.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
                 var offset = 0
                 while offset < buffer.count {
@@ -108,5 +133,19 @@ enum ShortCommand {
             }
             if errno != EINTR { return Result(status: nil, output: output) }
         }
+    }
+
+    /// The first executable `name` in PATH (or `name` itself when it has a
+    /// slash), as /usr/bin/env would find it.
+    public static func find(_ name: String, environment: [String: String]? = nil) -> String? {
+        if name.contains("/") { return access(name, X_OK) == 0 ? name : nil }
+        let path = (environment ?? ProcessInfo.processInfo.environment)["PATH"] ?? "/usr/local/bin:/usr/bin:/bin"
+        for directory in path.split(separator: ":") where !directory.isEmpty {
+            let candidate = "\(directory)/\(name)"
+            var isDirectory = ObjCBool(false)
+            if FileManager.default.fileExists(atPath: candidate, isDirectory: &isDirectory), !isDirectory.boolValue,
+               access(candidate, X_OK) == 0 { return candidate }
+        }
+        return nil
     }
 }

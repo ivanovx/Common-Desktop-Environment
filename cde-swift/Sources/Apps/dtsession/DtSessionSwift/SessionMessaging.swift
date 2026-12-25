@@ -11,6 +11,7 @@
 import Dispatch
 import Foundation
 import CDEBus
+import enum DtSvcCore.ShortCommand
 
 enum SessionRequest {
     case lockDisplay

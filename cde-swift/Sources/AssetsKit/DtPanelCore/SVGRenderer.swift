@@ -9,10 +9,17 @@ private struct RSVG {
     typealias NewFromFile = @convention(c) (UnsafePointer<CChar>?, UnsafeMutablePointer<UnsafeMutableRawPointer?>?) -> OpaquePointer?
     typealias RenderDocument = @convention(c) (OpaquePointer?, OpaquePointer?, UnsafeRawPointer?,
                                                UnsafeMutablePointer<UnsafeMutableRawPointer?>?) -> Int32
+    typealias RenderCairo = @convention(c) (OpaquePointer?, OpaquePointer?) -> Int32
+    /// RsvgDimensionData: int width, int height, double em, double ex.
+    typealias GetDimensions = @convention(c) (OpaquePointer?, UnsafeMutableRawPointer?) -> Void
     typealias Free = @convention(c) (UnsafeMutableRawPointer?) -> Void
 
     let newFromFile: NewFromFile
-    let renderDocument: RenderDocument
+    /// librsvg 2.46 and later.
+    let renderDocument: RenderDocument?
+    /// Older librsvg (FreeBSD's librsvg2 package is 2.40): scaled by hand.
+    let renderCairo: RenderCairo?
+    let getDimensions: GetDimensions?
     let unref: Free
     let errorFree: Free?
 
@@ -24,13 +31,39 @@ private struct RSVG {
         }
         guard let rsvg = open(names.0), let gobject = open(names.1), let glib = open(names.2),
               let new = dlsym(rsvg, "rsvg_handle_new_from_file"),
-              let render = dlsym(rsvg, "rsvg_handle_render_document"),
               let unref = dlsym(gobject, "g_object_unref") else { return nil }
+        let document = dlsym(rsvg, "rsvg_handle_render_document").map { unsafeBitCast($0, to: RenderDocument.self) }
+        let cairo = dlsym(rsvg, "rsvg_handle_render_cairo").map { unsafeBitCast($0, to: RenderCairo.self) }
+        let dimensions = dlsym(rsvg, "rsvg_handle_get_dimensions").map { unsafeBitCast($0, to: GetDimensions.self) }
+        guard document != nil || (cairo != nil && dimensions != nil) else { return nil }
         return RSVG(newFromFile: unsafeBitCast(new, to: NewFromFile.self),
-                    renderDocument: unsafeBitCast(render, to: RenderDocument.self),
+                    renderDocument: document, renderCairo: cairo, getDimensions: dimensions,
                     unref: unsafeBitCast(unref, to: Free.self),
                     errorFree: dlsym(glib, "g_error_free").map { unsafeBitCast($0, to: Free.self) })
     }()
+
+    /// Draws the document fitted into width x height, centred, keeping its
+    /// aspect ratio, as rsvg_handle_render_document does. Nonzero when drawn.
+    func render(_ handle: OpaquePointer, _ cr: OpaquePointer?, width: Int32, height: Int32,
+                error: UnsafeMutablePointer<UnsafeMutableRawPointer?>) -> Int32 {
+        if let renderDocument {
+            // RsvgRectangle: x, y, width, height as doubles.
+            let viewport: [Double] = [0, 0, Double(width), Double(height)]
+            return viewport.withUnsafeBytes { renderDocument(handle, cr, $0.baseAddress, error) }
+        }
+        guard let renderCairo, let getDimensions else { return 0 }
+        // Room for two ints and two doubles, aligned as the C struct.
+        var size = [Int32](repeating: 0, count: 6)
+        size.withUnsafeMutableBytes { getDimensions(handle, $0.baseAddress) }
+        guard size[0] > 0, size[1] > 0 else { return 0 }
+        let scale = min(Double(width) / Double(size[0]), Double(height) / Double(size[1]))
+        cairo_save(cr)
+        cairo_translate(cr, (Double(width) - Double(size[0]) * scale) / 2, (Double(height) - Double(size[1]) * scale) / 2)
+        cairo_scale(cr, scale, scale)
+        let ok = renderCairo(handle, cr)
+        cairo_restore(cr)
+        return ok
+    }
 }
 
 /// Draws the SVG file at `path` into `count` ARGB32 pixels of width x height
@@ -55,9 +88,7 @@ func dtpanel_svg_render(_ path: UnsafePointer<CChar>?, _ width: Int32, _ height:
     cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR)
     cairo_paint(cr)
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER)
-    // RsvgRectangle: x, y, width, height as doubles.
-    let viewport: [Double] = [0, 0, Double(width), Double(height)]
-    let ok = viewport.withUnsafeBytes { rsvg.renderDocument(handle, cr, $0.baseAddress, &error) }
+    let ok = rsvg.render(handle, cr, width: width, height: height, error: &error)
     cairo_surface_flush(surface)
     if ok != 0 && cairo_status(cr) == CAIRO_STATUS_SUCCESS && cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS,
        let data = cairo_image_surface_get_data(surface) {

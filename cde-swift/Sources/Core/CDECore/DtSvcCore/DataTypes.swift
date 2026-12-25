@@ -453,15 +453,9 @@ public struct DataTypes: Sendable {
     }
 
     private static func output(of command: String) -> String {
-        let process = Process(), pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", command]
-        process.standardOutput = pipe
-        process.standardInput = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return "" }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        var text = String(decoding: data, as: UTF8.self)
+        // Not Foundation's Process: see ShortCommand.
+        guard let result = ShortCommand.run("/bin/sh", ["-c", command], capture: true) else { return "" }
+        var text = result.text
         while text.last?.isNewline == true { text.removeLast() }
         return text
     }

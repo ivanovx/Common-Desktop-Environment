@@ -67,7 +67,7 @@ let package = Package(
         .testTarget(name: "DtBuildCoreTests", dependencies: ["DtBuildCore"], path: "Tests/DtBuildCoreTests"),
         // The Control Panel
         .target(name: "DtControlCore", dependencies: ["CDEVersion", "DtPanelCore"], path: "Sources/Apps/dtcontrol/DtControlCore", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
-        .executableTarget(name: "dtcontrol", dependencies: ["DtControlCore", "DtPanelCore", "CDEBus", "CDEVersion", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop"], path: "Sources/Apps/dtcontrol/dtcontrol"),
+        .executableTarget(name: "dtcontrol", dependencies: ["DtControlCore", "DtSvcCore", "DtPanelCore", "CDEBus", "CDEVersion", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop"], path: "Sources/Apps/dtcontrol/dtcontrol"),
         .testTarget(name: "DtControlCoreTests", dependencies: ["DtControlCore"], path: "Tests/DtControlCoreTests"),
         // programs/dtcalc-swift
         .target(name: "DtCalcCore", path: "Sources/Apps/dtcalc/DtCalcCore"),
@@ -119,7 +119,7 @@ let package = Package(
         .executableTarget(name: "dtpdm", dependencies: ["DtPdmCore", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "MotifDtSvc", "DtwmCore", "DtSvcCore"], path: "Sources/Apps/dtpdm/dtpdm"),
         .testTarget(name: "DtPdmCoreTests", dependencies: ["DtPdmCore"], path: "Tests/DtPdmCoreTests"),
         // programs/dtprintinfo-swift
-        .target(name: "DtPrintCore", path: "Sources/Apps/dtprintinfo/DtPrintCore"),
+        .target(name: "DtPrintCore", dependencies: ["DtSvcCore"], path: "Sources/Apps/dtprintinfo/DtPrintCore"),
         .executableTarget(name: "dtprintinfo", dependencies: ["DtPrintCore", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "MotifDtSvc", "DtwmCore", "DtSvcCore"], path: "Sources/Apps/dtprintinfo/dtprintinfo"),
         .testTarget(name: "DtPrintCoreTests", dependencies: ["DtPrintCore"], path: "Tests/DtPrintCoreTests"),
         // programs/dtscreen-swift
@@ -177,7 +177,7 @@ let package = Package(
         .target(name: "MotifControls", dependencies: ["MotifX11", "MotifGraphics", "MotifTheme", "CX11", "CCairo"], path: "Sources/Platform/CDEMotifBridge/MotifControls", swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "MotifDesktop", dependencies: ["MotifControls", "CCairo", "DtPanelCore"], path: "Sources/Platform/CDEMotifBridge/MotifDesktop"),
         .target(name: "MotifDtSvc", dependencies: ["MotifControls", "DtwmCore", "MotifGraphics", "MotifX11", "CX11", "CCairo", "DtSvc", "DtSvcCore"], path: "Sources/Platform/CDEMotifBridge/MotifDtSvc"),
-        .executableTarget(name: "Dtwm", dependencies: ["DtwmCore", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "CX11", "CXext", "CXT", "CXm", "CSM", "CICE", "CCairo", "CXpm", "DtPanelCore", "CDEVersion", "CDEBus"], path: "Sources/Apps/dtwm/Dtwm"),
+        .executableTarget(name: "Dtwm", dependencies: ["DtwmCore", "DtSvcCore", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "CX11", "CXext", "CXT", "CXm", "CSM", "CICE", "CCairo", "CXpm", "DtPanelCore", "CDEVersion", "CDEBus"], path: "Sources/Apps/dtwm/Dtwm"),
         .testTarget(name: "MotifControlsTests", dependencies: ["MotifControls", "MotifGraphics", "MotifX11", "MotifTheme"], path: "Tests/MotifControlsTests"),
         .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CX11"], path: "Tests/DtwmCoreTests", exclude: ["Fixtures"]),
         .target(name: "WMToolSupport", dependencies: ["CX11"], path: "Sources/Tools/WMToolSupport"),

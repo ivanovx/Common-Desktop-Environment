@@ -5,6 +5,7 @@
 import CX11
 import DtCmCore
 import Foundation
+import enum DtSvcCore.ShortCommand
 import MotifControls
 import MotifDtSvc
 
@@ -176,17 +177,11 @@ final class CalendarApp: DesktopProgram {
             guard !to.isEmpty else { return }
             let body = "\(text.long(start))\n\(when)\(entry.summary)\n\n\(entry.details)\n"
             inBackground({ () -> Int32 in
-                let process = Process(), pipe = Pipe()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-                process.arguments = ["mail", "-s", "Reminder- " + entry.title] + to
-                process.standardInput = pipe
-                process.standardOutput = FileHandle.nullDevice
-                process.standardError = FileHandle.nullDevice
-                do { try process.run() } catch { return 127 }
-                pipe.fileHandleForWriting.write(Data(body.utf8))
-                try? pipe.fileHandleForWriting.close()
-                process.waitUntilExit()
-                return process.terminationStatus
+                // Not Foundation's Process: see ShortCommand.
+                guard let mail = ShortCommand.find("mail"),
+                      let result = ShortCommand.run(mail, ["-s", "Reminder- " + entry.title] + to, input: Data(body.utf8),
+                                                    quietOutput: true, quietErrors: true) else { return 127 }
+                return result.status ?? 0
             }, then: { _ in })
         }
     }
