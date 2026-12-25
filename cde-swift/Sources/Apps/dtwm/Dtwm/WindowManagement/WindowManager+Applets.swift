@@ -35,12 +35,25 @@ extension WindowManager {
                 }
             },
             changed: { [weak self] in self?.appletsChanged() },
-            report: { [weak self] message in self?.report(message) }
+            report: { [weak self] message in self?.report(message) },
+            openControlPanel: { [weak self] page in self?.openControlPanel(page) }
         )
+        startDesktopBus()
+        host.settings.onSave = { [weak self] in self?.announceAppletSettings() }
         let tray = AppletTray(host: host, keyboard: initializeKeyboard())
         appletTray = tray
         panel.tray = tray
         scheduleAppletRefresh()
+    }
+
+    /// Another program (the Control Panel) changed the applet settings:
+    /// the tray starts again from the file, and the keyboard takes the
+    /// languages saved there.
+    func reloadApplets() {
+        guard let frontPanel else { return }
+        closeAppletMenu()
+        setupAppletTray(for: frontPanel)
+        appletsChanged()
     }
 
     /// Something an applet shows changed, or its settings did.

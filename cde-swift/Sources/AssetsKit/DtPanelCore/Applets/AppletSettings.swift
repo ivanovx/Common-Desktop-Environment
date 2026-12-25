@@ -5,6 +5,8 @@ import Foundation
 public final class AppletSettings {
     public let path: String
     private var values: [String: String] = [:]
+    /// Runs after every write: the owner tells the other programs.
+    public var onSave: (() -> Void)?
 
     public static var defaultPath: String {
         let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
@@ -13,7 +15,12 @@ public final class AppletSettings {
 
     public init(path: String = AppletSettings.defaultPath) {
         self.path = path
-        if let text = try? String(contentsOfFile: path, encoding: .utf8) { values = Self.parse(text) }
+        reload()
+    }
+
+    /// Reads the file again: another program changed it.
+    public func reload() {
+        values = (try? String(contentsOfFile: path, encoding: .utf8)).map(Self.parse) ?? [:]
     }
 
     public static func parse(_ text: String) -> [String: String] {
@@ -29,7 +36,7 @@ public final class AppletSettings {
     }
 
     public var text: String {
-        "# Panel applets (dtwm); the right mouse button on an applet changes them.\n"
+        "# Panel applets (dtwm); the right mouse button on an applet or the Control Panel changes them.\n"
             + values.keys.sorted().map { "\($0) = \(values[$0]!)" }.joined(separator: "\n") + "\n"
     }
 
@@ -61,5 +68,6 @@ public final class AppletSettings {
         let directory = (path as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         try? text.write(toFile: path, atomically: true, encoding: .utf8)
+        onSave?()
     }
 }

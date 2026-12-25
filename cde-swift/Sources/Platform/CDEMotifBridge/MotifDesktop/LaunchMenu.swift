@@ -55,6 +55,7 @@ public final class LaunchMenuModel {
             item("Application Manager", icon: "Fpapps|Dtapps|applications-other",
                  .command([bin("dtaction"), "Dtappmgr"])),
             .separator(),
+            item("Control Panel", icon: "preferences-system|Fpstyle", .command([bin("dtcontrol")])),
             item("Style Manager", icon: "Fpstyle|Dtstyle|preferences-desktop", .command([bin("dtstyle")])),
             item("Help", icon: "Fphelp|Dthelp|help-browser",
                  .command([bin("dthelpview"), "-helpVolume", "Intromgr"])),

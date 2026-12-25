@@ -1,3 +1,4 @@
+import CDEBus
 import CX11
 import DtPanelCore
 import MotifControls
@@ -122,6 +123,9 @@ final class WindowManager {
     var appletMenuActions: [() -> Void] = []
     /// XKB events (keyboard group changes) arrive with this code; -1 without XKB.
     var xkbEventBase: Int32 = -1
+    /// The session bus: the Control Panel and the panel talk on it.
+    var desktopBus: DesktopBus?
+    var desktopBusTried = false
     let desktopActionController = FrontPanelController()
     var clientCommandMenus: [String: MwmMenu] = [:]
     var focusConfiguration = FocusConfiguration()

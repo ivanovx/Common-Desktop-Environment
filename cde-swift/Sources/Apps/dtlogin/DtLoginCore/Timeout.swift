@@ -29,7 +29,11 @@ private final class ThreadBody {
 /// го изпълнява на място.
 func startDetachedThread(_ body: @escaping () -> Void) {
     let box = Unmanaged.passRetained(ThreadBody(body))
+    #if os(Linux)
     var thread = pthread_t()
+    #else
+    var thread: pthread_t?   // a pointer on the BSDs
+    #endif
     let rc = pthread_create(&thread, nil, { argument in
         // Сигналите остават за главната нишка, за да прекъсват нейния poll().
         var all = sigset_t()
@@ -39,7 +43,11 @@ func startDetachedThread(_ body: @escaping () -> Void) {
         return nil
     }, box.toOpaque())
     if rc == 0 {
+        #if os(Linux)
         pthread_detach(thread)
+        #else
+        if let thread { pthread_detach(thread) }
+        #endif
     } else {
         box.takeRetainedValue().run()
     }

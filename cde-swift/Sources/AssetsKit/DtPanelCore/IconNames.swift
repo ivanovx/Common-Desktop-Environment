@@ -33,6 +33,27 @@ public enum IconNames {
         "SDtwebbr": ["applications-internet"], "SDturlweb": ["applications-internet"],
         "DtPrtun": ["printer"], "Dtprtmg": ["printer"], "Dtmagtp": ["drive-removable-media"],
 
+        // Style Manager (dtstyle) and its dialogs
+        "DtColor": ["preferences-desktop-theme"], "DtFont": ["preferences-desktop-font"],
+        "DtBkdrp": ["preferences-desktop-wallpaper"], "DtKeybd": ["preferences-desktop-keyboard", "input-keyboard"],
+        "DtMouse": ["input-mouse"], "DtBeep": ["multimedia-volume-control"],
+        "DtScrn": ["preferences-desktop-display", "video-display"], "DtDtwm": ["preferences-desktop-workspaces"],
+        "DtStart": ["preferences-system"],
+
+        // Calendar views (dtcm)
+        "DtCMday": ["x-office-calendar"], "DtCMwk": ["x-office-calendar"], "DtCMmth": ["x-office-calendar"],
+        "DtCMyr": ["x-office-calendar"], "DtCMtdo": ["x-office-calendar"],
+
+        // Print Manager (dtprintinfo), the panel's printer and trash animations
+        "DtPrtjb": ["document-print"], "Dtplus": ["list-add"], "Dtminus": ["list-remove"],
+        "Fpprnt1": ["printer"], "Fpprnt2": ["printer"], "Fpprnt3": ["printer"], "Fpprnt4": ["printer"],
+        "Fpprnt5": ["printer"], "Fpprnt6": ["printer"], "Fpprnt7": ["printer"], "Fpprnt8": ["printer"],
+        "Fpprnt9": ["printer"], "FpprntA": ["printer"], "FpprntB": ["printer"],
+        "Fptrsh1": ["user-trash-full"], "Fptrsh2": ["user-trash-full"], "Fptrsh3": ["user-trash-full"],
+        "Fptrsh4": ["user-trash-full"], "Fptrsh5": ["user-trash-full"], "Fptrsh6": ["user-trash-full"],
+        "Fpfpmin": ["go-down"], "Dtqinfo": ["dialog-information"],
+        "mp3": ["audio-x-generic"], "xdvi": ["xdvi", "x-office-document"],
+
         // Help and information
         "Dthtop": ["system-help"], "Dthvol": ["help-contents"], "Dtinfo": ["help-contents"],
         "Dtinf": ["dialog-information"], "Dtinlib": ["library-places"], "Dtmanpg": ["help-contents"],

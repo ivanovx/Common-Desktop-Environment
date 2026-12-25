@@ -82,9 +82,20 @@ final class AppletTray {
         }
     }
 
-    /// The menu of the empty part of the panel: brings removed applets back.
+    /// The Control Panel page of each applet.
+    static let controlPanelPages = ["keyboard": "keyboard", "wifi": "network", "bluetooth": "bluetooth",
+                                    "volume": "sound", "battery": "power", "clock": "datetime"]
+
+    /// The menu of the empty part of the panel. Configure panel and Task
+    /// manager are there to come: they are shown, but not yet enabled.
     func panelMenu() -> [AppletMenuItem] {
-        [AppletMenuItem("Panel applets", children: appletList)]
+        [
+            AppletMenuItem("Configure panel…", enabled: false),
+            AppletMenuItem("Task manager…", enabled: false),
+            .separator,
+            AppletMenuItem("Panel applets", children: appletList),
+            AppletMenuItem("Control Panel…") { [host] in host.openControlPanel("panel") },
+        ]
     }
 
     /// The menu of `applet`: its own settings, then the arrangement.
@@ -92,7 +103,9 @@ final class AppletTray {
         let visible = shown.map(\.id)
         let index = visible.firstIndex(of: applet.id) ?? 0
         let list = appletList
+        let page = Self.controlPanelPages[applet.id] ?? ""
         return applet.menu() + [
+            AppletMenuItem("Control Panel…") { [host] in host.openControlPanel(page) },
             .separator,
             AppletMenuItem("Move left", enabled: index > 0) { [unowned self] in move(applet.id, by: -1) },
             AppletMenuItem("Move right", enabled: index < visible.count - 1) { [unowned self] in

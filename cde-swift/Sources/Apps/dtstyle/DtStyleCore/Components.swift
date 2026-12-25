@@ -14,10 +14,10 @@ public enum StyleComponent: String, CaseIterable, Sendable {
         case .backdrop: "DtBkdrp|preferences-desktop-wallpaper"
         case .keyboard: "DtKeybd|input-keyboard"
         case .mouse: "DtMouse|input-mouse"
-        case .beep: "DtBeep|audio-volume-high"
+        case .beep: "DtBeep|multimedia-volume-control"
         case .screen: "DtScrn|video-display"
-        case .window: "DtDtwm|preferences-system-windows"
-        case .startup: "DtStart|system-run"
+        case .window: "DtDtwm|preferences-desktop-workspaces"
+        case .startup: "DtStart|preferences-system"
         }
     }
 }

@@ -188,6 +188,20 @@ ACTION Dtstyle
 
 XCOMM ######
 
+ACTION Dtcontrol
+{
+	LABEL		Control Panel
+        ARG_COUNT       0
+        ICON		preferences-system
+        TYPE            COMMAND
+        WINDOW_TYPE     NO_STDIO
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dtcontrol
+        DESCRIPTION     The Control Panel: the settings of the desktop and \
+                        what the system is.
+}
+
+XCOMM ######
+
 ACTION OpenDtIntro
 {
 	LABEL		%|nls-2012-#OpenDtIntro#|

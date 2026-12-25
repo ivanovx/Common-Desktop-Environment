@@ -5,6 +5,14 @@ import Glibc
 import Musl
 #endif
 
+// FreeBSD's pthread_mutex_t is a pointer, and the functions take a
+// pointer to an optional one.
+#if os(FreeBSD) || os(OpenBSD)
+private typealias MutexStorage = pthread_mutex_t?
+#else
+private typealias MutexStorage = pthread_mutex_t
+#endif
+
 /// C низ, чийто адрес се дава на модулите. Изчиства се при освобождаване.
 final class PAMBuffer {
     let pointer: UnsafeMutablePointer<CChar>
@@ -451,8 +459,8 @@ enum LiveTransactions {
     private struct Weak { unowned(unsafe) let transaction: PAMTransaction }
     private static var table: [UInt: Weak] = [:]
     private static var owned: [UInt: PAMTransaction] = [:]
-    private static let mutex: UnsafeMutablePointer<pthread_mutex_t> = {
-        let mutex = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
+    private static let mutex: UnsafeMutablePointer<MutexStorage> = {
+        let mutex = UnsafeMutablePointer<MutexStorage>.allocate(capacity: 1)
         pthread_mutex_init(mutex, nil)
         return mutex
     }()

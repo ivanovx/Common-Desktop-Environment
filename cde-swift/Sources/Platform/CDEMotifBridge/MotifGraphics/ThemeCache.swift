@@ -4,6 +4,14 @@ import MotifTheme
 import Glibc
 #endif
 
+// FreeBSD's pthread_mutex_t is a pointer, and the functions take a
+// pointer to an optional one.
+#if os(FreeBSD) || os(OpenBSD)
+private typealias MutexStorage = pthread_mutex_t?
+#else
+private typealias MutexStorage = pthread_mutex_t
+#endif
+
 /// The four colors Motif derives from one background: the light top/left
 /// edge, the dark bottom/right edge, and the select (armed/pressed) fill.
 /// A value type: computed once per background and copied freely.
@@ -62,7 +70,7 @@ public final class ThemeCache: @unchecked Sendable {
         let stops: [GradientStop]
     }
 
-    private var mutex = pthread_mutex_t()
+    private let mutex = UnsafeMutablePointer<MutexStorage>.allocate(capacity: 1)
     private var bevels: [RGBColor: BevelColors] = [:]
     private var gradients: [GradientKey: OpaquePointer] = [:]
     private var stippleSurface: OpaquePointer?
@@ -71,18 +79,19 @@ public final class ThemeCache: @unchecked Sendable {
     /// many sizes would otherwise grow the table without bound.
     private let gradientLimit = 256
 
-    public init() { pthread_mutex_init(&mutex, nil) }
+    public init() { pthread_mutex_init(mutex, nil) }
 
     deinit {
         for pattern in gradients.values { cairo_pattern_destroy(pattern) }
         if let stipplePattern { cairo_pattern_destroy(stipplePattern) }
         if let stippleSurface { cairo_surface_destroy(stippleSurface) }
-        pthread_mutex_destroy(&mutex)
+        pthread_mutex_destroy(mutex)
+        mutex.deallocate()
     }
 
     private func locked<T>(_ body: () -> T) -> T {
-        pthread_mutex_lock(&mutex)
-        defer { pthread_mutex_unlock(&mutex) }
+        pthread_mutex_lock(mutex)
+        defer { pthread_mutex_unlock(mutex) }
         return body()
     }
 

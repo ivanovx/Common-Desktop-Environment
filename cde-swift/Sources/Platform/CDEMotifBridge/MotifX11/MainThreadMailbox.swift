@@ -2,6 +2,14 @@
 import Glibc
 #endif
 
+// FreeBSD's pthread_mutex_t is a pointer, and the functions take a
+// pointer to an optional one.
+#if os(FreeBSD) || os(OpenBSD)
+private typealias MutexStorage = pthread_mutex_t?
+#else
+private typealias MutexStorage = pthread_mutex_t
+#endif
+
 /// Hands results from background work back to the X thread.
 ///
 /// Xlib, the window tables and all WM state are confined to the thread that
@@ -9,7 +17,7 @@ import Glibc
 /// which writes one byte to a self-pipe. The event loop polls the pipe next
 /// to the X connection and runs the closures in order on the X thread.
 public final class MainThreadMailbox: @unchecked Sendable {
-    private let mutex = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
+    private let mutex = UnsafeMutablePointer<MutexStorage>.allocate(capacity: 1)
     private var pending: [() -> Void] = []
     /// Swapped with `pending` on drain, so neither array reallocates once warm.
     private var running: [() -> Void] = []

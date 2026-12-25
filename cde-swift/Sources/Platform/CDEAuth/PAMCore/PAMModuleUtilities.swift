@@ -193,7 +193,12 @@ public func c_modutil_sanitize_fds(_ handle: OpaquePointer?, _ input: Int32, _ o
     }
     guard redirect(0, input), redirect(1, output), redirect(2, error) else { return -1 }
     var limit = rlimit()
-    let highest = getrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &limit) == 0
+    #if os(Linux)
+    let got = getrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &limit) == 0
+    #else
+    let got = getrlimit(RLIMIT_NOFILE, &limit) == 0
+    #endif
+    let highest = got
         && limit.rlim_cur <= 65536 ? Int32(limit.rlim_cur) : 65536
     for fd in 3..<max(highest, 4) { close(fd) }
     return 0

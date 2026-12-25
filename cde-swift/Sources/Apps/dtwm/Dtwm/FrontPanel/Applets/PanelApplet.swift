@@ -45,6 +45,8 @@ struct AppletHost {
     /// The applet's look changed: repaint the panel.
     let changed: () -> Void
     let report: (String) -> Void
+    /// Opens the Control Panel at a page (its id; "" for the first).
+    let openControlPanel: (String) -> Void
 
     /// `argv` in a terminal window.
     func inTerminal(_ argv: [String]) -> [String] {
