@@ -534,7 +534,9 @@ final class Builder {
         }
         let svg = src("programs/dticon-swift/icons")
         for category in ["actions", "categories", "devices", "emblems", "emotes", "mimetypes", "places", "status"] {
-            for name in files(in: svg + "/" + category) where name.hasSuffix(".svg") {
+            // As make install: links that lead nowhere are skipped.
+            for name in files(in: svg + "/" + category)
+            where name.hasSuffix(".svg") && fm.fileExists(atPath: svg + "/\(category)/\(name)") {
                 try stage.copy(svg + "/\(category)/\(name)", to: l.data + "/appconfig/icons/C/\(category)/\(name)")
             }
         }
@@ -590,11 +592,31 @@ final class Builder {
         }
     }
 
+    /// As in the Makefiles (`gencat $@ $^ || rm $@`): a catalog that does not
+    /// compile, usually for a locale the system lacks, is left out.
     func gencat(_ catalog: String, _ messages: String, lang: String) throws {
         try makeDirectory((catalog as NSString).deletingLastPathComponent)
         try? fm.removeItem(atPath: catalog)
         let status = try run(["gencat", catalog, messages], env: ["LANG": lang, "LC_ALL": lang])
-        if status != 0 { throw Step(description: "gencat \(messages) failed") }
+        if status != 0 {
+            try? fm.removeItem(atPath: catalog)
+            warn("gencat \(messages) failed; \((catalog as NSString).lastPathComponent) left out")
+        }
+    }
+
+    var warnings = 0
+    func warn(_ text: String) {
+        warnings += 1
+        FileHandle.standardError.write(Data("cdeinstall: warning: \(text)\n".utf8))
+    }
+
+    /// A merged file; nil (and a warning) if the messages are broken, as the
+    /// Makefiles' `merge ... || rm $@` left such files out.
+    func merged(_ template: String, messages: String) -> String? {
+        do { return try merge(template, messages: messages) } catch {
+            warn("\(messages): \(error); \((template as NSString).lastPathComponent) left out")
+            return nil
+        }
     }
 
     var locales: [String] {
@@ -630,27 +652,23 @@ final class Builder {
 
         // app-defaults
         for (name, from) in appDefaults where fm.fileExists(atPath: here + "/app-defaults/\(name).tmsg") {
-            try stage.write(merge(origin(from), messages: here + "/app-defaults/\(name).tmsg"),
-                            to: l.data + "/app-defaults/\(lang)/\(name)")
+            if let text = merged(origin(from), messages: here + "/app-defaults/\(name).tmsg") { try stage.write(text, to: l.data + "/app-defaults/\(lang)/\(name)") }
         }
 
         // config
         let config = here + "/config"
         for (name, from, messages) in configFiles where fm.fileExists(atPath: "\(config)/\(messages).tmsg") {
-            try stage.write(merge(session + "/" + from, messages: "\(config)/\(messages).tmsg"),
-                            to: l.config + "/\(lang)/\(name)")
+            if let text = merged(session + "/" + from, messages: "\(config)/\(messages).tmsg") { try stage.write(text, to: l.config + "/\(lang)/\(name)") }
         }
         if fm.fileExists(atPath: config + "/_common.session.tmsg") {
             for (name, from) in sessionResources {
-                try stage.write(merge(session + "/" + from, messages: config + "/_common.session.tmsg"),
-                                to: l.config + "/\(lang)/Xresources.d/\(name)")
+                if let text = merged(session + "/" + from, messages: config + "/_common.session.tmsg") { try stage.write(text, to: l.config + "/\(lang)/Xresources.d/\(name)") }
             }
         }
 
         // palette names
         if fm.fileExists(atPath: here + "/palettes/Palettes.tmsg") {
-            try stage.write(merge(session + "/Palettes", messages: here + "/palettes/Palettes.tmsg"),
-                            to: l.data + "/share/palettes/desc.\(lang)")
+            if let text = merged(session + "/Palettes", messages: here + "/palettes/Palettes.tmsg") { try stage.write(text, to: l.data + "/share/palettes/desc.\(lang)") }
         }
 
         // types and the application manager
@@ -659,16 +677,16 @@ final class Builder {
             for name in localizedTypes {
                 let from = gen + "/types/" + name
                 guard fm.fileExists(atPath: from) else { throw Step(description: "missing type file \(name)") }
-                try stage.write(merge(from, messages: types + "/_common.dt.tmsg"),
-                                to: l.data + "/appconfig/types/\(lang)/\(name)")
+                if let text = merged(from, messages: types + "/_common.dt.tmsg") { try stage.write(text, to: l.data + "/appconfig/types/\(lang)/\(name)") }
             }
         }
         if fm.fileExists(atPath: types + "/action.tmsg") {
-            let action = try merge(gen + "/types/action", messages: types + "/action.tmsg")
+            if let action = merged(gen + "/types/action", messages: types + "/action.tmsg") {
             for (group, names) in appManager {
                 for name in names {
                     try stage.write(action, to: l.data + "/appconfig/appmanager/\(lang)/\(group)/\(name)", mode: 0o755)
                 }
+            }
             }
         }
 
@@ -704,7 +722,7 @@ final class Builder {
             try stageLocale(lang)
         }
         try stampText.write(toFile: stamp, atomically: true, encoding: .utf8)
-        say("Built \(stage.count) files into \(stage.root)")
+        say("Built \(stage.count) files into \(stage.root)" + (warnings > 0 ? ", \(warnings) warnings" : ""))
     }
 
     /// What the staging tree was built for: install builds again if it differs.

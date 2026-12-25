@@ -35,7 +35,7 @@ final class InstallLayoutTests: XCTestCase {
             .write(toFile: path, atomically: true, encoding: .utf8)
         let d = TemplateDefines(layout: InstallLayout(), platform: .linux, tools: HostTools())
         XCTAssertEqual(String(decoding: try Preprocessor.generate(path, defines: d.session), as: UTF8.self),
-                       "# made for /usr/dt\nlinux\n/bin/ksh \n")
+                       "# made for /usr/dt\n1\n/bin/ksh \n", "-Dlinux makes the word 1")
         XCTAssertEqual(String(decoding: try Preprocessor.generate(path, defines: d.types, comments: true), as: UTF8.self),
                        "# made for /usr/dt\n/bin/ksh /* x */\n")
     }

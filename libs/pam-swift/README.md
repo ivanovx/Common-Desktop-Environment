@@ -25,9 +25,9 @@ pam.openSession()
 попадат, pam-swift отказва да зареди модула, вместо да му даде чужд
 `pam_handle_t`.
 
-**От C**: `libpam-swift.so` и заглавията в `include/pam-swift/security`. Останалите
-C програми на CDE се свързват с нея при `./configure --with-pam-library=swift`
-(след един `make install`). Без тази опция ползват системната libpam.
+**От C**: `libpam-swift.so` и заглавията в `include/pam-swift/security`, които
+`cde/make.sh install` слага, за C програми извън CDE. Програмите на CDE вече са на
+Swift и ползват пакета направо.
 
 ## Конфигурация
 

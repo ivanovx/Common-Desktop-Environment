@@ -1,8 +1,8 @@
 pkg update
 
 pkg install -y \
-  bdftopcf libtool opensp autoconf automake libtool pkgconf gmake \
-  autoconf automake libtool git gmake gcc \
+  pkgconf \
+  git \
   ksh93 m4 ncompress patch bison flex opensp \
   xset xsetroot xauth xbitmaps font-util \
   xorg-fonts-100dpi xorg-fonts-75dpi \
@@ -10,7 +10,7 @@ pkg install -y \
   cairo librsvg2 \
   open-motif libXaw libX11 libXScrnSaver libtirpc \
   jpeg-turbo freetype2 \
-  gmake autoconf automake libtool m4 pkgconf \
+  swift \
   git bison flex ncurses \
   libX11 libXt libXext libXmu libXp libXpm libXft \
   libXinerama libXrandr \

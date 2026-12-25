@@ -9,9 +9,6 @@ pkg update
 
 echo "=== Build tools ==="
 pkg install -y \
-    autoconf \
-    automake \
-    libtool \
     pkgconf \
     gmake \
     gcc \
@@ -88,9 +85,7 @@ echo "=== Dependencies installed ==="
 echo ""
 echo "Build from the repo:"
 echo "  cd cde"
-echo "  ./autogen.sh"
-echo "  ./configure --with-tcl=/usr/local/lib/tcl8.6 MAKE=gmake"
-echo "  gmake"
-echo "  sudo gmake install"
+echo "  ./make.sh"
+echo "  sudo ./make.sh install"
 echo ""
 echo "Note: Add hostname to /etc/hosts if CDE fails to start."

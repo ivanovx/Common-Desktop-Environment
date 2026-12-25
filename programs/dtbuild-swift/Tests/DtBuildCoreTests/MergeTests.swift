@@ -32,4 +32,10 @@ final class MergeTests: XCTestCase {
         XCTAssertEqual(missing, [7])
         XCTAssertThrowsError(try MessageMerge.merge("%|nls-5x|", primary: primary))
     }
+
+    func testCRLFSource() throws {
+        let source = MessageSource("$set 1\r\n1 one\r\n2 two\r\n")
+        XCTAssertEqual(try MessageMerge.merge("%|nls-1-#a#| %|nls-2-#b#|\n", primary: source, fallback: nil) { _ in },
+                       "one two\n")
+    }
 }

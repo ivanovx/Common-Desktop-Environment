@@ -10,7 +10,8 @@ public struct MessageSource {
     public init(_ text: String) {
         var set = 1
         var quote: Character?
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        // "\r\n" is one Character in Swift: split on both kinds of line end.
+        var lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
             .map { $0.hasSuffix("\r") ? String($0.dropLast()) : String($0) }[...]
         while let first = lines.popFirst() {
             var line = first
