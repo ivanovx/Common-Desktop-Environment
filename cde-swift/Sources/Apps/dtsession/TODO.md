@@ -61,7 +61,7 @@ implementation remains available under `ude/dtsession` for comparison).
   WM_COMMAND and WM_CLIENT_MACHINE into `ProxyClient` records; the screens of
   XSMP clients from their windows (C looks only at SM_CLIENT_ID on the
   window; the client leader is asked too).
-- [x] ToolTalk through `cde-swift/Sources/Platform/CDEMessaging` (`SessionMessaging.swift`):
+- [x] The session bus (D-Bus) through `cde-swift/Sources/Platform/CDEMessaging` (`SessionMessaging.swift`):
   Display_Lock, XSession_Exit (answered when the logout ends or is
   cancelled), Resources_Reload, Save_Session with its arguments, and the
   DtActivity_Beginning/_Began notices.
@@ -84,7 +84,7 @@ Deliberate differences from C:
   tested against a libSM client in `XSMPServerTests`); the C bridge is gone.
 - [ ] Restore remote (`-host`) clients: needs a command invoker replacement.
   Clients saved for screens other than 0 are skipped.
-- [ ] The lock requests (dtwm, ToolTalk Display_Lock) arrive but only log a
+- [ ] The lock requests (dtwm, Display_Lock on the bus) arrive but only log a
   message until the screen lock is ported (stage 4).
 - [ ] Implement the CDE session dialog, confirmation flows, logout/restart,
   session selection, and user-visible failure reporting.

@@ -14,12 +14,12 @@ cde-swift/
 ├── Sources/
 │   ├── CShim/                     # Само modulemap + C headers (без бизнес логика)
 │   │   ├── CPAM/
-│   │   ├── CToolTalk/
+│   │   ├── CDBus/
 │   │   ├── CX11/
 │   │   └── CMotif/
 │   ├── Platform/                  # Безопасни Swift обвивки около ниското ниво
 │   │   ├── CDEAuth/               # PAM сесии, RAII handles, async/sync граници
-│   │   ├── CDEMessaging/          # ToolTalk протокол + евентуално модерен IPC адаптер
+│   │   ├── CDEMessaging/          # D-Bus session шината (CDEBus)
 │   │   └── CDEMotifBridge/        # Хендъли, callbacks, lifetime management за Motif/X11
 │   ├── Core/                      # Домейн и инфраструктура (независими от UI)
 │   │   ├── CDECore/               # Пътища, ресурси, Xrm/Dt config парсер, логове
@@ -44,7 +44,7 @@ cde-swift/
 
 | Текущо | Къде отива | Защо |
 | :--- | :--- | :--- |
-| `libs/pam`, `tooltalk`, `motif` | `CShim/*` + `Platform/*` | Разделяш суровия C ABI (`module.modulemap`) от Swift типовете, `defer`/RAII освобождаването и `Sendable` границите. |
+| `libs/pam`, `dbus`, `motif` | `CShim/*` + `Platform/*` | Разделяш суровия C ABI (`module.modulemap`) от Swift типовете, `defer`/RAII освобождаването и `Sendable` границите. |
 | `libs/core` | `Core/CDECore` (+ `CDESession`, `CDETheme`) | Избягваш „god module“. Сесийната логика и темите еволюират по-често от базовите типове. |
 | `assets/wallpapers`, `icons` | `Assets/` + `AssetsKit` | Тапетите не бива да влизат в статични архиви на бинаритата; `AssetsKit` търси по тема, DPI и `CDE_DATA_DIRS` / `PREFIX`. |
 | `application/dt` | `Apps/dt*` | Всеки `dt*` бинарен файл остава тънък composition root (CLI парсинг + event loop + wiring). |
@@ -55,7 +55,7 @@ cde-swift/
 
 1. **Изолирай X11/Motif нишката още от ден 1**
    Motif и Xlib не са безопасно многонишкови. Дръж всички X11/Widget вызови в `CDEMotifBridge` зад ясно дефиниран нишков модел (един UI/X11 loop или контролиран executor), а фоновите операции (PAM проверки, индексация на файлове, IPC) връщай през структурирани събития към този loop.
-2. **Не смесвай `ToolTalk` типове в `CDECore`**
+2. **Не смесвай типове на шината в `CDECore`**
    Ако утре добавиш D-Bus, Unix sockets или локален daemon мост, `dtpanel` и `dtfile` трябва да говорят с абстракция в `CDEMessaging` (напр. съобщения/схеми), а не директно с нисконивови C структури.
 3. **Раздели `CShim` от `Platform` в `Package.swift`**
    Така можеш да слагаш специфични `linkerSettings` (`-lpam`, `-lXm`, `-lXt`, `-lX11`, `-lTT`) само където са нужни и да пишеш unit тестове за `CDECore` и `CDETheme` без работещ X сървър.
@@ -83,10 +83,10 @@ let package = Package(
         .systemLibrary(name: "CPAM", path: "Sources/CShim/CPAM"),
         .systemLibrary(name: "CX11", path: "Sources/CShim/CX11"),
         .systemLibrary(name: "CMotif", path: "Sources/CShim/CMotif"),
-        .systemLibrary(name: "CToolTalk", path: "Sources/CShim/CToolTalk"),
+        .systemLibrary(name: "CDBus", path: "Sources/CShim/CDBus", pkgConfig: "dbus-1"),
 
         .target(name: "CDEAuth", dependencies: ["CPAM"]),
-        .target(name: "CDEMessaging", dependencies: ["CToolTalk"]),
+        .target(name: "CDEMessaging", dependencies: ["CDBus"]),
         .target(name: "CDEMotifBridge", dependencies: ["CX11", "CMotif"]),
 
         .target(name: "CDECore", dependencies: []),

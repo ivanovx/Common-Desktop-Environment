@@ -10,8 +10,8 @@
   грешна парола, вход, PAM сесия, `Xstartup`/`Xreset`, тапетът на потребителя на
   следващия екран, смяна на изтекла парола, бутонът за изключване (с подставена
   команда), спиране със SIGTERM без останали процеси.
-- Истинската сесия през `Xsession`: `ttsession-swift`, `dtsession-swift`, `dtwm`,
-  `dtfile -desktop`, `dtpanel` и C програмите `dtaction`, `dtstyle`, `ttcp`.
+- Истинската сесия през `Xsession`: `dtsession-swift`, `dtwm`,
+  `dtfile -desktop`, `dtpanel` и C програмите `dtaction`, `dtstyle`.
 
 ## Не е проверено
 

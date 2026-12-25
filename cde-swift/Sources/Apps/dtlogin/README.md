@@ -22,7 +22,7 @@
    [`CDEAuth`](../../Platform/CDEAuth/README.md), а не системната libpam.
    Изтекла парола се сменя на самия екран.
 4. `Xstartup` (root), после `Xsession` от името на потребителя. Той пуска
-   `ttsession-swift` и `dtsession-swift`.
+   `dtsession-swift`, а той D-Bus шината, ако сесията няма такава.
 5. След изхода: `Xreset`, затваряне на PAM сесията и нов екран за вход.
 
 Фонът е тапетът, който последният влязъл потребител е избрал за работния си плот
@@ -45,7 +45,7 @@
 | `Dtlogin*showLanguage` | `False` | списъкът с езици |
 
 В `~/.dtprofile` може да се върнат C програмите на сесията:
-`TTSESSION_IMPLEMENTATION=c` и `DTSESSION_IMPLEMENTATION=c`.
+`DTSESSION_IMPLEMENTATION=c`.
 
 ## Компилация и проверка
 

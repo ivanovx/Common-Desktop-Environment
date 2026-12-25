@@ -77,7 +77,7 @@ $    THIS COMMENT FOR DTSESSION TEAM ONLY -- SmMsgSrv.c --
 $ This entire set is for the errorlog.
 $ DO NOT TRANSLATE THIS SET.
 
-1 "Could not connect to ToolTalk message server:\n%sExiting ...\n"
+1 "Could not connect to the D-Bus session bus:\n%sExiting ...\n"
 2 The DT message server has exited.
 
 
@@ -198,7 +198,7 @@ $ 10 OBS- Logout Confirmation
 $ Message 11,12 are part of the error dialog that appears when the DT
 $ messaging system dies.
 $ These messages are generated when you kill the Message
-$ Server, which is /usr/dt/bin/ttsession.
+$ Server, which is the D-Bus session bus (dbus-daemon).
 $ Message 11 is obsolete.  Message 38 replaces message 11
 
 $ 11 DT Messaging System Inoperative\n\n\
@@ -258,7 +258,7 @@ For additional information, see the CDE User's Guide.
 $ Message 38 is part of the error dialog that appears when the DT
 $ messaging system dies.
 $ This messages are generated when you kill the Message
-$ Server), which is /usr/dt/bin/ttsession.
+$ Server), which is the D-Bus session bus (dbus-daemon).
 38 Messaging System Inoperative\n\n\
 To restart:\n\n\
 1) Save all open data files.\n\
