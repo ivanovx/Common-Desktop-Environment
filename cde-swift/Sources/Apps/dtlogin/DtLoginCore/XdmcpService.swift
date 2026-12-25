@@ -61,11 +61,11 @@ public struct SystemHostResolver: HostResolver {
         withUnsafeMutableBytes(of: &sin.sin_addr) { $0.copyBytes(from: address) }
 
         var host = [CChar](repeating: 0, count: 1025)
-        let hostLength = socklen_t(host.count)
+        let hostLength = host.count  // socklen_t on Linux, size_t on FreeBSD
         let rc = withUnsafePointer(to: &sin) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 getnameinfo($0, socklen_t(MemoryLayout<sockaddr_in>.size),
-                            &host, hostLength, nil, 0, NI_NAMEREQD)
+                            &host, .init(hostLength), nil, 0, NI_NAMEREQD)
             }
         }
         guard rc == 0 else { return nil }
