@@ -1,7 +1,6 @@
 import Foundation
 import CX11
 import CCairo
-import SvgBridge
 #if os(Linux)
 import Glibc
 #else

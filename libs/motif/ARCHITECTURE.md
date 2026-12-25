@@ -117,7 +117,7 @@ Beyond the core ICCCM set, the WM implements:
 - **SYNC**: `_NET_WM_SYNC_REQUEST` throttles interactive resize to the speed
   at which the client actually repaints (timeout 120 ms for silent clients).
 
-`tools/ewmhcheck.c` verifies these against a running WM.
+`tools/ewmhcheck` verifies these against a running WM.
 
 ## Event loop and threading
 
@@ -202,14 +202,15 @@ panels are identical.
 ## Tests and performance tools
 
 - `swift test`: `DtwmCore` unit tests.
-- `tools/` contains X11 test drivers for Xephyr:
-  - `ewmhcheck.c` / `run-ewmhcheck.sh` (`-lX11 -lXext`): ICCCM/EWMH
-    conformance, SHAPE, SYNC setup, screen resize via `xrandr`.
-  - `wmstress.c` / `run-wmstress.sh`: map, resize and close windows in
+- `tools/` contains X11 test drivers for Xephyr, Swift executables of this
+  package (`swift build --product ewmhcheck`, ...):
+  - `ewmhcheck` / `run-ewmhcheck.sh`: ICCCM/EWMH conformance, SHAPE, SYNC
+    setup, screen resize via `xrandr`.
+  - `wmstress` / `run-wmstress.sh`: map, resize and close windows in
     rounds; reports latency and WM CPU time.
-  - `wmclose.c` / `run-apps-close.sh`: press the frame X button of real CDE
+  - `wmclose` / `run-apps-close.sh`: press the frame X button of real CDE
     apps; checks that the WM and X server survive.
-  - `xshot.c`: PNG screenshot of the root window (`-lX11 -lz`).
+  - `xshot`: PNG screenshot of the root window (written by Cairo).
 
 ## Refactor boundaries
 

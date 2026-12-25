@@ -14,10 +14,8 @@ let package = Package(
     targets: [
         .systemLibrary(name: "DtPanelCairo", path: "Sources/CCairo", pkgConfig: "cairo",
                        providers: [.apt(["libcairo2-dev", "librsvg2-dev"]), .brew(["cairo", "librsvg"])]),
-        .target(name: "DtPanelSvgBridge", dependencies: ["DtPanelCairo"],
-                path: "Sources/SvgBridge", publicHeadersPath: "include",
+        .target(name: "DtPanelCore", dependencies: ["DtPanelCairo"],
                 linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
-        .target(name: "DtPanelCore", dependencies: ["DtPanelSvgBridge"]),
         .testTarget(name: "DtPanelCoreTests", dependencies: ["DtPanelCore"]),
     ]
 )

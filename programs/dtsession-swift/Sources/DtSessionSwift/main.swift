@@ -1,5 +1,4 @@
 import Dispatch
-import DtsessionXSMPBridge
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -737,13 +736,13 @@ final class SessionSupervisor {
                                  value: String?, first: Int32, second: Int32,
                                  third: Int32, fourth: Int32) {
         switch event {
-        case Int32(DTSESSION_XSMP_REGISTERED):
+        case XSMPEvent.registered.rawValue:
             print("dtsession-swift: XSMP client registered: \(value ?? "(no client ID)")")
-        case Int32(DTSESSION_XSMP_SAVE_REQUEST):
+        case XSMPEvent.saveRequest.rawValue:
             print("dtsession-swift: XSMP save request (type=\(first), shutdown=\(second != 0), interaction=\(third), fast=\((fourth & 1) != 0), global=\((fourth & 2) != 0))")
             // A global save request saves the session: its directory first.
             if (fourth & 2) != 0 { beginSave(shutdown: second != 0) }
-        case Int32(DTSESSION_XSMP_SAVE_DONE):
+        case XSMPEvent.saveDone.rawValue:
             if client == nil {
                 print("dtsession-swift: XSMP save phase completed (success=\(first != 0))")
                 if first != 0 { completeSave(shutdown: second != 0) }
@@ -752,17 +751,17 @@ final class SessionSupervisor {
                 shutdownCondition.broadcast()
                 shutdownCondition.unlock()
             }
-        case Int32(DTSESSION_XSMP_PHASE2_REQUEST):
+        case XSMPEvent.phase2Request.rawValue:
             print("dtsession-swift: XSMP client requested save phase two")
-        case Int32(DTSESSION_XSMP_INTERACT_REQUEST):
+        case XSMPEvent.interactRequest.rawValue:
             print("dtsession-swift: granted XSMP interaction request (dialog type=\(first))")
-        case Int32(DTSESSION_XSMP_INTERACT_DONE):
+        case XSMPEvent.interactDone.rawValue:
             if first != 0 { print("dtsession-swift: XSMP client cancelled shutdown") }
-        case Int32(DTSESSION_XSMP_CLOSED):
+        case XSMPEvent.closed.rawValue:
             print("dtsession-swift: XSMP client disconnected")
-        case Int32(DTSESSION_XSMP_PROPERTIES_CHANGED):
+        case XSMPEvent.propertiesChanged.rawValue:
             print("dtsession-swift: XSMP client properties changed")
-        case Int32(DTSESSION_XSMP_SHUTDOWN_CANCELLED):
+        case XSMPEvent.shutdownCancelled.rawValue:
             print("dtsession-swift: XSMP shutdown was cancelled")
             withSession { $0.cancelSave() }
             shutdownCondition.lock()

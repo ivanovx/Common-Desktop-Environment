@@ -1,5 +1,4 @@
 import Foundation
-import DtPanelSvgBridge
 
 // MARK: - Растерно изображение
 

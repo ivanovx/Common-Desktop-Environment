@@ -1,6 +1,18 @@
-import CEXrm
+import CX11
 import DtwmCore
 import XCTest
+
+/// What Xlib's own resource manager finds for a name and class, the
+/// reference the Swift ResourceDatabase is checked against.
+func xrmLookup(_ database: String, name: String, className: String) -> String? {
+    XrmInitialize()
+    guard let db = XrmGetStringDatabase(database) else { return nil }
+    defer { XrmDestroyDatabase(db) }
+    var type: UnsafeMutablePointer<CChar>?
+    var value = XrmValue(size: 0, addr: nil)
+    guard XrmGetResource(db, name, className, &type, &value) != 0, let addr = value.addr else { return nil }
+    return String(decoding: UnsafeRawBufferPointer(start: addr, count: Int(value.size)).prefix { $0 != 0 }, as: UTF8.self)
+}
 
 final class ResourceDatabaseXrmTests: XCTestCase {
     func testWorkspaceListSetsCountUnlessWorkspaceCountIsExplicit() {
@@ -73,15 +85,7 @@ final class ResourceDatabaseXrmTests: XCTestCase {
             let swiftValue = ResourceDatabase(text).value(names: names, classes: classes)
             let name = names.joined(separator: ".")
             let className = classes.joined(separator: ".")
-            var output = [CChar](repeating: 0, count: 512)
-            let found = text.withCString { database in
-                name.withCString { name in
-                    className.withCString { className in
-                        CDEXrmLookup(database, name, className, &output, output.count)
-                    }
-                }
-            }
-            let xrmValue = found == 0 ? nil : String(cString: output)
+            let xrmValue = xrmLookup(text, name: name, className: className)
             XCTAssertEqual(swiftValue, xrmValue, "Xrm mismatch for database:\n\(text)")
         }
     }
@@ -97,15 +101,8 @@ final class ResourceDatabaseXrmTests: XCTestCase {
             let names = ["mwm", "client", "foreground"]
             let classes = ["Mwm", "Client", "Foreground"]
             let swiftValue = ResourceDatabase(database).value(names: names, classes: classes)
-            var output = [CChar](repeating: 0, count: 512)
-            let found = database.withCString { db in
-                "mwm.client.foreground".withCString { name in
-                    "Mwm.Client.Foreground".withCString { className in
-                        CDEXrmLookup(db, name, className, &output, output.count)
-                    }
-                }
-            }
-            XCTAssertEqual(swiftValue, found == 0 ? nil : String(cString: output), "\(database)")
+            XCTAssertEqual(swiftValue, xrmLookup(database, name: "mwm.client.foreground",
+                                                 className: "Mwm.Client.Foreground"), "\(database)")
         }
     }
 }

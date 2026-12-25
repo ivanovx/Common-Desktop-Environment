@@ -5,7 +5,7 @@
 # Usage: tools/run-ewmhcheck.sh <dtwm-binary> [ewmhcheck-binary]
 set -u
 WM=${1:?usage: run-ewmhcheck.sh <dtwm-binary> [ewmhcheck]}
-CHECK=${2:-./ewmhcheck}
+CHECK=${2:-$(dirname "$0")/../.build/debug/ewmhcheck}
 SCREEN=${XEPHYR_DISPLAY:-:7}
 LOG=${TMPDIR:-/tmp}/ewmhcheck-wm.log
 

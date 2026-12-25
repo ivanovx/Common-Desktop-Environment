@@ -34,6 +34,11 @@ let package = Package(
         .library(name: "MotifDtSvc", targets: ["MotifDtSvc"]),
         // Window-manager model (no X11): policies, resources, .mwmrc, WSM.
         .library(name: "DtwmCore", targets: ["DtwmCore"]),
+        // Programs that test a running window manager (tools/, see ARCHITECTURE.md).
+        .executable(name: "ewmhcheck", targets: ["ewmhcheck"]),
+        .executable(name: "wmstress", targets: ["wmstress"]),
+        .executable(name: "wmclose", targets: ["wmclose"]),
+        .executable(name: "xshot", targets: ["xshot"]),
     ],
     dependencies: [
         .package(path: "../dtpanel-core-swift"),
@@ -61,8 +66,6 @@ let package = Package(
             pkgConfig: "sm",
             providers: [.apt(["libsm-dev"]), .yum(["libSM-devel"])]
         ),
-        .target(name: "CSMBridge", dependencies: ["CSM"]),
-        .target(name: "CEXrm", dependencies: ["CX11"]),
         .systemLibrary(
             name: "CICE",
             pkgConfig: "ice",
@@ -111,11 +114,16 @@ let package = Package(
             name: "Dtwm",
             dependencies: [
                 "DtwmCore", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop",
-                "CX11", "CXext", "CXT", "CXm", "CSM", "CSMBridge", "CICE", "CCairo", "CXpm",
+                "CX11", "CXext", "CXT", "CXm", "CSM", "CICE", "CCairo", "CXpm",
                 .product(name: "DtPanelCore", package: "dtpanel-core-swift"),
             ]
         ),
         .testTarget(name: "MotifControlsTests", dependencies: ["MotifControls", "MotifGraphics"]),
-        .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CEXrm"], exclude: ["Fixtures"]),
+        .testTarget(name: "DtwmCoreTests", dependencies: ["DtwmCore", "CX11"], exclude: ["Fixtures"]),
+        .target(name: "WMToolSupport", dependencies: ["CX11"], path: "tools/WMToolSupport"),
+        .executableTarget(name: "ewmhcheck", dependencies: ["WMToolSupport", "CX11", "CXext"], path: "tools/ewmhcheck"),
+        .executableTarget(name: "wmstress", dependencies: ["WMToolSupport", "CX11"], path: "tools/wmstress"),
+        .executableTarget(name: "wmclose", dependencies: ["WMToolSupport", "CX11"], path: "tools/wmclose"),
+        .executableTarget(name: "xshot", dependencies: ["WMToolSupport", "CX11", "CCairo"], path: "tools/xshot"),
     ]
 )

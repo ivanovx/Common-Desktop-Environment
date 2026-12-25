@@ -5,7 +5,7 @@
 # Needs a host X display (WSLg provides :0) for Xephyr.
 set -u
 WM=${1:?usage: run-wmstress.sh <dtwm-binary> [wmstress] [windows] [rounds]}
-STRESS=${2:-./wmstress}
+STRESS=${2:-$(dirname "$0")/../.build/debug/wmstress}
 WINDOWS=${3:-6}
 ROUNDS=${4:-3}
 SCREEN=${XEPHYR_DISPLAY:-:5}

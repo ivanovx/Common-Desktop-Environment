@@ -1,4 +1,4 @@
-import CSMBridge
+import CSM
 import CICE
 import Foundation
 
@@ -15,39 +15,44 @@ private final class SessionCallbacks {
         self.saveComplete = saveComplete
         self.shutdownCancelled = shutdownCancelled
     }
+
+    static func from(_ data: SmPointer?) -> SessionCallbacks? {
+        data.map { Unmanaged<SessionCallbacks>.fromOpaque($0).takeUnretainedValue() }
+    }
 }
 
-private let sessionEventCallback: DtwmSMEventCallback = { opaqueContext, event, connection in
-    guard let opaqueContext else { return }
-    let callbacks = Unmanaged<SessionCallbacks>.fromOpaque(opaqueContext).takeUnretainedValue()
-    switch event {
-    case Int32(DTWM_SM_SAVE_YOURSELF):
-        let success = callbacks.save()
-        if let connection { dtwm_sm_save_yourself_done(connection, success ? 1 : 0) }
-    case Int32(DTWM_SM_DIE):
-        callbacks.die()
-    case Int32(DTWM_SM_SAVE_COMPLETE):
-        callbacks.saveComplete()
-    case Int32(DTWM_SM_SHUTDOWN_CANCELLED):
-        callbacks.shutdownCancelled()
-    default:
-        break
+// libICE's default IO error handler calls exit(): dtwm would stop together
+// with a session manager that exits or drops the connection. As in C dtsession
+// (InstallIOErrorHandler), chain only to a previous non-default handler; the
+// broken connection is closed when processMessages() reports the failure.
+private var previousIOErrorHandler: IceIOErrorHandler?
+private var ioErrorHandlerInstalled = false
+
+private func installIOErrorHandler() {
+    guard !ioErrorHandlerInstalled else { return }
+    ioErrorHandlerInstalled = true
+    previousIOErrorHandler = IceSetIOErrorHandler(nil)
+    let defaultHandler = IceSetIOErrorHandler { ice in previousIOErrorHandler?(ice) }
+    if let previous = previousIOErrorHandler, let defaultHandler,
+       unsafeBitCast(previous, to: UnsafeRawPointer.self) ==
+        unsafeBitCast(defaultHandler, to: UnsafeRawPointer.self) {
+        previousIOErrorHandler = nil
     }
 }
 
 /// Owns the XSMP connection. libSM/libICE are only the transport boundary;
 /// the window manager's save and shutdown policy remains in Swift.
 final class SessionInterop {
-    private var handle: UnsafeMutableRawPointer?
+    private var connection: SmcConn?
     private var callbackContext: Unmanaged<SessionCallbacks>?
 
     let fileDescriptor: Int32
     let clientIdentifier: String
 
-    private init(handle: UnsafeMutableRawPointer,
+    private init(connection: SmcConn,
                  callbackContext: Unmanaged<SessionCallbacks>, fileDescriptor: Int32,
                  clientIdentifier: String) {
-        self.handle = handle
+        self.connection = connection
         self.callbackContext = callbackContext
         self.fileDescriptor = fileDescriptor
         self.clientIdentifier = clientIdentifier
@@ -58,45 +63,76 @@ final class SessionInterop {
                         onDie: @escaping () -> Void,
                         onSaveComplete: @escaping () -> Void = {},
                         onShutdownCancelled: @escaping () -> Void = {}) -> SessionInterop? {
+        installIOErrorHandler()
         let callbacks = SessionCallbacks(save: onSave, die: onDie,
                                         saveComplete: onSaveComplete,
                                         shutdownCancelled: onShutdownCancelled)
         let retained = Unmanaged.passRetained(callbacks)
+        let data = retained.toOpaque()
+
+        var procs = SmcCallbacks()
+        procs.save_yourself.callback = { connection, data, _, _, _, _ in
+            guard let callbacks = SessionCallbacks.from(data) else { return }
+            let success = callbacks.save()
+            SmcSaveYourselfDone(connection, success ? 1 : 0)
+        }
+        procs.save_yourself.client_data = data
+        procs.die.callback = { _, data in SessionCallbacks.from(data)?.die() }
+        procs.die.client_data = data
+        procs.save_complete.callback = { _, data in SessionCallbacks.from(data)?.saveComplete() }
+        procs.save_complete.client_data = data
+        procs.shutdown_cancelled.callback = { _, data in
+            SessionCallbacks.from(data)?.shutdownCancelled()
+        }
+        procs.shutdown_cancelled.client_data = data
+        let mask = UInt(SmcSaveYourselfProcMask | SmcDieProcMask |
+                        SmcSaveCompleteProcMask | SmcShutdownCancelledProcMask)
+
         var error = [CChar](repeating: 0, count: 256)
-        let pointer = previousClientID?.withCString { previous in
-            dtwm_sm_open(previous, sessionEventCallback, retained.toOpaque(), &error, error.count)
-        } ?? dtwm_sm_open(nil, sessionEventCallback, retained.toOpaque(), &error, error.count)
-        guard let pointer else {
+        var clientID: UnsafeMutablePointer<CChar>?
+        let open = { (previous: UnsafeMutablePointer<CChar>?) -> SmcConn? in
+            SmcOpenConnection(nil, data, SmProtoMajor, SmProtoMinor, mask, &procs,
+                              previous, &clientID, Int32(error.count), &error)
+        }
+        let opened: SmcConn?
+        if let previousClientID {
+            var previous = Array(previousClientID.utf8CString)
+            opened = previous.withUnsafeMutableBufferPointer { open($0.baseAddress) }
+        } else {
+            opened = open(nil)
+        }
+        guard let connection = opened else {
             retained.release()
             let message = String(cString: error)
             if !message.isEmpty { fputs("dtwm: XSMP connection failed: \(message)\n", stderr) }
             return nil
         }
-        let fd = dtwm_sm_connection_fd(pointer)
-        guard fd >= 0 else {
-            dtwm_sm_close(pointer)
+        let identifier = clientID.map { String(cString: $0) } ?? ""
+        free(clientID)
+        guard let ice = SmcGetIceConnection(connection) else {
+            SmcCloseConnection(connection, 0, nil)
             retained.release()
             return nil
         }
-        let identifier = dtwm_sm_client_id(pointer).map(String.init(cString:)) ?? ""
-        return SessionInterop(handle: pointer, callbackContext: retained,
-                              fileDescriptor: fd, clientIdentifier: identifier)
+        return SessionInterop(connection: connection, callbackContext: retained,
+                              fileDescriptor: IceConnectionNumber(ice),
+                              clientIdentifier: identifier)
     }
 
     @discardableResult
     func processMessages() -> Bool {
-        guard let handle else { return false }
-        return dtwm_sm_process_messages(handle) != 0
+        guard let connection, let ice = SmcGetIceConnection(connection) else { return false }
+        return IceProcessMessages(ice, nil, nil) == IceProcessMessagesSuccess
     }
 
     func saveYourselfDone(success: Bool) {
-        if let handle { dtwm_sm_save_yourself_done(handle, success ? 1 : 0) }
+        if let connection { SmcSaveYourselfDone(connection, success ? 1 : 0) }
     }
 
     func close() {
-        guard let handle else { return }
-        self.handle = nil
-        dtwm_sm_close(handle)
+        guard let connection else { return }
+        self.connection = nil
+        SmcCloseConnection(connection, 0, nil)
         callbackContext?.release()
         callbackContext = nil
     }

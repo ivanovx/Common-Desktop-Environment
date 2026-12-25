@@ -15,17 +15,11 @@ let package = Package(
             pkgConfig: "cairo",
             providers: [.apt(["libcairo2-dev", "librsvg2-dev"])]
         ),
-        .target(
-            name: "SvgBridge",
-            dependencies: ["CCairo"],
-            path: "Sources/SvgBridge",
-            publicHeadersPath: "include",
-            linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]
-        ),
         .executableTarget(
             name: "DTIcon",
-            dependencies: ["CX11", "CCairo", "SvgBridge"],
-            path: "Sources/DTIcon"
+            dependencies: ["CX11", "CCairo"],
+            path: "Sources/DTIcon",
+            linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]
         ),
     ]
 )

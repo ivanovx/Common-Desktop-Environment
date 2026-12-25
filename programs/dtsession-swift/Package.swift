@@ -25,15 +25,14 @@ let package = Package(
             pkgConfig: "ice",
             providers: [.apt(["libice-dev"])]
         ),
-        .target(name: "DtsessionXSMPBridge", dependencies: ["DtsessionSM", "DtsessionICE"]),
         .executableTarget(
             name: "DtSessionSwift",
             dependencies: [
-                "DtsessionX11", "DtsessionXSMPBridge",
+                "DtsessionX11", "DtsessionSM", "DtsessionICE",
                 .product(name: "ToolTalkSwift", package: "tt-swift"),
                 .product(name: "DtSvcCore", package: "dtsvc-swift"),
             ]
         ),
-        .testTarget(name: "DtSessionSwiftTests", dependencies: ["DtSessionSwift"]),
+        .testTarget(name: "DtSessionSwiftTests", dependencies: ["DtSessionSwift", "DtsessionSM", "DtsessionICE"]),
     ]
 )

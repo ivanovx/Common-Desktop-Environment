@@ -57,9 +57,10 @@ still need Swift implementations. The session code is built and unit tested
 dtwm, the desktop and the panel, and showed that one client dropping its XSMP
 connection ended the session (fixed: the bridge now has its own ICE IO error
 handler).
-The XSMP protocol callback handling is still implemented in
-the package's `DtsessionXSMPBridge.c`; see
-[`TODO.md`](TODO.md) for the remaining C-to-Swift work.
+The XSMP server (ICE listeners, `.ICEauthority` cookies, the libSM callback
+table, client properties and the save phases) is Swift in
+`XSMPSessionServer.swift`, calling libSM/libICE directly; see
+[`TODO.md`](TODO.md) for the remaining work.
 
 Before any client starts, the session sets `GTK_CSD=0`,
 `MOZ_GTK_TITLEBAR_DECORATION=system` and, when Qt's GTK 3 theme plugin is

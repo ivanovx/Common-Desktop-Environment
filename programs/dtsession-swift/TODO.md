@@ -79,11 +79,9 @@ Deliberate differences from C:
 
 ## Required before it can replace C `dtsession`
 
-- [ ] Move XSMP/ICE callback handling, authentication-file updates, client and
-  property storage, and save-phase state out of
-  `Sources/DtsessionXSMPBridge/DtsessionXSMPBridge.c` into Swift using the
-  system libSM/libICE APIs. Keep a C shim only for ABI operations that Swift
-  cannot express directly.
+- [x] XSMP/ICE callback handling, authentication-file updates, client and
+  property storage, and save-phase state are Swift (`XSMPSessionServer.swift`,
+  tested against a libSM client in `XSMPServerTests`); the C bridge is gone.
 - [ ] Restore remote (`-host`) clients: needs a command invoker replacement.
   Clients saved for screens other than 0 are skipped.
 - [ ] The lock requests (dtwm, ToolTalk Display_Lock) arrive but only log a
