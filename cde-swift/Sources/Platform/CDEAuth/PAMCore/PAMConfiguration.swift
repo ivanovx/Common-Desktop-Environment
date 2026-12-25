@@ -247,7 +247,13 @@ public struct PAMConfigurationLoader: Sendable {
 
 /// Процесът е с права, които извикващият няма (setuid, setgid, capabilities):
 /// средата му не е за доверяване.
-var isPrivilegedExecution: Bool { getauxval(UInt(AT_SECURE)) != 0 }
+var isPrivilegedExecution: Bool {
+    #if os(Linux)
+    getauxval(UInt(AT_SECURE)) != 0
+    #else
+    issetugid() != 0
+    #endif
+}
 
 func environmentValue(_ name: String) -> String? {
     guard let value = getenv(name), value.pointee != 0 else { return nil }
