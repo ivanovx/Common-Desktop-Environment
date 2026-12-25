@@ -108,3 +108,38 @@ let package = Package(
 1. Първо стабилизирай границата **`CShim` → `Platform`** за `dtpanel` (най-видимият таргет).
 2. Изнеси общите типове за пътища, теми и икони в `CDECore` / `AssetsKit`.
 3. Едва след като имаш 2–3 работещи `dt*` приложения, унифицирай `CDEMessaging` и `CDEAuth` интерфейсите.
+---
+
+## Реализация
+
+Целият Swift код на CDE е в този пакет: един `Package.swift`, една
+компилация. Предишните 22 пакета от `libs/` и `programs/` са преместени тук
+с историята си. Имената на модулите не са сменени, затова `import`-ите
+остават същите; сменено е само мястото им по слоевете.
+
+| Слой | Модули |
+| :--- | :--- |
+| `Sources/CShim/` | `CX11`, `CXT`, `CXm`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtPanelCairo`, `DtsessionX11/SM/ICE`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar` |
+| `Sources/Platform/CDEMotifBridge/` | `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc` |
+| `Sources/Platform/CDEMessaging/` | `ToolTalkCore`, `ToolTalkSwift`, `ToolTalkC` (`libtt-swift.so`), `ToolTalkServer`, `ToolTalkDatabase`, `ToolTalkTools`, `TtShellTools`, `TttkConstants`, C заглавия в `Include/` |
+| `Sources/Platform/CDEAuth/` | `PAMCore` (`libpam-swift.so`), C заглавия в `Include/` |
+| `Sources/Core/CDECore/` | `DtSvcCore`, `DtSvc` |
+| `Sources/Core/CDETheme/` | `MotifTheme` |
+| `Sources/Core/` | `DtwmCore` (модел на прозоречния мениджър, без X11) |
+| `Sources/AssetsKit/` | `DtPanelCore` (иконите и резолвърът им, моделът на панела) |
+| `Sources/Apps/<програма>/` | изпълнимите target-и и техните `*Core` модули: dtwm, dtpanel, dtfile, dtpad, dtterm, dticon, dtlogin, dtsession, dtstyle, dtcalc, dtcm, dtcreate, dthello, dtpdm, dtprintinfo, dtscreen, dttools, tooltalk |
+| `Sources/Tools/` | `dtbuild` (`cdeinstall`, `dtcpp`, `dtmerge`), `WMToolSupport`, `ewmhcheck`, `wmstress`, `wmclose`, `xshot` |
+| `Tests/` | тестовете на всички модули |
+
+Изграждане:
+
+```sh
+swift build --package-path cde-swift              # всичко
+swift build --package-path cde-swift --product dtwm-swift
+swift test  --package-path cde-swift
+cde/make.sh                                       # пълен билд с данните (cdeinstall)
+```
+
+Иконите и тапетите остават в `assets/` в корена на репото; `cdeinstall`
+ги слага в инсталацията (`appconfig/icons`, `wallpapers`). Инсталационните скриптове
+(`install_apt.sh`, `install_rpm.sh`, `install_freebsd.sh`) също са в корена.

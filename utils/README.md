@@ -22,4 +22,4 @@
 - `.src` минава през препроцесора, който вписва пътищата на инсталацията.
 - `.msg` са английските съобщения; преводите са в `cde/programs/localized`.
 - `.desktop` са записите за менютата.
-- `dtterm.ti` е генериран от `programs/dtterm-swift/terminfoChecklist`. При промяна там обнови и него.
+- `dtterm.ti` е генериран от `cde-swift/Sources/Apps/dtterm/terminfoChecklist`. При промяна там обнови и него.

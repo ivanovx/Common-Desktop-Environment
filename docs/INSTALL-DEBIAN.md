@@ -75,7 +75,7 @@ cd ~/Common-Desktop-Environment/cde
 bash -o pipefail -c 'make -j"$(nproc)" 2>&1 | tee "$HOME/cde-build.log"'
 ```
 
-`make` изгражда CDE и Swift компонентите, включени в `cde/programs/Makefile.am`, включително Swift window manager от `../libs/motif` и Swift библиотеките от `../libs`. Изходът се записва в `~/cde-build.log`, а `pipefail` запазва кода за грешка от `make`.
+`make` изгражда CDE и Swift компонентите, включени в `cde/programs/Makefile.am`, включително Swift window manager от `../cde-swift/Sources/Platform/CDEMotifBridge` и Swift библиотеките от `../libs`. Изходът се записва в `~/cde-build.log`, а `pipefail` запазва кода за грешка от `make`.
 
 След успешен build инсталирайте:
 
@@ -181,4 +181,4 @@ Dtsession*wmStartupCommand: /usr/dt/bin/dtwm-swift
 - Официални инструкции за [Swift върху Debian](https://www.swift.org/install/linux/debian/) и [Swift Linux toolchain](https://www.swift.org/install/linux/tarball/).
 - Debian Wiki: [Xinitrc](https://wiki.debian.org/Xinitrc), [Xorg](https://wiki.debian.org/Xorg) и [Xsession](https://wiki.debian.org/Xsession/).
 - LightDM: [избор на default session](https://wiki.freedesktop.org/Software/LightDM/CommonConfiguration/#changing-the-default-session).
-- [CDE README](README.md), [Swift dtsession бележки](programs/dtsession-swift/README.md) и [списъкът с оставаща миграция](MIGRATION_ROADMAP.md).
+- [CDE README](README.md), [Swift dtsession бележки](../cde-swift/Sources/Apps/dtsession/README.md) и [списъкът с оставаща миграция](MIGRATION_ROADMAP.md).
