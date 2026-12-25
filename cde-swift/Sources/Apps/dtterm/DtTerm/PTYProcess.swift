@@ -18,7 +18,7 @@ final class PTYProcess {
         if child == 0 {
             _ = close(masterFD)
             _ = setsid()
-            _ = ioctl(slaveFD, UInt(TIOCSCTTY), 0)
+            _ = dtterm_set_controlling_tty(slaveFD)
             _ = dup2(slaveFD, STDIN_FILENO); _ = dup2(slaveFD, STDOUT_FILENO); _ = dup2(slaveFD, STDERR_FILENO)
             if slaveFD > STDERR_FILENO { _ = close(slaveFD) }
             _ = setenv("TERM", "dtterm", 1)
@@ -64,7 +64,7 @@ final class PTYProcess {
 
     func resize(columns: Int, rows: Int) {
         var size = winsize(ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: columns), ws_xpixel: 0, ws_ypixel: 0)
-        _ = ioctl(master, UInt(TIOCSWINSZ), &size)
+        _ = dtterm_set_window_size(master, &size)
     }
 
     func readAvailable() -> [UInt8] {

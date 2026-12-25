@@ -217,7 +217,7 @@ extension ControlPanelWindow {
 
     private func networkButtons() {
         buttons([("Network connections…", { [app] in
-            app.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true)], what: "network settings")
+            app.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true), (["networkmgr"], false)], what: "network settings")
         })])
     }
 

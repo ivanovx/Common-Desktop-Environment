@@ -66,7 +66,7 @@ let package = Package(
         .executableTarget(name: "cdeinstall", dependencies: ["DtBuildCore", "CDEVersion"], path: "Sources/Tools/dtbuild/cdeinstall"),
         .testTarget(name: "DtBuildCoreTests", dependencies: ["DtBuildCore"], path: "Tests/DtBuildCoreTests"),
         // The Control Panel
-        .target(name: "DtControlCore", dependencies: ["CDEVersion"], path: "Sources/Apps/dtcontrol/DtControlCore", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
+        .target(name: "DtControlCore", dependencies: ["CDEVersion", "DtPanelCore"], path: "Sources/Apps/dtcontrol/DtControlCore", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
         .executableTarget(name: "dtcontrol", dependencies: ["DtControlCore", "DtPanelCore", "CDEBus", "CDEVersion", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop"], path: "Sources/Apps/dtcontrol/dtcontrol"),
         .testTarget(name: "DtControlCoreTests", dependencies: ["DtControlCore"], path: "Tests/DtControlCoreTests"),
         // programs/dtcalc-swift

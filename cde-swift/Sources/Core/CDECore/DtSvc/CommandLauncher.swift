@@ -57,7 +57,11 @@ public struct CommandLauncher: Sendable {
     }
 
     static func spawn(_ words: [String], environment: Environment, directory: String, log: MessageLog) throws -> pid_t {
+        #if os(Linux)
         var actions = posix_spawn_file_actions_t(), attributes = posix_spawnattr_t()
+        #else
+        var actions: posix_spawn_file_actions_t?, attributes: posix_spawnattr_t?   // pointers on the BSDs
+        #endif
         posix_spawn_file_actions_init(&actions)
         posix_spawnattr_init(&attributes)
         defer {

@@ -118,4 +118,18 @@ final class AppletTests: XCTestCase {
         XCTAssertNil(CommandFinder.find("no-such-tool-here", path: directory + "/bin"))
         XCTAssertEqual(VolumeControl.tool(path: directory + "/bin"), nil)
     }
+
+    func testFreeBSDTools() {
+        let status = VolumeControl.parse(["vol.volume=0.75:0.75", "vol.mute=1"], tool: .mixer)
+        XCTAssertEqual(status, VolumeStatus(percent: 75, muted: true))
+        XCTAssertEqual(VolumeControl.setCommand(.mixer, percent: 40), ["mixer", "vol.volume=0.40"])
+        XCTAssertEqual(VolumeControl.muteCommand(.mixer, muted: false), ["mixer", "vol.mute=0"])
+        let ifconfig = "wlan0: flags=8843<UP,BROADCAST,RUNNING> mtu 1500\n\tssid \"Home Net\" channel 6 (2437 MHz 11g ht/20)\n"
+        XCTAssertEqual(WirelessStatus.networkName(ifconfig: ifconfig), "Home Net")
+        XCTAssertNil(WirelessStatus.networkName(ifconfig: "\tssid \"\" channel 1\n"))
+        // Linux has no sysctlbyname: nil, not a crash.
+        #if os(Linux)
+        XCTAssertNil(Sysctl.integer("hw.ncpu"))
+        #endif
+    }
 }

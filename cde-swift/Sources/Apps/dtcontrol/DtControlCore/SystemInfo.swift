@@ -1,4 +1,5 @@
 import CDEVersion
+import DtPanelCore
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -81,7 +82,7 @@ public struct SystemInfo {
 
     /// PRETTY_NAME of os-release.
     public var operatingSystem: String? {
-        guard let text = read("/etc/os-release") ?? read("/usr/lib/os-release") else { return nil }
+        guard let text = read("/etc/os-release") ?? read("/usr/lib/os-release") ?? read("/var/run/os-release") else { return nil }
         let values = Self.keyValues(text)
         return values["PRETTY_NAME"] ?? values["NAME"].map { [$0, values["VERSION"]].compactMap { $0 }.joined(separator: " ") }
     }
@@ -100,7 +101,14 @@ public struct SystemInfo {
         return values
     }
 
+    /// The kernel answers through sysctl where there is no /proc (the BSDs).
+    private var usesSysctl: Bool { root.isEmpty && read("/proc/meminfo") == nil }
+
     public var processor: String? {
+        if usesSysctl, let model = Sysctl.string("hw.model") {
+            let count = Sysctl.integer("hw.ncpu") ?? 1
+            return count > 1 ? "\(model) × \(count)" : model
+        }
         guard let text = read("/proc/cpuinfo") else { return nil }
         let lines = text.split(whereSeparator: \.isNewline)
         let count = lines.filter { $0.hasPrefix("processor") }.count
@@ -112,6 +120,9 @@ public struct SystemInfo {
     }
 
     public var memory: String? {
+        if usesSysctl, let bytes = Sysctl.integer("hw.physmem") {
+            return String(format: "%.1f GiB", Double(bytes) / 1_073_741_824)
+        }
         guard let text = read("/proc/meminfo"),
               let line = text.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("MemTotal:") }),
               let kilobytes = Double(line.split(separator: " ").dropFirst().first ?? "") else { return nil }
@@ -119,6 +130,11 @@ public struct SystemInfo {
     }
 
     public var uptime: String? {
+        // kern.boottime is a struct timeval: its seconds come first.
+        if usesSysctl, let boot = Sysctl.data("kern.boottime"), boot.count >= 8 {
+            let seconds = boot.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) }
+            return Self.duration(max(0, Int(Date().timeIntervalSince1970) - Int(seconds)))
+        }
         guard let text = read("/proc/uptime"), let seconds = Double(text.split(separator: " ").first ?? "") else {
             return nil
         }
@@ -229,9 +245,10 @@ public struct LibraryProbe: Sendable {
             function(&major, &minor, &micro)
             return "\(major).\(minor).\(micro)"
         },
-        LibraryProbe(name: "PAM", files: ["libpam.so.0", "libpam.so"]) { _ in "installed" },
+        LibraryProbe(name: "PAM", files: ["libpam.so.0", "libpam.so.6", "libpam.so"]) { _ in "installed" },
         LibraryProbe(name: "C library", files: ["libc.so.6", "libc.so.7", "libc.so"]) { handle in
-            string(handle, "gnu_get_libc_version").map { "glibc " + $0 } ?? "installed"
+            string(handle, "gnu_get_libc_version").map { "glibc " + $0 }
+                ?? Sysctl.string("kern.osrelease").map { "FreeBSD libc " + $0 } ?? "installed"
         },
         LibraryProbe(name: "Swift runtime", files: ["libswiftCore.so"]) { _ in "Swift " + SystemInfo.swiftVersion },
     ]

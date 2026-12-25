@@ -72,7 +72,7 @@ final class HostQuery {
     private let targets: [[UInt8]]
 
     init?(_ hosts: [String], interfaces: [[UInt8]] = SystemNetworkInterfaces().ipv4Addresses()) {
-        #if canImport(Glibc)
+        #if os(Linux)
         fd = socket(AF_INET, Int32(SOCK_DGRAM.rawValue), 0)
         #else
         fd = socket(AF_INET, SOCK_DGRAM, 0)
@@ -93,6 +93,9 @@ final class HostQuery {
 
     private static func address(_ bytes: [UInt8], port: UInt16) -> sockaddr_in {
         var sin = sockaddr_in()
+        #if os(FreeBSD) || os(OpenBSD) || os(NetBSD)
+        sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        #endif
         sin.sin_family = sa_family_t(AF_INET)
         sin.sin_port = port.bigEndian
         withUnsafeMutableBytes(of: &sin.sin_addr) { $0.copyBytes(from: bytes.prefix(4)) }
@@ -142,7 +145,7 @@ final class HostQuery {
     /// Изборът към ProcessChooserSocket.
     static func reply(_ choice: [UInt8], _ arguments: ChooserArguments) -> Bool {
         guard let manager = arguments.manager else { return false }
-        #if canImport(Glibc)
+        #if os(Linux)
         let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
         #else
         let fd = socket(AF_INET, SOCK_STREAM, 0)

@@ -24,7 +24,7 @@ enum OtherUser {
         }
         if entry.pw_uid == getuid() { return .done }
         guard getuid() == 0 else {
-            let own = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? "dtaction"
+            let own = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? Bundle.main.executablePath ?? "dtaction"
             let command = "exec " + ShellQuoting.join([own] + arguments.withoutUser)
             return .command(CommandPlan(
                 arguments: ["su", name, "-c", command], window: .terminal,

@@ -34,7 +34,7 @@ public enum CDEPaths {
     }
 
     static func executablePath(_ argument: String) -> String? {
-        if let own = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe") { return own }
+        if let own = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? Bundle.main.executablePath { return own }
         return argument.contains("/") ? URL(fileURLWithPath: argument).standardizedFileURL.path : nil
     }
 }

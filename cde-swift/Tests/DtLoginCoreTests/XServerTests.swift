@@ -159,7 +159,7 @@ final class XServerTests: XCTestCase {
 
     func testWaitForServerForeignRecordsPeerAndClearsCloexec() {
         var fds: [Int32] = [0, 0]
-        #if canImport(Glibc)
+        #if os(Linux)
         let stream = Int32(SOCK_STREAM.rawValue)
         #else
         let stream = SOCK_STREAM

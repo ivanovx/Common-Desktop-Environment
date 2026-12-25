@@ -13,7 +13,7 @@ import Glibc
 import Musl
 #endif
 
-#if canImport(Glibc)
+#if os(Linux)
 let xdmSockDgram = Int32(SOCK_DGRAM.rawValue)
 let xdmSockStream = Int32(SOCK_STREAM.rawValue)
 #else

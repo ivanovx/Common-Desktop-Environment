@@ -13,3 +13,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <poll.h>
+
+/* The ioctl requests are function-like macros on the BSDs, which Swift
+   cannot import: these call them from C everywhere. */
+static inline int dtterm_set_controlling_tty(int fd) { return ioctl(fd, TIOCSCTTY, 0); }
+static inline int dtterm_set_window_size(int fd, const struct winsize *size) { return ioctl(fd, TIOCSWINSZ, size); }

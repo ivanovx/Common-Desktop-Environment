@@ -59,6 +59,13 @@ final class WirelessApplet: PanelApplet {
                 self?.network = line.map { String($0.dropFirst(4)).replacingOccurrences(of: "\\:", with: ":") }
                 self?.host.changed()
             }
+        } else if let interface = status?.interface ?? reader.wireless()?.interface, interface.hasPrefix("wlan"),
+                  CommandFinder.find("ifconfig") != nil, CommandFinder.find("iwgetid") == nil {
+            // FreeBSD
+            host.execute(["ifconfig", interface]) { [weak self] output in
+                self?.network = WirelessStatus.networkName(ifconfig: output)
+                self?.host.changed()
+            }
         } else if CommandFinder.find("iwgetid") != nil {
             host.execute(["iwgetid", "-r"]) { [weak self] output in
                 let name = output.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -89,7 +96,7 @@ final class WirelessApplet: PanelApplet {
     func activate() { openSettings() }
 
     private func openSettings() {
-        host.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true)], what: "network settings")
+        host.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true), (["networkmgr"], false)], what: "network settings")
     }
 
     private func setEnabled(_ enabled: Bool) {

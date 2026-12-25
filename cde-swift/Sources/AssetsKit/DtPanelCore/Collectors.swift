@@ -140,21 +140,12 @@ public actor SystemStatsCollector {
 
     public func sample() -> SystemStats {
         var s = SystemStats()
-        if let text = try? String(contentsOfFile: "/proc/loadavg", encoding: .utf8),
-           let first = text.split(separator: " ").first {
-            s.load1 = Double(first)
-        }
-        let base = "/sys/class/power_supply"
-        if let names = try? FileManager.default.contentsOfDirectory(atPath: base) {
-            for n in names.sorted() where n.hasPrefix("BAT") {
-                let cap = try? String(contentsOfFile: "\(base)/\(n)/capacity", encoding: .utf8)
-                if let c = cap.flatMap({ Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
-                    s.batteryPercent = c
-                    let st = try? String(contentsOfFile: "\(base)/\(n)/status", encoding: .utf8)
-                    s.batteryCharging = st?.trimmingCharacters(in: .whitespacesAndNewlines) == "Charging"
-                    break
-                }
-            }
+        // getloadavg(3) and the status reader work on Linux and the BSDs alike.
+        var load = [Double](repeating: 0, count: 1)
+        if getloadavg(&load, 1) == 1 { s.load1 = load[0] }
+        if let battery = SystemStatusReader().battery() {
+            s.batteryPercent = battery.percent
+            s.batteryCharging = battery.state == .charging
         }
         return s
     }

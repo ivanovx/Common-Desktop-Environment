@@ -235,7 +235,7 @@ public func c_modutil_drop_priv(_ handle: OpaquePointer?, _ saved: UnsafeMutable
 
 private func restore(_ saved: UnsafeMutablePointer<pam_modutil_privs>) -> Bool {
     let done = seteuid(saved.pointee.old_uid) == 0 && setegid(saved.pointee.old_gid) == 0
-        && setgroups(Int(saved.pointee.number_of_groups), saved.pointee.grplist) == 0
+        && setgroups(.init(saved.pointee.number_of_groups), saved.pointee.grplist) == 0
     if saved.pointee.allocated != 0 {
         free(saved.pointee.grplist)
         saved.pointee.grplist = nil

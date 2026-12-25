@@ -90,7 +90,12 @@ public struct SystemStatusReader: Sendable {
         }
     }
 
+    /// The kernel has no /sys: the BSDs answer through sysctl and the
+    /// interface list instead.
+    private var usesSysfs: Bool { !root.isEmpty || exists("/sys/class") }
+
     public func wireless() -> WirelessStatus? {
+        guard usesSysfs else { return bsdWireless() }
         guard let interface = list("/sys/class/net").first(where: {
             exists("/sys/class/net/\($0)/wireless") || exists("/sys/class/net/\($0)/phy80211")
         }) else { return nil }
@@ -110,6 +115,7 @@ public struct SystemStatusReader: Sendable {
     }
 
     public func bluetooth() -> BluetoothStatus? {
+        guard usesSysfs else { return nil }
         let switches = rfkill("bluetooth")
         guard !switches.isEmpty || !list("/sys/class/bluetooth").isEmpty else { return nil }
         let hard = switches.contains { $0.hard }
@@ -117,6 +123,7 @@ public struct SystemStatusReader: Sendable {
     }
 
     public func battery() -> BatteryStatus? {
+        guard usesSysfs else { return bsdBattery() }
         for name in list("/sys/class/power_supply") {
             let base = "/sys/class/power_supply/\(name)"
             guard read(base + "/type") == "Battery", read(base + "/present") != "0",
@@ -133,13 +140,96 @@ public struct SystemStatusReader: Sendable {
     }
 }
 
-/// The sound mixer: PulseAudio/PipeWire through `pactl`, else ALSA's `amixer`.
+// MARK: the BSDs
+
+extension WirelessStatus {
+    /// The network in `ifconfig wlan0` output: "\tssid HomeNet channel 6 ...".
+    public static func networkName(ifconfig output: String) -> String? {
+        for line in output.split(whereSeparator: \.isNewline) {
+            let words = line.split(whereSeparator: \.isWhitespace)
+            guard let index = words.firstIndex(of: "ssid"), index + 1 < words.count else { continue }
+            let end = words[(index + 1)...].firstIndex(of: "channel") ?? words.endIndex
+            let name = words[(index + 1)..<end].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            return name.isEmpty || name == "\"\"" ? nil : name
+        }
+        return nil
+    }
+}
+
+extension SystemStatusReader {
+    /// A wlan interface (FreeBSD names them wlan0, wlan1, ...): up is on,
+    /// running is associated with a network.
+    func bsdWireless() -> WirelessStatus? {
+        guard !(Sysctl.string("net.wlan.devices") ?? "").isEmpty else { return nil }
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return nil }
+        defer { freeifaddrs(list) }
+        var entry = list
+        while let current = entry?.pointee {
+            defer { entry = current.ifa_next }
+            guard let name = current.ifa_name.map({ String(cString: $0) }), name.hasPrefix("wlan") else { continue }
+            let flags = Int32(bitPattern: current.ifa_flags)
+            let up = flags & Int32(IFF_UP) != 0, running = flags & Int32(IFF_RUNNING) != 0
+            return WirelessStatus(interface: name, enabled: up, connected: up && running, signal: nil)
+        }
+        return nil
+    }
+
+    /// ACPI: hw.acpi.battery.life is the charge in percent, state 1 is
+    /// discharging and 2 charging.
+    func bsdBattery() -> BatteryStatus? {
+        guard let units = Sysctl.integer("hw.acpi.battery.units"), units > 0,
+              let life = Sysctl.integer("hw.acpi.battery.life"), life >= 0 else { return nil }
+        let state = Sysctl.integer("hw.acpi.battery.state") ?? -1
+        let value: BatteryStatus.State = state & 2 != 0 ? .charging : state & 1 != 0 ? .discharging
+            : state == 0 && life >= 95 ? .full : .unknown
+        return BatteryStatus(percent: max(0, min(100, life)), state: value)
+    }
+}
+
+/// sysctl(3) by name, found at run time: the same code builds where the
+/// C library has no sysctl (Linux) and answers nil there.
+public enum Sysctl {
+    private typealias Function = @convention(c) (UnsafePointer<CChar>, UnsafeMutableRawPointer?,
+                                                 UnsafeMutablePointer<Int>, UnsafeRawPointer?, Int) -> Int32
+    nonisolated(unsafe) private static let function: Function? = dlsym(dlopen(nil, RTLD_LAZY), "sysctlbyname")
+        .map { unsafeBitCast($0, to: Function.self) }
+
+    public static func data(_ name: String) -> [UInt8]? {
+        guard let function else { return nil }
+        var size = 0
+        guard function(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard bytes.withUnsafeMutableBytes({ function(name, $0.baseAddress, &size, nil, 0) }) == 0 else { return nil }
+        return Array(bytes.prefix(size))
+    }
+
+    public static func string(_ name: String) -> String? {
+        data(name).map { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+
+    /// An int, long or quad value.
+    public static func integer(_ name: String) -> Int? {
+        guard let bytes = data(name) else { return nil }
+        switch bytes.count {
+        case 4: return Int(bytes.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        case 8: return Int(bytes.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) })
+        default: return nil
+        }
+    }
+}
+
+/// The sound mixer: PulseAudio/PipeWire through `pactl`, else ALSA's
+/// `amixer`, else FreeBSD's `mixer`.
 public enum VolumeControl {
-    public enum Tool: Sendable { case pactl, amixer }
+    public enum Tool: Sendable { case pactl, amixer, mixer }
 
     public static func tool(path: String = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin") -> Tool? {
         if CommandFinder.find("pactl", path: path) != nil { return .pactl }
         if CommandFinder.find("amixer", path: path) != nil { return .amixer }
+        #if !os(Linux)
+        if CommandFinder.find("mixer", path: path) != nil { return .mixer }
+        #endif
         return nil
     }
 
@@ -148,17 +238,25 @@ public enum VolumeControl {
         switch tool {
         case .pactl: [["pactl", "get-sink-volume", "@DEFAULT_SINK@"], ["pactl", "get-sink-mute", "@DEFAULT_SINK@"]]
         case .amixer: [["amixer", "get", "Master"]]
+        case .mixer: [["mixer", "vol.volume"], ["mixer", "vol.mute"]]
         }
     }
 
     public static func parse(_ outputs: [String], tool: Tool) -> VolumeStatus? {
         let text = outputs.joined(separator: "\n")
+        if tool == .mixer {
+            // "vol.volume=0.75:0.75" and "vol.mute=0" (mixer(8) of FreeBSD 14 and later).
+            guard let range = text.range(of: #"vol\.volume=[0-9.]+"#, options: .regularExpression),
+                  let level = Double(text[range].dropFirst("vol.volume=".count)) else { return nil }
+            return VolumeStatus(percent: min(150, Int((level * 100).rounded())), muted: text.contains("vol.mute=1"))
+        }
         // The first "NN%" is the (front-left) volume.
         guard let range = text.range(of: #"\d+%"#, options: .regularExpression),
               let percent = Int(text[range].dropLast()) else { return nil }
         let muted = switch tool {
         case .pactl: text.contains("Mute: yes")
         case .amixer: text.contains("[off]")
+        case .mixer: false
         }
         return VolumeStatus(percent: min(150, percent), muted: muted)
     }
@@ -168,6 +266,7 @@ public enum VolumeControl {
         return switch tool {
         case .pactl: ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "\(percent)%"]
         case .amixer: ["amixer", "-q", "set", "Master", "\(percent)%"]
+        case .mixer: ["mixer", "vol.volume=" + String(format: "%.2f", Double(percent) / 100)]
         }
     }
 
@@ -175,6 +274,7 @@ public enum VolumeControl {
         switch tool {
         case .pactl: ["pactl", "set-sink-mute", "@DEFAULT_SINK@", muted ? "1" : "0"]
         case .amixer: ["amixer", "-q", "set", "Master", muted ? "mute" : "unmute"]
+        case .mixer: ["mixer", "vol.mute=" + (muted ? "1" : "0")]
         }
     }
 }

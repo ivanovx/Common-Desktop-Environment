@@ -76,7 +76,11 @@ public final class ChildMonitor: @unchecked Sendable {
     // MARK: - the command
 
     private func launch() {
+        #if os(Linux)
         var attributes = posix_spawnattr_t(), actions = posix_spawn_file_actions_t()
+        #else
+        var attributes: posix_spawnattr_t?, actions: posix_spawn_file_actions_t?   // pointers on the BSDs
+        #endif
         posix_spawnattr_init(&attributes)
         posix_spawn_file_actions_init(&actions)
         defer {

@@ -222,7 +222,11 @@ final class UnixModule: PAMModule {
         for fd in input { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
         defer { for fd in input where fd >= 0 { close(fd) } }
 
+        #if os(Linux)
         var actions = posix_spawn_file_actions_t()
+        #else
+        var actions: posix_spawn_file_actions_t?   // a pointer on the BSDs
+        #endif
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
         posix_spawn_file_actions_adddup2(&actions, input[0], 0)

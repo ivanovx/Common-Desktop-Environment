@@ -54,6 +54,9 @@ public struct SystemHostResolver: HostResolver {
     public func hostName(forIPv4 address: [UInt8]) -> String? {
         guard address.count == 4 else { return nil }
         var sin = sockaddr_in()
+        #if os(FreeBSD) || os(OpenBSD) || os(NetBSD)
+        sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        #endif
         sin.sin_family = sa_family_t(AF_INET)
         withUnsafeMutableBytes(of: &sin.sin_addr) { $0.copyBytes(from: address) }
 
