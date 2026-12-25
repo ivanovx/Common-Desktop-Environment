@@ -1,3 +1,0 @@
-# $XConsortium: comment.txt /main/2 1996/11/11 11:32:46 drk $
-Major cde name changes to external functions, defines and structs.
-

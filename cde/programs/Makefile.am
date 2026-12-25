@@ -1,8 +1,8 @@
 MAINTAINERCLEANFILES = Makefile.in
 
-SUBDIRS = icons session-files dtcm \
+SUBDIRS = icons session-files \
 	palettes dtprintegrate fontaliases \
-	types tttypes util dtopen localized
+	types tttypes dtopen localized
 
 swift_wm_srcdir = $(abs_top_srcdir)/../libs/motif
 swift_programs_srcdir = $(abs_top_srcdir)/../programs
@@ -21,11 +21,13 @@ swift_login_programs = dtlogin dtgreet dtchooser
 # The small programs: dtaction, dtexec, ... They replace the C programs.
 # dtappgather makes directories in CDE_LOGFILES_TOP and is setuid root.
 swift_tools_srcdir = $(swift_programs_srcdir)/dttools-swift
-swift_tools_programs = dtaction dtexec dtdbcache dtdspmsg dtsearchpath dtappgather
+swift_tools_programs = dtaction dtexec dtdbcache dtdspmsg dtsearchpath dtappgather dttypes
 swift_builddir = $(abs_top_builddir)/swift-build
 # Desktop programs in programs/<name>-swift, each with one executable of
 # that name. They replaced the C programs of the same names.
-swift_desktop_programs = dtstyle dtscreen dthello dtcalc dtcreate dtprintinfo dtpdm
+swift_desktop_programs = dtstyle dtscreen dthello dtcalc dtcreate dtprintinfo dtpdm dtcm
+# More executables of these packages: package:program.
+swift_desktop_tools = dtcm:dtcm_insert dtcm:dtcm_delete dtcm:dtcm_lookup
 # The Swift ToolTalk (libs/tt-swift), installed with a -swift suffix. lib/tt
 # builds it; the C programs link with its libtt-swift.so.
 swift_tooltalk_programs = ttsession-swift rpc.ttdbserver-swift tt_type_comp-swift \
@@ -193,6 +195,11 @@ install-exec-hook: swift-applications
 		echo " $(INSTALL_PROGRAM) $$app"; \
 		$(INSTALL_PROGRAM) "$(swift_builddir)/$$app/release/$$app" "$(DESTDIR)$(bindir)/$$app" || exit 1; \
 	done
+	@for tool in $(swift_desktop_tools); do \
+		package=$${tool%%:*}; program=$${tool#*:}; \
+		echo " $(INSTALL_PROGRAM) $$program"; \
+		$(INSTALL_PROGRAM) "$(swift_builddir)/$$package/release/$$program" "$(DESTDIR)$(bindir)/$$program" || exit 1; \
+	done
 	$(MKDIR_P) "$(DESTDIR)$(libdir)" "$(DESTDIR)$(includedir)/pam-swift/security"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/pam/release/libpam-swift.so" "$(DESTDIR)$(libdir)/libpam-swift.so"
 	$(INSTALL_PROGRAM) "$(swift_builddir)/tooltalk/release/libtt-swift.so" "$(DESTDIR)$(libdir)/libtt-swift.so"
@@ -201,6 +208,7 @@ install-exec-hook: swift-applications
 
 uninstall-hook:
 	for app in $(swift_desktop_programs); do rm -f "$(DESTDIR)$(bindir)/$$app"; done
+	for tool in $(swift_desktop_tools); do rm -f "$(DESTDIR)$(bindir)/$${tool#*:}"; done
 	rm -f "$(DESTDIR)$(bindir)/dtfile" "$(DESTDIR)$(bindir)/dtfile_copy" \
 		"$(DESTDIR)$(bindir)/dtpad" "$(DESTDIR)$(bindir)/dtpanel" \
 		"$(DESTDIR)$(bindir)/dtwm" "$(DESTDIR)$(bindir)/mwm" \
@@ -213,6 +221,7 @@ uninstall-hook:
 		"$(DESTDIR)$(bindir)/dtaction" "$(DESTDIR)$(bindir)/dtexec" \
 		"$(DESTDIR)$(bindir)/dtdbcache" "$(DESTDIR)$(bindir)/dtdspmsg" \
 		"$(DESTDIR)$(bindir)/dtsearchpath" "$(DESTDIR)$(bindir)/dtappgather" \
+		"$(DESTDIR)$(bindir)/dttypes" \
 		"$(DESTDIR)$(bindir)/ttsession-swift" \
 		"$(DESTDIR)$(bindir)/rpc.ttdbserver-swift" \
 		"$(DESTDIR)$(bindir)/tt_type_comp-swift" \

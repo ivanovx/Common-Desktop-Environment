@@ -1,8 +1,6 @@
 # process the message files...
 
-# BROKEN (always has been): fmt_tbl.cat
-
-BUILT_SOURCES = DtHelp.cat DtWidget.cat dt.cat dtact.cat \
+BUILT_SOURCES = dt.cat dtact.cat \
       dtcalc.cat dtcm.cat dtcopy.cat dtcreate.cat \
       dtfile.cat dthello.cat dtlogin.cat dtlp.cat \
       dtpad.cat dtpdm.cat dtscreen.cat \
@@ -16,29 +14,8 @@ dist_msgcat_DATA = $(BUILT_SOURCES)
 
 TOP = $(top_builddir)/programs
 UTILS = $(abs_top_srcdir)/../utils
-TOPLIB = $(top_builddir)/lib
-TOPMOTIF = $(top_builddir)/imports/
 
-MKCATDEFS = $(TOP)/localized/util/mkcatdefs
-
-DtHelp.cat: $(TOPLIB)/DtHelp/DtHelp.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-# FIXME This appears to have been broken a long time ago.  Needs
-# investigation.
-#
-#fmt_tbl.cat: $(TOPLIB)/DtHelp/fmt_tbl.msg
-#	$(RM) $@
-#	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-
-DtWidget.cat: $(TOPLIB)/DtWidget/DtWidget.msg
-	$(RM) $@
-	LANG=C $(GENCAT) $@ $^ || $(RM) $@
-
-
-dt.cat: $(TOPLIB)/DtSvc/dtsvc.msg
+dt.cat: $(UTILS)/dtsvc/dtsvc.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -50,7 +27,7 @@ dtcalc.cat: $(UTILS)/dtcalc/dtcalc.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dtcm.cat: $(TOP)/dtcm/dtcm/dtcm.msg
+dtcm.cat: $(UTILS)/dtcm/dtcm.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -104,7 +81,7 @@ dtterm.cat: $(UTILS)/dtterm/dtterm.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-dttypes.cat: $(TOP)/util/dttypes/dttypes.msg
+dttypes.cat: $(UTILS)/dttypes/dttypes.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
@@ -112,7 +89,7 @@ dtwm.cat: $(UTILS)/dtwm/dtwm.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 
-libdtcm.cat: $(TOP)/dtcm/libDtCmP/libdtcm.msg
+libdtcm.cat: $(UTILS)/dtcm/libdtcm.msg
 	$(RM) $@
 	LANG=C $(GENCAT) $@ $^ || $(RM) $@
 

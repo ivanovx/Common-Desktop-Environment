@@ -12,7 +12,6 @@ dist_appdef_DATA = $(BUILT_SOURCES)
 
 TOP = $(top_builddir)/programs
 UTILS = $(abs_top_srcdir)/../utils
-DTSVCSRC = $(top_builddir)/lib/DtSvc
 MERGE = $(top_builddir)/programs/localized/util/merge
 
 
@@ -47,13 +46,13 @@ Dtcreate: $(UTILS)/dtcreate/Dtcreate Dtcreate.tmsg
 Dtcalc: $(UTILS)/dtcalc/Dtcalc Dtcalc.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
-Dtcm: $(TOP)/dtcm/dtcm/Dtcm.ad Dtcm.tmsg
+Dtcm: $(UTILS)/dtcm/Dtcm.ad Dtcm.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 Dtterm: $(TOP)/session-files/Dtterm.ad Dtterm.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 
 
-Dt: $(DTSVCSRC)/DtUtil2/Dt.ad Dt.tmsg
+Dt: $(UTILS)/dtsvc/Dt.ad Dt.tmsg
 	$(MERGE) -lang $(LANG) $@.tmsg < $< > $@ || $(RM) $@
 

@@ -170,22 +170,8 @@ dnl we use single quotes so that $top_buildir is evaluated in the makefiles,
 dnl not here.
 dnl ToolTalk is the Swift package libs/tt-swift, built by lib/tt
 AC_SUBST(LIBTT, '-L$(abs_top_builddir)/swift-build/tooltalk/release -ltt-swift')
-AC_SUBST(LIBXIN, '$(top_builddir)/lib/DtXinerama/libDtXinerama.la')
-AC_SUBST(LIBWIDGET, '$(top_builddir)/lib/DtWidget/libDtWidget.la')
-AC_SUBST(LIBSVC, '$(top_builddir)/lib/DtSvc/libDtSvc.la')
-AC_SUBST(LIBPRINT, '$(top_builddir)/lib/DtPrint/libDtPrint.la')
-AC_SUBST(LIBHELP, '$(top_builddir)/lib/DtHelp/libDtHelp.la')
-AC_SUBST(LIBCSA, '$(top_builddir)/lib/csa/libcsa.la')
-
-AC_SUBST(DTCLIENTLIBS, '$(LIBPRINT) $(LIBHELP) $(LIBWIDGET) $(LIBSVC) \
-$(LIBTT) $(LIBXIN)')
-
-dnl set up come convenience replacements for global include dirs
-AC_SUBST(DT_INCDIR, '-I$(top_builddir)/include/Dt')
-AC_SUBST(DTI_INCDIR, '-I$(top_builddir)/include/DtI')
-AC_SUBST(TT_INCDIR, '-I$(top_builddir)/include/Tt')
-AC_SUBST(XM_INCDIR, '-I$(top_builddir)/include/Xm')
-AC_SUBST(CSA_INCDIR, '-I$(top_builddir)/include/csa')
+dnl The C libraries DtSvc, DtHelp, DtWidget, DtPrint and DtXinerama are gone:
+dnl their parts live in the Swift packages of libs/.
 
 dnl language enables
 
@@ -383,11 +369,10 @@ MISSING_PROGS=""
 AC_PROG_CPP
 
 dnl we need a real preprocessor, not gcc -E.  We will call it GENCPP.
-dnl We will go with BSD's tradcpp here...  This is used for
-dnl pre-processing during building of CDE - in the way imake used to
-dnl do.  This is not a replacement for cpp, used at runtime by
-dnl software such as tt_type_comp.
-AC_SUBST(GENCPP, '$(top_builddir)/util/tradcpp/tradcpp')
+dnl It is dtcpp, the Swift port of BSD's tradcpp (programs/dtbuild-swift),
+dnl built in util/.  This is used for pre-processing during building of
+dnl CDE - in the way imake used to do.
+AC_SUBST(GENCPP, '$(abs_top_builddir)/util/dtcpp')
 
 LT_INIT
 
@@ -687,24 +672,16 @@ AC_CONFIG_FILES([
 Makefile
 
 util/Makefile
-util/tradcpp/Makefile
 
 lib/Makefile
 
 lib/tt/Makefile
 
-lib/DtXinerama/Makefile
 
-lib/DtSvc/Makefile
 
-lib/DtWidget/Makefile
 
-lib/DtHelp/Makefile
-lib/DtHelp/il/Makefile
 
-lib/DtPrint/Makefile
 
-lib/csa/Makefile
 
 programs/Makefile
 
@@ -718,10 +695,6 @@ programs/session-files/Makefile
 
 
 
-programs/dtcm/Makefile
-programs/dtcm/libDtCmP/Makefile
-programs/dtcm/server/Makefile
-programs/dtcm/dtcm/Makefile
 
 programs/dtprintegrate/Makefile
 
@@ -735,8 +708,6 @@ programs/types/Makefile
 
 programs/tttypes/Makefile
 
-programs/util/Makefile
-programs/util/dttypes/Makefile
 
 programs/dtopen/Makefile
 
@@ -851,8 +822,6 @@ contrib/rc/linux/dtlogin
 contrib/rc/freebsd/dtlogin
 contrib/rc/netbsd/dtlogin
 contrib/rc/openbsd/dtlogin
-contrib/rc/openbsd/cmsd
-contrib/xinetd/cmsd
 contrib/xinetd/ttdbserver
 contrib/desktop2dt/desktop2dt
 ])

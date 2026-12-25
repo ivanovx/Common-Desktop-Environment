@@ -210,8 +210,6 @@ programs/dtudcfonted/libfal/fonts.list
 # programs/fontaliases
 programs/fontaliases/dtinfo.pcf.gz
 programs/fontaliases/fonts.dir
-programs/fontaliases/fixed.alias
-programs/fontaliases/mixed.alias
 programs/fontaliases/mk_fonts_alias
 programs/fontaliases/test_fonts_alias
 
@@ -1535,7 +1533,7 @@ cde_config.h
 cde_config.h.in
 lib/csa/y.tab.c
 lib/csa/y.tab.h
-util/tradcpp/tradcpp
+util/dtcpp
 
 programs/localized/*/config/0100.session
 programs/localized/*/config/0120.session

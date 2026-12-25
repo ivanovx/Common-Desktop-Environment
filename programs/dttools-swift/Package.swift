@@ -5,7 +5,7 @@ import PackageDescription
 // options of the C programs that they replace.
 let package = Package(
     name: "dttools-swift",
-    products: ["dtaction", "dtexec", "dtdbcache", "dtdspmsg", "dtsearchpath", "dtappgather"]
+    products: ["dtaction", "dtexec", "dtdbcache", "dtdspmsg", "dtsearchpath", "dtappgather", "dttypes"]
         .map { .executable(name: $0, targets: [$0]) },
     dependencies: [
         .package(path: "../../libs/dtsvc-swift"),
@@ -41,6 +41,7 @@ let package = Package(
         .executableTarget(name: "dtdspmsg", dependencies: ["DtMessageText", "CNLTypes"]),
         .executableTarget(name: "dtsearchpath", dependencies: ["DtSearchPaths"]),
         .executableTarget(name: "dtappgather", dependencies: ["DtAppGathering"]),
+        .executableTarget(name: "dttypes", dependencies: [.product(name: "DtSvcCore", package: "dtsvc-swift")]),
         .testTarget(name: "DtToolsTests", dependencies: [
             "DtSearchPaths", "DtChildMonitor", "DtAppGathering", "DtMessageText",
         ]),

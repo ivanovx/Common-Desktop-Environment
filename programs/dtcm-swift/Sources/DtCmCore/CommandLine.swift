@@ -45,7 +45,10 @@ public struct ToolOptions {
     }
 
     /// The store for -c, loaded (importing the old callog the first time).
-    public func store(home: String = NSHomeDirectory()) throws -> CalendarStore {
+    /// $HOME, as the C tools used it (NSHomeDirectory reads the password file).
+    public static var home: String { ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory() }
+
+    public func store(home: String = ToolOptions.home) throws -> CalendarStore {
         let target = calendar ?? ToolOptions.user()
         if target.hasSuffix(".ics") || target.contains("/") {
             let s = CalendarStore(path: target, name: (target as NSString).lastPathComponent)

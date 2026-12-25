@@ -29,117 +29,59 @@ vary.
 
 # Compiling
 
-Complete build and installation instructions can be found on the CDE
-wiki:
-
-http://sourceforge.net/p/cdesktopenv/wiki/Home/
-
-Please go there and read the appropriate section(s) for your OS (Linux
-or FreeBSD/OpenBSD/NetBSD currently) prior to attmpting to build it.
-
-There are a variety of dependencies that must be met, as well as
-specific set up steps required to build, especially relating to
-localization and locales.
-
-Do not expect to just type 'make' and have it actually work without
-meeting the prerequisites and following the correct steps as spelled
-out on the wiki.
-
-There are also a lot of other documents and information there that you
-might find useful.
-
-Assuming you've met all of the requirements regarding packages needed
-for the build, you can follow the standard autoconf method:
+The desktop is written in Swift. The programs and libraries are the Swift
+packages in `../programs/` and `../libs/`; this directory holds the data
+they install (icons, palettes, types, session files, translations, help
+sources). There is no configure step:
 
 ```
-$ ./autogen.sh
-$ ./configure
-$ make
-$ sudo make install
+$ ./make.sh                   # build into ../build/root
+$ ./make.sh check             # run the tests
+$ sudo ./make.sh install      # copy ../build/root onto the system
 ```
 
-The build requires Swift 5.9 or newer and the Swift packages in the sibling
-`../programs/` and `../libs/` directories (including `../libs/motif`). The normal top-level `make` builds these
-Swift products along with the CDE programs: `dtfile`, `dtfile_copy`, `dtpad`,
-`dtpanel`, `dticon-swift`, `dtwm-swift`, `mwm-swift`, `dtsession-swift`,
-`dtlogin-swift`, `dtgreet-swift`, `dtchooser-swift`,
-`ttsession-swift`, and `libpam-swift.so`. `make install` installs them too.
-The `ttsession-swift` and `libpam-swift.so` products use separate names and
-paths; the original ToolTalk and PAM implementations remain installed for
-side-by-side testing. Run `./autogen.sh` after changing Autotools inputs, then
-`./configure` and `make`; `make install` can also build missing Swift products
-before installing. Staged installs with `DESTDIR` are supported. On Linux,
-Swift's static runtime libraries are required
-at build time so the installed executables do not depend on the builder's
-private Swift toolchain. The Swift window managers are installed as the default `dtwm` and `mwm`
-commands, with `dtwm-swift` and `mwm-swift` aliases. Legacy C `dtwm`/`mwm`
-sources remain for reference but are excluded from the default `make` and
-`make install` path. The default `dtsession-swift`
-prefers `dtwm-swift`; to use C
-`dtsession` with it, set `Dtsession*wmStartupCommand` to the installed
-`dtwm-swift` path. Both session managers disable the duplicate built-in panel
-and start `dtpanel` after Swift `dtwm` sends its CDE-ready notification.
-Swift `dtwm` also implements `.mwmrc` `f.exit_session` and `f.lock_display`
-requests through `_DT_SM_WM_PROTOCOL`; C `dtsession` handles both. Swift
-`dtsession` handles exit requests, while its display-lock UI is still pending.
-The Swift session manager is installed as both `dtsession-swift` and the default
-`dtsession` command. CDE login starts `dtsession-swift` by default; set
-`DTSESSION_IMPLEMENTATION=c` in `~/.dtprofile` to select the C implementation.
-If the Swift executable is missing, login falls back to C `dtsession`. Named
-session requests (`-session`) are passed to whichever one starts. The login also
-starts `ttsession-swift`; `TTSESSION_IMPLEMENTATION=c` in `~/.dtprofile` selects
-the C ToolTalk server.
+`./make.sh` builds `cdeinstall` (`../programs/dtbuild-swift`) and runs it.
+`./make.sh --help` lists the options. The ones configure had:
 
-The login manager (`dtlogin`), its login screen (`dtgreet`) and the XDMCP chooser
-(`dtchooser`) are the Swift programs of `../programs/dtlogin-swift`. They check
-users through `../libs/pam-swift`, with the service file `dtlogin` that
-`make install` puts in the PAM configuration directory. The C programs are built
-only on request: `make -C programs/dtlogin dtlogin dtgreet dtchooser`.
+| Option | Default |
+|---|---|
+| `--prefix=DIR` | `/usr/dt` |
+| `--data-dir=DIR` | the prefix |
+| `--config-dir=DIR` | `/etc/dt` |
+| `--state-dir=DIR` | `/var/dt` |
+| `--pam-dir=DIR`, `--without-pam` | `/etc/pam.d` for `/usr` and `/usr/local`, else `PREFIX/etc/pam.d` |
+| `--languages=de_DE.UTF-8,...` or `all` | only `C` |
+| `--misc-fixed`, `--utmp-file=FILE`, `--wtmp-file=FILE` | |
+| `--wallpapers=all` | a selection of 20 (all of them are about 700 MB) |
+| `--destdir=DIR` (or `DESTDIR`) | `/` |
 
-The Swift session manager does not yet include the CDE lock/logout
-UI or all legacy startup behavior; see `../programs/dtsession-swift/README.md`.
-`make install` also installs `config/dtsession-swift.resources` with the Swift
-window-manager, panel, and ready-timeout defaults. User values in X resources
-override these factory defaults. `Xsession` exports `DT_CONFIG_PATH`; Swift
-`dtwm`/`mwm` loads the installed locale-specific `sys.dtwmrc`/`sys.mwmrc` and
-then the administrator configuration, followed by the user `~/.mwmrc`.
+Run `install` with the same options as the build: then it copies the tree
+as it is and needs no Swift. `./make.sh uninstall` removes what was
+installed, and `./make.sh clean` removes `../build`.
 
-The installed `dtfile` command is the Swift file manager: CDE's `OpenFolder`,
-`DtfileHome`, and Trash actions resolve to it, and the panel launches it for
-directory-open requests. Its windows carry `WM_CLASS=Dtfile`, so the selected
-C or Swift window manager manages them as ordinary application windows. A
-desktop entry is installed for `inode/directory`; outside CDE you can select it
-as the preferred handler with `xdg-mime default dtfile.desktop inode/directory`.
+Needed for the build:
+- Swift 5.9 or newer. On Linux the programs are linked with Swift's static
+  runtime, so they do not depend on the toolchain.
+- The X11, Xt, Motif, Xpm, Xext, SM/ICE, Cairo, Pango, librsvg and PAM
+  development files.
+- `gencat`, for the message catalogs.
 
-For example, add this resource to `~/.Xdefaults`, using your CDE prefix:
+At run time the session scripts use `ksh` and `xrdb`, and `tic`
+installs the dtterm terminal description. Add flags for headers and
+libraries in other places with
+`CDE_SWIFT_FLAGS="-Xcc -I/opt/include -Xlinker -L/opt/lib"`.
 
-```text
-Dtsession*wmStartupCommand: /usr/dt/bin/dtwm-swift
-```
+The templates (`*.src`) are run through `dtcpp`, the Swift port of tradcpp,
+and the translations are merged in by `dtmerge`. Both are in
+`../programs/dtbuild-swift`. `../build/contrib/` gets the service files
+(`dtlogin` rc scripts, systemd unit, xinetd `ttdbserver`, `cde.desktop`) for
+packagers. The help volumes and guides in `doc/` are SGML sources. The tools
+that built them (dthelptag, dtdocbook, dtinfogen) are gone, so they are not
+built.
 
-Run `make check` to execute the unit tests for all three Swift replacements.
-The tests can also be run directly with `swift test` in the package directories
-under `../programs/dtfile-swift`, `../programs/dtpad-swift`, and
-`../programs/dtpanel-swift`.
-
-These are simplified ports, not feature-complete replacements. In particular,
-ToolTalk, session restoration, drag and drop, and international text input have
-limitations; see the READMEs in `../ude/dtfile-swift`, `../ude/dtpad-swift`,
-and `../ude/dtpanel-swift` before deployment.
-
-NOTE: BSD users must currently install and use gmake to compile, as
-well as specify the location of the TCL libraries and headers.  So
-the instructions for them would looke like:
-
-```
-$ ./autogen.sh
-$ ./configure --with-tcl=/usr/local/lib/tcl8.6 MAKE="gmake"
-$ gmake
-$ sudo gmake install
-```
-
-Of course change to location of your TCL directory as needed for your
-system.
+What the installed programs are, and how each one differs from the C
+program it replaced, is in the README of each package. Two examples are
+`../programs/dtsession-swift/README.md` and `../programs/dtcm-swift/README.md`.
 
 # Support
 

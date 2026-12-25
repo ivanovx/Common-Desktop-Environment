@@ -1,6 +1,6 @@
 # Legacy ToolTalk C API coverage
 
-Source of truth: `cde/include/Tt/tt_c.h` (221 exported declarations).
+Source of truth: `libs/tt-swift/Include/Tt/tt_c.h` (221 exported declarations).
 
 Every declaration is exported from `Sources/ToolTalkC` with `@_cdecl` and the
 C signature, status codes, handle and `tt_free`/`tt_release` mark semantics of

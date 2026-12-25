@@ -8,20 +8,16 @@
 # --prefix, --with-cde-config-dir, --with-cde-state-dir, etc.
 #
 # Usage:
-#   make install DESTDIR=$PWD/staging
+#   ./make.sh install --destdir=$PWD/staging
 #   ./util/check-fhs.sh staging
 #
-# Or, more usefully, build with non-default flags and run the check:
+# Or, more usefully, build with non-default paths and run the check:
 #
-#   ./configure --prefix=/usr \
-#     --bindir=/usr/bin --libdir=/usr/lib64 --includedir=/usr/include \
-#     --sysconfdir=/etc \
-#     --with-cde-data-dir=/usr/share/cde \
-#     --with-cde-config-dir=/etc/cde \
-#     --with-cde-state-dir=/var/lib/cde \
-#     --with-cde-libexec-dir=/usr/libexec/cde
-#   make
-#   make install DESTDIR=$PWD/fhs-staging
+#   ./make.sh install --prefix=/usr \
+#     --data-dir=/usr/share/cde \
+#     --config-dir=/etc/cde \
+#     --state-dir=/var/lib/cde \
+#     --destdir=$PWD/fhs-staging
 #   ./util/check-fhs.sh fhs-staging
 #
 # Exits 0 if the tree is clean; non-zero (with a list of offending

@@ -99,6 +99,7 @@ public final class CalendarStore {
     public struct Item: Equatable {
         public var entry: CalendarEntry
         public var start: Date
+        public init(entry: CalendarEntry, start: Date) { self.entry = entry; self.start = start }
         public var end: Date? { entry.end.map { start.addingTimeInterval($0.timeIntervalSince(entry.start)) } }
     }
 
