@@ -1,13 +1,16 @@
-CDE builds on Linux and FreeBSD; macOS is not supported. `install.sh`
-installs the dependencies with the system's package manager: apt (Debian,
-Ubuntu), dnf or yum (Fedora, RHEL and its rebuilds) or pkg (FreeBSD).
+CDE builds on Linux and FreeBSD; macOS is not supported. Install the
+dependencies and libraries with the script for your system:
 
-```bash
-sudo ./install.sh
-```
+| System | Script | Package manager |
+|---|---|---|
+| Debian, Ubuntu | `sudo ./install_apt.sh` | apt |
+| openSUSE/SUSE, Fedora, AlmaLinux, Rocky, RHEL | `sudo ./install_rpm.sh` | zypper, dnf (yum) |
+| FreeBSD | `sudo ./install_freebsd.sh` | pkg |
+
+`sudo ./install.sh` picks the right one by itself.
 
 Swift 5.9 or newer is also needed. On Linux `./swift.sh` installs it with
-swiftly; on FreeBSD `install.sh` installs the `swift` package. Then:
+swiftly; on FreeBSD `install_freebsd.sh` installs the `swift` package. Then:
 
 ```bash
 cd cde
@@ -15,10 +18,11 @@ cd cde
 sudo ./make.sh install    # install (prefix /usr/dt; ./make.sh --help for options)
 ```
 
-| | apt | dnf / yum | FreeBSD pkg |
-|---|---|---|---|
-| X11 | libx11-dev libxt-dev libxext-dev libxpm-dev libsm-dev libice-dev | libX11-devel libXt-devel libXext-devel libXpm-devel libSM-devel libICE-devel | libX11 libXt libXext libXpm libSM libICE |
-| Motif | libmotif-dev | motif-devel | open-motif |
-| Graphics | libcairo2-dev librsvg2-dev libpango1.0-dev | cairo-devel librsvg2-devel pango-devel | cairo librsvg2 pango |
-| PAM, gencat, tic | libpam0g-dev libc-dev-bin ncurses-bin | pam-devel glibc-common ncurses | base system |
-| Session tools | ksh x11-xserver-utils x11-session-utils xauth rpcbind | ksh xrdb xset xsetroot sessreg xorg-x11-xauth rpcbind | ksh xrdb xset xsetroot sessreg xauth |
+| | apt | dnf / yum | zypper (SUSE) | FreeBSD pkg |
+|---|---|---|---|---|
+| X11 | libx11-dev libxt-dev libxext-dev libxpm-dev libsm-dev libice-dev | libX11-devel libXt-devel libXext-devel libXpm-devel libSM-devel libICE-devel | same as dnf | libX11 libXt libXext libXpm libSM libICE |
+| Motif | libmotif-dev | motif-devel (CRB on AlmaLinux/Rocky/RHEL) | motif-devel | open-motif |
+| Graphics | libcairo2-dev librsvg2-dev libpango1.0-dev | cairo-devel librsvg2-devel pango-devel | cairo-devel librsvg-devel pango-devel | cairo librsvg2 pango |
+| PAM, gencat, tic | libpam0g-dev libc-dev-bin ncurses-bin | pam-devel glibc-common ncurses | pam-devel glibc-devel ncurses-utils | base system |
+| Session tools | ksh x11-xserver-utils x11-session-utils xauth rpcbind | ksh xrdb xset xsetroot sessreg xorg-x11-xauth rpcbind | ksh xrdb xset xsetroot sessreg xauth rpcbind | ksh xrdb xset xsetroot sessreg xauth |
+| Fonts | xfonts-base xfonts-100dpi xfonts-75dpi | xorg-x11-fonts-misc/-75dpi/-100dpi | xorg-x11-fonts | xorg-fonts-100dpi xorg-fonts-75dpi |
