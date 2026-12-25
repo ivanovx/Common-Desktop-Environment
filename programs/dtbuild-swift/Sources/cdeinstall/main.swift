@@ -533,19 +533,40 @@ final class Builder {
 
     // MARK: Plain data
 
+    /// The SVG icons of assets/icons (elementary, arranged as
+    /// `<context>/<size>/<name>.svg`): for each name the largest size, and the
+    /// `-symbolic` icons, as `appconfig/icons/C/<context>/<name>.svg`.
+    /// IconLocator finds them by the freedesktop names of IconNames.
+    func stageSVGIcons() throws {
+        let assets = src("assets/icons")
+        for context in files(in: assets) {
+            let dir = assets + "/" + context
+            let sizes = files(in: dir).compactMap(Int.init).sorted(by: >)
+            guard !sizes.isEmpty else { continue }
+            var chosen: [String: String] = [:]
+            for size in sizes {
+                // Links are followed; one that leads nowhere is skipped.
+                for name in files(in: dir + "/\(size)")
+                where name.hasSuffix(".svg") && chosen[name] == nil && fm.fileExists(atPath: dir + "/\(size)/\(name)") {
+                    chosen[name] = dir + "/\(size)/\(name)"
+                }
+            }
+            for name in files(in: dir + "/symbolic")
+            where name.hasSuffix("-symbolic.svg") && chosen[name] == nil && fm.fileExists(atPath: dir + "/symbolic/" + name) {
+                chosen[name] = dir + "/symbolic/" + name
+            }
+            for (name, source) in chosen.sorted(by: { $0.key < $1.key }) {
+                try stage.copy(source, to: l.data + "/appconfig/icons/C/\(context)/\(name)")
+            }
+        }
+    }
+
     func stageData() throws {
         let icons = src("cde/programs/icons")
         for name in files(in: icons) where !name.hasPrefix("Makefile") {
             try stage.copy(icons + "/" + name, to: l.data + "/appconfig/icons/C/" + name)
         }
-        let svg = src("programs/dticon-swift/icons")
-        for category in ["actions", "categories", "devices", "emblems", "emotes", "mimetypes", "places", "status"] {
-            // As make install: links that lead nowhere are skipped.
-            for name in files(in: svg + "/" + category)
-            where name.hasSuffix(".svg") && fm.fileExists(atPath: svg + "/\(category)/\(name)") {
-                try stage.copy(svg + "/\(category)/\(name)", to: l.data + "/appconfig/icons/C/\(category)/\(name)")
-            }
-        }
+        try stageSVGIcons()
         let palettes = src("cde/programs/palettes")
         for name in files(in: palettes) where name.hasSuffix(".dp") {
             try stage.copy(palettes + "/" + name, to: l.data + "/palettes/" + name)

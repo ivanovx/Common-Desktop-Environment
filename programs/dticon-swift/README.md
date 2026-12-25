@@ -13,10 +13,9 @@ hotspot editing.
 Open and Save As accept a path in the prompt at the bottom of the window;
 keyboard shortcuts are Ctrl+N/O/S/Z/X/C/V. Escape closes the editor.
 
-SVGs under `icons/{actions,categories,devices,emblems,emotes,mimetypes,places,status}`
-are installed under `$(CDE_DATA_TOP)/appconfig/icons/C/<category>`. Swift panel
-icon lookup searches those categories by icon basename, so application
-launchers and category entries can use the same global collection. Runtime
+The toolbar uses the `-symbolic` SVG icons of the global collection
+(`assets/icons` at the top of the repository), which cdeinstall installs under
+`$(CDE_DATA_TOP)/appconfig/icons/C/<context>`. Runtime
 lookup also honors `DTICON_ICON_DIR`, `CDE_CONFIGURATION_TOP`, and
 `CDE_DATA_TOP`.
 

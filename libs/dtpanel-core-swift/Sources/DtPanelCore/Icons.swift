@@ -187,10 +187,52 @@ public enum XbmDecoder {
     }
 }
 
-// MARK: - Търсене на икони по CDE конвенцията
+// MARK: - Търсене на икони
 
-/// Икона `Fpterm` се търси като `Fpterm.l.pm`, `Fpterm.m.pm`, ... според размера;
-/// суфикси: `.l` (48x48), `.m` (32x32), `.s` (24x24), `.t` (16x16); разширения `.pm` (XPM) и `.bm` (XBM).
+/// The SVG icons by name, per icon directory: `<dir>/<context>/<name>.svg`
+/// (installed from assets/icons) and `<dir>/<name>.svg`. Built once per
+/// directory, so a lookup does not list the directories again.
+final class SVGIconIndex: @unchecked Sendable {
+    static let shared = SVGIconIndex()
+    private let lock = NSLock()
+    private var indexes: [String: [String: String]] = [:]
+
+    /// The applications' own icons in the system theme.
+    static let systemDirectories = [
+        "/usr/share/icons/hicolor/scalable/apps", "/usr/local/share/icons/hicolor/scalable/apps",
+    ]
+
+    func path(of name: String, in directory: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        if indexes[directory] == nil { indexes[directory] = Self.scan(directory) }
+        return indexes[directory]?[name]
+    }
+
+    private static func scan(_ directory: String) -> [String: String] {
+        let fm = FileManager.default
+        var index: [String: String] = [:]
+        func add(_ folder: String) {
+            for file in (try? fm.contentsOfDirectory(atPath: folder))?.sorted() ?? []
+            where file.hasSuffix(".svg") {
+                let name = String(file.dropLast(4))
+                if index[name] == nil { index[name] = folder + "/" + file }
+            }
+        }
+        add(directory)
+        for context in (try? fm.contentsOfDirectory(atPath: directory))?.sorted() ?? [] {
+            var isDirectory: ObjCBool = false
+            let folder = directory + "/" + context
+            if fm.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue { add(folder) }
+        }
+        return index
+    }
+}
+
+/// Finds an icon by its CDE name. SVG icons come first: the freedesktop names
+/// of `IconNames` and the name itself, in the icon directories and then in the
+/// system theme. The old bitmaps follow, as `Fpterm.l.pm`, `Fpterm.m.pm`...
+/// by size: `.l` (48x48), `.m` (32x32), `.s` (24x24), `.t` (16x16); `.pm`
+/// (XPM) before `.bm` (XBM). Monochrome `-symbolic` icons are the last resort.
 public struct IconLocator: Sendable {
     public var directories: [String]
     public init(directories: [String]) { self.directories = directories }
@@ -206,39 +248,28 @@ public struct IconLocator: Sendable {
     public func path(for name: String, resolution: PanelResolution) -> String? {
         let fm = FileManager.default
         if name.hasPrefix("/") { return fm.fileExists(atPath: name) ? name : nil }
-        let globalAliases: [String: String] = [
-            "Fphome": "user-home", "Fpapps": "applications-utilities",
-            "Fpmail": "mail-send-receive", "Fppenpd": "document-edit",
-            "Dtpenpd": "document-edit"
-        ]
-        let globalNames = [name] + (globalAliases[name].map { [$0] } ?? [])
-        var candidates: [String] = []
-        for suffix in Self.sizeSuffixes(for: resolution) {
-            candidates += ["\(name).\(suffix).pm", "\(name).\(suffix).bm"]
+        let names = IconNames.candidates(for: name)
+        let svgDirectories = directories + SVGIconIndex.systemDirectories
+        for candidate in names {
+            for dir in svgDirectories {
+                if let path = SVGIconIndex.shared.path(of: candidate, in: dir) { return path }
+            }
         }
-        candidates += ["\(name).pm", "\(name).bm", "\(name).svg",
-                       "\(name)-symbolic.svg", name]
+        var bitmaps: [String] = []
+        for suffix in Self.sizeSuffixes(for: resolution) {
+            bitmaps += ["\(name).\(suffix).pm", "\(name).\(suffix).bm"]
+        }
+        bitmaps += ["\(name).pm", "\(name).bm", name]
         for dir in directories {
-            for c in candidates {
+            for c in bitmaps {
                 let p = (dir as NSString).appendingPathComponent(c)
                 var isDir: ObjCBool = false
                 if fm.fileExists(atPath: p, isDirectory: &isDir), !isDir.boolValue { return p }
             }
-            // The refreshed global icon collection is organized by freedesktop
-            // categories (actions, places, mimetypes, ...), while CDE clients
-            // generally ask for an icon by its basename alone.
-            if let categories = try? fm.contentsOfDirectory(atPath: dir) {
-                for category in categories.sorted() {
-                    let categoryPath = (dir as NSString).appendingPathComponent(category)
-                    var isDirectory: ObjCBool = false
-                    guard fm.fileExists(atPath: categoryPath, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
-                    for iconName in globalNames {
-                        for candidate in ["\(iconName).svg", "\(iconName)-symbolic.svg"] {
-                            let path = (categoryPath as NSString).appendingPathComponent(candidate)
-                            if fm.fileExists(atPath: path) { return path }
-                        }
-                    }
-                }
+        }
+        for candidate in names {
+            for dir in directories {
+                if let path = SVGIconIndex.shared.path(of: candidate + "-symbolic", in: dir) { return path }
             }
         }
         return nil
