@@ -16,8 +16,8 @@ apt-get update
 echo "=== Build tools and headers for the Swift packages ==="
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
     git pkg-config \
-    libx11-dev libxt-dev libxext-dev libxpm-dev libsm-dev libice-dev \
-    libmotif-dev libcairo2-dev librsvg2-dev libpango1.0-dev \
+    libx11-dev libxext-dev libxpm-dev libsm-dev libice-dev \
+    libcairo2-dev librsvg2-dev libpango1.0-dev \
     libpam0g-dev libdbus-1-dev libc6-dev libc-dev-bin ncurses-bin
 
 echo "=== What the session runs ==="

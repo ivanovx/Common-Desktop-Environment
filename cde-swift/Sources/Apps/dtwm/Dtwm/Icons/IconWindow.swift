@@ -124,16 +124,12 @@ final class IconWindow {
 
         CairoFonts.select(context, "Sans", bold: false)
         cairo_set_font_size(context, 9)
-        var extents = cairo_text_extents_t()
-        title.withCString { cairo_text_extents(context, $0, &extents) }
+        let extents = CairoDrawing.extents(context, title)
         cairo_save(context)
         cairo_rectangle(context, 5, 54, 62, 16)
         cairo_clip(context)
         cairo_set_source_rgb(context, 0.04, 0.04, 0.08)
-        title.withCString {
-            cairo_move_to(context, max(5, 36 - extents.width / 2), 67)
-            cairo_show_text(context, $0)
-        }
+        CairoDrawing.showText(context, title, x: max(5, 36 - extents.width / 2), y: 67)
         cairo_restore(context)
         drawing.present()
         drawIconPixmap()

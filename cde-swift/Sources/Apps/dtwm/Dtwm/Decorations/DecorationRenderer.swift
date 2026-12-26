@@ -85,7 +85,8 @@ final class DecorationRaster {
         let height: Int
     }
 
-    private let surfaces = Role.allCases.map { _ in RasterSurface() }
+    /// In physical pixels, as the geometry of clients is.
+    private let surfaces = Role.allCases.map { _ in RasterSurface(scale: 1) }
     private var stripKeys: [StripKey?] = Array(repeating: nil, count: Role.allCases.count)
     /// Strip origin last uploaded to the frame, per role.
     private var uploadedOrigin: [(x: Int, y: Int)?] = Array(repeating: nil, count: Role.allCases.count)
@@ -113,7 +114,7 @@ final class DecorationRaster {
             clientX: key.clientX, clientY: key.clientY,
             rightGap: key.frameWidth - key.clientX - key.clientWidth,
             bottomGap: key.frameHeight - key.clientY - key.clientHeight,
-            nearBottom: min(key.clientHeight, 8),
+            nearBottom: min(key.clientHeight, DisplayScale.physical(8)),
             active: key.active, palette: key.palette, body: key.body, metrics: key.metrics,
             hasBorder: key.hasBorder, hasTitle: key.hasTitle,
             title: top ? key.title : nil,
@@ -144,6 +145,7 @@ final class DecorationRaster {
             guard strip.surface.prepare(width: strip.width, height: strip.height) else { continue }
             strip.surface.draw { context in
                 cairo_translate(context, -Double(strip.x), -Double(strip.y))
+                if DisplayScale.factor != 1 { cairo_scale(context, Double(DisplayScale.factor), Double(DisplayScale.factor)) }
                 DecorationPainter.paint(context, key: key, includeTitle: strip.role == .top)
             }
             stripKeys[index] = wanted
@@ -165,6 +167,13 @@ final class DecorationRaster {
     func markUploaded(_ strip: Strip) {
         needsUpload[strip.role.rawValue] = false
         uploadedOrigin[strip.role.rawValue] = (strip.x, strip.y)
+    }
+
+    /// Frees the pixels of a frame nobody sees. Showing it again brings an
+    /// Expose, which paints it anew.
+    func release() {
+        for surface in surfaces { surface.release() }
+        invalidate()
     }
 
     func invalidate() {

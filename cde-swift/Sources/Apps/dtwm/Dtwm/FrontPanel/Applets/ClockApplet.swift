@@ -1,3 +1,4 @@
+import CDEText
 import DtPanelCore
 import Foundation
 import MotifControls
@@ -24,15 +25,11 @@ final class ClockApplet: PanelApplet {
     }
 
     private let host: AppletHost
-    private let timeFormatter = DateFormatter()
-    private let dateFormatter = DateFormatter()
     private var time = ""
     private var date = ""
 
     init(host: AppletHost) {
         self.host = host
-        timeFormatter.locale = Locale(identifier: "en_US_POSIX")
-        configure()
         _ = refresh()
     }
 
@@ -41,32 +38,28 @@ final class ClockApplet: PanelApplet {
     var showsDate: Bool { host.settings.bool("clock.date", default: true) }
     var dateStyle: DateStyle { DateStyle(rawValue: host.settings.string("clock.dateStyle", default: "long")) ?? .long }
 
-    private func configure() {
-        timeFormatter.dateFormat = (use24Hour ? "HH:mm" : "h:mm") + (showsSeconds ? ":ss" : "")
+    /// strftime formats; the names of days and months are in the user's language.
+    private var dateFormat: (String, TimeText.Language) {
         switch dateStyle {
-        case .long:
-            dateFormatter.locale = Locale.current
-            dateFormatter.setLocalizedDateFormatFromTemplate("EEE d MMM y")
-        case .short:
-            dateFormatter.locale = Locale.current
-            dateFormatter.setLocalizedDateFormatFromTemplate("d MMM")
-        case .numeric:
-            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-            dateFormatter.dateFormat = "dd.MM.yyyy"
-        case .iso:
-            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-            dateFormatter.dateFormat = "yyyy-MM-dd"
+        case .long: ("%a %-d %b %Y", .user)
+        case .short: ("%-d %b", .user)
+        case .numeric: ("%d.%m.%Y", .posix)
+        case .iso: ("%Y-%m-%d", .posix)
         }
     }
 
     func refresh() -> Bool {
-        let now = Date()
-        var newDate = showsDate ? dateFormatter.string(from: now) : ""
+        let now = Date().timeIntervalSince1970
+        var newDate = ""
+        if showsDate {
+            let (format, language) = dateFormat
+            newDate = TimeText.string(now, format, language)
+        }
         if !use24Hour {
-            let half = Calendar.current.component(.hour, from: now) < 12 ? "AM" : "PM"
+            let half = TimeText.localTime(now).tm_hour < 12 ? "AM" : "PM"
             newDate = newDate.isEmpty ? half : "\(half) · \(newDate)"
         }
-        let newTime = timeFormatter.string(from: now)
+        let newTime = TimeText.string(now, (use24Hour ? "%H:%M" : "%-I:%M") + (showsSeconds ? ":%S" : ""))
         defer { time = newTime; date = newDate }
         return newTime != time || newDate != date
     }
@@ -87,7 +80,6 @@ final class ClockApplet: PanelApplet {
 
     private func change(_ key: String, _ value: String) {
         host.settings.set(key, value)
-        configure()
         _ = refresh()
         host.changed()
     }

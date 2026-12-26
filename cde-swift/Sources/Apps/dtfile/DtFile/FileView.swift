@@ -124,17 +124,23 @@ final class FileView: XEventTarget, FileDropTarget {
         }
         watcher = FolderWatcher(context: context) { [unowned self] in reload(keepScroll: true, silent: true) }
         reload()
-        // Мрежови файлови системи нямат inotify: там папката се препрочита.
-        if options.rereadTime > 0 { poll() }
         surface.show()
         if let exitAfter { context.after(exitAfter) { [unowned self] in context.stopped = true } }
         context.run()
     }
 
-    private func poll() {
-        context.after(Double(options.rereadTime)) { [unowned self] in
-            if watcher?.isWorking != true, !closing { reload(keepScroll: true, silent: true) }
-            poll()
+    private var pollTimer: Int?
+    private var shownTitle: String?
+
+    /// Мрежовите файлови системи не съобщават за чужди промени: само там
+    /// папката се препрочита. Иначе в покой няма нито един таймер.
+    private func pollIfNeeded() {
+        context.cancelTimer(pollTimer)
+        pollTimer = nil
+        guard options.rereadTime > 0, !closing, watcher?.missesChanges(in: currentPath) != false else { return }
+        pollTimer = context.after(Double(options.rereadTime)) { [unowned self] in
+            pollTimer = nil
+            if !closing { reload(keepScroll: true, silent: true) }
         }
     }
 
@@ -162,8 +168,13 @@ final class FileView: XEventTarget, FileDropTarget {
             needsRedraw = true
         }
         if let current = rename, !entries.contains(where: { $0.name == current.name }) { rename = nil }
-        context.setTitle(surface.window, windowTitle)
+        // Всяка смяна на заглавието буди window manager-а.
+        if shownTitle != windowTitle {
+            shownTitle = windowTitle
+            context.setTitle(surface.window, windowTitle)
+        }
         watcher?.watch([currentPath])
+        pollIfNeeded()
         clampScroll()
     }
 
@@ -304,7 +315,8 @@ final class FileView: XEventTarget, FileDropTarget {
     func handle(_ ev: inout XEvent) -> Bool {
         switch ev.type {
         case XEventKind.expose:
-            if ev.xexpose.count == 0 { needsRedraw = true }
+            let e = ev.xexpose
+            if !needsRedraw { canvas.present(PixelRect(x: Int(e.x), y: Int(e.y), width: Int(e.width), height: Int(e.height))) }
         case XEventKind.configureNotify:
             let w = Int(ev.xconfigure.width), h = Int(ev.xconfigure.height)
             if w != width || h != height {
@@ -598,12 +610,12 @@ final class FileView: XEventTarget, FileDropTarget {
 
     /// Папката под показалеца: елемент, ред от дървото или текущата.
     private func dropFolder(_ rootX: Int, _ rootY: Int, isLocal: Bool) -> (path: String, name: String?)? {
-        var x: Int32 = 0, y: Int32 = 0
-        var child: Window = 0
-        XTranslateCoordinates(context.display, context.root, surface.window, Int32(rootX), Int32(rootY), &x, &y, &child)
-        if let row = treeButtons.first(where: { $0.rect.contains(Int(x), Int(y)) }) { return (row.path, nil) }
-        guard filePaneRect.contains(Int(x), Int(y)) else { return nil }
-        if let index = itemIndex(atX: Int(x), y: Int(y)), entries[index].isDirectory,
+        guard let (x, y, _) = DisplayScale.translate(context.display, from: context.root, to: surface.window, x: rootX, y: rootY) else {
+            return nil
+        }
+        if let row = treeButtons.first(where: { $0.rect.contains(x, y) }) { return (row.path, nil) }
+        guard filePaneRect.contains(x, y) else { return nil }
+        if let index = itemIndex(atX: x, y: y), entries[index].isDirectory,
            !(isLocal && selected.contains(entries[index].name)) {
             return (entries[index].path, entries[index].name)
         }
@@ -675,15 +687,12 @@ final class FileView: XEventTarget, FileDropTarget {
     }
 
     private func openKeyboardMenu(_ time: Time) {
-        var x: Int32 = 0, y: Int32 = 0
-        var child: Window = 0
         let index = anchor.flatMap { entries.indices.contains($0) && selected.contains(entries[$0].name) ? $0 : nil }
         let place = index.map(itemRect) ?? filePaneRect
-        XTranslateCoordinates(context.display, surface.window, context.root, Int32(place.x + 30), Int32(place.y + 16),
-                              &x, &y, &child)
+        let point = DisplayScale.translate(context.display, from: surface.window, to: context.root, x: place.x + 30, y: place.y + 16)
         let menu = selectedEntries.isEmpty ? backgroundMenu(time)
             : actions.menu(for: selectedEntries, time: time) { [unowned self] in startRename($0.path) }
-        context.openMenu(menu, x: Int(x), y: Int(y), time: time)
+        context.openMenu(menu, x: point?.x ?? 0, y: point?.y ?? 0, time: time)
     }
 
     // MARK: - Разположение на елементите
@@ -736,6 +745,7 @@ final class FileView: XEventTarget, FileDropTarget {
 
     private func redraw() {
         needsRedraw = false
+        canvas.begin()
         canvas.fill(Rect(x: 0, y: 0, width: width, height: height), area)
 
         // The file pane is kept white while the surrounding controls use classic gray chrome.

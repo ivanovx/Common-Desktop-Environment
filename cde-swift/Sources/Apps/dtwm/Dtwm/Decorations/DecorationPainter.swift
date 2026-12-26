@@ -2,24 +2,31 @@ import CCairo
 import DtwmCore
 import MotifGraphics
 import MotifTheme
+import MotifX11
 
 /// Shape of the rounded top corners of a frame. The server clips the window
 /// to it (SHAPE) and the painter strokes the frame edge along it.
 enum FrameCorner {
     /// Pixels cut from each end of the first rows, top to bottom.
-    static let insets = [5, 3, 2, 1, 1]
+    static let insets = DisplayScale.factor == 1 ? [5, 3, 2, 1, 1] : [10, 7, 6, 5, 4, 3, 2, 2, 1, 1]
     static let radius = 6.0
 }
 
 /// Pure Cairo drawing of the glossy blue frame. No X calls; safe on workers.
+///
+/// The key and the layout are in physical pixels, for frames may have an odd
+/// size; the context is scaled, so everything here is drawn in logical ones.
 enum DecorationPainter {
     private static let titleFont = "Trebuchet MS"
     private static let titleSize = 12.0
 
+    @inline(__always)
+    private static func logical(_ value: Int) -> Double { Double(value) / Double(DisplayScale.factor) }
+
     static func paint(_ context: OpaquePointer, key: DecorationKey, includeTitle: Bool) {
         let palette = key.palette
-        let w = Double(key.frameWidth)
-        let h = Double(key.frameHeight)
+        let w = logical(key.frameWidth)
+        let h = logical(key.frameHeight)
 
         cairo_set_operator(context, CAIRO_OPERATOR_SOURCE)
         CairoDrawing.setSource(context, key.hasBorder ? palette.border : key.body)
@@ -28,8 +35,8 @@ enum DecorationPainter {
 
         if key.hasTitle && includeTitle {
             // The gloss covers the top border and the title bar as one band.
-            cairo_rectangle(context, 0, 0, w, Double(key.clientY))
-            CairoDrawing.verticalGradient(context, top: 0, bottom: Double(key.clientY), stops: palette.titleStops)
+            cairo_rectangle(context, 0, 0, w, logical(key.clientY))
+            CairoDrawing.verticalGradient(context, top: 0, bottom: logical(key.clientY), stops: palette.titleStops)
         }
         if key.hasBorder { drawEdges(context, key: key, width: w, height: h) }
         if key.hasTitle && includeTitle {
@@ -42,7 +49,7 @@ enum DecorationPainter {
     /// One pixel bevel lines: light on the left, dark on the right and bottom.
     private static func drawEdges(_ context: OpaquePointer, key: DecorationKey, width w: Double, height h: Double) {
         let palette = key.palette
-        let lines = min(2, key.metrics.border)
+        let lines = min(2, Int(logical(key.metrics.border)))
         let rounded = key.roundedCorners
         // Edges start below the corner arc, which is stroked separately.
         let top = rounded ? FrameCorner.radius : 0
@@ -76,15 +83,15 @@ enum DecorationPainter {
 
     private static func drawTitle(_ context: OpaquePointer, key: DecorationKey, layout: FrameLayout) {
         let metrics = key.metrics
-        let top = Double(metrics.border)
-        let left = Double(metrics.border) + 3
-        let height = Double(metrics.titleHeight)
+        let top = logical(metrics.border)
+        let left = logical(metrics.border) + 3
+        let height = logical(metrics.titleHeight)
         let controlsLeft = key.controls.map { layout.controlRect($0).x }.min()
             ?? layout.frameWidth - metrics.border
-        let right = Double(controlsLeft) - 5
+        let right = logical(controlsLeft) - 5
 
         cairo_save(context)
-        cairo_rectangle(context, left, 0, max(0, right - left), Double(key.clientY))
+        cairo_rectangle(context, left, 0, max(0, right - left), logical(key.clientY))
         cairo_clip(context)
         let iconY = (top + (height - Double(TitleIcon.size)) / 2).rounded(.down)
         if let icon = key.icon?.surface {
@@ -100,7 +107,7 @@ enum DecorationPainter {
         cairo_font_extents(context, &font)
         // Centered by font metrics, so every title shares one baseline.
         let baseline = (top + (height + font.ascent - font.descent) / 2).rounded()
-        let text = fitted(context, key.title, width: right - textX)
+        let text = CairoDrawing.fitted(context, key.title, width: max(0, right - textX))
         if let shadow = key.palette.titleShadow {
             CairoDrawing.setSource(context, shadow)
             CairoDrawing.showText(context, text, x: textX + 1, y: baseline + 1)
@@ -108,21 +115,6 @@ enum DecorationPainter {
         CairoDrawing.setSource(context, key.palette.titleText)
         CairoDrawing.showText(context, text, x: textX, y: baseline)
         cairo_restore(context)
-    }
-
-    /// `text`, shortened with an ellipsis when it is wider than `width`.
-    private static func fitted(_ context: OpaquePointer, _ text: String, width: Double) -> String {
-        guard width > 0 else { return "" }
-        if CairoDrawing.extents(context, text).x_advance <= width { return text }
-        let characters = Array(text)
-        var low = 0
-        var high = characters.count
-        while low < high {
-            let middle = (low + high + 1) / 2
-            let candidate = String(characters[..<middle]) + "..."
-            if CairoDrawing.extents(context, candidate).x_advance <= width { low = middle } else { high = middle - 1 }
-        }
-        return low == 0 ? "" : String(characters[..<low]) + "..."
     }
 
     /// Small blank window, for clients that do not provide an icon.
@@ -145,9 +137,9 @@ enum DecorationPainter {
     private static func drawControl(_ context: OpaquePointer, _ control: FrameControl, key: DecorationKey,
                                     layout: FrameLayout) {
         let rect = layout.controlRect(control)
-        let x = Double(rect.x)
-        let y = Double(rect.y)
-        let size = Double(rect.width)
+        let x = logical(rect.x)
+        let y = logical(rect.y)
+        let size = logical(rect.width)
         let pressed = key.pressed == control
 
         cairo_push_group(context)

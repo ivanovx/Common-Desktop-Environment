@@ -619,12 +619,10 @@ public struct MwmResources: Sendable {
         let lower = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if lower == "vertical" { return (0, 65_535) }
         if lower == "horizontal" { return (65_535, 0) }
-        guard let match = lower.range(of: #"^\s*([0-9]+)\s*x\s*([0-9]+)\s*$"#, options: .regularExpression) else {
-            return nil
-        }
-        let parts = lower[match].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-        guard parts.count == 2 else { return nil }
-        return (parts[0], parts[1])
+        let parts = lower.split(separator: "x", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 2, parts.allSatisfy({ $0.allSatisfy(\.isNumber) }),
+              let width = Int(parts[0]), let height = Int(parts[1]) else { return nil }
+        return (width, height)
     }
 
     private static func expandPath(_ value: String) -> String {

@@ -308,13 +308,11 @@ XCOMM ##########################################################################
   dtstart_session[3]="$XDIR/xterm -geometry 80x24+10+10"
   dtstart_hello[1]="$XDIR/xsetroot -default &"
   dtstart_searchpath="$DT_BINPATH/dtsearchpath -ksh"
-  dtstart_dtdbcache="$DT_BINPATH/dtdbcache -init"
   HASH
   HASH dtdbcache file's directory should match
   HASH _DTDTSMMTEMPDIR in DtSvc/DtUtil1/DtsMM.h
   HASH
   dtdbcacherm="rm -f /tmp/dtdbcache_$DISPLAY"
-  dtstart_appgather="$DT_BINPATH/dtappgather &"
 #if defined(sun)
   dtstart_dsdm="$DT_BINPATH/dsdm &"
 #endif
@@ -522,14 +520,15 @@ StartFirst()
     HASH The desktop message bus is the D-Bus session bus. dtsession starts
     HASH one when the login gave none (DBUS_SESSION_BUS_ADDRESS unset).
     HASH
-    dtdbcache=$(GetFirst dtstart_dtdbcache) # get dtdbcache client
-
 #if defined(sun)
     if [ -z "$SDT_NO_DSDM" ]; then
         StartFirst dtstart_dsdm             # start drag and drop proxy
     fi
 #endif
-    StartFirst dtstart_appgather            # setup session applications
+    HASH
+    HASH The Application Manager fills its directory when it is opened
+    HASH (action Dtappmgr), and dtdbcache is started by the message bus.
+    HASH
   fi
 
   HASH 
@@ -565,30 +564,22 @@ StartFirst()
     source_login="echo 'not execing $HOME/.login (see $HOME/.dtprofile)'"
   fi
 
-  if [ -z "$dtdbcache" ]; then
-	dtdbcache="echo could not start $dtstart_dtdbcache"
-  fi
-
   export DT=true;
   case ${SHELL##*/} in
       sh | bash) $SHELL -c "$source_profile; \
 			   unset DT; \
-			   $dtdbcache; \
                            $startup > $dtstart_sessionlogfile 2>&1" ;;
 
       ksh | ksh93 | dtksh) $SHELL -c "$source_profile; \
 			   unset DT; \
-			   $dtdbcache; \
                            $startup >| $dtstart_sessionlogfile 2>&1" ;;
 
       csh | tcsh) $SHELL -c "unsetenv _ PWD;       \
                            $source_login; \
                            unsetenv DT;          \
-			   $dtdbcache; \
                            $startup  >&! $dtstart_sessionlogfile" ;;
 
       *) unset DT
-	 $dtdbcache
          $startup >| $dtstart_sessionlogfile 2>&1 ;;
   esac
 

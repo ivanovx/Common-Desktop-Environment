@@ -32,8 +32,8 @@ public final class FormContext {
         ])
     }
 
-    public var screenWidth: Int { Int(XDisplayWidth(display, screen)) }
-    public var screenHeight: Int { Int(XDisplayHeight(display, screen)) }
+    public var screenWidth: Int { DisplayScale.screenWidth(display, screen) }
+    public var screenHeight: Int { DisplayScale.screenHeight(display, screen) }
 }
 
 /// A window with controls (XmForm in a dialog shell). It is made once and
@@ -89,7 +89,10 @@ open class FormWindow: XEventTarget {
         context.router.register(surface.window, self)
     }
 
-    deinit { context.router.unregister(surface.window) }
+    deinit {
+        context.router.unregister(surface.window)
+        surface.paint = nil // The RepaintQueue may still hold the surface.
+    }
 
     /// Adds `control` on top of the others, or inside `parent` (a box): a
     /// hidden or disabled parent hides or disables what is inside.
@@ -136,7 +139,7 @@ open class FormWindow: XEventTarget {
         surface.resize(width: width, height: height)
         setSizeHints()
         layout()
-        if isShown { surface.redraw() }
+        if isShown { surface.setNeedsRepaint() }
     }
 
     /// Removes `control` and the controls inside it.
@@ -151,7 +154,7 @@ open class FormWindow: XEventTarget {
             if pressed === removed { pressed = nil }
         }
         if focused == nil { focused = focusable.first }
-        if isShown { surface.redraw() }
+        if isShown { surface.setNeedsRepaint() }
     }
 
     private func setProperties(title: String, owner: FormWindow?) {
@@ -186,11 +189,11 @@ open class FormWindow: XEventTarget {
         if hasPosition { size.flags |= 1 << 2 } // PPosition
         if let minimumSize {
             size.flags = size.flags & ~(1 << 5) | 1 << 3 // PSize
-            (size.min_width, size.min_height) = (Int32(minimumSize.width), Int32(minimumSize.height))
-            (size.width, size.height) = (Int32(surface.width), Int32(surface.height))
+            (size.min_width, size.min_height) = (Int32(DisplayScale.physical(minimumSize.width)), Int32(DisplayScale.physical(minimumSize.height)))
+            (size.width, size.height) = (Int32(DisplayScale.physical(surface.width)), Int32(DisplayScale.physical(surface.height)))
         } else {
-            (size.min_width, size.max_width) = (Int32(surface.width), Int32(surface.width))
-            (size.min_height, size.max_height) = (Int32(surface.height), Int32(surface.height))
+            (size.min_width, size.max_width) = (Int32(DisplayScale.physical(surface.width)), Int32(DisplayScale.physical(surface.width)))
+            (size.min_height, size.max_height) = (Int32(DisplayScale.physical(surface.height)), Int32(DisplayScale.physical(surface.height)))
         }
         XSetWMNormalHints(context.display, window, &size)
     }
@@ -205,9 +208,8 @@ open class FormWindow: XEventTarget {
 
     /// Left upper corner of the content on the screen.
     public var position: (x: Int, y: Int) {
-        var x: Int32 = 0, y: Int32 = 0, child: Window = 0
-        XTranslateCoordinates(context.display, window, context.root, 0, 0, &x, &y, &child)
-        return (Int(x), Int(y))
+        let place = DisplayScale.translate(context.display, from: window, to: context.root, x: 0, y: 0)
+        return (place?.x ?? 0, place?.y ?? 0)
     }
 
     /// Shows the window, or brings it to the front.
@@ -219,7 +221,7 @@ open class FormWindow: XEventTarget {
         if focused == nil { focused = focusable.first }
         isShown = true
         surface.show()
-        surface.redraw()
+        surface.setNeedsRepaint()
     }
 
     open func hide() {
@@ -240,21 +242,24 @@ open class FormWindow: XEventTarget {
         let area = CairoDrawing.clipBounds(cairo)
         CairoDrawing.fill(cairo, area, ControlStyle.standard.windowBackground)
         // Focus rings reach a little outside the frames.
-        for id in tree.paintOrder(intersecting: area.insetBy(-4, -4)) {
-            guard let control = object(id) else { continue }
-            control.draw(cairo, focused: control === focused)
+        let damaged = area.insetBy(-4, -4)
+        // The walk reads a copy (one retain), so drawing may touch the tree.
+        let nodes = tree
+        nodes.forEach { id, node in
+            if node.frame.touches(damaged), let control = object(id) { control.draw(cairo, focused: control === focused) }
+            return true
         }
     }
 
     func redraw(_ control: FormControl) {
         // The focus ring may be a little outside.
-        if isShown { surface.redraw(control.frame.insetBy(-4, -4)) }
+        if isShown { surface.setNeedsRepaint(control.frame.insetBy(-4, -4)) }
     }
 
     func controlChanged(_ control: FormControl) {
         if control === focused, !isFocusable(control) { focused = focusable.first }
         if control === pressed { pressed = nil }
-        if isShown { surface.redraw() }
+        if isShown { surface.setNeedsRepaint() }
     }
 
     // MARK: focus
@@ -308,7 +313,7 @@ open class FormWindow: XEventTarget {
             guard width != surface.width || height != surface.height else { return unhandled(&event) }
             surface.sizeChanged(width: width, height: height)
             layout()
-            surface.redraw()
+            surface.setNeedsRepaint()
         case XEventKind.keyPress: key(&event.xkey)
         case XEventKind.buttonPress: buttonPress(event.xbutton)
         case XEventKind.motionNotify: pressed?.pointerMoved(x: Int(event.xmotion.x), y: Int(event.xmotion.y))

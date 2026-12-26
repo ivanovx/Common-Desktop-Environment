@@ -17,8 +17,8 @@ pkg update
 echo "=== Swift, build tools and libraries ==="
 pkg install -y \
     git pkgconf swift6 \
-    libX11 libXt libXext libXpm libSM libICE \
-    open-motif cairo librsvg2-rust pango dbus
+    libX11 libXext libXpm libSM libICE \
+    cairo librsvg2-rust pango dbus
 
 echo "=== What the session runs ==="
 pkg install -y \

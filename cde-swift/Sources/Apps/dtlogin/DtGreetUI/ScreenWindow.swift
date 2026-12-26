@@ -88,7 +88,7 @@ final class ScreenWindow {
         screen = XDefaultScreen(display)
         root = XRootWindow(display, screen)
         blitter = XImageBlitter(display: display, root: root, visual: XDefaultVisual(display, screen),
-                                depth: XDefaultDepth(display, screen))
+                                depth: XDefaultDepth(display, screen), followsScale: false)
         blitter.share(raster)
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = 1

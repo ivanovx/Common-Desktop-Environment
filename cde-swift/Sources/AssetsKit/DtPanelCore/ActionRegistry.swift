@@ -58,22 +58,10 @@ public struct ActionRegistry: Sendable {
 
     /// `%Arg_1%`, `%Arg_1"Подкана"%`, `%(File)Arg_2"..."%`, `%Arg_n%`, `%Args%`.
     static func substitute(_ template: String, args: [String]) -> String {
-        let pattern = "%(?:\\([A-Za-z_]+\\))?(Args|Arg_n|Arg_(\\d+))(?:\"[^\"]*\")?%"
-        guard let re = try? NSRegularExpression(pattern: pattern) else { return template }
-        let ns = template as NSString
-        var result = template
-        let matches = re.matches(in: template, range: NSRange(location: 0, length: ns.length))
-        for m in matches.reversed() {
-            let which = ns.substring(with: m.range(at: 1))
-            var replacement = ""
-            if which == "Args" || which == "Arg_n" {
-                replacement = args.map(shellQuote).joined(separator: " ")
-            } else if m.range(at: 2).location != NSNotFound,
-                      let n = Int(ns.substring(with: m.range(at: 2))), n >= 1, n <= args.count {
-                replacement = shellQuote(args[n - 1])
-            }
-            if let r = Range(m.range, in: result) { result.replaceSubrange(r, with: replacement) }
+        template.replacing(#/%(?:\([A-Za-z_]+\))?(Args|Arg_n|Arg_(\d+))(?:"[^"]*")?%/#) { match in
+            if match.1 == "Args" || match.1 == "Arg_n" { return args.map(shellQuote).joined(separator: " ") }
+            guard let n = match.2.flatMap({ Int($0) }), n >= 1, n <= args.count else { return "" }
+            return shellQuote(args[n - 1])
         }
-        return result
     }
 }

@@ -1,4 +1,5 @@
 import CCairo
+import MotifX11
 
 /// A reusable Cairo image surface (CAIRO_FORMAT_RGB24, i.e. x8r8g8b8).
 ///
@@ -6,14 +7,20 @@ import CCairo
 /// thread; only the upload (XImageBlitter) needs the X thread. Capacity grows
 /// in steps so interactive resizing reuses the same buffer instead of
 /// reallocating it for every pixel of change.
+///
+/// Sizes and rectangles are logical; the pixels behind them are `scale`
+/// times more in each direction, and Cairo contexts of `surface` scale by
+/// themselves.
 public final class RasterSurface {
-    public init() {}
+    public let scale: Int
+
+    public init(scale: Int = DisplayScale.factor) { self.scale = scale }
     public private(set) var surface: OpaquePointer?
     public private(set) var width = 0
     public private(set) var height = 0
+    /// Physical pixels.
     private var capacityWidth = 0
     private var capacityHeight = 0
-    private static let growthStep = 128
     /// Set by XImageBlitter.share(_:): allocate in MIT-SHM memory.
     weak var sharer: XImageBlitter?
     /// The shared memory under `surface`, if it lives in one.
@@ -48,15 +55,18 @@ public final class RasterSurface {
         }
         // Callers draw right after prepare(), some straight into `surface`.
         if segment != nil { sharer?.finishUploads() }
-        let tooSmall = width > capacityWidth || height > capacityHeight
+        let pixelWidth = width * scale, pixelHeight = height * scale
+        let tooSmall = pixelWidth > capacityWidth || pixelHeight > capacityHeight
         // Release a buffer that is more than four times larger than needed.
-        let wasteful = capacityWidth * capacityHeight > max(4 * width * height, 64 * 64)
+        // Compared with what would be allocated now, not with the bare size:
+        // a thin strip must not be allocated anew on every repaint.
+        let wasteful = capacityWidth * capacityHeight > max(4 * Self.roundUp(pixelWidth) * Self.roundUp(pixelHeight), 64 * 64)
         if surface == nil || tooSmall || wasteful {
             if let surface { cairo_surface_destroy(surface) }
             surface = nil
             segment = nil
-            capacityWidth = Self.roundUp(width)
-            capacityHeight = Self.roundUp(height)
+            capacityWidth = Self.roundUp(pixelWidth)
+            capacityHeight = Self.roundUp(pixelHeight)
             let created = allocate()
             guard let created, cairo_surface_status(created) == CAIRO_STATUS_SUCCESS else {
                 if let created { cairo_surface_destroy(created) }
@@ -68,6 +78,7 @@ public final class RasterSurface {
                 self.height = 0
                 return false
             }
+            if scale != 1 { cairo_surface_set_device_scale(created, Double(scale), Double(scale)) }
             surface = created
         }
         self.width = width
@@ -75,9 +86,13 @@ public final class RasterSurface {
         return true
     }
 
+    /// Attaching a segment costs two round trips and whole pages; below this
+    /// size sending the pixels through the socket is cheaper.
+    private static let sharedMinimum = 64 * 1024
+
     private func allocate() -> OpaquePointer? {
         let stride = Int(cairo_format_stride_for_width(CAIRO_FORMAT_RGB24, Int32(capacityWidth)))
-        if let sharer, stride == capacityWidth * 4,
+        if let sharer, stride == capacityWidth * 4, stride * capacityHeight >= Self.sharedMinimum,
            let shared = sharer.makeSegment(size: stride * capacityHeight) {
             segment = shared
             return cairo_image_surface_create_for_data(
@@ -114,7 +129,10 @@ public final class RasterSurface {
     public var bufferHeight: Int { capacityHeight }
     public var data: UnsafeMutablePointer<UInt8>? { surface.flatMap { cairo_image_surface_get_data($0) } }
 
-    private static func roundUp(_ value: Int) -> Int {
-        ((value + growthStep - 1) / growthStep) * growthStep
+    /// The step grows with the size: the edges of a frame are a few pixels
+    /// thick, and 128 rows for them would take 30 times the memory.
+    static func roundUp(_ value: Int) -> Int {
+        let step = value <= 32 ? 8 : value <= 256 ? 32 : 128
+        return (value + step - 1) / step * step
     }
 }

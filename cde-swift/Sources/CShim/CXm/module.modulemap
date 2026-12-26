@@ -1,5 +1,0 @@
-module CXm [system] {
-    header "shim.h"
-    link "Xm"
-    export *
-}

@@ -19,9 +19,11 @@ public struct WirelessStatus: Equatable, Sendable {
         self.signal = signal
     }
 
-    /// 0...4 bars.
+    /// 0...4 bars; all of them when connected with a signal that the system
+    /// does not tell (the BSDs, Linux without wireless extensions).
     public var bars: Int {
-        guard connected, let signal else { return 0 }
+        guard connected else { return 0 }
+        guard let signal else { return 4 }
         return signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1
     }
 }
@@ -246,12 +248,12 @@ public enum VolumeControl {
         let text = outputs.joined(separator: "\n")
         if tool == .mixer {
             // "vol.volume=0.75:0.75" and "vol.mute=0" (mixer(8) of FreeBSD 14 and later).
-            guard let range = text.range(of: #"vol\.volume=[0-9.]+"#, options: .regularExpression),
+            guard let range = text.firstRange(of: #/vol\.volume=[0-9.]+/#),
                   let level = Double(text[range].dropFirst("vol.volume=".count)) else { return nil }
             return VolumeStatus(percent: min(150, Int((level * 100).rounded())), muted: text.contains("vol.mute=1"))
         }
         // The first "NN%" is the (front-left) volume.
-        guard let range = text.range(of: #"\d+%"#, options: .regularExpression),
+        guard let range = text.firstRange(of: #/\d+%/#),
               let percent = Int(text[range].dropLast()) else { return nil }
         let muted = switch tool {
         case .pactl: text.contains("Mute: yes")

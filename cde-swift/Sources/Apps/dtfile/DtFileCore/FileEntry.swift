@@ -1,3 +1,4 @@
+import CDEText
 import Foundation
 
 /// Логически тип на файл (Main.h: LT_DIRECTORY, LT_DATA, LT_BROKEN_LINK, ...).
@@ -108,12 +109,10 @@ public enum AttributeFormatter {
     }
 
     public static func line(_ e: FileEntry, now: Date = Date()) -> String {
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")
         // като ls: скорошни файлове с час, по-стари с година
-        df.dateFormat = abs(now.timeIntervalSince(e.modified)) < 180 * 86400 ? "MMM dd HH:mm" : "MMM dd  yyyy"
+        let format = abs(now.timeIntervalSince(e.modified)) < 180 * 86400 ? "%b %d %H:%M" : "%b %d  %Y"
         var name = e.name
         if let t = e.linkTarget { name += " -> \(t)" }
-        return "\(modeString(e)) \(e.owner) \(e.group) \(e.size) \(df.string(from: e.modified)) \(name)"
+        return "\(modeString(e)) \(e.owner) \(e.group) \(e.size) \(TimeText.string(e.modified.timeIntervalSince1970, format)) \(name)"
     }
 }

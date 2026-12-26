@@ -28,7 +28,8 @@ func resource(_ name: String) -> String? {
     resources.value(names: ["dthello", name], classes: ["Dthello", name.prefix(1).uppercased() + name.dropFirst()])
 }
 
-var metrics = HelloMetrics(screenWidth: Int(XDisplayWidth(display, screen)))
+DisplayScale.configure(display)
+var metrics = HelloMetrics(screenWidth: DisplayScale.screenWidth(display, screen))
 if let font = options.font ?? resource("vfont"), let size = HelloMetrics.size(ofFont: font) { metrics.fontSize = size }
 if let offset = resource("xoffset").flatMap({ Int($0) }) { metrics.offset = abs(offset) }
 
@@ -50,7 +51,7 @@ let files = names.compactMap { name -> String? in
     }
     return String(decoding: data, as: UTF8.self)
 }
-let room = Int((Double(XDisplayHeight(display, screen)) - 2 * Double(metrics.box)) / (metrics.fontSize * 1.35))
+let room = Int((Double(DisplayScale.screenHeight(display, screen)) - 2 * Double(metrics.box)) / (metrics.fontSize * 1.35))
 let lines = HelloText.lines(string: options.string ?? resource("string") ?? HelloOptions.defaultText, files: files, maximum: room)
 let timeout = options.timeout ?? resource("timeout").flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? HelloOptions.defaultTimeout
 

@@ -1,3 +1,5 @@
+import CDEWork
+import CDEText
 import CCairo
 import CX11
 import DtFileCore
@@ -39,16 +41,16 @@ class ToolWindow: XEventTarget {
                                       to: window, property: context.atom("_NET_WM_WINDOW_TYPE"))
         var hints = XSizeHints()
         hints.flags = 1 << 2 | 1 << 3 // PPosition | PSize
-        hints.x = Int32(x)
-        hints.y = Int32(y)
-        hints.width = Int32(width)
-        hints.height = Int32(height)
+        hints.x = Int32(DisplayScale.physical(x))
+        hints.y = Int32(DisplayScale.physical(y))
+        hints.width = Int32(DisplayScale.physical(width))
+        hints.height = Int32(DisplayScale.physical(height))
         if isDialog {
             hints.flags |= 1 << 4 | 1 << 5 // PMinSize | PMaxSize
-            hints.min_width = Int32(width)
-            hints.max_width = Int32(width)
-            hints.min_height = Int32(height)
-            hints.max_height = Int32(height)
+            hints.min_width = Int32(DisplayScale.physical(width))
+            hints.max_width = Int32(DisplayScale.physical(width))
+            hints.min_height = Int32(DisplayScale.physical(height))
+            hints.max_height = Int32(DisplayScale.physical(height))
         }
         XSetWMNormalHints(context.display, window, &hints)
         context.router.register(window, self)
@@ -214,7 +216,7 @@ final class PropertiesWindow: ToolWindow {
     private func countContents() {
         contents = "counting…"
         let path = entry.path, flag = cancelled, mailbox = context.mailbox
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        BackgroundWork.run { [weak self] in
             var files = 0, folders = 0
             var bytes: UInt64 = 0
             let all = FileManager.default.enumerator(atPath: path)
@@ -272,14 +274,11 @@ final class PropertiesWindow: ToolWindow {
                        bold: true)
         let rule = RGBColor(hex: 0xACA899)
         Controls.horizontalRule(cairo, x: 14, y: 72.5, width: 372, color: rule)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateFormat = "d MMMM yyyy, HH:mm:ss"
         let rows = [
             ("Type:", kind),
             ("Location:", (entry.path as NSString).deletingLastPathComponent),
             ("Size:", contents ?? "\(Self.size(entry.size)) (\(entry.size) bytes)"),
-            ("Modified:", formatter.string(from: entry.modified)),
+            ("Modified:", TimeText.string(entry.modified.timeIntervalSince1970, "%-d %B %Y, %H:%M:%S")),
             ("Owner:", "\(entry.owner), group \(entry.group)"),
         ]
         for (index, row) in rows.enumerated() {
@@ -370,7 +369,7 @@ final class BackgroundWindow: ToolWindow {
         for directory in DesktopFolder.wallpaperDirectories(home: home, installationTop: top) {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
             pictures += names.filter { DesktopImage.isPicture($0) }
-                .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+                .sorted(by: NameOrder.precedes)
                 .map { directory + "/" + $0 }
         }
     }
@@ -450,8 +449,7 @@ final class BackgroundWindow: ToolWindow {
         }
         switch thumbnails[path] {
         case .ready(let image):
-            let width = Double(cairo_image_surface_get_width(image))
-            let height = Double(cairo_image_surface_get_height(image))
+            let (width, height) = CairoDrawing.imageSize(image)
             cairo_set_source_surface(cairo, image, Double(cell.x) + ((Double(cell.width) - width) / 2).rounded(),
                                      Double(cell.y) + 8 + ((90 - height) / 2).rounded())
             cairo_paint(cairo)

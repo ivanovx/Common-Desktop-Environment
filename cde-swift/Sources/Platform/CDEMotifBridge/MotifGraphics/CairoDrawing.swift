@@ -1,3 +1,4 @@
+import CDEWork
 import CCairo
 import Foundation
 import MotifTheme
@@ -6,6 +7,14 @@ import MotifTheme
 /// front panel). Pure client-side drawing: safe on worker threads as long
 /// as each thread uses its own context.
 public enum CairoDrawing {
+    /// The size of an image surface as it is painted: in logical pixels when
+    /// it carries a device scale.
+    public static func imageSize(_ surface: OpaquePointer) -> (width: Double, height: Double) {
+        var x = 1.0, y = 1.0
+        cairo_surface_get_device_scale(surface, &x, &y)
+        return (Double(cairo_image_surface_get_width(surface)) / x, Double(cairo_image_surface_get_height(surface)) / y)
+    }
+
     @inline(__always)
     public static func setSource(_ context: OpaquePointer, _ color: RGBColor) {
         cairo_set_source_rgb(context, color.red, color.green, color.blue)
@@ -35,7 +44,7 @@ public enum CairoDrawing {
     public static func verticalGradient(_ context: OpaquePointer, top: Double, bottom: Double,
                                         from start: RGBColor, to end: RGBColor, preserve: Bool = false) {
         guard let gradient = ThemeCache.shared.verticalGradient(
-            top: top, bottom: bottom, stops: [GradientStop(0, start), GradientStop(1, end)]) else { return }
+            top: top, bottom: bottom, from: start, to: end) else { return }
         cairo_set_source(context, gradient)
         if preserve { cairo_fill_preserve(context) } else { cairo_fill(context) }
     }
@@ -115,18 +124,6 @@ public enum CairoDrawing {
         cairo_close_path(context)
     }
 
-    /// Text advance/height for `text` in the context's current font.
-    public static func extents(_ context: OpaquePointer, _ text: String) -> cairo_text_extents_t {
-        var extents = cairo_text_extents_t()
-        text.withCString { cairo_text_extents(context, $0, &extents) }
-        return extents
-    }
-
-    public static func showText(_ context: OpaquePointer, _ text: String, x: Double, y: Double) {
-        cairo_move_to(context, x, y)
-        text.withCString { cairo_show_text(context, $0) }
-    }
-
     /// Selects the cached face `family` at `size` points.
     public static func font(_ context: OpaquePointer, _ family: String = "Sans", size: Double, bold: Bool = false) {
         CairoFonts.select(context, family, bold: bold)
@@ -136,10 +133,9 @@ public enum CairoDrawing {
 
 /// Runs independent rasterization jobs, in parallel when that pays off.
 ///
-/// DispatchQueue.concurrentPerform has a fixed cost (waking worker threads,
-/// joining them). For a single small job, e.g. one title bar after a focus
+/// Parallel work has a fixed cost (waking worker threads, joining them). For a single small job, e.g. one title bar after a focus
 /// change, running inline is faster; for many frames, or large ones, the
-/// work is spread over all cores.
+/// work is spread over some cores.
 public enum ParallelRaster {
     /// Below this many pixels in total the batch runs on the calling thread.
     public static let parallelThreshold = 96 * 1024
@@ -150,8 +146,7 @@ public enum ParallelRaster {
             for index in 0..<count { work(index) }
         } else {
             // Each job touches only its own raster; the caller guarantees that.
-            nonisolated(unsafe) let work = work
-            DispatchQueue.concurrentPerform(iterations: count) { work($0) }
+            BackgroundWork.parallel(count, work)
         }
     }
 }

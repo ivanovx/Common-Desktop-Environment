@@ -1,12 +1,15 @@
 import CCairo
 import Foundation
 import MotifGraphics
+import MotifX11
 
 /// Measuring and breaking text without a window at hand.
 public enum TextLayout {
     /// Measuring only, on the X thread.
     nonisolated(unsafe) private static let context: OpaquePointer? = {
         guard let surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1) else { return nil }
+        // Hinted widths depend on the size in real pixels.
+        cairo_surface_set_device_scale(surface, Double(DisplayScale.factor), Double(DisplayScale.factor))
         defer { cairo_surface_destroy(surface) } // the context keeps a reference
         return cairo_create(surface)
     }()
@@ -19,39 +22,32 @@ public enum TextLayout {
 
     /// Shortens the text with an ellipsis until it fits.
     public static func fit(_ text: String, width limit: Int, size: Double, bold: Bool = false) -> String {
-        if width(text, size: size, bold: bold) <= Double(limit) { return text }
-        let characters = Array(text)
-        var low = 0, high = characters.count
-        while low < high {
-            let middle = (low + high + 1) / 2
-            if width(String(characters[..<middle]) + "…", size: size, bold: bold) <= Double(limit) {
-                low = middle
-            } else {
-                high = middle - 1
-            }
-        }
-        return String(characters[..<low]) + "…"
+        guard let context else { return text }
+        CairoDrawing.font(context, ControlStyle.standard.fontFamily, size: size, bold: bold)
+        let cut = CairoDrawing.fitted(context, text, width: Double(limit))
+        return cut.isEmpty && !text.isEmpty ? "…" : cut
     }
 
     /// Breaks at spaces and punctuation, inside a word only when it is too
     /// long for a line of its own. The last line is shortened to fit.
     public static func wrap(_ text: String, width limit: Int, size: Double, bold: Bool = false, lines: Int) -> [String] {
-        var result: [String] = []
-        var rest = Array(text)
-        while result.count < lines - 1, width(String(rest), size: size, bold: bold) > Double(limit) {
-            var low = 1, high = rest.count
-            while low < high {
-                let middle = (low + high + 1) / 2
-                if width(String(rest[..<middle]), size: size, bold: bold) <= Double(limit) { low = middle } else {
-                    high = middle - 1
-                }
+        guard let context else { return [text] }
+        CairoDrawing.font(context, ControlStyle.standard.fontFamily, size: size, bold: bold)
+        // Measured once, whatever the number of lines.
+        let offsets = CairoDrawing.offsets(context, text), characters = Array(text)
+        let limit = Double(limit)
+        var result: [String] = [], start = 0
+        func line(_ range: Range<Int>) -> String { String(characters[range]).trimmingCharacters(in: .whitespaces) }
+        while result.count < lines - 1, offsets[characters.count] - offsets[start] > limit {
+            var end = start + 1
+            while end < characters.count, offsets[end + 1] - offsets[start] <= limit { end += 1 }
+            if let space = characters[start..<end].lastIndex(where: { " -_.,".contains($0) }), space + 1 - start > (end - start) / 3 {
+                end = space + 1
             }
-            let cut = rest[..<low].lastIndex { " -_.,".contains($0) }.map { $0 + 1 } ?? low
-            let end = cut > low / 3 ? cut : low
-            result.append(String(rest[..<end]).trimmingCharacters(in: .whitespaces))
-            rest.removeFirst(end)
+            result.append(line(start..<end))
+            start = end
         }
-        result.append(fit(String(rest).trimmingCharacters(in: .whitespaces), width: limit, size: size, bold: bold))
+        result.append(fit(line(start..<characters.count), width: Int(limit), size: size, bold: bold))
         return result
     }
 }

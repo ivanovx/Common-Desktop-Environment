@@ -1,5 +1,0 @@
-module CXT [system] {
-    header "shim.h"
-    link "Xt"
-    export *
-}

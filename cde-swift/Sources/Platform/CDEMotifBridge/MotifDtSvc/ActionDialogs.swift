@@ -88,7 +88,7 @@ final class ActionDialog: XEventTarget {
         let screen = XDefaultScreen(display)
         surface = ControlWindow(
             blitter: blitter, parent: root,
-            x: (Int(XDisplayWidth(display, screen)) - Self.width) / 2, y: (Int(XDisplayHeight(display, screen)) - height) / 3,
+            x: (DisplayScale.screenWidth(display, screen) - Self.width) / 2, y: (DisplayScale.screenHeight(display, screen) - height) / 3,
             width: Self.width, height: height,
             eventMask: XEventMask.keyPress | XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.structureNotify,
             overrideRedirect: false)
@@ -121,8 +121,8 @@ final class ActionDialog: XEventTarget {
         XSetWMHints(display, window, &hints)
         var size = XSizeHints()
         size.flags = 1 << 2 | 1 << 4 | 1 << 5 // PPosition, PMinSize, PMaxSize
-        (size.min_width, size.max_width) = (Int32(surface.width), Int32(surface.width))
-        (size.min_height, size.max_height) = (Int32(surface.height), Int32(surface.height))
+        (size.min_width, size.max_width) = (Int32(DisplayScale.physical(surface.width)), Int32(DisplayScale.physical(surface.width)))
+        (size.min_height, size.max_height) = (Int32(DisplayScale.physical(surface.height)), Int32(DisplayScale.physical(surface.height)))
         XSetWMNormalHints(display, window, &size)
     }
 

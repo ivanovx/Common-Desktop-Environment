@@ -1,5 +1,6 @@
 // Потребителите в списъка на екрана за вход.
 
+import CDEText
 import DtLoginCore
 import Foundation
 import MotifDesktop
@@ -31,7 +32,7 @@ enum UserDirectory {
             return shell != "nologin" && shell != "false" && seen.insert(entry.name).inserted
         }
         let people = usable.filter { range.contains($0.uid) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .sorted { NameOrder.precedes($0.name, $1.name) }
         return Array(people.prefix(maximum)) + usable.filter { $0.uid == 0 }.prefix(1)
     }
 

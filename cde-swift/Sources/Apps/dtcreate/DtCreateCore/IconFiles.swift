@@ -1,3 +1,4 @@
+import CDEText
 import Foundation
 
 /// The icon files of an action or a datatype: names such as Dtactn.m.pm,
@@ -43,7 +44,7 @@ public enum IconFiles {
             let name = baseName(file)
             if !name.isEmpty, seen.insert(name).inserted { result.append(name) }
         }
-        return result.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        return result.sorted(by: NameOrder.precedes)
     }
 
     /// What ICON says for an icon chosen as `path` (a name or a file): a

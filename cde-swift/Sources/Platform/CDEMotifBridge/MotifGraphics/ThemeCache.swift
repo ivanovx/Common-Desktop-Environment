@@ -70,9 +70,16 @@ public final class ThemeCache: @unchecked Sendable {
         let stops: [GradientStop]
     }
 
+    /// Buttons and bars have two stops: looked up without building an array.
+    private struct TwoStopKey: Hashable {
+        let top: Double, bottom: Double
+        let start: RGBColor, end: RGBColor
+    }
+
     private let mutex = UnsafeMutablePointer<MutexStorage>.allocate(capacity: 1)
     private var bevels: [RGBColor: BevelColors] = [:]
     private var gradients: [GradientKey: OpaquePointer] = [:]
+    private var twoStopGradients: [TwoStopKey: OpaquePointer] = [:]
     private var stippleSurface: OpaquePointer?
     private var stipplePattern: OpaquePointer?
     /// Gradients are keyed by their exact geometry; a program that draws
@@ -83,6 +90,7 @@ public final class ThemeCache: @unchecked Sendable {
 
     deinit {
         for pattern in gradients.values { cairo_pattern_destroy(pattern) }
+        for pattern in twoStopGradients.values { cairo_pattern_destroy(pattern) }
         if let stipplePattern { cairo_pattern_destroy(stipplePattern) }
         if let stippleSurface { cairo_surface_destroy(stippleSurface) }
         pthread_mutex_destroy(mutex)
@@ -108,6 +116,23 @@ public final class ThemeCache: @unchecked Sendable {
     /// to the cache: do not destroy it.
     public func verticalGradient(top: Double, bottom: Double, stops: [GradientStop]) -> OpaquePointer? {
         linearGradient(x0: 0, y0: top, x1: 0, y1: bottom, stops: stops)
+    }
+
+    /// A vertical gradient of two colors; the pattern belongs to the cache too.
+    public func verticalGradient(top: Double, bottom: Double, from start: RGBColor, to end: RGBColor) -> OpaquePointer? {
+        locked {
+            let key = TwoStopKey(top: top, bottom: bottom, start: start, end: end)
+            if let pattern = twoStopGradients[key] { return pattern }
+            guard let pattern = cairo_pattern_create_linear(0, top, 0, bottom) else { return nil }
+            cairo_pattern_add_color_stop_rgb(pattern, 0, start.red, start.green, start.blue)
+            cairo_pattern_add_color_stop_rgb(pattern, 1, end.red, end.green, end.blue)
+            if twoStopGradients.count >= gradientLimit {
+                for old in twoStopGradients.values { cairo_pattern_destroy(old) }
+                twoStopGradients.removeAll(keepingCapacity: true)
+            }
+            twoStopGradients[key] = pattern
+            return pattern
+        }
     }
 
     /// A linear gradient along (x0, y0)-(x1, y1). The pattern belongs to the

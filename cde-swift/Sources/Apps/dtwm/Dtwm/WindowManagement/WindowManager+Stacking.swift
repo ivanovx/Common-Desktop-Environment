@@ -78,13 +78,14 @@ extension WindowManager {
         publishClientStackingList()
     }
 
-    /// Panels: the built-in one first, then external _NET_WM_WINDOW_TYPE_DOCK clients.
+    /// Notifications, then the panels: the built-in one first, then external _NET_WM_WINDOW_TYPE_DOCK clients.
     func dockWindows() -> [Window] {
         var docks = externalDocks.sorted()
         if let panel = frontPanel?.window, panel != 0 {
             docks.removeAll { $0 == panel }
             docks.insert(panel, at: 0)
         }
+        if let popups = notifications?.windows, !popups.isEmpty { docks.insert(contentsOf: popups, at: 0) }
         return docks
     }
 

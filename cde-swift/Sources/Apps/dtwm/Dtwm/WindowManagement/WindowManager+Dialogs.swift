@@ -20,10 +20,10 @@ extension WindowManager {
             workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
             current: workspaces.current,
             selected: managed.occupiedWorkspaces,
-            x: geometry.x + 24,
-            y: geometry.y + 32,
-            screenWidth: Int(XDisplayWidth(display, screen)),
-            screenHeight: Int(XDisplayHeight(display, screen))
+            x: DisplayScale.logical(geometry.x) + 24,
+            y: DisplayScale.logical(geometry.y) + 32,
+            screenWidth: DisplayScale.screenWidth(display, screen),
+            screenHeight: DisplayScale.screenHeight(display, screen)
         )
     }
 
@@ -61,10 +61,10 @@ extension WindowManager {
         let geometry = currentFrameRect(managed)
         instantTitleDialog?.show(
             value: managed.title,
-            x: geometry.x + 32,
-            y: geometry.y + 44,
-            screenWidth: Int(XDisplayWidth(display, screen)),
-            screenHeight: Int(XDisplayHeight(display, screen))
+            x: DisplayScale.logical(geometry.x) + 32,
+            y: DisplayScale.logical(geometry.y) + 44,
+            screenWidth: DisplayScale.screenWidth(display, screen),
+            screenHeight: DisplayScale.screenHeight(display, screen)
         )
     }
 
@@ -135,7 +135,7 @@ extension WindowManager {
         popupMenu = menu
         popupTarget = managed
         let position = point ?? menuPosition(for: managed)
-        if !menu.show(at: position.x, y: position.y) {
+        if !menu.show(at: DisplayScale.logical(position.x), y: DisplayScale.logical(position.y)) {
             report("cannot grab keyboard for menu \(name)")
         }
     }

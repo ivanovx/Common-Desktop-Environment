@@ -74,6 +74,7 @@ extension WindowManager {
             // legacy desktop icons and Icon Box entries out of the workspace.
             managed.icon?.hide()
             XUnmapWindow(display, managed.frame)
+            managed.decoration.release()
         }
     }
 

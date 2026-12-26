@@ -1,6 +1,7 @@
 import CCairo
 import Foundation
 import MotifTheme
+import MotifX11
 #if canImport(Glibc)
 import Glibc
 #endif
@@ -24,7 +25,9 @@ public enum WallpaperMode: String, CaseIterable, Codable, Sendable {
 ///
 /// JPEG, WebP, PNG, SVG, ... go through gdk-pixbuf, loaded at run time, so
 /// neither the build nor the window manager depends on it; without it PNG
-/// still works. All functions are thread-safe. The caller owns the returned surfaces.
+/// still works. All functions are thread-safe. The caller owns the returned
+/// surfaces; they have the pixels of the screen and its device scale, while
+/// the sizes passed in are logical.
 public enum DesktopImage {
     public static let pictureExtensions: Set<String> = [
         "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "tif", "tiff", "xpm",
@@ -39,6 +42,16 @@ public enum DesktopImage {
 
     /// A thumbnail that fits into `width` x `height`; never enlarged.
     public static func thumbnail(_ path: String, width: Int, height: Int) -> OpaquePointer? {
+        scaled(makeThumbnail(path, width: DisplayScale.physical(width), height: DisplayScale.physical(height)))
+    }
+
+    private static func scaled(_ surface: OpaquePointer?) -> OpaquePointer? {
+        guard let surface else { return nil }
+        cairo_surface_set_device_scale(surface, Double(DisplayScale.factor), Double(DisplayScale.factor))
+        return surface
+    }
+
+    private static func makeThumbnail(_ path: String, width: Int, height: Int) -> OpaquePointer? {
         if let pixbuf = Pixbuf.shared, let size = pixbuf.size(of: path), size.width > 0, size.height > 0 {
             let scale = min(1, min(Double(width) / Double(size.width), Double(height) / Double(size.height)))
             return pixbuf.load(path, width: max(1, Int(Double(size.width) * scale)),
@@ -57,9 +70,10 @@ public enum DesktopImage {
     /// A complete `width` x `height` background: `path` over `color`.
     public static func wallpaper(_ path: String?, mode: WallpaperMode, color: RGBColor,
                                  width: Int, height: Int) -> OpaquePointer? {
+        let width = DisplayScale.physical(width), height = DisplayScale.physical(height)
         let picture = path.flatMap { load($0, mode: mode, width: width, height: height) }
         defer { if let picture { cairo_surface_destroy(picture) } }
-        return canvas(width, height) { context in
+        return scaled(canvas(width, height) { context in
             cairo_set_source_rgb(context, color.red, color.green, color.blue)
             cairo_paint(context)
             guard let picture else { return }
@@ -82,7 +96,7 @@ public enum DesktopImage {
             }
             paint(picture, context, x: ((Double(width) - pictureWidth * scaleX) / 2).rounded(),
                   y: ((Double(height) - pictureHeight * scaleY) / 2).rounded(), scaleX: scaleX, scaleY: scaleY)
-        }
+        })
     }
 
     // MARK: Helpers

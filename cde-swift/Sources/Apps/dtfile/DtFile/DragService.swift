@@ -135,7 +135,7 @@ final class DragService {
         drag.pending = nil
         drag.waiting = true
         outgoing = drag
-        send("XdndPosition", to: drag.target, 0, next.x << 16 | next.y, Int(next.time), Int(action(next.mode)))
+        send("XdndPosition", to: drag.target, 0, DisplayScale.physical(next.x) << 16 | DisplayScale.physical(next.y), Int(next.time), Int(action(next.mode)))
     }
 
     private func handleStatus(_ message: XClientMessageEvent) {
@@ -195,7 +195,8 @@ final class DragService {
         while true {
             var localX: Int32 = 0, localY: Int32 = 0
             var child: Window = 0
-            guard XTranslateCoordinates(context.display, context.root, current, Int32(x), Int32(y), &localX,
+            guard XTranslateCoordinates(context.display, context.root, current, Int32(DisplayScale.physical(x)),
+                                        Int32(DisplayScale.physical(y)), &localX,
                                         &localY, &child) != 0, child != 0 else { return 0 }
             current = child
             if !context.properties.readLongs(from: current, property: context.atom("XdndAware"),
@@ -219,8 +220,8 @@ final class DragService {
 
     private func position(_ message: XClientMessageEvent) {
         guard var drag = incoming, drag.source == Window(message.data.l.0) else { return }
-        drag.x = message.data.l.2 >> 16 & 0xFFFF
-        drag.y = message.data.l.2 & 0xFFFF
+        drag.x = DisplayScale.logical(message.data.l.2 >> 16 & 0xFFFF)
+        drag.y = DisplayScale.logical(message.data.l.2 & 0xFFFF)
         drag.mode = drag.acceptable
             ? receiver(drag.target)?.dragMoved(rootX: drag.x, rootY: drag.y, mode: mode(of: Atom(message.data.l.4)),
                                                isLocal: drag.source == context.clipboard.window)

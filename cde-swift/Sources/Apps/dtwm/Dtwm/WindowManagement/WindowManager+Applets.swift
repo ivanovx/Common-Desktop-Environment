@@ -1,3 +1,4 @@
+import CDEWork
 import CX11
 import DtPanelCore
 import Foundation
@@ -24,7 +25,7 @@ extension WindowManager {
         let host = AppletHost(
             settings: AppletSettings(),
             execute: { argv, completion in
-                DispatchQueue.global(qos: .utility).async {
+                BackgroundWork.run {
                     let output = Self.capture(argv)
                     guard let completion else { return }
                     mailbox.post { completion(output) }
@@ -70,7 +71,10 @@ extension WindowManager {
             return
         }
         scheduler.schedule("applets", after: interval, repeating: true) { [unowned self] in
-            if appletTray?.refreshDue() == true { frontPanel?.render() }
+            guard appletTray?.refreshDue() == true else { return }
+            frontPanel?.render()
+            // An applet that came or went has another pace.
+            if appletTray?.refreshInterval != interval { scheduleAppletRefresh() }
         }
     }
 
@@ -187,11 +191,11 @@ extension WindowManager {
         }
         let menu = CascadeMenu(
             blitter: blitter, root: root, router: router, entries: entries(items),
-            screenWidth: Int(XDisplayWidth(display, screen)), screenHeight: Int(XDisplayHeight(display, screen))
+            screenWidth: DisplayScale.screenWidth(display, screen), screenHeight: DisplayScale.screenHeight(display, screen)
         )
         appletMenu = menu
         appletMenuActions = actions
-        let bottom = Int(XDisplayHeight(display, screen)) - frontPanel.height
+        let bottom = DisplayScale.screenHeight(display, screen) - frontPanel.height
         if !menu.open(x: x, bottom: bottom, time: time) {
             report("cannot grab the pointer for the applet menu")
             closeAppletMenu()

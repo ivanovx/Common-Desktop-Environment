@@ -45,6 +45,29 @@ extension WindowManager {
         return EwmhWindowType.resolve(names, isTransient: isTransient)
     }
 
+    // MARK: Focus of new windows
+
+    /// Whether a new window may take the focus. One whose program started
+    /// before the user last typed in the active window (a slow browser, a
+    /// message that pops up) waits its turn and asks for attention.
+    func mayTakeFocus(_ managed: ManagedWindow) -> Bool {
+        guard let active = activeClient, active != managed.client, let current = windows[active], !current.minimized,
+              managed.transientFor != active else { return true }
+        guard let started = userTime(of: managed.client) else { return true }
+        if started == 0 { return false }
+        guard let used = userTime(of: active), used != 0 else { return true }
+        // Server time wraps every 49 days.
+        return Int32(bitPattern: started &- used) >= 0
+    }
+
+    private func userTime(of client: Window) -> UInt32? {
+        let own = props.readCardinal(from: client, property: atoms["_NET_WM_USER_TIME"])
+        let holder = props.readLongs(from: client, property: atoms["_NET_WM_USER_TIME_WINDOW"],
+                                     type: XPredefinedAtom.window, limit: 1).first
+        let held = holder.flatMap { props.readCardinal(from: Window(bitPattern: $0), property: atoms["_NET_WM_USER_TIME"]) }
+        return (held ?? own).map { UInt32(truncatingIfNeeded: $0) }
+    }
+
     // MARK: Desktop geometry
 
     func publishDesktopGeometry() {
@@ -54,6 +77,9 @@ extension WindowManager {
         props.writeCardinals(Array(repeating: 0, count: workspaces.count * 2), to: root,
                              property: atoms["_NET_DESKTOP_VIEWPORT"])
         props.writeCardinal(showingDesktop ? 1 : 0, to: root, property: atoms["_NET_SHOWING_DESKTOP"])
+        // The switcher in the panel: two rows, from the top left.
+        props.writeCardinals([0, (workspaces.count + 1) / 2, workspaces.count > 1 ? 2 : 1, 0], to: root,
+                             property: atoms["_NET_DESKTOP_LAYOUT"])
     }
 
     /// Root ConfigureNotify: the screen changed size (xrandr, WSLg window,
@@ -78,6 +104,7 @@ extension WindowManager {
         }
         publishDesktopGeometry()
         updateWorkarea()
+        notifications?.moved(to: notificationArea)
         let screenRect = FrameRect(x: 0, y: 0, width: Int(width), height: Int(height))
         for managed in windows.values {
             if managed.fullscreenGeometry != nil {

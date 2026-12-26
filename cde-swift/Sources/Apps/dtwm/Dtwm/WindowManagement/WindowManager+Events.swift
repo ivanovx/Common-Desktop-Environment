@@ -13,9 +13,14 @@ extension WindowManager {
         // Widgets (menus, dialogs) repair their own Expose from retained
         // pixels; input still goes through the WM handlers below.
         if event.type == XEventKind.expose, router.route(&event) { return }
+        // Clients and frames live in physical pixels, the panel, the menus and
+        // the dialogs in logical ones.
+        var logical = event
+        DisplayScale.toLogical(&logical)
         // The open Launch menu holds the pointer and keyboard grab.
-        if launchMenu != nil, handleLaunchMenuEvent(&event) { return }
-        if appletMenu != nil, handleAppletMenuEvent(&event) { return }
+        if launchMenu != nil, handleLaunchMenuEvent(&logical) { return }
+        if appletMenu != nil, handleAppletMenuEvent(&logical) { return }
+        if systemTray?.handle(&event) == true { return }
         // Extension events (SHAPE, SYNC) have codes past the core range.
         if event.type >= 64, processExtensionEvent(&event) { return }
         // WmMain.c invalidates WmGetWindowAttributes' cache once per event.
@@ -44,11 +49,12 @@ extension WindowManager {
                 handleExpose(event.xexpose)
             }
         case XEventKind.buttonPress:
-            if !handleFrontPanelButtonPress(event.xbutton),
-               !handleVersionButtonPress(event.xbutton),
-               !handleInstantTitleButtonPress(event.xbutton),
-               !handleWorkspacePresenceButtonPress(event.xbutton),
-               !handlePopupButtonPress(event.xbutton) {
+            if notifications?.handleButton(logical.xbutton) != true,
+               !handleFrontPanelButtonPress(logical.xbutton),
+               !handleVersionButtonPress(logical.xbutton),
+               !handleInstantTitleButtonPress(logical.xbutton),
+               !handleWorkspacePresenceButtonPress(logical.xbutton),
+               !handlePopupButtonPress(logical.xbutton) {
                 if let box = iconBoxes.values.first(where: { $0.window == event.xbutton.window }) {
                     if !box.handleScroll(
                         button: event.xbutton.button, x: Int(event.xbutton.x), y: Int(event.xbutton.y)
@@ -78,7 +84,7 @@ extension WindowManager {
             handleButtonRelease(event.xbutton)
         case XEventKind.motionNotify:
             if let popupMenu, event.xmotion.window == popupMenu.window {
-                popupMenu.highlight(popupMenu.itemIndex(at: Int(event.xmotion.y)))
+                popupMenu.highlight(popupMenu.itemIndex(at: Int(logical.xmotion.y)))
             } else {
                 handleMotion(event.xmotion)
             }

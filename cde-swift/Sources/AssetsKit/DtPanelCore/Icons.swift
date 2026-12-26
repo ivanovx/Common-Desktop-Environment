@@ -276,20 +276,18 @@ public struct IconLocator: Sendable {
     }
 
     public func load(_ name: String, resolution: PanelResolution) -> RGBAImage? {
-        guard let p = path(for: name, resolution: resolution),
-              let data = FileManager.default.contents(atPath: p) else { return nil }
-        let text = String(decoding: data, as: UTF8.self)
+        guard let p = path(for: name, resolution: resolution) else { return nil }
         if p.lowercased().hasSuffix(".svg") { return Self.decodeSVG(p) }
+        guard let data = FileManager.default.contents(atPath: p) else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
         if p.hasSuffix(".bm") { return XbmDecoder.decode(text) }
         return XpmDecoder.decode(text) ?? XbmDecoder.decode(text)
     }
 
     private static func decodeSVG(_ path: String, size: Int = 128) -> RGBAImage? {
         var argb = [UInt32](repeating: 0, count: size * size)
-        let rendered = path.withCString { file in
-            argb.withUnsafeMutableBufferPointer { buffer in
-                dtpanel_svg_render(file, Int32(size), Int32(size), buffer.baseAddress, buffer.count)
-            }
+        let rendered = argb.withUnsafeMutableBufferPointer { buffer in
+            cachedSVG(path, Int32(size), Int32(size), buffer.baseAddress, buffer.count)
         }
         guard rendered != 0 else { return nil }
         let pixels = argb.map { value -> RGBA in

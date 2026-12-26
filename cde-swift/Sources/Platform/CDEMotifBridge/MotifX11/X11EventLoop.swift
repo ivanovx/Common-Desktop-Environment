@@ -15,8 +15,8 @@ import Glibc
 ///    batch into hundreds of small writes. ConfigureNotify runs for the same
 ///    window are collapsed the same way: a window manager resize produces
 ///    one per step, and only the last size needs a layout;
-/// 2. commit: `onBatchEnd` repaints invalidated widgets, publishes coalesced
-///    properties and flushes the connection once;
+/// 2. commit: `onBatchEnd` and the RepaintQueue repaint invalidated widgets,
+///    publish coalesced properties and flush the connection once;
 /// 3. wait: poll() on the X connection, extra descriptors (XSMP) and the
 ///    worker mailbox until the next timer deadline. Nothing wakes an idle
 ///    client.
@@ -58,6 +58,8 @@ public final class X11EventLoop {
     }
 
     public func run(while shouldContinue: () -> Bool, onBatchEnd: () -> Void = {}) {
+        RepaintQueue.begin()
+        defer { RepaintQueue.end() }
         while shouldContinue() {
             var handledEvents = 0
             // Read whatever the server already sent, without flushing.
@@ -80,10 +82,11 @@ public final class X11EventLoop {
             }
             scheduler.fireDue()
             onBatchEnd()
+            RepaintQueue.flush()
             guard shouldContinue() else { break }
             // XPending flushes once per batch and reports events that
             // arrived while committing.
-            if XPending(display) == 0 { wait() }
+            if XPending(display) == 0, RepaintQueue.isEmpty { wait() }
         }
     }
 

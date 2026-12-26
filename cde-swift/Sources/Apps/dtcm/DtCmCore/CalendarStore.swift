@@ -1,3 +1,4 @@
+import CDEText
 import Foundation
 
 /// The user's calendar file. Replaces rpc.cmsd and its callog: the entries
@@ -122,6 +123,6 @@ public final class CalendarStore {
 
     /// Entries whose summary contains `text`, between two dates (find.c).
     public func find(_ text: String, from: Date, to: Date) -> [Item] {
-        items(from: from, to: to).filter { $0.entry.summary.localizedCaseInsensitiveContains(text) }
+        items(from: from, to: to).filter { $0.entry.summary.containsIgnoringCase(text) }
     }
 }

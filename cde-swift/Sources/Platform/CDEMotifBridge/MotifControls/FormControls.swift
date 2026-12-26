@@ -21,12 +21,21 @@ public struct FormKey: Sendable {
     }
 
     init(keysym: KeySym, isControl: Bool, isAlt: Bool, isShift: Bool) {
-        let symbols: [KeySym: Symbol] = [
-            0xff51: .left, 0xff52: .up, 0xff53: .right, 0xff54: .down, 0xff55: .pageUp, 0xff56: .pageDown, 0xff50: .home,
-            0xff57: .end, 0x20: .space, 0xff08: .backspace, 0xffff: .delete, 0xff9f: .delete, 0xff96: .left, 0xff97: .up, 0xff98: .right,
-            0xff99: .down, 0xff9a: .pageUp, 0xff9b: .pageDown, 0xff95: .home, 0xff9c: .end,
-        ]
-        symbol = symbols[keysym] ?? .other
+        // XK_Left, XK_KP_Left, ...
+        symbol = switch keysym {
+        case 0xff51, 0xff96: .left
+        case 0xff52, 0xff97: .up
+        case 0xff53, 0xff98: .right
+        case 0xff54, 0xff99: .down
+        case 0xff55, 0xff9a: .pageUp
+        case 0xff56, 0xff9b: .pageDown
+        case 0xff50, 0xff95: .home
+        case 0xff57, 0xff9c: .end
+        case 0x20: .space
+        case 0xff08: .backspace
+        case 0xffff, 0xff9f: .delete
+        default: .other
+        }
         self.isShift = isShift
         let typed = KeySymbolText.text(for: keysym)
         text = isControl || isAlt ? nil : typed
@@ -86,10 +95,15 @@ open class FormControl {
 }
 
 public final class FormLabel: FormControl {
-    public var text: String { didSet { if text != oldValue { redraw() } } }
-    public var isBold: Bool
-    public var isCentered: Bool
+    public var text: String { didSet { if text != oldValue { lines = nil; redraw() } } }
+    public var isBold: Bool { didSet { lines = nil } }
+    public var isCentered: Bool { didSet { lines = nil } }
     public let size: Double
+
+    /// One line as it is drawn, `x` from the left edge of the frame.
+    private struct Line { let text: String, x: Double }
+    /// The broken text: measured once per text and size, not on every repaint.
+    private var lines: [Line]?
 
     public init(_ frame: PixelRect, _ text: String, size: Double = 12, bold: Bool = false, centered: Bool = false) {
         self.text = text
@@ -100,12 +114,19 @@ public final class FormLabel: FormControl {
     }
 
     public override func draw(_ context: OpaquePointer, focused: Bool) {
-        let lineHeight = Int(size * 1.4)
-        let lines = TextLayout.wrap(text, width: frame.width, size: size, bold: isBold, lines: max(1, frame.height / lineHeight))
+        let lineHeight = Int(size * 1.4), lines = self.lines ?? layout(lineHeight: lineHeight)
+        self.lines = lines
         for (index, line) in lines.enumerated() {
-            let slack = isCentered ? max(0, (Double(frame.width) - TextLayout.width(line, size: size, bold: isBold)) / 2) : 0
-            Controls.label(context, line, x: Double(frame.x) + slack.rounded(), y: Double(frame.y + index * lineHeight) + size,
+            Controls.label(context, line.text, x: Double(frame.x) + line.x, y: Double(frame.y + index * lineHeight) + size,
                            size: size, bold: isBold, color: isEnabled ? nil : ControlStyle.standard.disabledText)
+        }
+    }
+
+    public override func frameChanged() { lines = nil }
+
+    private func layout(lineHeight: Int) -> [Line] {
+        TextLayout.wrap(text, width: frame.width, size: size, bold: isBold, lines: max(1, frame.height / lineHeight)).map {
+            Line(text: $0, x: isCentered ? max(0, (Double(frame.width) - TextLayout.width($0, size: size, bold: isBold)) / 2).rounded() : 0)
         }
     }
 }

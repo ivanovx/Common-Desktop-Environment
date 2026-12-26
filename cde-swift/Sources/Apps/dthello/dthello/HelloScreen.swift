@@ -17,8 +17,8 @@ final class HelloScreen {
         self.display = display
         let screen = XDefaultScreen(display)
         root = XRootWindow(display, screen)
-        let width = Int(XDisplayWidth(display, screen)), height = Int(XDisplayHeight(display, screen))
         let blitter = XImageBlitter(display: display, root: root, visual: XDefaultVisual(display, screen), depth: XDefaultDepth(display, screen))
+        let width = DisplayScale.screenWidth(display, screen), height = DisplayScale.screenHeight(display, screen)
         surface = ControlWindow(blitter: blitter, parent: root, width: width, height: height, eventMask: 0, name: "dthello")
         let hourglass = XCreateFontCursor(display, 150) // XC_watch
         XDefineCursor(display, surface.window, hourglass)

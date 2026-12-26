@@ -5,6 +5,7 @@
 // Хостовете са имена, адреси в hex или BROADCAST. На всеки се праща XDMCP Query и
 // се показват отговорилите с Willing. Изборът отива на dtlogin през -xdmaddress.
 
+import CDEText
 import CCairo
 import DtLoginCore
 import DtPanelCore
@@ -194,7 +195,7 @@ final class ChooserDialog: ScreenDialog {
         if let i = hosts.firstIndex(where: { $0.address == host.address }) { hosts[i] = host; return }
         let current = hosts.indices.contains(selected) ? hosts[selected].address : nil
         hosts.append(host)
-        hosts.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        hosts.sort { NameOrder.precedes($0.name, $1.name) }
         selected = hosts.firstIndex { $0.address == current } ?? 0
         reveal()
     }

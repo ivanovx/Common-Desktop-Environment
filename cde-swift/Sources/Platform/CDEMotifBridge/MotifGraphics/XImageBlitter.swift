@@ -2,6 +2,7 @@ import CCairo
 import CX11
 import CXext
 import MotifTheme
+import MotifX11
 #if canImport(Glibc)
 import Glibc
 #endif
@@ -36,9 +37,12 @@ public final class XImageBlitter {
     /// A shared upload was sent and the server may still be reading.
     private var sharedUploadPending = false
 
-    public init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, depth: Int32) {
+    /// `followsScale`: the program draws in logical pixels; false for one that
+    /// sizes its interface by itself.
+    public init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, depth: Int32, followsScale: Bool = true) {
         // Every client makes its blitter before it starts any workers.
         ProcessMemory.limitArenas()
+        if followsScale { DisplayScale.configure(display) }
         self.display = display
         self.visual = visual
         self.depth = depth
@@ -82,9 +86,13 @@ public final class XImageBlitter {
     }
 
     /// Copy `width` x `height` pixels at (`sourceX`, `sourceY`) of `raster`
-    /// to (`x`, `y`) of `drawable`.
+    /// to (`x`, `y`) of `drawable`, all in the pixels of the raster: a scaled
+    /// raster takes logical ones.
     public func put(_ raster: RasterSurface, sourceX: Int = 0, sourceY: Int = 0,
              width: Int, height: Int, to drawable: Drawable, x: Int, y: Int) {
+        let scale = raster.scale
+        let (sourceX, sourceY, width, height) = (sourceX * scale, sourceY * scale, width * scale, height * scale)
+        let (x, y) = (x * scale, y * scale)
         guard width > 0, height > 0, let gc, let data = raster.data,
               sourceX + width <= raster.bufferWidth, sourceY + height <= raster.bufferHeight else { return }
         if direct {
@@ -122,8 +130,11 @@ public final class XImageBlitter {
                 width: Int32(x + width), height: Int32(y + height)
               ) else { return }
         cairo_set_operator(target.context, CAIRO_OPERATOR_SOURCE)
-        cairo_set_source_surface(target.context, source, Double(x - sourceX), Double(y - sourceY))
         cairo_rectangle(target.context, Double(x), Double(y), Double(width), Double(height))
+        // The source brings its device scale along.
+        cairo_scale(target.context, Double(scale), Double(scale))
+        cairo_set_source_surface(target.context, source, Double(x - sourceX) / Double(scale), Double(y - sourceY) / Double(scale))
+        cairo_pattern_set_filter(cairo_get_source(target.context), CAIRO_FILTER_NEAREST)
         cairo_fill(target.context)
         cairo_surface_flush(target.surface)
     }

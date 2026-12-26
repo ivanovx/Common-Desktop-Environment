@@ -24,8 +24,7 @@ sudo ./make.sh install    # install (prefix /usr/dt; ./make.sh --help for option
 
 | | apt | dnf / yum | zypper (SUSE) | FreeBSD pkg |
 |---|---|---|---|---|
-| X11 | libx11-dev libxt-dev libxext-dev libxpm-dev libsm-dev libice-dev | libX11-devel libXt-devel libXext-devel libXpm-devel libSM-devel libICE-devel | same as dnf | libX11 libXt libXext libXpm libSM libICE |
-| Motif | libmotif-dev | motif-devel (CRB on AlmaLinux/Rocky/RHEL) | motif-devel | open-motif |
+| X11 | libx11-dev libxext-dev libxpm-dev libsm-dev libice-dev | libX11-devel libXext-devel libXpm-devel libSM-devel libICE-devel | same as dnf | libX11 libXext libXpm libSM libICE |
 | Graphics | libcairo2-dev librsvg2-dev libpango1.0-dev | cairo-devel librsvg2-devel pango-devel | cairo-devel librsvg-devel pango-devel | cairo librsvg2 pango |
 | PAM, gencat, tic | libpam0g-dev libc-dev-bin ncurses-bin | pam-devel glibc-common ncurses | pam-devel glibc-devel ncurses-utils | base system |
 | Session tools | ksh x11-xserver-utils x11-session-utils xauth rpcbind | ksh xrdb xset xsetroot sessreg xorg-x11-xauth rpcbind | ksh xrdb xset xsetroot sessreg xauth rpcbind | ksh xrdb xset xsetroot sessreg xauth |

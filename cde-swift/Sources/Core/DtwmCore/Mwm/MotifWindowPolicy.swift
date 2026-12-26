@@ -24,6 +24,8 @@ public struct MotifWindowPolicy: Equatable, Sendable {
     private var decorations: Int
     private let frameBorderWidth: Int?
     private let resizeBorderWidth: Int?
+    /// Frame pixels for each logical one.
+    private let scale: Int
     public let inputMode: MotifInputMode
 
     public init(
@@ -34,8 +36,10 @@ public struct MotifWindowPolicy: Equatable, Sendable {
         resourceDecorations: Int? = nil,
         frameBorderWidth: Int? = nil,
         resizeBorderWidth: Int? = nil,
-        usesDecorationHints: Bool = true
+        usesDecorationHints: Bool = true,
+        scale: Int = 1
     ) {
+        self.scale = max(1, scale)
         let allFunctions = isTransient
             ? Self.resize | Self.move | Self.close
             : Self.resize | Self.move | Self.minimize | Self.maximize | Self.close
@@ -94,12 +98,12 @@ public struct MotifWindowPolicy: Equatable, Sendable {
 
     public var metrics: FrameMetrics {
         FrameMetrics(
-            border: hasBorder ? (frameBorderWidth ?? 4) : 0,
-            resizeBorder: hasResizeHandles ? (resizeBorderWidth ?? frameBorderWidth ?? 4) : 0,
-            titleHeight: hasTitle ? 26 : 0,
-            controlDiameter: 21,
-            controlGap: 2,
-            controlInset: 2
+            border: hasBorder ? (frameBorderWidth ?? 4) * scale : 0,
+            resizeBorder: hasResizeHandles ? (resizeBorderWidth ?? frameBorderWidth ?? 4) * scale : 0,
+            titleHeight: hasTitle ? 26 * scale : 0,
+            controlDiameter: 21 * scale,
+            controlGap: 2 * scale,
+            controlInset: 2 * scale
         )
     }
 

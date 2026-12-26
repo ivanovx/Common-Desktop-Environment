@@ -266,7 +266,7 @@ struct Painter {
         path(area, radius: 5)
         cairo_clip(context)
         if let picture {
-            let w = Double(cairo_image_surface_get_width(picture)), h = Double(cairo_image_surface_get_height(picture))
+            let (w, h) = CairoDrawing.imageSize(picture)
             let scale = max(Double(area.width) / w, Double(area.height) / h)
             cairo_translate(context, Double(area.x) + (Double(area.width) - w * scale) / 2,
                             Double(area.y) + (Double(area.height) - h * scale) / 2)

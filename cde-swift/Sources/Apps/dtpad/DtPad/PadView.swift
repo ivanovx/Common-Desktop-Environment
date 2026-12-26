@@ -1,4 +1,5 @@
 import CX11
+import MotifX11
 import DtPadCore
 import Foundation
 
@@ -186,6 +187,7 @@ final class PadView {
     // MARK: - Събития
 
     private func handle(_ ev: inout XEvent) {
+        DisplayScale.toLogical(&ev)
         switch ev.type {
         case XConst.expose: if ev.xexpose.count == 0 { needsRedraw = true }
         case XConst.configureNotify:

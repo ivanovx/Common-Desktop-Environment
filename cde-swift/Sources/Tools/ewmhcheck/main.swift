@@ -216,7 +216,62 @@ func testSyncSetup() {
     settle()
 }
 
+/// A window that was started before the user last used the active one.
+func testUserTime() {
+    let first = create(200, 120), late = create(200, 120), quiet = create(200, 120)
+    dpy.setLongs(first, A("_NET_WM_USER_TIME"), XA_CARDINAL, [5000])
+    dpy.setLongs(late, A("_NET_WM_USER_TIME"), XA_CARDINAL, [4000])
+    dpy.setLongs(quiet, A("_NET_WM_USER_TIME"), XA_CARDINAL, [0])
+    func active() -> Int? { dpy.longs(root, A("_NET_ACTIVE_WINDOW"), XA_WINDOW)?.first }
+    checks.check(mapAndWait(first), "window with a user time managed")
+    settle()
+    checks.check(active() == Int(first), "a new window takes the focus")
+    checks.check(mapAndWait(late) && mapAndWait(quiet), "older windows managed")
+    settle()
+    checks.check(active() == Int(first), "windows with an older or zero user time leave the focus")
+    checks.check(dpy.has(late, A("_NET_WM_STATE"), A("_NET_WM_STATE_DEMANDS_ATTENTION")), "they ask for attention")
+    for window in [first, late, quiet] { XDestroyWindow(dpy, window) }
+    settle()
+}
+
+/// 22 logical pixels; run the check with the CDE_SCALE of the desktop.
+let iconSize = ProcessInfo.processInfo.environment["CDE_SCALE"] == "2" ? Int32(44) : 22
+
+/// Docks an icon in the system tray, as a program of an old toolkit does.
+func testTray() {
+    let tray = XGetSelectionOwner(dpy, A("_NET_SYSTEM_TRAY_S\(dpy.screen)"))
+    checks.check(tray != 0, "the system tray has an owner")
+    guard tray != 0 else { return }
+    let icon = create(64, 64)
+    XSetWindowBackground(dpy, icon, 0xFF2020)
+    dpy.setLongs(icon, A("_XEMBED_INFO"), A("_XEMBED_INFO"), [0, 1])
+    var event = XEvent()
+    event.xclient.type = ClientMessage
+    event.xclient.window = tray
+    event.xclient.message_type = A("_NET_SYSTEM_TRAY_OPCODE")
+    event.xclient.format = 32
+    event.xclient.data.l = (0, 0, Int(icon), 0, 0)
+    XSendEvent(dpy, tray, 0, NoEventMask, &event)
+    settle()
+    checks.check(dpy.parent(of: icon) == tray, "the icon is in the tray")
+    var attributes = XWindowAttributes()
+    XGetWindowAttributes(dpy, icon, &attributes)
+    checks.check(attributes.map_state == IsViewable && attributes.width == iconSize, "the icon is shown at its size")
+    XResizeWindow(dpy, icon, 100, 100)
+    settle()
+    checks.check(geometry(icon).w == UInt32(iconSize), "the icon cannot grow")
+    if let pause = ProcessInfo.processInfo.environment["EWMHCHECK_PAUSE"].flatMap(Int.init) { sleepMs(pause) }
+    dpy.setLongs(icon, A("_XEMBED_INFO"), A("_XEMBED_INFO"), [0, 0])
+    settle()
+    XGetWindowAttributes(dpy, icon, &attributes)
+    checks.check(attributes.map_state == IsUnmapped, "the icon hides when its program says so")
+    XDestroyWindow(dpy, icon)
+    settle()
+}
+
 testSupportingWindow()
+testUserTime()
+testTray()
 testTypes()
 let win = create(320, 200)
 checks.check(mapAndWait(win), "normal window managed")

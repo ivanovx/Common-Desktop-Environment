@@ -22,8 +22,8 @@ case "$family" in
     echo "=== Build tools and headers for the Swift packages ==="
     zypper --non-interactive install \
         git pkg-config \
-        libX11-devel libXt-devel libXext-devel libXpm-devel libSM-devel libICE-devel \
-        motif-devel cairo-devel librsvg-devel pango-devel \
+        libX11-devel libXext-devel libXpm-devel libSM-devel libICE-devel \
+        cairo-devel librsvg-devel pango-devel \
         pam-devel dbus-1-devel glibc-devel ncurses-utils
 
     echo "=== What the session runs ==="
@@ -45,7 +45,7 @@ case "$family" in
     case "$family" in
     *fedora*) ;;
     *)
-        # AlmaLinux, Rocky, RHEL: motif-devel and some -devel packages are in
+        # AlmaLinux, Rocky, RHEL: some -devel packages are in
         # CRB (PowerTools on release 8), the rest in EPEL.
         $pm install -y dnf-plugins-core epel-release || true
         $pm config-manager --set-enabled crb 2>/dev/null ||
@@ -56,8 +56,8 @@ case "$family" in
     echo "=== Build tools and headers for the Swift packages ==="
     $pm install -y \
         git pkgconf-pkg-config \
-        libX11-devel libXt-devel libXext-devel libXpm-devel libSM-devel libICE-devel \
-        motif-devel cairo-devel librsvg2-devel pango-devel \
+        libX11-devel libXext-devel libXpm-devel libSM-devel libICE-devel \
+        cairo-devel librsvg2-devel pango-devel \
         pam-devel dbus-devel glibc-devel glibc-common ncurses
 
     echo "=== What the session runs ==="

@@ -19,6 +19,7 @@ extension WindowManager {
             }
             bus.onLost = { [weak self] in mailbox.post { self?.desktopBus = nil } }
             desktopBus = bus
+            startNotifications(on: bus)
         } catch {
             report("no desktop message bus: \(error)")
         }

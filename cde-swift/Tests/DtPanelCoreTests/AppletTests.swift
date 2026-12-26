@@ -93,6 +93,8 @@ final class AppletTests: XCTestCase {
         XCTAssertEqual(reader.bluetooth(), BluetoothStatus(enabled: false, hardBlocked: false))
         XCTAssertEqual(reader.battery(), BatteryStatus(percent: 42, state: .discharging))
 
+        XCTAssertEqual(WirelessStatus(interface: "wlan0", enabled: true, connected: true, signal: nil).bars, 4)
+
         try write("1", "/sys/class/rfkill/rfkill0/soft")
         XCTAssertEqual(reader.wireless()?.enabled, false)
         XCTAssertEqual(reader.wireless()?.bars, 0)

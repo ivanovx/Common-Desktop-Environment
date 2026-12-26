@@ -18,6 +18,7 @@ final class FeedbackWindow {
     private var mapped = false
     private var position: (x: Int, y: Int)?
     private var shownText: (String, String)?
+    /// Logical size; the position and the numbers shown are physical.
     private let width = 170
     private let height = 46
 
@@ -31,8 +32,8 @@ final class FeedbackWindow {
     deinit { close() }
 
     func show(x: Int, y: Int, width: Int, height: Int, screenWidth: Int, screenHeight: Int) {
-        let positionX = max(8, min(x, screenWidth - self.width - 8))
-        let positionY = max(8, min(y, screenHeight - self.height - 8))
+        let positionX = max(8, min(x, screenWidth - DisplayScale.physical(self.width) - 8))
+        let positionY = max(8, min(y, screenHeight - DisplayScale.physical(self.height) - 8))
         if window == 0 {
             var attributes = XSetWindowAttributes()
             attributes.override_redirect = 1
@@ -40,7 +41,8 @@ final class FeedbackWindow {
                 red: 0.88, green: 0.89, blue: 0.90, colormap: XDefaultColormap(display, XDefaultScreen(display))
             )
             window = XCreateWindow(
-                display, root, Int32(positionX), Int32(positionY), UInt32(self.width), UInt32(self.height),
+                display, root, Int32(positionX), Int32(positionY),
+                UInt32(DisplayScale.physical(self.width)), UInt32(DisplayScale.physical(self.height)),
                 0, 0, X11WindowClass.inputOutput, visual,
                 (1 << 9) | (1 << 1), // CWOverrideRedirect | CWBackPixel
                 &attributes
@@ -95,19 +97,10 @@ final class FeedbackWindow {
             CairoFonts.select(context, "Monospace", bold: true)
             cairo_set_font_size(context, 12)
             cairo_set_source_rgb(context, 0.14, 0.15, 0.16)
-            position.withCString {
-                cairo_move_to(context, 12, 19)
-                cairo_show_text(context, $0)
-            }
-            size.withCString {
-                cairo_move_to(context, 92, 19)
-                cairo_show_text(context, $0)
-            }
+            CairoDrawing.showText(context, position, x: 12, y: 19)
+            CairoDrawing.showText(context, size, x: 92, y: 19)
             cairo_set_source_rgb(context, 0.30, 0.32, 0.34)
-            "position               size".withCString {
-                cairo_move_to(context, 12, 36)
-                cairo_show_text(context, $0)
-            }
+            CairoDrawing.showText(context, "position               size", x: 12, y: 36)
         }
         blitter.put(raster, to: window)
     }

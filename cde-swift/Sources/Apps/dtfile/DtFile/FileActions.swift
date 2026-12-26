@@ -1,3 +1,4 @@
+import CDEFreedesktop
 import CX11
 import DtFileCore
 import DtPanelCore
@@ -65,7 +66,23 @@ final class FileActions {
 
     func edit(_ path: String) { launch([LaunchMenuModel.desktopBinary("dtpad"), path]) }
 
+    /// The applications that open `entry`, the default one first.
+    private static func applications(for entry: FileEntry) -> [DesktopEntry] {
+        let types = MimeTypes()
+        let type = types.type(ofName: entry.name) ?? (isText(head(of: entry.path)) ? "text/plain" : "application/octet-stream")
+        return MimeApplications().applications(for: types.ancestry(type)).filter(\.takesFiles)
+    }
+
+    private func open(_ entry: FileEntry, with application: DesktopEntry) {
+        if let error = DesktopLauncher.launch(DesktopApplicationParser.opening([entry.path], with: application)) {
+            return fail("Cannot start \(application.name)", error)
+        }
+        report("Opening \(entry.name) with \(application.name)")
+    }
+
     private func openWithDefaultApplication(_ entry: FileEntry) {
+        if let application = Self.applications(for: entry).first { return open(entry, with: application) }
+        // The desktop database does not know: xdg-open tries the browser too.
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["xdg-open", entry.path]
@@ -330,6 +347,11 @@ final class FileActions {
             })
         } else if single, first.type != .brokenLink {
             menu.append(MenuItem("Open in Text Editor", icon: "document-edit") { [self] in edit(first.path) })
+            for application in Self.applications(for: first).prefix(6) {
+                menu.append(MenuItem("Open with \(application.name)", icon: application.value("Icon") ?? "application-x-executable") {
+                    [self] in open(first, with: application)
+                })
+            }
             if DesktopImage.isPicture(first.path) {
                 menu.append(MenuItem("Set as Background", icon: "image-x-generic") { [self] in
                     setBackground(first.path)
@@ -408,6 +430,12 @@ final class FolderWatcher {
     }
 
     var isWorking: Bool { descriptor >= 0 && !watches.isEmpty }
+
+    /// The folder is not watched, or lies on a network file system, where the
+    /// kernel does not see what other machines change.
+    func missesChanges(in path: String) -> Bool {
+        !isWorking || watches[path] == nil || RemoteFolders.isRemote(path)
+    }
 
     func watch(_ directories: [String]) {
         guard descriptor >= 0 else { return }

@@ -1,9 +1,12 @@
 import CCairo
+import MotifX11
 
 /// Application icon of a title bar, from _NET_WM_ICON, scaled once to the
 /// size it is drawn at. Immutable, so rasterizer workers can read it.
 final class TitleIcon: Equatable {
+    /// Logical pixels; `surface` carries the scale of the screen.
     static let size = 16
+    private static let pixelSize = size * DisplayScale.factor
     /// 32-bit values read from the property; room for common icon sets
     /// without pulling megabytes for clients that ship huge images.
     static let propertyLimit = 1 << 18
@@ -38,7 +41,7 @@ final class TitleIcon: Equatable {
     /// The smallest image that is large enough, else the largest one.
     private static func isBetter(_ candidate: Int, than current: Int?) -> Bool {
         guard let current else { return true }
-        if current >= size { return candidate >= size && candidate < current }
+        if current >= pixelSize { return candidate >= pixelSize && candidate < current }
         return candidate > current
     }
 
@@ -61,6 +64,7 @@ final class TitleIcon: Equatable {
         }
         cairo_surface_mark_dirty(source)
 
+        let size = pixelSize
         guard let target = image(size, size) else { return nil }
         guard let context = cairo_create(target) else {
             cairo_surface_destroy(target)
@@ -75,6 +79,7 @@ final class TitleIcon: Equatable {
         cairo_pattern_set_filter(cairo_get_source(context), CAIRO_FILTER_BEST)
         cairo_paint(context)
         cairo_surface_flush(target)
+        cairo_surface_set_device_scale(target, Double(DisplayScale.factor), Double(DisplayScale.factor))
         return target
     }
 

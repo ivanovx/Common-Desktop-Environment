@@ -495,8 +495,7 @@ public final class CascadeMenu {
             cairo_stroke(context)
         } else if let key = entry.iconKey, let icon = iconProvider(key, level.iconSize) {
             let iconY = y + (height - Double(level.iconSize)) / 2
-            let iconWidth = Double(cairo_image_surface_get_width(icon))
-            let iconHeight = Double(cairo_image_surface_get_height(icon))
+            let (iconWidth, iconHeight) = CairoDrawing.imageSize(icon)
             cairo_save(context)
             cairo_translate(context, iconX, iconY)
             if iconWidth != Double(level.iconSize) || iconHeight != Double(level.iconSize) {

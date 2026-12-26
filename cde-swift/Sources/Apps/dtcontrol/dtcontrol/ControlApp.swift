@@ -1,3 +1,4 @@
+import CDEWork
 import CDEBus
 import CX11
 import DtControlCore
@@ -115,7 +116,7 @@ final class ControlApp {
     /// Runs `argv` in the background; `completion` gets its output here.
     func execute(_ argv: [String], completion: ((String) -> Void)? = nil) {
         let mailbox = mailbox
-        DispatchQueue.global(qos: .utility).async {
+        BackgroundWork.run {
             let output = Self.capture(argv)
             guard let completion else { return }
             mailbox.post { completion(output) }
@@ -125,7 +126,7 @@ final class ControlApp {
     /// Work off the X thread (reading the libraries, the status files).
     func background<T>(_ work: @escaping @Sendable () -> T, then done: @escaping (T) -> Void) {
         let mailbox = mailbox
-        DispatchQueue.global(qos: .utility).async {
+        BackgroundWork.run {
             let value = work()
             nonisolated(unsafe) let result = value
             mailbox.post { done(result) }

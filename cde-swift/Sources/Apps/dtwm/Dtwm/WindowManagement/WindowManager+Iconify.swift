@@ -21,6 +21,7 @@ extension WindowManager {
             setWMState(member.client, state: 3)
             publishWindowState(member)
             XUnmapWindow(display, member.frame)
+            member.decoration.release()
             if member.active { member.active = false }
             member.icon?.hide()
             iconBoxes[member.workspace ?? workspaces.current]?.add(

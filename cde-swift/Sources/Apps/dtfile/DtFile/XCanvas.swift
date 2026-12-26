@@ -19,6 +19,7 @@ final class XCanvas {
     init(context: AppContext, window: Window, width: Int, height: Int) {
         self.context = context
         self.window = window
+        context.blitter.share(raster)
         resizeBuffer(width: width, height: height)
     }
 
@@ -31,11 +32,17 @@ final class XCanvas {
         cairo = cairo_create(surface)
     }
 
+    /// Преди рисуване: сървърът може още да чете предишната картина.
+    func begin() { context.blitter.finishUploads() }
+
     func present() {
         guard let surface = raster.surface else { return }
         cairo_surface_flush(surface)
         context.blitter.put(raster, to: window)
     }
+
+    /// Част от прозореца се е открила: картината е готова, само се качва.
+    func present(_ rect: PixelRect) { context.blitter.put(raster, rect: rect, to: window) }
 
     // MARK: Примитиви
 

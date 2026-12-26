@@ -1,6 +1,7 @@
 import Foundation
 import CX11
 import CCairo
+import MotifX11
 import Glibc
 
 private enum Tool: String, CaseIterable { case pencil="Pencil", line="Line", rectangle="Rectangle", ellipse="Ellipse", fill="Flood fill", erase="Eraser", picker="Pick color", select="Select", paste="Paste", hotspot="Hot spot", polyline="Polyline", polygon="Polygon" }
@@ -39,7 +40,8 @@ private final class App {
         screen=XDefaultScreen(d)
         guard let defaultVisual = XDefaultVisual(d,screen) else { XCloseDisplay(d); return nil }
         visual=defaultVisual
-        let root=XRootWindow(d,screen); let newWindow=XCreateSimpleWindow(d,root,70,50,960,680,1,
+        DisplayScale.configure(d)
+        let root=XRootWindow(d,screen); let newWindow=XCreateSimpleWindow(d,root,70,50,UInt32(DisplayScale.physical(960)),UInt32(DisplayScale.physical(680)),1,
               UInt(XBlackPixel(d,screen)),UInt(XWhitePixel(d,screen))); window=newWindow
         let title="dticon-swift — CDE Icon Editor"
         _ = title.withCString { XStoreName(d,newWindow,$0) }
@@ -51,16 +53,21 @@ private final class App {
         iconsPath=candidates.first(where:{FileManager.default.fileExists(atPath:$0)}) ?? ""
         if !iconsPath.isEmpty { message="Global SVG icons: \(iconsPath)" }
     }
+    private static func scaledContext(_ surface:OpaquePointer)->OpaquePointer? {
+        cairo_surface_set_device_scale(surface,Double(DisplayScale.factor),Double(DisplayScale.factor))
+        return cairo_create(surface)
+    }
     func run() {
-        guard let xSurface = cairo_xlib_surface_create(display,window,visual,Int32(width),Int32(height)),
-              let cairoContext = cairo_create(xSurface) else {
+        // Drawing and events are in logical pixels.
+        guard let xSurface = cairo_xlib_surface_create(display,window,visual,Int32(DisplayScale.physical(width)),Int32(DisplayScale.physical(height))),
+              let cairoContext = Self.scaledContext(xSurface) else {
             XDestroyWindow(display,window); XCloseDisplay(display); return
         }
         surface=xSurface; context=cairoContext
-        while running { var e=XEvent(); XNextEvent(display,&e)
+        while running { var e=XEvent(); XNextEvent(display,&e); DisplayScale.toLogical(&e)
             switch e.type {
             case Expose: draw()
-            case ConfigureNotify: width=max(500,Int(e.xconfigure.width)); height=max(400,Int(e.xconfigure.height)); cairo_xlib_surface_set_size(xSurface,Int32(width),Int32(height)); draw()
+            case ConfigureNotify: width=max(500,Int(e.xconfigure.width)); height=max(400,Int(e.xconfigure.height)); cairo_xlib_surface_set_size(xSurface,Int32(DisplayScale.physical(width)),Int32(DisplayScale.physical(height))); draw()
             case ButtonPress: handleButton(e.xbutton)
             case MotionNotify:
                 if !pathPoints.isEmpty, let point=canvasPoint(Int(e.xmotion.x),Int(e.xmotion.y)) { cursor=point; draw() }
@@ -99,11 +106,12 @@ private final class App {
     }
     func drawSVG(_ name:String,_ x:Int,_ y:Int,_ size:Int) {
         guard !iconsPath.isEmpty,let path=findIcon(name) else { text("◆",Double(x+4),Double(y+19)); return }
-        var px=iconCache[path]; if px == nil { var b=[UInt32](repeating:0,count:size*size); let ok=path.withCString{ file in b.withUnsafeMutableBufferPointer{buffer in dticon_svg_render(file,Int32(size),Int32(size),buffer.baseAddress,buffer.count)} }; if ok != 0 {px=b;iconCache[path]=b} }
+        let pixelSize=DisplayScale.physical(size); var px=iconCache[path]; if px == nil { var b=[UInt32](repeating:0,count:pixelSize*pixelSize); let ok=path.withCString{ file in b.withUnsafeMutableBufferPointer{buffer in dticon_svg_render(file,Int32(pixelSize),Int32(pixelSize),buffer.baseAddress,buffer.count)} }; if ok != 0 {px=b;iconCache[path]=b} }
         guard let pixels=px else{return}
         pixels.withUnsafeBytes { raw in
             guard let data=raw.baseAddress?.assumingMemoryBound(to: UInt8.self),
-                  let surf=cairo_image_surface_create_for_data(UnsafeMutablePointer(mutating:data),CAIRO_FORMAT_ARGB32,Int32(size),Int32(size),Int32(size*4)) else{return}
+                  let surf=cairo_image_surface_create_for_data(UnsafeMutablePointer(mutating:data),CAIRO_FORMAT_ARGB32,Int32(pixelSize),Int32(pixelSize),Int32(pixelSize*4)) else{return}
+            cairo_surface_set_device_scale(surf,Double(DisplayScale.factor),Double(DisplayScale.factor))
             cairo_set_source_surface(c,surf,Double(x),Double(y)); cairo_paint(c); cairo_surface_destroy(surf)
         }
     }

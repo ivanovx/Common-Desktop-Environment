@@ -1,3 +1,4 @@
+import CDEText
 import CX11
 import MotifGraphics
 import MotifX11
@@ -83,8 +84,8 @@ extension WindowManager {
                 versionDialog = VersionDialog(blitter: blitter, root: root, router: router)
             }
             versionDialog?.show(
-                screenWidth: Int(XDisplayWidth(display, screen)),
-                screenHeight: Int(XDisplayHeight(display, screen))
+                screenWidth: DisplayScale.screenWidth(display, screen),
+                screenHeight: DisplayScale.screenHeight(display, screen)
             )
         case .occupyAllWorkspaces:
             if let managed {
@@ -322,8 +323,7 @@ extension WindowManager {
             .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
         guard !query.isEmpty,
               let match = windows.values.first(where: {
-                  $0.title.localizedCaseInsensitiveCompare(query) == .orderedSame
-                    || $0.title.localizedCaseInsensitiveContains(query)
+                  $0.title.containsIgnoringCase(query)
               }) else {
             report("f.raise/f.lower could not find client '\(query)'")
             return nil

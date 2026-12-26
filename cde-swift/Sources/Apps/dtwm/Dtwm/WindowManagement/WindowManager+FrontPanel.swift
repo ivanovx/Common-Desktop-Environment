@@ -32,8 +32,9 @@ extension WindowManager {
             )
         }
         let screenWidth = Int(XDisplayWidth(display, screen))
-        let strut = [0, 0, 0, panel.height]
-        let partial = [0, 0, 0, panel.height, 0, 0, 0, 0, 0, 0, 0, screenWidth - 1]
+        let height = DisplayScale.physical(panel.height)
+        let strut = [0, 0, 0, height]
+        let partial = [0, 0, 0, height, 0, 0, 0, 0, 0, 0, 0, screenWidth - 1]
         for (propertyName, values) in [("_NET_WM_STRUT", strut), ("_NET_WM_STRUT_PARTIAL", partial)] {
             let property = XInternAtom(display, propertyName, 0)
             values.withUnsafeBufferPointer { buffer in
@@ -46,6 +47,7 @@ extension WindowManager {
         }
         loadApplicationCatalog()
         setupAppletTray(for: panel)
+        setupSystemTray(in: panel)
         panel.show(
             workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
             current: workspaces.current
@@ -53,6 +55,18 @@ extension WindowManager {
         registerDesktopWindow(panel.window)
     }
 
+    private func setupSystemTray(in panel: FrontPanel) {
+        guard let tray = SystemTray(panel: panel.window, screen: screen, blitter: blitter, root: root,
+                                    atoms: atoms, props: props) else {
+            return report("another program shows the system tray")
+        }
+        // `render` lays the buttons out around the new width.
+        tray.changed = { [weak self] in self?.frontPanel?.render() }
+        systemTray = tray
+        panel.systemTray = tray
+    }
+
+    /// `event` in logical pixels.
     func handleFrontPanelButtonPress(_ event: XButtonEvent) -> Bool {
         guard let frontPanel, frontPanel.containsWindow(event.window) else { return false }
         guard let control = frontPanel.control(at: Int(event.x), y: Int(event.y), in: event.window) else {

@@ -63,7 +63,6 @@ final class AppContext {
     var stopped = false
 
     private let icons: DesktopIconCache
-    private var requestedIcons = Set<String>()
     private var atoms: [String: Atom] = [:]
     private var menu: CascadeMenu?
     private var menuActions: [() -> Void] = []
@@ -87,8 +86,8 @@ final class AppContext {
         _ = fcntl(XConnectionNumber(display), F_SETFD, FD_CLOEXEC)
     }
 
-    private(set) lazy var screenWidth = Int(XDisplayWidth(display, screen))
-    private(set) lazy var screenHeight = Int(XDisplayHeight(display, screen))
+    private(set) lazy var screenWidth = DisplayScale.screenWidth(display, screen)
+    private(set) lazy var screenHeight = DisplayScale.screenHeight(display, screen)
     func screenResized(width: Int, height: Int) { (screenWidth, screenHeight) = (width, height) }
     var properties: XProperties { XProperties(display: display, utf8String: atom("UTF8_STRING")) }
 
@@ -132,14 +131,12 @@ final class AppContext {
     /// The icon if it is decoded; otherwise nil, and `iconsChanged` follows.
     func icon(_ key: String, size: Int) -> OpaquePointer? {
         if let surface = icons.surface(for: key, size: size) { return surface }
-        if requestedIcons.insert("\(key)@\(size)").inserted {
-            let mailbox = mailbox
-            icons.preload([key], sizes: [size], deliver: { mailbox.post($0) }, completion: { [weak self] in
-                guard let self else { return }
-                menu?.refreshIcons()
-                iconsChanged.forEach { $0() }
-            })
-        }
+        let mailbox = mailbox
+        icons.preload([key], sizes: [size], deliver: { mailbox.post($0) }, completion: { [weak self] in
+            guard let self else { return }
+            menu?.refreshIcons()
+            iconsChanged.forEach { $0() }
+        })
         return nil
     }
 
@@ -284,7 +281,10 @@ final class AppContext {
             XRefreshKeyboardMapping(&event.xmapping)
             return
         }
-        if handleMenu(&event) || drag.handle(&event) || clipboard.handle(&event) { return }
+        // The router converts by itself.
+        var logical = event
+        DisplayScale.toLogical(&logical)
+        if handleMenu(&logical) || drag.handle(&logical) || clipboard.handle(&event) { return }
         _ = router.route(&event)
     }
 }

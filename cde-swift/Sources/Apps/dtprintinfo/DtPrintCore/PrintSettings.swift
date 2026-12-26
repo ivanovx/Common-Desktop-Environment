@@ -1,3 +1,4 @@
+import CDEText
 import Foundation
 
 /// "Set Options" (DtSetPref.C), kept in the session (`DtApp::SaveYourSelf`).
@@ -78,9 +79,6 @@ public struct PrinterAction: Equatable, Sendable {
     }
 
     public func text(created: Date = Date()) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "EEE MMM d HH:mm:ss yyyy"
         return """
             ################################################################
 
@@ -90,7 +88,7 @@ public struct PrinterAction: Equatable, Sendable {
 
             #   This file was created by the "dtprintinfo" program.
 
-            #   Date of creation: \(formatter.string(from: created))
+            #   Date of creation: \(TimeText.string(created.timeIntervalSince1970, "%a %b %-d %H:%M:%S %Y"))
 
             ################################################################
 

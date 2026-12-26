@@ -23,7 +23,7 @@ This package currently implements the session process-supervision slice:
 - starts configured commands without a shell and shuts sibling processes down
   when the window manager or a termination signal ends the session;
 - publishes the CDE `_DT_SM_WINDOW_INFO` root property, waits for the
-  `_DT_WM_READY` client message before starting the panel, and disables the
+  `_DT_WM_READY` client message before starting a separate panel, and disables the
   duplicate in-window panel when the configured WM is `dtwm` or `dtwm-swift`;
 - handles the WM's `_DT_WM_EXIT_SESSION` request and runs the user's
   `sessionetc` / `sessionexit` scripts;
@@ -81,7 +81,9 @@ It also installs `config/dtsession-swift.resources`; user X resources override
 those factory defaults. With no
 `wmStartupCommand` resource, it prefers sibling `dtwm-swift`, then
 `mwm-swift`, and falls back to C `dtwm` and `mwm` only when neither Swift WM
-is available. The Swift panel's application menu discovers the Swift file
+is available. The front panel is the one built into `dtwm`; a separate `dtpanel`
+process is started only when `panelStartupCommand` (or `--panel`) names one, or
+for a foreign window manager (`none` for no panel). The application menu discovers the Swift file
 manager, text editor, terminal, and icon editor through installed desktop
 entries.
 Example resource for side-by-side startup testing:

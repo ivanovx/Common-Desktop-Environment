@@ -13,7 +13,15 @@ import MotifX11
 ///   blitter and GC) on every Expose.
 /// - Registered with an XEventRouter, the window repairs its own Expose
 ///   events; owners keep handling input themselves.
-public final class ControlWindow: XEventTarget {
+/// - `setNeedsRepaint(_:)` leaves the repaint to the end of the event
+///   batch: ten changed controls cost one repaint and one upload.
+///
+/// - A window as large as the screen that seldom changes can do without the
+///   retained pixels (`retainsPixels: false`): it is painted in strips, and
+///   an Expose paints the exposed part again.
+///
+/// Positions and sizes are logical pixels (see `DisplayScale`).
+public final class ControlWindow: XEventTarget, Repaintable {
     public private(set) var window: Window = 0
     public private(set) var width: Int
     public private(set) var height: Int
@@ -28,18 +36,24 @@ public final class ControlWindow: XEventTarget {
 
     private let blitter: XImageBlitter
     private let raster = RasterSurface()
+    private let retainsPixels: Bool
+    /// The rows painted at a time without retained pixels.
+    private static let stripHeight = 128
     private weak var router: XEventRouter?
     private var damage = DamageRegion()
     private var valid = false
+    /// Waits in the RepaintQueue.
+    private var isQueued = false
 
     public init(blitter: XImageBlitter, parent: Window, x: Int = 0, y: Int = 0, width: Int, height: Int,
                 eventMask: Int, background: UInt? = nil, name: String? = nil, router: XEventRouter? = nil,
-                overrideRedirect: Bool = true) {
+                overrideRedirect: Bool = true, retainsPixels: Bool = true) {
         self.blitter = blitter
         self.width = max(1, width)
         self.height = max(1, height)
         self.router = router
-        blitter.share(raster)
+        self.retainsPixels = retainsPixels
+        if retainsPixels { blitter.share(raster) }
         let display = blitter.display
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = overrideRedirect ? 1 : 0
@@ -52,7 +66,8 @@ public final class ControlWindow: XEventTarget {
             mask |= XWindowAttributeMask.backPixel
         }
         window = XCreateWindow(
-            display, parent, Int32(x), Int32(y), UInt32(self.width), UInt32(self.height), 0,
+            display, parent, Int32(DisplayScale.physical(x)), Int32(DisplayScale.physical(y)),
+            UInt32(DisplayScale.physical(self.width)), UInt32(DisplayScale.physical(self.height)), 0,
             0, X11WindowClass.inputOutput, blitter.visualPointer, mask, &attributes
         )
         guard window != 0 else { return }
@@ -66,7 +81,7 @@ public final class ControlWindow: XEventTarget {
 
     public func move(x: Int, y: Int) {
         guard window != 0 else { return }
-        XMoveWindow(blitter.display, window, Int32(x), Int32(y))
+        XMoveWindow(blitter.display, window, Int32(DisplayScale.physical(x)), Int32(DisplayScale.physical(y)))
     }
 
     public func resize(width: Int, height: Int) {
@@ -75,7 +90,7 @@ public final class ControlWindow: XEventTarget {
         guard window != 0, width != self.width || height != self.height else { return }
         self.width = width
         self.height = height
-        XResizeWindow(blitter.display, window, UInt32(width), UInt32(height))
+        XResizeWindow(blitter.display, window, UInt32(DisplayScale.physical(width)), UInt32(DisplayScale.physical(height)))
         valid = false
     }
 
@@ -104,6 +119,7 @@ public final class ControlWindow: XEventTarget {
         raster.release()
         damage.removeAll()
         valid = false
+        isQueued = false
     }
 
     public func destroy() {
@@ -126,6 +142,7 @@ public final class ControlWindow: XEventTarget {
     /// Repaint damage and upload it. Cheap when nothing is damaged.
     public func commit() {
         guard window != 0, let paint else { return }
+        guard retainsPixels else { return commitStrips(paint) }
         if !valid || raster.width != width || raster.height != height {
             guard raster.prepare(width: width, height: height) else { return }
             raster.draw(paint)
@@ -136,10 +153,30 @@ public final class ControlWindow: XEventTarget {
             return
         }
         guard !damage.isEmpty else { return }
-        for rect in damage.rects {
-            raster.draw(clip: rect, paint)
-            blitter.put(raster, rect: rect, to: window)
+        // All drawing before all uploads: a raster in shared memory waits for
+        // the server only before the first of them.
+        for rect in damage.rects { raster.draw(clip: rect, paint) }
+        for rect in damage.rects { blitter.put(raster, rect: rect, to: window) }
+        damage.removeAll()
+        overlay?()
+    }
+
+    private func commitStrips(_ paint: @escaping (OpaquePointer) -> Void) {
+        guard !valid || !damage.isEmpty else { return }
+        let whole = PixelRect(x: 0, y: 0, width: width, height: height)
+        for area in valid ? damage.rects.map({ $0.intersection(whole) }) : [whole] where !area.isEmpty {
+            for y in stride(from: area.y, to: area.y + area.height, by: Self.stripHeight) {
+                let rows = min(Self.stripHeight, area.y + area.height - y)
+                guard raster.prepare(width: area.width, height: rows) else { return }
+                raster.draw { context in
+                    cairo_translate(context, Double(-area.x), Double(-y))
+                    paint(context)
+                }
+                blitter.put(raster, to: window, x: area.x, y: y)
+            }
         }
+        raster.release()
+        valid = true
         damage.removeAll()
         overlay?()
     }
@@ -156,16 +193,34 @@ public final class ControlWindow: XEventTarget {
         commit()
     }
 
+    /// Repaint `rect` (or everything) once, when the events at hand are
+    /// handled; at once while no event loop runs.
+    public func setNeedsRepaint(_ rect: PixelRect? = nil) {
+        invalidate(rect)
+        guard !isQueued else { return }
+        isQueued = true
+        RepaintQueue.add(self)
+    }
+
+    public func repaintNow() {
+        // Released, hidden or destroyed since: nothing to show.
+        guard isQueued else { return }
+        isQueued = false
+        commit()
+    }
+
     // MARK: XEventTarget
 
     public func handle(_ event: inout XEvent) -> Bool {
         guard event.type == XEventKind.expose else { return inputHandler?(&event) ?? false }
         let expose = event.xexpose
-        if valid {
-            blitter.put(raster, rect: PixelRect(x: Int(expose.x), y: Int(expose.y),
-                                                width: Int(expose.width), height: Int(expose.height)),
-                        to: window)
+        let area = PixelRect(x: Int(expose.x), y: Int(expose.y), width: Int(expose.width), height: Int(expose.height))
+        if valid, retainsPixels {
+            blitter.put(raster, rect: area, to: window)
             if expose.count == 0 { overlay?() }
+        } else if valid {
+            damage.add(area)
+            if expose.count == 0 { commit() }
         } else if expose.count == 0 {
             commit()
         }

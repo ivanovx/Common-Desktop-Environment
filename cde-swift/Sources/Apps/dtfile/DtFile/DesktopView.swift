@@ -1,3 +1,4 @@
+import CDEWork
 import CCairo
 import CX11
 import DtFileCore
@@ -61,6 +62,8 @@ final class DesktopView: XEventTarget, FileDropTarget {
 
     private var background: OpaquePointer?
     private var backgroundGeneration = 0
+    /// The pages of the wallpaper are in memory since the last pause.
+    private var hasPainted = false
     private var workarea = PixelRect.zero
 
     private static let cellWidth = 100, cellHeight = 92, margin = 8, iconSize = 48
@@ -83,7 +86,7 @@ final class DesktopView: XEventTarget, FileDropTarget {
             blitter: context.blitter, parent: context.root, width: context.screenWidth, height: context.screenHeight,
             eventMask: XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.buttonMotion
                 | XEventMask.keyPress | XEventMask.focusChange,
-            background: UInt(settings.color), overrideRedirect: false
+            background: UInt(settings.color), overrideRedirect: false, retainsPixels: false
         )
         let window = surface.window
         guard window != 0 else { return nil }
@@ -106,7 +109,11 @@ final class DesktopView: XEventTarget, FileDropTarget {
         actions.changed = { [unowned self] created in arrived(created) }
         context.iconsChanged.append { [unowned self] in surface.invalidate() }
         context.clipboard.changed.append { [unowned self] in surface.invalidate() }
-        context.beforeWait.append { [unowned self] in surface.commit() }
+        context.beforeWait.append { [unowned self] in
+            surface.commit()
+            if hasPainted, let background { WallpaperCache.unload(background) }
+            hasPainted = false
+        }
 
         let watcher = FolderWatcher(context: context) { [unowned self] in refresh() }
         watcher.watch([directory, (settingsFile as NSString).deletingLastPathComponent, actions.trash.directory])
@@ -214,7 +221,8 @@ final class DesktopView: XEventTarget, FileDropTarget {
                                                   type: XPredefinedAtom.cardinal, limit: 4)
         var area = PixelRect(x: 0, y: 0, width: surface.width, height: surface.height)
         if values.count == 4 {
-            let reported = PixelRect(x: values[0], y: values[1], width: values[2], height: values[3])
+            let reported = PixelRect(x: DisplayScale.logical(values[0]), y: DisplayScale.logical(values[1]),
+                                     width: DisplayScale.logical(values[2]), height: DisplayScale.logical(values[3]))
                 .intersection(area)
             if reported.width > Self.cellWidth, reported.height > Self.cellHeight { area = reported }
         }
@@ -234,8 +242,8 @@ final class DesktopView: XEventTarget, FileDropTarget {
         let path = settings.wallpaper ?? DesktopFolder.wallpaperDirectories(home: actions.home, installationTop: top)
             .map { $0 + "/default.jpg" }.first { FileManager.default.fileExists(atPath: $0) }
         let mailbox = context.mailbox
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let image = DesktopImage.wallpaper(path.flatMap { $0.isEmpty ? nil : $0 }, mode: mode, color: color,
+        BackgroundWork.run(qos: .userInitiated) { [weak self] in
+            let image = WallpaperCache.wallpaper(path.flatMap { $0.isEmpty ? nil : $0 }, mode: mode, color: color,
                                                width: width, height: height)
             mailbox.post {
                 guard let self, self.backgroundGeneration == generation else {
@@ -306,6 +314,7 @@ final class DesktopView: XEventTarget, FileDropTarget {
         var left = 0.0, top = 0.0, right = 0.0, bottom = 0.0
         cairo_clip_extents(cairo, &left, &top, &right, &bottom)
         let clip = PixelRect(x: Int(left), y: Int(top), width: Int(right - left), height: Int(bottom - top))
+        hasPainted = true
         if let background {
             cairo_set_source_surface(cairo, background, 0, 0)
             cairo_paint(cairo)

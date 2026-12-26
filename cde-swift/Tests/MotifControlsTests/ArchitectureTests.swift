@@ -117,3 +117,42 @@ final class TimerSchedulerTests: XCTestCase {
         XCTAssertEqual(TimerScheduler().pollTimeout(), -1)
     }
 }
+
+final class RepaintQueueTests: XCTestCase {
+    private final class Probe: Repaintable {
+        var count = 0
+        func repaintNow() { count += 1 }
+    }
+
+    func testWaitsForTheEndOfTheBatchWhileALoopRuns() {
+        let probe = Probe()
+        RepaintQueue.add(probe)
+        XCTAssertEqual(probe.count, 1, "no loop: at once")
+        RepaintQueue.begin()
+        RepaintQueue.add(probe)
+        XCTAssertEqual(probe.count, 1)
+        RepaintQueue.end()
+        XCTAssertEqual(probe.count, 2)
+    }
+}
+
+final class RasterSurfaceTests: XCTestCase {
+    func testThinStripsTakeLittleMemoryAndKeepTheirBuffer() {
+        let raster = RasterSurface()
+        XCTAssertTrue(raster.prepare(width: 800, height: 4))
+        XCTAssertLessThanOrEqual(raster.bufferWidth * raster.bufferHeight, 896 * 8)
+        let buffer = raster.surface
+        XCTAssertTrue(raster.prepare(width: 810, height: 5))
+        XCTAssertEqual(raster.surface, buffer, "a small change must not allocate")
+        XCTAssertTrue(raster.prepare(width: 40, height: 4))
+        XCTAssertLessThan(raster.bufferWidth, 896, "a much smaller strip gives the memory back")
+    }
+}
+
+final class FormKeyTests: XCTestCase {
+    func testKeypadAndCursorKeys() {
+        XCTAssertEqual(FormKey(keysym: 0xff96, isControl: false, isAlt: false, isShift: false).symbol, .left)
+        XCTAssertEqual(FormKey(keysym: 0xffff, isControl: false, isAlt: false, isShift: false).symbol, .delete)
+        XCTAssertEqual(FormKey(keysym: 0x61, isControl: true, isAlt: false, isShift: false).command, "a")
+    }
+}

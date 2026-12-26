@@ -74,9 +74,7 @@ public final class FormMenuHost {
         }
         self.menu = menu
         (self.closed, self.moved, self.sideways) = (closed, moved, sideways)
-        var rootWindow: Window = 0, child: Window = 0, rootX: Int32 = 0, rootY: Int32 = 0, windowX: Int32 = 0, windowY: Int32 = 0, state: UInt32 = 0
-        XQueryPointer(context.display, context.root, &rootWindow, &child, &rootX, &rootY, &windowX, &windowY, &state)
-        origin = (Int(rootX), Int(rootY))
+        origin = DisplayScale.pointer(context.display, root: context.root)
     }
 
     public func close() {

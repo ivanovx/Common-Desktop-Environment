@@ -63,7 +63,7 @@ public final class BusRequest: @unchecked Sendable {
     /// The file the request is about, if any.
     public let file: String?
     public let arguments: [BusArgument]
-    private let message: OpaquePointer
+    let message: OpaquePointer
     private let bus: DesktopBus
     private let desktopCall: Bool
     private var answered = false
@@ -92,6 +92,12 @@ public final class BusRequest: @unchecked Sendable {
         guard !answered else { return }
         answered = true
         bus.answer(message, with: desktopCall ? results : nil, error: nil)
+    }
+
+    func finish(_ values: [BusValue]) {
+        guard !answered else { return }
+        answered = true
+        bus.answer(message, with: nil, values: values, error: nil)
     }
 
     public func fail(_ reason: String = "Failed", canceled: Bool = false) {
@@ -231,6 +237,13 @@ public final class DesktopBus: @unchecked Sendable {
         }
     }
 
+    /// Sends a finished message; on `queue`.
+    func transmit(_ message: OpaquePointer) {
+        guard let connection else { return }
+        _ = dbus_connection_send(connection, message, nil)
+        dbus_connection_flush(connection)
+    }
+
     // MARK: receiving
 
     /// Handles requests for `operations`: owns org.cde.Handler.OP for each.
@@ -329,12 +342,14 @@ public final class DesktopBus: @unchecked Sendable {
         return false
     }
 
-    fileprivate func answer(_ request: OpaquePointer, with results: [BusArgument]?, error: (String, String)?) {
+    fileprivate func answer(_ request: OpaquePointer, with results: [BusArgument]?, values: [BusValue] = [],
+                            error: (String, String)?) {
         let send = { [self] in
             guard let connection, dbus_message_get_no_reply(request) == 0 else { return }
             let reply = error.map { dbus_message_new_error(request, $0.0, $0.1) } ?? dbus_message_new_method_return(request)
             guard let reply else { return }
             if let results { Self.append(results, to: reply) }
+            if !values.isEmpty { BusValue.append(values, to: reply) }
             _ = dbus_connection_send(connection, reply, nil)
             dbus_message_unref(reply)
             dbus_connection_flush(connection)

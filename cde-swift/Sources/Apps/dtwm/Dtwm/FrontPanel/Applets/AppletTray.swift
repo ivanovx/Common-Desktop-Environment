@@ -34,16 +34,24 @@ final class AppletTray {
 
     func applet(_ id: String) -> PanelApplet? { applets.first { $0.id == id } }
 
-    /// The shortest refresh interval of the shown applets.
-    var refreshInterval: TimeInterval? {
-        shown.compactMap(\.refreshInterval).min()
+    /// How often to look whether the hardware of an applet has come: a radio
+    /// whose driver loads after the login, or one that is plugged in.
+    private static let searchInterval: TimeInterval = 60
+
+    /// Applets that are not hidden are refreshed, also without their hardware.
+    private func interval(of applet: PanelApplet) -> TimeInterval? {
+        guard !hidden.contains(applet.id), let interval = applet.refreshInterval else { return nil }
+        return applet.isAvailable ? interval : max(interval, Self.searchInterval)
     }
+
+    /// The shortest refresh interval of the applets.
+    var refreshInterval: TimeInterval? { applets.compactMap(interval).min() }
 
     /// Refreshes the applets whose time has come; true when one looks different.
     func refreshDue(now: Date = Date()) -> Bool {
         var changed = false
-        for applet in shown {
-            guard let interval = applet.refreshInterval else { continue }
+        for applet in applets {
+            guard let interval = interval(of: applet) else { continue }
             if let last = lastRefresh[applet.id], now.timeIntervalSince(last) < interval - 0.5 { continue }
             lastRefresh[applet.id] = now
             if applet.refresh() { changed = true }

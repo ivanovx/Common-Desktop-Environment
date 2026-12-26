@@ -46,7 +46,7 @@
 
 | C модул | Swift покритие | Статус |
 | --- | --- | --- |
-| `WmMain.c` | `Sources/Dtwm/main.swift`, `WindowManager.swift`, `X11EventLoop.swift`, `XtLocaleBridge.swift` | Locale startup използва реалния `XtSetLanguageProc` през Swift/C interop; останалите startup и event функции са Swift/Xlib, като Xt app-context/widget dispatch е заменен от native Swift event loop |
+| `WmMain.c` | `Sources/Dtwm/main.swift`, `WindowManager.swift`, `X11EventLoop.swift` | Locale startup е `setlocale` в `main.swift` (`XtSetLanguageProc` не е нужен, защото дисплеят не се отваря през Xt); останалите startup и event функции са Swift/Xlib, като Xt app-context/widget dispatch е заменен от native Swift event loop |
 | `WmManage.c`, `WmWinConf.c`, `WmWinInfo.c`, `WmWinList.c`, `WmWinState.c` | `WindowManager.swift`, `DtwmCore` | Частично: ICCCM lifecycle state machine (normal/iconic/withdrawn/destroyed), Map/Unmap/Destroy и ReparentNotify cleanup са добавени; външно reparent събитие вече чисти старата рамка по модела на C; startup adoption филтрира client icon windows и приема mapped/unviewable и restart-iconic клиенти; geometry/configure и EWMH client/stacking са покрити; остава parity на transient/withdraw/modal edge cases и differential lifecycle проверка |
 | `WmResource.c`, `WmResCvt.c`, `WmResParse.c` | `MwmResources.swift`, `ResourceDatabase.swift`, `MwmConfiguration.swift` | Частично: Xrm lexer-ът вече пази escaped binding characters и colon; `-xrm`/application-name matching, app-default/RESOURCE_MANAGER/XENVIRONMENT слоеве и appearance resource стойности са добавени; Motif/Xt converters и част от mwmrc семантиките липсват |
 | `WmCDecor.c`, `WmIDecor.c`, `WmGraphics.c`, `WmImage.c` | `FrameRenderer.swift`, `IconWindow.swift`, `IconBitmapCache.swift` | Частично: body и active `backgroundPixmap` се tile-ват; добавени са `topShadowPixmap`/`bottomShadowPixmap` с XPM и monochrome XBM tiling; border hint, shadow colors, XBM/XPM resolution, mask-и и кеширане са покрити. Остават client icon pixmap-и с различна depth, пълният C image conversion/fallback и историческите graphics edge cases |
@@ -73,10 +73,10 @@ WSM wire protocol,
 ## Build и граници на проекта
 
 SwiftPM пакетът е ограничен до Linux; пакетните providers и инструкциите за
-системните X11/Xt/Motif/SM/ICE/Cairo/Xpm зависимости са Linux package-и.
+системните X11/SM/ICE/Cairo/Xpm зависимости са Linux package-и.
 
 `Package.swift` изгражда Swift executable продукти `mwm`/`dtwm` и `DtwmCore`;
-X11 (`CX11`), Xt (`CXT`), Motif (`CXm`), XSMP (`CSM`), ICE (`CICE`), Cairo и Xpm
+X11 (`CX11`), XSMP (`CSM`), ICE (`CICE`), Cairo и Xpm
 са системни C модули за interop. Наличието на библиотеките позволява Swift/C
 interop, но само по себе си не означава, че CDE session/WSM поведението е пренесено.
 `CMakeLists.txt` и C `mwm`/`Wsm` са премахнати. Това не означава, че

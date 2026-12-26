@@ -1,3 +1,4 @@
+import CDEText
 import Foundation
 
 // MARK: - Форматиране на дата (DATE_FORMAT е strftime формат)
@@ -18,8 +19,8 @@ public enum DateFormatting {
 
     /// Ъгли на стрелките на аналогов часовник (в градуси по часовниковата стрелка от 12:00).
     public static func clockAngles(_ date: Date) -> (hour: Double, minute: Double) {
-        let c = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
-        let h = Double((c.hour ?? 0) % 12), m = Double(c.minute ?? 0), s = Double(c.second ?? 0)
+        let c = TimeText.localTime(date.timeIntervalSince1970)
+        let h = Double(c.tm_hour % 12), m = Double(c.tm_min), s = Double(c.tm_sec)
         return ((h + m / 60) * 30, (m + s / 60) * 6)
     }
 }
@@ -43,7 +44,7 @@ public actor ClockCollector {
             let task = Task {
                 while !Task.isCancelled {
                     continuation.yield(await self.tick())
-                    let second = Calendar.current.component(.second, from: Date())
+                    let second = Int(TimeText.localTime(Date().timeIntervalSince1970).tm_sec)
                     try? await Task.sleep(for: .seconds(max(1, 60 - second)))
                 }
                 continuation.finish()

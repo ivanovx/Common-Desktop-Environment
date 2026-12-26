@@ -3,6 +3,7 @@ import CX11
 import MotifGraphics
 import MotifX11
 import DtwmCore
+import CDEWork
 import Dispatch
 import Foundation
 #if canImport(Glibc)
@@ -107,7 +108,6 @@ do {
                 return (screen, manager)
             }
             let group = DispatchGroup()
-            let queue = DispatchQueue(label: "dtwm.screens", attributes: .concurrent)
             let failures = Locked<[String]>([])
             let signalCoordinator = SignalCoordinator(managers: managers.map { $0.1 })
             let processControl = ProcessControl(managers: managers.map { $0.1 })
@@ -117,7 +117,7 @@ do {
             }
             for (screen, manager) in managers {
                 group.enter()
-                queue.async {
+                BackgroundWork.run(qos: .userInteractive) {
                     defer { group.leave() }
                     do {
                         try manager.run()
@@ -147,8 +147,7 @@ do {
 
 private enum StartupLocale {
     static func configure(language: String? = nil) {
-        // Equivalent to setlocale(LC_ALL, "") plus Xt's default language
-        // procedure. Force the environment lookup before any CDE resources
+        // Equivalent to setlocale(LC_ALL, ""). Force the environment lookup before any CDE resources
         // or translated menu strings are loaded.
         if let language {
             _ = language.withCString { setlocale(LC_ALL, $0) }
@@ -157,42 +156,30 @@ private enum StartupLocale {
             _ = "".withCString { setlocale(LC_ALL, $0) }
             _ = "".withCString { setlocale(LC_MESSAGES, $0) }
         }
-        configureXtLanguage()
     }
 }
 
+/// The signals that end the window manager, and SIGCHLD to collect the
+/// children, without blocking the event loop.
 private final class SignalCoordinator {
     private let sources: [DispatchSourceSignal]
-    private let childSource: DispatchSourceSignal
 
     init(managers: [WindowManager]) {
-        let signals = [SIGINT, SIGTERM, SIGHUP, SIGQUIT]
-        for signalNumber in signals {
-            _ = signal(signalNumber, SIG_IGN)
-        }
-        sources = signals.map { signalNumber in
-            let source = DispatchSource.makeSignalSource(
-                signal: signalNumber,
-                queue: DispatchQueue.global(qos: .userInitiated)
-            )
-            source.setEventHandler {
-                managers.forEach { $0.requestSignalShutdown() }
-            }
+        // Not a global queue: see BackgroundWork.
+        let queue = DispatchQueue(label: "dtwm.signals", qos: .userInitiated)
+        func source(_ number: Int32, _ handler: @escaping () -> Void) -> DispatchSourceSignal {
+            let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
+            source.setEventHandler(handler: handler)
             source.resume()
             return source
         }
-        // WmSignal.c reaps inherited children on SIGCHLD. Keep this separate
-        // from the termination signals so each process exit is collected
-        // without blocking the X11 event loop.
-        childSource = DispatchSource.makeSignalSource(
-            signal: SIGCHLD,
-            queue: DispatchQueue.global(qos: .utility)
-        )
-        childSource.setEventHandler {
+        sources = [SIGINT, SIGTERM, SIGHUP, SIGQUIT].map { number in
+            _ = signal(number, SIG_IGN)
+            return source(number) { managers.forEach { $0.requestSignalShutdown() } }
+        } + [source(SIGCHLD) {
             var status: Int32 = 0
             while waitpid(-1, &status, WNOHANG) > 0 {}
-        }
-        childSource.resume()
+        }]
     }
 }
 

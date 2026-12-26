@@ -164,10 +164,7 @@ final class IconBox {
         CairoFonts.select(context, "Sans", bold: true)
         cairo_set_font_size(context, 12)
         cairo_set_source_rgb(context, 1, 1, 1)
-        title.withCString {
-            cairo_move_to(context, 10, 19)
-            cairo_show_text(context, $0)
-        }
+        CairoDrawing.showText(context, title, x: 10, y: 19)
 
         for (index, entry) in entries.enumerated() {
             let column = index % columns
@@ -189,13 +186,9 @@ final class IconBox {
             cairo_clip(context)
             CairoFonts.select(context, "Sans", bold: false)
             cairo_set_font_size(context, 10)
-            var extents = cairo_text_extents_t()
-            entry.title.withCString { cairo_text_extents(context, $0, &extents) }
+            let extents = CairoDrawing.extents(context, entry.title)
             cairo_set_source_rgb(context, 0.06, 0.06, 0.1)
-            entry.title.withCString {
-                cairo_move_to(context, x + Double(cellWidth) / 2 - extents.width / 2, y + 66)
-                cairo_show_text(context, $0)
-            }
+            CairoDrawing.showText(context, entry.title, x: x + Double(cellWidth) / 2 - extents.width / 2, y: y + 66)
             cairo_restore(context)
         }
         if maximumFirstRow > 0 {

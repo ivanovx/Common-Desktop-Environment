@@ -120,6 +120,10 @@ final class WindowManager {
     /// The panel applets (clock, keyboard, network, ...) and the menu of one.
     var appletTray: AppletTray?
     var appletMenu: CascadeMenu?
+    /// Icons of other programs in the panel.
+    var systemTray: SystemTray?
+    /// The notifications on the screen; made with the first one.
+    var notifications: NotificationPresenter?
     var appletMenuActions: [() -> Void] = []
     /// XKB events (keyboard group changes) arrive with this code; -1 without XKB.
     var xkbEventBase: Int32 = -1
@@ -533,7 +537,7 @@ final class WindowManager {
             "_NET_WM_STRUT",
             "_NET_WM_STRUT_PARTIAL",
             "_NET_WORKAREA",
-        ] + ewmhSupported + extendedAtomNames
+        ] + ewmhSupported + extendedAtomNames + SystemTray.atomNames
     }
 
     static func systemConfigurationFiles(
@@ -583,6 +587,8 @@ final class WindowManager {
         instantTitleDialog = nil
         versionDialog?.close()
         versionDialog = nil
+        notifications = nil
+        systemTray = nil
         frontPanel?.close()
         frontPanel = nil
         iconBitmapCache = nil
@@ -768,6 +774,9 @@ final class WindowManager {
         saveSession()
         sessionInterop?.close()
         sessionInterop = nil
+        notifications?.closeAll()
+        systemTray?.changed = {}
+        systemTray?.close()
         for managed in windows.values.sorted(by: { $0.client < $1.client }) {
             if windows[managed.client] != nil { unmanage(managed, destroyed: false) }
         }
@@ -898,6 +907,14 @@ final class WindowManager {
         "_NET_WM_STRUT",
         "_NET_WM_STRUT_PARTIAL",
         "_NET_WORKAREA",
+        "_NET_DESKTOP_LAYOUT",
+        "_NET_WM_USER_TIME",
+        "_NET_WM_USER_TIME_WINDOW",
+        "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU",
+        "_NET_WM_WINDOW_TYPE_POPUP_MENU",
+        "_NET_WM_WINDOW_TYPE_TOOLTIP",
+        "_NET_WM_WINDOW_TYPE_COMBO",
+        "_NET_WM_WINDOW_TYPE_DND",
         // Client-side decorations: the invisible shadow around GTK windows
         // that draw their own frame, left out when maximizing.
         "_GTK_FRAME_EXTENTS",
@@ -906,12 +923,6 @@ final class WindowManager {
     /// Atoms used but not advertised.
     static let extendedAtomNames = [
         "_NET_WM_PID",
-        "_NET_WM_USER_TIME",
-        "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU",
-        "_NET_WM_WINDOW_TYPE_POPUP_MENU",
-        "_NET_WM_WINDOW_TYPE_TOOLTIP",
-        "_NET_WM_WINDOW_TYPE_COMBO",
-        "_NET_WM_WINDOW_TYPE_DND",
         "_NET_WM_STATE_SHADED",
         "_MOTIF_WM_MESSAGES",
         "WM_CLASS",

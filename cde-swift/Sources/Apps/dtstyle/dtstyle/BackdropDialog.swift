@@ -1,6 +1,9 @@
 // The picture behind the windows (Backdrop.c). `dtfile -desktop` paints it and
 // watches the file of its settings.
 
+import CDEWork
+import MotifX11
+import CDEText
 import CCairo
 import DtFileCore
 import DtStyleCore
@@ -48,7 +51,7 @@ final class BackdropDialog: StyleDialog {
         let home = app.environment.home
         pictures = DesktopFolder.wallpaperDirectories(home: home, installationTop: CDEPaths.installation(app.environment)).flatMap { directory in
             ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).filter { DesktopImage.isPicture($0) }
-                .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { directory + "/" + $0 }
+                .sorted(by: NameOrder.precedes).map { directory + "/" + $0 }
         }
         // One that was chosen in the file manager.
         if let picture = settings.wallpaper, !picture.isEmpty, !pictures.contains(picture) { pictures.insert(picture, at: 0) }
@@ -97,9 +100,9 @@ final class BackdropDialog: StyleDialog {
         guard let path = settings.wallpaper, !path.isEmpty else { return }
         guard let image, image.path == path else { return load(path) }
 
-        let imageWidth = Double(cairo_image_surface_get_width(image.surface)), imageHeight = Double(cairo_image_surface_get_height(image.surface))
+        let (imageWidth, imageHeight) = CairoDrawing.imageSize(image.surface)
         // The thumbnail is smaller than the picture; on the screen that has its full size.
-        let natural = DesktopImage.size(of: path).map { Double($0.width) * scale / imageWidth } ?? scale
+        let natural = DesktopImage.size(of: path).map { Double($0.width) / Double(DisplayScale.factor) * scale / imageWidth } ?? scale
         let across = width / imageWidth, down = height / imageHeight
         let factor: (Double, Double)
         switch Self.modes[mode.selected].mode {
@@ -120,7 +123,7 @@ final class BackdropDialog: StyleDialog {
         guard loading != path else { return }
         loading = path
         let mailbox = app.mailbox
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        BackgroundWork.run(qos: .userInitiated) { [weak self] in
             let surface = DesktopImage.thumbnail(path, width: 480, height: 360)
             mailbox.post {
                 // A later click may have asked for another one.

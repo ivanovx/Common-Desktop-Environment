@@ -1,6 +1,7 @@
 import DtTermCore
 import DtTermPango
 import DtTermSystem
+import MotifX11
 import Foundation
 import Glibc
 
@@ -134,8 +135,10 @@ let saveLinesValue = Int(String(saveLinesResource.prefix { $0.isNumber || $0 == 
 let scrollbackLimit = min(1_000_000, max(0, saveLinesResource.lowercased().hasSuffix("s")
     ? (saveLinesValue + 1) * rows - rows : saveLinesValue))
 
+DisplayScale.configure(display)
 let initialWidth = UInt32(columns * 10 + 18), initialHeight = UInt32(rows * 18 + 26)
-let window = XCreateSimpleWindow(display, root, 40, 40, initialWidth, initialHeight, 1, white, black)
+let window = XCreateSimpleWindow(display, root, 40, 40, UInt32(DisplayScale.physical(Int(initialWidth))),
+                                 UInt32(DisplayScale.physical(Int(initialHeight))), 1, white, black)
 let initialTitle = options.title
 initialTitle.withCString { _ = XStoreName(display, window, $0) }
 let deleteAtom = XInternAtom(display, "WM_DELETE_WINDOW", 0)
@@ -159,10 +162,10 @@ var classHint = XClassHint()
 }
 var sizeHints = XSizeHints()
 sizeHints.flags = PMinSize | PResizeInc | PBaseSize
-sizeHints.base_width = 18; sizeHints.base_height = Int32(renderer.menuHeight)
-sizeHints.min_width = Int32(18 + renderer.cellWidth * 20)
-sizeHints.min_height = Int32(renderer.menuHeight + renderer.cellHeight * 5)
-sizeHints.width_inc = Int32(renderer.cellWidth); sizeHints.height_inc = Int32(renderer.cellHeight)
+sizeHints.base_width = Int32(DisplayScale.physical(18)); sizeHints.base_height = Int32(DisplayScale.physical(renderer.menuHeight))
+sizeHints.min_width = Int32(DisplayScale.physical(18 + renderer.cellWidth * 20))
+sizeHints.min_height = Int32(DisplayScale.physical(renderer.menuHeight + renderer.cellHeight * 5))
+sizeHints.width_inc = Int32(DisplayScale.physical(renderer.cellWidth)); sizeHints.height_inc = Int32(DisplayScale.physical(renderer.cellHeight))
 XSetWMNormalHints(display, window, &sizeHints)
 _ = XMapWindow(display, window)
 
@@ -397,6 +400,7 @@ while running {
     while XPending(display) > 0 {
         XNextEvent(display, &event)
         if XFilterEvent(&event, window) != 0 { continue }
+        DisplayScale.toLogical(&event)
         switch Int32(event.type) {
         case 9: inputMethod.setFocus(); dirty = true // FocusIn
         case 10: inputMethod.unsetFocus(); dirty = true // FocusOut

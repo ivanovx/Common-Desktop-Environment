@@ -422,7 +422,7 @@ ACTION Dtappmgr
         ICON			Fpapps
         TYPE                    COMMAND
         WINDOW_TYPE             NO_STDIO
-        EXEC_STRING             CDE_INSTALLATION_TOP/bin/dtfile -dir CDE_LOGFILES_TOP/appconfig/appmanager/"$DTUSERSESSION" -title Application_Manager -help_volume Appmanager
+        EXEC_STRING             /bin/sh -c 'CDE_INSTALLATION_TOP/bin/dtappgather; exec CDE_INSTALLATION_TOP/bin/dtfile -dir CDE_LOGFILES_TOP/appconfig/appmanager/"$DTUSERSESSION" -title Application_Manager -help_volume Appmanager'
         DESCRIPTION     	%|nls-4023-#The Application Manager action....#|
 }
 

@@ -1,3 +1,4 @@
+import CDEText
 import CCairo
 import CX11
 import DtPanelCore
@@ -121,18 +122,6 @@ final class PanelApp {
     private lazy var blitter = XImageBlitter(display: canvas.display, root: canvas.root,
                                              visual: canvas.visual, depth: canvas.depth)
     private lazy var menuIcons = DesktopIconCache(cdeIconDirectories: locator.directories)
-    private let clockFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-    private let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale.current
-        formatter.setLocalizedDateFormatFromTemplate("EEE d MMM y")
-        return formatter
-    }()
     private var animations: [String: (start: Date, animation: Animation)] = [:]
     /// When the busy light goes off; nil while it is off.
     private var busyEnd: Date?
@@ -282,9 +271,9 @@ final class PanelApp {
     /// Резервира място в долния край на екрана (_NET_WM_STRUT_PARTIAL).
     private func publishStrut(x: Int) {
         guard !options.noWM else { return }
-        let bottom = windowHeight
+        let bottom = DisplayScale.physical(windowHeight)
         canvas.setCardinals(canvas.window, "_NET_WM_STRUT_PARTIAL",
-                            [0, 0, 0, bottom, 0, 0, 0, 0, 0, 0, x, x + windowWidth - 1])
+                            [0, 0, 0, bottom, 0, 0, 0, 0, 0, 0, DisplayScale.physical(x), DisplayScale.physical(x + windowWidth) - 1])
         canvas.setCardinals(canvas.window, "_NET_WM_STRUT", [0, 0, 0, bottom])
     }
 
@@ -386,10 +375,10 @@ final class PanelApp {
         if w != windowWidth || h != windowHeight {
             windowWidth = w
             windowHeight = h
-            XResizeWindow(canvas.display, canvas.window, UInt32(w), UInt32(h))
+            XResizeWindow(canvas.display, canvas.window, UInt32(DisplayScale.physical(w)), UInt32(DisplayScale.physical(h)))
             canvas.resizeBuffer(width: w, height: h)
         }
-        XMoveWindow(canvas.display, canvas.window, 0, Int32(canvas.screenHeight - h))
+        XMoveWindow(canvas.display, canvas.window, 0, Int32(DisplayScale.physical(canvas.screenHeight - h)))
         publishStrut(x: 0)
         needsRedraw = true
     }
@@ -480,10 +469,12 @@ final class PanelApp {
     // MARK: - Събития
 
     private func handle(_ ev: inout XEvent) {
+        // The router converts by itself; everything else here is logical.
+        if ev.type == XConst.expose, router.route(&ev) { return }
+        DisplayScale.toLogical(&ev)
         if launchMenu != nil, handleLaunchMenuEvent(&ev) { return }
         switch ev.type {
         case XConst.expose:
-            if router.route(&ev) { break }
             if ev.xexpose.window == canvas.window { if ev.xexpose.count == 0 { canvas.present() } }
             else if let p = popup, ev.xexpose.window == p.canvas.window { drawPopup(); }
 
@@ -497,8 +488,8 @@ final class PanelApp {
                 if ev.xconfigure.x != 0 || ev.xconfigure.y != expectedY
                     || ev.xconfigure.width != Int32(windowWidth)
                     || ev.xconfigure.height != Int32(windowHeight) {
-                    XMoveResizeWindow(canvas.display, canvas.window, 0, expectedY,
-                                      UInt32(windowWidth), UInt32(windowHeight))
+                    XMoveResizeWindow(canvas.display, canvas.window, 0, Int32(DisplayScale.physical(Int(expectedY))),
+                                      UInt32(DisplayScale.physical(windowWidth)), UInt32(DisplayScale.physical(windowHeight)))
                 }
             }
 
@@ -513,7 +504,7 @@ final class PanelApp {
             if ev.xunmap.window == canvas.window {
                 // Ignore minimize/hide requests: the panel is a persistent dock.
                 XMoveWindow(canvas.display, canvas.window, 0,
-                            Int32(canvas.screenHeight - windowHeight))
+                            Int32(DisplayScale.physical(canvas.screenHeight - windowHeight)))
                 XMapRaised(canvas.display, canvas.window)
             } else if !isMenuWindow(ev.xunmap.window) {
                 scheduleWindowRefresh()
@@ -757,13 +748,12 @@ final class PanelApp {
               let pc = XCanvas(display: canvas.display) else { return }
         let geo = PanelLayout.subpanel(node, metrics: metrics)
 
-        var rx: Int32 = 0, ry: Int32 = 0
-        var child: Window = 0
-        XTranslateCoordinates(canvas.display, canvas.window, canvas.root, 0, 0, &rx, &ry, &child)
-        var x = Int(rx) + item.rect.x
-        var y = Int(ry) - geo.height
+        let origin = DisplayScale.translate(canvas.display, from: canvas.window, to: canvas.root, x: 0, y: 0)
+        let ry = origin?.y ?? 0
+        var x = (origin?.x ?? 0) + item.rect.x
+        var y = ry - geo.height
         x = max(0, min(x, canvas.screenWidth - geo.width))
-        if y < 0 { y = Int(ry) + windowHeight }
+        if y < 0 { y = ry + windowHeight }
 
         let mask = XConst.buttonPressMask | XConst.buttonReleaseMask | XConst.pointerMotionMask
             | XConst.exposureMask | XConst.leaveWindowMask
@@ -809,10 +799,8 @@ final class PanelApp {
         menu.iconProvider = { key, size in icons.surface(for: key, size: size) }
         launchModel = model
         launchMenu = menu
-        var rootX: Int32 = 0, rootY: Int32 = 0
-        var child: Window = 0
-        XTranslateCoordinates(canvas.display, canvas.window, canvas.root, 0, 0, &rootX, &rootY, &child)
-        if !menu.open(x: Int(rootX) + item.rect.x, bottom: Int(rootY)) {
+        let origin = DisplayScale.translate(canvas.display, from: canvas.window, to: canvas.root, x: 0, y: 0)
+        if !menu.open(x: (origin?.x ?? 0) + item.rect.x, bottom: origin?.y ?? 0) {
             // Without the grab the menu could neither be used nor dismissed.
             report("не мога да прихвана показалеца за Launch менюто")
             closeStartMenu()
@@ -1125,8 +1113,8 @@ final class PanelApp {
     /// Two-line clock shared with dtwm: LCD time above weekday, date, year.
     private func drawLCDClock(_ r: Rect, _ now: Date) {
         let face = Rect(x: r.x + 3, y: 3, width: max(1, r.width - 6), height: r.height - 6)
-        let time = clockFormatter.string(from: now)
-        let date = dateFormatter.string(from: now)
+        let time = TimeText.string(now.timeIntervalSince1970, "%H:%M")
+        let date = TimeText.string(now.timeIntervalSince1970, "%a %-d %b %Y", .user)
         canvas.withCairo { context in
             PanelControls.lcdClock(context, PixelRect(x: face.x, y: face.y, width: face.width,
                                                       height: face.height), time: time, date: date)

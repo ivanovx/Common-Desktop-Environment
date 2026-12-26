@@ -136,24 +136,12 @@ public enum PanelControls {
         cairo_fill(context)
     }
 
-    /// Longest prefix of `text` that fits `width`, with an ellipsis if cut.
+    /// `text` cut to `width` with an ellipsis; where even that has no room
+    /// the first letter alone.
     static func fitted(_ context: OpaquePointer, _ text: String, width: Double) -> String {
-        guard CairoDrawing.extents(context, text).x_advance > width else { return text }
-        let characters = Array(text.prefix(256))
-        var low = 0
-        var high = characters.count
-        // Invariant: `low` characters plus the ellipsis fit (or low is 0).
-        while low < high {
-            let middle = (low + high + 1) / 2
-            if CairoDrawing.extents(context, String(characters[..<middle]) + "…").x_advance <= width {
-                low = middle
-            } else {
-                high = middle - 1
-            }
-        }
-        if low > 0 { return String(characters[..<low]) + "…" }
-        // Too narrow even for "X…": the first letter alone, if it fits.
-        let first = String(characters.prefix(1))
+        let cut = CairoDrawing.fitted(context, text, width: width)
+        guard cut.isEmpty else { return cut }
+        let first = String(text.prefix(1))
         return CairoDrawing.extents(context, first).x_advance <= width ? first : ""
     }
 

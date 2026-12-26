@@ -1,3 +1,4 @@
+import CDEText
 import DtControlCore
 import DtPanelCore
 import Foundation
@@ -156,10 +157,7 @@ extension ControlPanelWindow {
         let settings = app.settings
         let clock = text("")
         clock.isBold = true
-        let formatter = DateFormatter()
-        formatter.dateStyle = .full
-        formatter.timeStyle = .medium
-        let tick: () -> Void = { [weak clock] in clock?.text = formatter.string(from: Date()) }
+        let tick: () -> Void = { [weak clock] in clock?.text = TimeText.string(Date().timeIntervalSince1970, "%A, %-d %B %Y, %H:%M:%S", .user) }
         tick()
         app.scheduler.schedule("clock", after: 1, repeating: true, tick)
         onLeave { [app] in app.scheduler.cancel("clock") }

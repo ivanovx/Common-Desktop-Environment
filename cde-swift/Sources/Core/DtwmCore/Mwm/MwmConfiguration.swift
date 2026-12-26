@@ -822,22 +822,14 @@ public struct MwmConfiguration: Sendable {
         let entriesText: String
         if first.hasPrefix("<") {
             modifier = "none"
-            entriesText = argument.replacingOccurrences(
-                of: "\\s*\\.\\s*",
-                with: ".",
-                options: .regularExpression
-            )
+            entriesText = argument
         } else {
             guard modifiers.contains(first.lowercased()), parts.count == 2 else { return nil }
             modifier = first.lowercased()
-            entriesText = parts[1].replacingOccurrences(
-                of: "\\s*\\.\\s*",
-                with: ".",
-                options: .regularExpression
-            )
+            entriesText = parts[1]
         }
         let entries = entriesText.split(separator: ".", omittingEmptySubsequences: false).map {
-            String($0).trimmingCharacters(in: .whitespaces)
+            String($0).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard !entries.isEmpty, entries.allSatisfy({ entry in
             guard entry.first == "<", entry.last == ">", entry.count > 2 else { return false }

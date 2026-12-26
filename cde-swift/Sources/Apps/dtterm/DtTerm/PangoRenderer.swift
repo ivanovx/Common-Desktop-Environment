@@ -2,6 +2,7 @@ import DtTermCore
 import DtTermPango
 import DtTermSystem
 import MotifTheme
+import MotifX11
 
 enum TerminalOverlay {
     case menu(x: Int, width: Int, items: [String])
@@ -29,8 +30,13 @@ final class PangoRenderer {
          menuBarVisible: Bool = true) throws {
         self.display = display; self.window = window; self.visual = visual; self.colormap = colormap
         menuHeight = menuBarVisible ? MotifTheme.menuBarHeight : 0
-        guard let surface = cairo_xlib_surface_create(display, window, visual, Int32(width), Int32(height)),
-              let context = cairo_create(surface),
+        guard let surface = cairo_xlib_surface_create(display, window, visual, Int32(DisplayScale.physical(width)),
+                                                      Int32(DisplayScale.physical(height))) else {
+            throw RendererError.initializationFailed
+        }
+        // Everything here is in logical pixels.
+        cairo_surface_set_device_scale(surface, Double(DisplayScale.factor), Double(DisplayScale.factor))
+        guard let context = cairo_create(surface),
               let map = pango_cairo_font_map_get_default(),
               let pangoContext = pango_font_map_create_context(map),
               let layout = pango_layout_new(pangoContext),
@@ -49,7 +55,7 @@ final class PangoRenderer {
     enum RendererError: Error { case initializationFailed }
 
     func resize(width: Int, height: Int) {
-        cairo_xlib_surface_set_size(surface, Int32(width), Int32(height))
+        cairo_xlib_surface_set_size(surface, Int32(DisplayScale.physical(width)), Int32(DisplayScale.physical(height)))
     }
 
     func setFont(_ fontName: String) {

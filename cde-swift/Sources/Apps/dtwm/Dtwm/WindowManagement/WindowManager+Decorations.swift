@@ -47,7 +47,13 @@ extension WindowManager {
 
     func commitDecorations() {
         guard !decorationQueue.isEmpty else { return }
-        let dirty = decorationQueue.compactMap { windows[$0] }.filter(\.decorationDirty)
+        let dirty = decorationQueue.compactMap { windows[$0] }.filter { managed in
+            guard managed.decorationDirty else { return false }
+            // Not on the screen: painted when it is shown (see present()).
+            guard managed.minimized || !isVisible(managed) else { return true }
+            managed.decorationDirty = false
+            return false
+        }
         decorationQueue.removeAll(keepingCapacity: true)
         var jobs: [(raster: DecorationRaster, key: DecorationKey)] = []
         for managed in dirty {

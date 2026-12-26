@@ -45,6 +45,25 @@ final class FrontPanel {
         }
     }
 
+    /// What a button looks like, to find those that changed.
+    private struct Face: Equatable {
+        let rect: PixelRect
+        let title: String
+        let active: Bool
+        let iconPath: String?
+        let hasArrow: Bool
+        let identity: String
+
+        init(_ button: Button) {
+            rect = PixelRect(x: button.x, y: button.y, width: button.width, height: button.height)
+            title = button.title
+            active = button.active
+            iconPath = button.iconPath
+            hasArrow = button.subpanel != nil
+            identity = button.identity
+        }
+    }
+
     struct WindowTask: Equatable {
         let window: Window
         let title: String
@@ -53,17 +72,23 @@ final class FrontPanel {
     }
 
     private(set) var window: Window
-    let height = 45
+    /// Logical pixels, like everything the panel lays out.
+    static let height = 45
+    var height: Int { Self.height }
     private let display: OpaquePointer
     private let root: Window
     private let visual: UnsafeMutablePointer<Visual>
     private let screen: Int32
     /// The applets at the right end: keyboard, network, sound, clock, ...
     var tray: AppletTray?
+    /// The icons of other programs, left of the applets.
+    var systemTray: SystemTray?
     private var workspaceNames: [String] = []
     private var currentWorkspace = 0
     private var windowTasks: [WindowTask] = []
     private var buttons: [Button] = []
+    /// The buttons as last painted.
+    private var faces: [Face] = []
     private static let launchLabel = "Launch"
     private lazy var launchWidth: Int = measure {
         PanelControls.launchButtonWidth($0, label: Self.launchLabel)
@@ -114,12 +139,13 @@ final class FrontPanel {
         let loader = FpLoader()
         controller = FrontPanelController(loader: loader)
         iconLocator = IconLocator(directories: loader.iconDirectories())
-        let width = Int(XDisplayWidth(display, screen))
-        let y = max(0, Int(XDisplayHeight(display, screen)) - height)
+        let width = DisplayScale.screenWidth(display, screen)
+        let y = max(0, DisplayScale.screenHeight(display, screen) - Self.height)
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = 1
         window = XCreateWindow(
-            display, root, 0, Int32(y), UInt32(width), UInt32(height), 0, 0, X11WindowClass.inputOutput,
+            display, root, 0, Int32(DisplayScale.physical(y)), UInt32(DisplayScale.physical(width)),
+            UInt32(DisplayScale.physical(Self.height)), 0, 0, X11WindowClass.inputOutput,
             visual, 1 << 9, &attributes
         )
         xdndAware = XInternAtom(display, "XdndAware", 0)
@@ -188,7 +214,7 @@ final class FrontPanel {
     /// Where applet `id` is on the screen, for its menu.
     func appletFrame(_ id: String) -> (x: Int, top: Int)? {
         guard let button = buttons.first(where: { $0.identity == "applet:" + id }) else { return nil }
-        return (button.x, Int(XDisplayHeight(display, screen)) - height)
+        return (button.x, DisplayScale.screenHeight(display, screen) - height)
     }
 
     func control(at x: Int, y: Int) -> Control? {
@@ -248,9 +274,9 @@ final class FrontPanel {
             let source = Window(event.data.l.0)
             guard source == dropSource else { return true }
             let packed = UInt64(bitPattern: Int64(event.data.l.2))
-            let rootX = Int(Int16(truncatingIfNeeded: packed >> 16))
-            let rootY = Int(Int16(truncatingIfNeeded: packed & 0xFFFF))
-            let panelY = Int(XDisplayHeight(display, screen)) - height
+            let rootX = DisplayScale.logical(Int(Int16(truncatingIfNeeded: packed >> 16)))
+            let rootY = DisplayScale.logical(Int(Int16(truncatingIfNeeded: packed & 0xFFFF)))
+            let panelY = DisplayScale.screenHeight(display, screen) - height
             let target = buttons.first(where: {
                 rootX >= $0.x && rootX < $0.x + $0.width
                     && rootY >= panelY + 7 && rootY < panelY + height - 7
@@ -299,7 +325,7 @@ final class FrontPanel {
         closeSubpanel()
         let rowHeight = 32
         popupWidth = 196
-        popupHeight = min(controls.count, max(1, Int(XDisplayHeight(display, screen)) / rowHeight - 2))
+        popupHeight = min(controls.count, max(1, DisplayScale.screenHeight(display, screen) / rowHeight - 2))
             * rowHeight + 4
         popupButtons = controls.prefix((popupHeight - 4) / rowHeight).enumerated().map { element in
             let index = element.offset
@@ -317,12 +343,13 @@ final class FrontPanel {
         }
         var attributes = XSetWindowAttributes()
         attributes.override_redirect = 1
-        let screenWidth = Int(XDisplayWidth(display, screen))
-        let screenHeight = Int(XDisplayHeight(display, screen))
+        let screenWidth = DisplayScale.screenWidth(display, screen)
+        let screenHeight = DisplayScale.screenHeight(display, screen)
         let x = max(0, min(anchorX - popupWidth / 2, screenWidth - popupWidth))
         let y = max(0, screenHeight - height - popupHeight)
         popupWindow = XCreateWindow(
-            display, root, Int32(x), Int32(y), UInt32(popupWidth), UInt32(popupHeight),
+            display, root, Int32(DisplayScale.physical(x)), Int32(DisplayScale.physical(y)),
+            UInt32(DisplayScale.physical(popupWidth)), UInt32(DisplayScale.physical(popupHeight)),
             1, 0, X11WindowClass.inputOutput, visual, 1 << 9, &attributes
         )
         XSelectInput(display, popupWindow, (1 << 2) | (1 << 15) | (1 << 17))
@@ -335,7 +362,7 @@ final class FrontPanel {
     /// gradients, task buttons) for every motion step.
     func render(_ candidate: Window) -> Bool {
         if candidate == window {
-            let width = Int(XDisplayWidth(display, screen))
+            let width = DisplayScale.screenWidth(display, screen)
             if panelRaster.width == width, panelRaster.height == height {
                 blitter.put(panelRaster, to: window)
             } else {
@@ -357,10 +384,11 @@ final class FrontPanel {
     /// The screen was resized (RandR): span the new width at the bottom.
     func relayout() {
         guard window != 0 else { return }
-        let width = Int(XDisplayWidth(display, screen))
-        let y = max(0, Int(XDisplayHeight(display, screen)) - height)
+        let width = DisplayScale.screenWidth(display, screen)
+        let y = max(0, DisplayScale.screenHeight(display, screen) - height)
         closeSubpanel()
-        XMoveResizeWindow(display, window, 0, Int32(y), UInt32(width), UInt32(height))
+        XMoveResizeWindow(display, window, 0, Int32(DisplayScale.physical(y)), UInt32(DisplayScale.physical(width)),
+                          UInt32(DisplayScale.physical(height)))
         render()
     }
 
@@ -375,11 +403,28 @@ final class FrontPanel {
 
     func render() {
         guard window != 0 else { return }
-        let width = Int(XDisplayWidth(display, screen))
+        let width = DisplayScale.screenWidth(display, screen)
+        let isRetained = panelRaster.width == width && panelRaster.height == height
         guard panelRaster.prepare(width: width, height: height) else { return }
         buttons = makeButtons(availableWidth: width)
-        panelRaster.draw { context in drawPanel(context, width: width) }
-        blitter.put(panelRaster, to: window)
+        let old = faces
+        faces = buttons.map(Face.init)
+        // The same buttons at the same places: only the changed ones are
+        // painted and sent. The state of an applet is not in its button.
+        guard isRetained, old.count == faces.count,
+              zip(old, faces).allSatisfy({ $0.rect == $1.rect && $0.identity == $1.identity }) else {
+            panelRaster.draw { context in drawPanel(context, width: width) }
+            blitter.put(panelRaster, to: window)
+            return
+        }
+        var damage = DamageRegion(limit: 8)
+        for (before, now) in zip(old, faces) where before != now || now.identity.hasPrefix("applet:") {
+            damage.add(now.rect.insetBy(-1, -1))
+        }
+        for rect in damage.rects {
+            panelRaster.draw(clip: rect) { context in drawPanel(context, width: width, in: rect) }
+        }
+        for rect in damage.rects { blitter.put(panelRaster, rect: rect, to: window) }
     }
 
     private func iconPath(for name: String) -> String? {
@@ -389,9 +434,11 @@ final class FrontPanel {
         return resolved
     }
 
-    private func drawPanel(_ context: OpaquePointer, width: Int) {
+    private func drawPanel(_ context: OpaquePointer, width: Int, in area: PixelRect? = nil) {
         PanelControls.bar(context, PixelRect(x: 0, y: 0, width: width, height: height))
-        for button in buttons { draw(button, in: context) }
+        for (button, face) in zip(buttons, faces) where area.map({ face.rect.insetBy(-1, -1).touches($0) }) ?? true {
+            draw(button, in: context)
+        }
     }
 
     private func makeButtons(availableWidth: Int) -> [Button] {
@@ -432,7 +479,10 @@ final class FrontPanel {
         let workspaceGap = 2
         let workspaceWidth = min(88, max(48, (workspaceNames.map(\.count).max() ?? 0) * 7 + 14))
         let workspaceTotal = workspaceColumns * (workspaceWidth + workspaceGap)
-        let workspaceStart = trayX - workspaceTotal - (applets.isEmpty ? 0 : 6)
+        let iconsWidth = systemTray?.width ?? 0
+        let iconsX = trayX - (iconsWidth == 0 ? 0 : iconsWidth + 6)
+        if iconsWidth > 0 { systemTray?.place(x: iconsX) }
+        let workspaceStart = iconsX - workspaceTotal - (applets.isEmpty && iconsWidth == 0 ? 0 : 6)
         let taskStart = min(x + 4, workspaceStart)
         let taskAreaWidth = max(0, workspaceStart - taskStart - 4)
         // Keep every managed top-level window reachable from the panel. The
@@ -516,9 +566,8 @@ final class FrontPanel {
             iconSurfaces[key] = decoded
         }
         guard let surface = iconSurfaces[key] else { return }
-        let width = Int(cairo_image_surface_get_width(surface)), height = Int(cairo_image_surface_get_height(surface))
         cairo_save(context)
-        cairo_set_source_surface(context, surface, Double(x + (size - width) / 2), Double(y + (size - height) / 2))
+        cairo_set_source_surface(context, surface, Double(x), Double(y))
         cairo_paint(context)
         cairo_restore(context)
     }
@@ -619,6 +668,7 @@ final class FrontPanel {
     private func measure<T>(_ body: (OpaquePointer) -> T) -> T? {
         guard let surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1) else { return nil }
         defer { cairo_surface_destroy(surface) }
+        cairo_surface_set_device_scale(surface, Double(DisplayScale.factor), Double(DisplayScale.factor))
         guard let context = cairo_create(surface) else { return nil }
         defer { cairo_destroy(context) }
         return body(context)

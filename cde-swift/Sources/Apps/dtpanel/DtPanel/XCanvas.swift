@@ -1,10 +1,13 @@
 import CCairo
 import CX11
+import MotifX11
 import DtPanelCore
 import Foundation
 
 /// Тънка обвивка около Xlib: цветове, 3D рамки, текст, изображения.
 /// Рисува в Pixmap (двоен буфер) и го копира в прозореца при Expose.
+///
+/// Всички координати са логически; `px` ги прави пиксели на екрана.
 final class XCanvas {
     let display: OpaquePointer
     let screen: Int32
@@ -28,6 +31,7 @@ final class XCanvas {
 
     init?(display: OpaquePointer) {
         self.display = display
+        DisplayScale.configure(display)
         screen = XDefaultScreen(display)
         root = XRootWindow(display, screen)
         guard let v = XDefaultVisual(display, screen) else { return nil }
@@ -37,7 +41,7 @@ final class XCanvas {
         for name in ["-*-helvetica-medium-r-normal-*-10-*-*-*-*-*-iso8859-1",
                      "-*-helvetica-medium-r-normal-*-12-*-*-*-*-*-iso8859-1",
                      "-*-*-medium-r-normal-*-12-*-*-*-*-*-*-*", "fixed", "6x13"] {
-            if let f = XLoadQueryFont(display, name) { font = f; break }
+            if let f = XLoadQueryFont(display, Self.scaledFont(name)) { font = f; break }
         }
     }
 
@@ -65,8 +69,8 @@ final class XCanvas {
 
     /// Xlib keeps the size from the start of the connection; a resolution
     /// change is reported by the root window and recorded here.
-    private(set) lazy var screenWidth = Int(XDisplayWidth(display, screen))
-    private(set) lazy var screenHeight = Int(XDisplayHeight(display, screen))
+    private(set) lazy var screenWidth = DisplayScale.screenWidth(display, screen)
+    private(set) lazy var screenHeight = DisplayScale.screenHeight(display, screen)
 
     /// Returns whether the size really changed.
     func screenResized(width: Int, height: Int) -> Bool {
@@ -75,14 +79,30 @@ final class XCanvas {
         screenHeight = height
         return true
     }
-    var fontHeight: Int { font.map { Int($0.pointee.ascent + $0.pointee.descent) } ?? 12 }
+    var fontHeight: Int { font.map { Self.logicalUp($0.pointee.ascent + $0.pointee.descent) } ?? 12 }
+
+    @inline(__always) private func px(_ value: Int) -> Int32 { Int32(DisplayScale.physical(value)) }
+    @inline(__always) private func size(_ value: Int) -> UInt32 { UInt32(DisplayScale.physical(value)) }
+
+    /// Мярка на сървъра в логически пиксели, нагоре: текстът винаги се побира.
+    private static func logicalUp(_ value: Int32) -> Int { (Int(value) + DisplayScale.factor - 1) / DisplayScale.factor }
+
+    /// Името с пикселния размер за мащаба на екрана.
+    private static func scaledFont(_ name: String) -> String {
+        guard DisplayScale.factor > 1 else { return name }
+        if !name.hasPrefix("-") { return name == "fixed" ? "10x20" : name }
+        var fields = name.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+        guard fields.count > 7, let pixels = Int(fields[7]) else { return name }
+        fields[7] = String(DisplayScale.physical(pixels))
+        return fields.joined(separator: "-")
+    }
 
     // MARK: Прозорци
 
     /// Създава прозорец, който се показва след `map()`; `overrideRedirect` го изважда от управлението на WM.
     func makeWindow(x: Int, y: Int, width w: Int, height h: Int, overrideRedirect: Bool,
                     eventMask: Int) -> Window {
-        let win = XCreateSimpleWindow(display, root, Int32(x), Int32(y), UInt32(max(w, 1)), UInt32(max(h, 1)),
+        let win = XCreateSimpleWindow(display, root, px(x), px(y), size(max(w, 1)), size(max(h, 1)),
                                       0, 0, pixel(Palette.background))
         guard win != 0 else { return 0 }
         if overrideRedirect {
@@ -107,7 +127,7 @@ final class XCanvas {
         guard !isClosed, window != 0 else { return }
         let newWidth = max(w, 1)
         let newHeight = max(h, 1)
-        let replacement = XCreatePixmap(display, window, UInt32(newWidth), UInt32(newHeight), UInt32(depth))
+        let replacement = XCreatePixmap(display, window, size(newWidth), size(newHeight), UInt32(depth))
         guard replacement != 0 else { return }
         releaseCairo()
         if backing != 0 { XFreePixmap(display, backing) }
@@ -122,7 +142,10 @@ final class XCanvas {
     func withCairo(_ body: (OpaquePointer) -> Void) {
         guard !isClosed, backing != 0 else { return }
         if cairoSurface == nil {
-            cairoSurface = cairo_xlib_surface_create(display, backing, visual, Int32(width), Int32(height))
+            cairoSurface = cairo_xlib_surface_create(display, backing, visual, px(width), px(height))
+            if let cairoSurface {
+                cairo_surface_set_device_scale(cairoSurface, Double(DisplayScale.factor), Double(DisplayScale.factor))
+            }
         }
         guard let surface = cairoSurface, let context = cairo_create(surface) else { return }
         body(context)
@@ -140,7 +163,7 @@ final class XCanvas {
 
     func present() {
         guard let gc = gc, backing != 0 else { return }
-        XCopyArea(display, backing, window, gc, 0, 0, UInt32(width), UInt32(height), 0, 0)
+        XCopyArea(display, backing, window, gc, 0, 0, size(width), size(height), 0, 0)
         XFlush(display)
     }
 
@@ -172,7 +195,7 @@ final class XCanvas {
     func fill(_ r: Rect, _ c: RGB) {
         guard let gc = gc, backing != 0, r.width > 0, r.height > 0 else { return }
         setFG(c)
-        XFillRectangle(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height))
+        XFillRectangle(display, backing, gc, px(r.x), px(r.y), size(r.width), size(r.height))
     }
 
     func verticalGradient(_ r: Rect, top: RGB, middle: RGB? = nil, bottom: RGB) {
@@ -195,23 +218,28 @@ final class XCanvas {
     func line(_ x1: Int, _ y1: Int, _ x2: Int, _ y2: Int, _ c: RGB) {
         guard let gc = gc, backing != 0 else { return }
         setFG(c)
-        XDrawLine(display, backing, gc, Int32(x1), Int32(y1), Int32(x2), Int32(y2))
+        if DisplayScale.factor > 1, x1 == x2 || y1 == y2 {
+            // Цели логически пиксели, както в мащаб 1.
+            XFillRectangle(display, backing, gc, px(min(x1, x2)), px(min(y1, y2)), size(abs(x2 - x1) + 1), size(abs(y2 - y1) + 1))
+        } else {
+            XDrawLine(display, backing, gc, px(x1), px(y1), px(x2), px(y2))
+        }
     }
 
     func ellipse(_ r: Rect, fill filled: Bool, _ c: RGB) {
         guard let gc = gc, backing != 0 else { return }
         setFG(c)
         if filled {
-            XFillArc(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height), 0, 360 * 64)
+            XFillArc(display, backing, gc, px(r.x), px(r.y), size(r.width), size(r.height), 0, 360 * 64)
         } else {
-            XDrawArc(display, backing, gc, Int32(r.x), Int32(r.y), UInt32(r.width), UInt32(r.height), 0, 360 * 64)
+            XDrawArc(display, backing, gc, px(r.x), px(r.y), size(r.width), size(r.height), 0, 360 * 64)
         }
     }
 
     func triangle(_ p: [(Int, Int)], _ c: RGB) {
         guard let gc = gc, backing != 0, p.count == 3 else { return }
         setFG(c)
-        var pts = p.map { XPoint(x: Int16($0.0), y: Int16($0.1)) }
+        var pts = p.map { XPoint(x: Int16(px($0.0)), y: Int16(px($0.1))) }
         XFillPolygon(display, backing, gc, &pts, 3, XConst.convex, XConst.coordModeOrigin)
     }
 
@@ -231,14 +259,14 @@ final class XCanvas {
 
     func textWidth(_ s: String) -> Int {
         guard let f = font, !s.isEmpty else { return 0 }
-        return Int(XTextWidth(f, s, Int32(s.utf8.count)))
+        return Self.logicalUp(XTextWidth(f, s, Int32(s.utf8.count)))
     }
 
     /// `y` е базовата линия.
     func text(_ s: String, x: Int, baseline y: Int, _ c: RGB) {
         guard let gc = gc, backing != 0, font != nil, !s.isEmpty else { return }
         setFG(c)
-        XDrawString(display, backing, gc, Int32(x), Int32(y), s, Int32(s.utf8.count))
+        XDrawString(display, backing, gc, px(x), px(y), s, Int32(s.utf8.count))
     }
 
     func centeredText(_ s: String, in r: Rect, _ c: RGB) {

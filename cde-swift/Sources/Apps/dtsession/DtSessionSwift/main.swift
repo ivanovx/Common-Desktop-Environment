@@ -1,3 +1,5 @@
+import CDEFreedesktop
+import CDEWork
 import Dispatch
 import Foundation
 import enum DtSvcCore.ShortCommand
@@ -183,8 +185,9 @@ func defaultWindowManager() -> String {
 
 final class SessionSupervisor {
     private var children: [(name: String, process: Process, endsSessionOnExit: Bool)] = []
-    private var signalSources: [DispatchSourceSignal] = []
     private let exitLock = NSLock()
+    private var signalSources: [DispatchSourceSignal] = []
+    private let signalQueue = DispatchQueue(label: "dtsession-swift.signals")
     private let childExitGroup = DispatchGroup()
     private let shutdownCondition = NSCondition()
     private var isStopping = false
@@ -240,7 +243,7 @@ final class SessionSupervisor {
         ToolkitEnvironment.apply()
         var wmCommand = windowManager
         let wmName = URL(fileURLWithPath: wmCommand[0]).lastPathComponent
-        if panel != nil, ["dtwm", "dtwm-swift", "mwm", "mwm-swift"].contains(wmName) {
+        if panel != nil, hasBuiltInPanel(wmName) {
             wmCommand += ["-xrm", "Dtwm*useFrontPanel: False"]
         }
         windowManagerCommand = wmCommand
@@ -328,6 +331,7 @@ final class SessionSupervisor {
             }
         }
 
+        if wmReady { startAutostartEntries() }
         sessionScripts.run("sessionetc")
         childExitGroup.wait()
         return windowManagerStatus ?? 0
@@ -336,7 +340,7 @@ final class SessionSupervisor {
     private func installSignalHandlers() {
         for signalNumber in [SIGINT, SIGTERM, SIGHUP] {
             signal(signalNumber, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global())
+            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: signalQueue)
             source.setEventHandler { [weak self] in self?.finishSession() }
             source.resume()
             signalSources.append(source)
@@ -373,6 +377,28 @@ final class SessionSupervisor {
                 )
             } catch {
                 fputs("dtsession-swift: could not restore \(executableName): \(error)\n", stderr)
+            }
+        }
+    }
+
+    /// The programs of the XDG autostart directories: update notifiers,
+    /// policy agents, network applets. Those that a restored session has
+    /// started already see to being single themselves.
+    private func startAutostartEntries() {
+        let environment = ProcessInfo.processInfo.environment
+        let desktops = (environment["XDG_CURRENT_DESKTOP"] ?? "CDE").split(separator: ":").map(String.init)
+        for entry in Autostart.entries(directories: BaseDirectories(environment: environment).configuration,
+                                       desktops: desktops, path: environment["PATH"])
+        // The session bus starts the accessibility bus when a program asks
+        // for it; until then its two processes would only take memory.
+        where entry.id != "at-spi-dbus-bus.desktop" {
+            var command = entry.arguments()
+            if entry.runsInTerminal { command = ["dtterm", "-e"] + command }
+            do {
+                _ = try launch(name: "autostart \(entry.id)", command: command, endsSessionOnExit: false,
+                               workingDirectory: entry.value("Path"))
+            } catch {
+                fputs("dtsession-swift: could not start \(entry.path): \(error)\n", stderr)
             }
         }
     }
@@ -432,13 +458,13 @@ final class SessionSupervisor {
             readyCondition.unlock()
         case .exitSession:
             print("dtsession-swift: window manager requested session exit")
-            DispatchQueue.global().async { self.finishSession() }
+            BackgroundWork.run { self.finishSession() }
         case .lockDisplay:
             lockDisplay()
         case .windowAcknowledged:
             break
         case .saveToHome(let startState, let confirmMode):
-            DispatchQueue.global().async {
+            BackgroundWork.run {
                 self.saveSession(shutdown: false, saveType: 1, interactStyle: 0, fast: false,
                                  homeSave: (startState, confirmMode))
             }
@@ -462,15 +488,15 @@ final class SessionSupervisor {
             exitLock.lock()
             exitReplies.append(finish)
             exitLock.unlock()
-            DispatchQueue.global().async { self.finishSession() }
+            BackgroundWork.run { self.finishSession() }
         case .reloadResources:
-            DispatchQueue.global().async {
+            BackgroundWork.run {
                 guard self.enterBusy() else { return }
                 self.withSession { $0.reloadResources() }
                 self.leaveBusy()
             }
         case .saveSession(let save):
-            DispatchQueue.global().async {
+            BackgroundWork.run {
                 if let count = save.numSessionsBackedup { self.withSession { $0.setNumberOfBackups(count) } }
                 if save.shutdown {
                     self.finishSession()
@@ -643,7 +669,7 @@ final class SessionSupervisor {
         exitLock.unlock()
         let running = children.filter { $0.process.isRunning }
         for child in running { child.process.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+        BackgroundWork.run(after: 5) {
             for child in running where child.process.isRunning {
                 _ = kill(child.process.processIdentifier, SIGKILL)
             }
@@ -837,9 +863,17 @@ Usage: dtsession-swift [--wm COMMAND] [--panel COMMAND] [--desktop COMMAND]
 Reads Dtsession*wmStartupCommand, Dtsession*panelStartupCommand and
 Dtsession*desktopStartupCommand ("none" for no desktop icons) from
 $XENVIRONMENT, the X resource database, ~/.Xresources, and ~/.Xdefaults.
-Defaults to dtwm-swift, then mwm-swift, and starts dtpanel only after the CDE _DT_WM_READY handshake. Commands
+Defaults to dtwm-swift, then mwm-swift, whose built-in front panel is used: a
+separate panel is started only when one is named, or for a window manager that
+has none ("none" for no panel at all), after the CDE _DT_WM_READY handshake. Commands
 are launched directly (without a shell).
 """
+
+/// dtwm and mwm draw the front panel themselves: one process less, with a
+/// connection, fonts and icons of its own.
+func hasBuiltInPanel(_ windowManager: String) -> Bool {
+    ["dtwm", "dtwm-swift", "mwm", "mwm-swift"].contains((windowManager as NSString).lastPathComponent)
+}
 
 // Line by line even into a pipe or a log file, so the messages keep their
 // order against the clients' stderr.
@@ -876,7 +910,8 @@ do {
     if options.panel == nil {
         options.panel = resourceValue("Dtsession*panelStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
             ?? resourceValue("Dtsession.panelStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
-        if options.panel == nil {
+        let manager = splitCommand(options.windowManager ?? defaultWindowManager()).first ?? ""
+        if options.panel == nil, !hasBuiltInPanel(manager) {
             var panelCandidates: [String] = []
             if let ownPath = executablePath(CommandLine.arguments[0]) {
                 panelCandidates.append(URL(fileURLWithPath: ownPath).deletingLastPathComponent()
@@ -891,7 +926,7 @@ do {
     }
 
     let wm = splitCommand(options.windowManager ?? defaultWindowManager())
-    let panel = options.panel.map(splitCommand)
+    let panel = options.panel.map(splitCommand).flatMap { $0 == ["none"] ? nil : $0 }
     if options.desktop == nil {
         options.desktop = resourceValue("Dtsession*desktopStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
             ?? resourceValue("Dtsession.desktopStartupCommand", in: resources, resourceDatabase: xResourceDatabase)
@@ -909,7 +944,7 @@ do {
     if options.dryRun {
         print("window manager: \(selectedWM.joined(separator: " "))")
         if let panel { print("panel: \(panel.joined(separator: " "))") }
-        else { print("panel: not configured") }
+        else { print("panel: \(hasBuiltInPanel(selectedWM[0]) ? "built into the window manager" : "not configured")") }
         print("desktop: \(desktop?.joined(separator: " ") ?? "not configured")")
         print("resources: \(resources.map(\.path).joined(separator: ", "))")
         print("X resource database: \(xResourceDatabase == nil ? "unavailable" : "loaded")")

@@ -1,3 +1,5 @@
+import CDEFreedesktop
+import CDEText
 import Foundation
 
 public struct DesktopApplication: Equatable, Sendable, Identifiable {
@@ -100,8 +102,8 @@ public struct DesktopApplicationCatalog {
 
                 do {
                     let text = try String(contentsOf: file, encoding: .utf8)
-                    if let application = DesktopApplicationParser.parse(text, id: id, filePath: file.path),
-                       applicationIsAvailable(text: text) {
+                    if let entry = DesktopEntry(text, id: id, path: file.path),
+                       let application = DesktopApplicationParser.parse(entry), isAvailable(entry) {
                         applications.append(application)
                     }
                 } catch {
@@ -118,7 +120,7 @@ public struct DesktopApplicationCatalog {
 
         return DesktopApplicationCategory.allCases.compactMap { category in
             guard var entries = grouped[category], !entries.isEmpty else { return nil }
-            entries.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            entries.sort { NameOrder.precedes($0.name, $1.name) }
             return DesktopApplicationGroup(category: category, applications: entries)
         }
     }
@@ -159,164 +161,37 @@ public struct DesktopApplicationCatalog {
         return files
     }
 
-    private func applicationIsAvailable(text: String) -> Bool {
-        guard let tryExec = DesktopApplicationParser.value("TryExec", in: text) else { return true }
-        if tryExec.contains("/") { return FileManager.default.isExecutableFile(atPath: tryExec) }
-        let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
-        return paths.contains {
-            FileManager.default.isExecutableFile(
-                atPath: URL(fileURLWithPath: String($0), isDirectory: true)
-                    .appendingPathComponent(tryExec).path
-            )
-        }
+    private func isAvailable(_ entry: DesktopEntry) -> Bool {
+        guard let program = entry.value("TryExec") else { return true }
+        return BaseDirectories.program(program, path: ProcessInfo.processInfo.environment["PATH"]) != nil
     }
 }
 
 public enum DesktopApplicationParser {
     public static func parse(_ text: String, id: String, filePath: String) -> DesktopApplication? {
-        var section = ""
-        var fields: [String: String] = [:]
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("#") { continue }
-            if line.hasPrefix("[") && line.hasSuffix("]") {
-                section = String(line.dropFirst().dropLast())
-                continue
-            }
-            guard section == "Desktop Entry",
-                  let separator = line.firstIndex(of: "=") else { continue }
-            let key = String(line[..<separator])
-            fields[key] = String(line[line.index(after: separator)...])
-        }
+        DesktopEntry(text, id: id, path: filePath).flatMap { parse($0) }
+    }
 
-        guard fields["Type"] == "Application",
-              fields["Hidden"]?.lowercased() != "true",
-              fields["NoDisplay"]?.lowercased() != "true",
-              let rawName = fields["Name"],
-              let name = unescape(rawName), !name.isEmpty else { return nil }
-
-        let icon = fields["Icon"].flatMap(unescape)
-        let command: [String]
-        if let rawExec = fields["Exec"] {
-            command = commandArguments(rawExec, name: name, icon: icon, filePath: filePath)
-        } else if fields["DBusActivatable"]?.lowercased() == "true" {
-            let desktopID = id.hasSuffix(".desktop") ? String(id.dropLast(".desktop".count)) : id
-            command = ["gtk-launch", desktopID]
-        } else {
-            return nil
+    static func parse(_ entry: DesktopEntry) -> DesktopApplication? {
+        guard entry.isApplication, !entry.isHidden, !entry.flag("NoDisplay"),
+              let name = entry.value("Name"), !name.isEmpty else { return nil }
+        var command = entry.arguments()
+        if entry.value("Exec") == nil, entry.flag("DBusActivatable") {
+            command = ["gtk-launch", entry.id.hasSuffix(".desktop") ? String(entry.id.dropLast(8)) : entry.id]
         }
         guard !command.isEmpty else { return nil }
-        let categories = fields["Categories"].flatMap(unescape)?
-            .split(separator: ";").map(String.init) ?? []
-
         return DesktopApplication(
-            id: id,
-            name: name,
-            command: command,
-            icon: icon,
-            categories: categories,
-            workingDirectory: fields["Path"].flatMap(unescape),
-            runsInTerminal: fields["Terminal"]?.lowercased() == "true"
+            id: entry.id, name: name, command: command, icon: entry.value("Icon"),
+            categories: entry.list("Categories"), workingDirectory: entry.value("Path"),
+            runsInTerminal: entry.runsInTerminal
         )
     }
 
-    static func value(_ key: String, in text: String) -> String? {
-        var section = ""
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("[") && line.hasSuffix("]") {
-                section = String(line.dropFirst().dropLast())
-            } else if section == "Desktop Entry", line.hasPrefix("\(key)=") {
-                return unescape(String(line.dropFirst(key.count + 1)))
-            }
-        }
-        return nil
-    }
-
-    private static func commandArguments(_ exec: String, name: String, icon: String?,
-                                         filePath: String) -> [String] {
-        var tokens: [String] = []
-        var token = ""
-        var inQuotes = false
-        var escaped = false
-        var started = false
-
-        for character in exec {
-            if escaped {
-                token.append(character)
-                escaped = false
-                started = true
-            } else if character == "\\" {
-                escaped = true
-                started = true
-            } else if character == "\"" {
-                inQuotes.toggle()
-                started = true
-            } else if character.isWhitespace && !inQuotes {
-                if started {
-                    tokens.append(token)
-                    token = ""
-                    started = false
-                }
-            } else {
-                token.append(character)
-                started = true
-            }
-        }
-        if escaped { token.append("\\") }
-        if started { tokens.append(token) }
-        guard !inQuotes else { return [] }
-
-        var result: [String] = []
-        for value in tokens {
-            if value == "%i" {
-                if let icon = icon, !icon.isEmpty { result += ["--icon", icon] }
-                continue
-            }
-            let characters = Array(value)
-            var expanded = ""
-            var index = 0
-            while index < characters.count {
-                guard characters[index] == "%" else {
-                    expanded.append(characters[index])
-                    index += 1
-                    continue
-                }
-                index += 1
-                guard index < characters.count else { continue }
-                switch characters[index] {
-                case "%": expanded.append("%")
-                case "c": expanded += name
-                case "k": expanded += filePath
-                default: break
-                }
-                index += 1
-            }
-            if !expanded.isEmpty { result.append(expanded) }
-        }
-        return result
-    }
-
-    private static func unescape(_ value: String) -> String? {
-        var output = ""
-        var escaped = false
-        for character in value {
-            if escaped {
-                switch character {
-                case "s": output.append(" ")
-                case "n": output.append("\n")
-                case "t": output.append("\t")
-                case "r": output.append("\r")
-                case "\\": output.append("\\")
-                default: return nil
-                }
-                escaped = false
-            } else if character == "\\" {
-                escaped = true
-            } else {
-                output.append(character)
-            }
-        }
-        return escaped ? nil : output
+    /// An application asked to open `files`.
+    public static func opening(_ files: [String], with entry: DesktopEntry) -> DesktopApplication {
+        DesktopApplication(
+            id: entry.id, name: entry.name, command: entry.arguments(files: files), icon: entry.value("Icon"),
+            categories: [], workingDirectory: entry.value("Path"), runsInTerminal: entry.runsInTerminal
+        )
     }
 }

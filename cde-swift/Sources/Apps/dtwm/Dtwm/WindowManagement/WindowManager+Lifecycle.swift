@@ -174,7 +174,12 @@ extension WindowManager {
             && !managed.minimized
             && resources.startupKeyFocus
             && resources.autoKeyFocus {
-            activate(managed)
+            if mayTakeFocus(managed) {
+                activate(managed)
+            } else {
+                managed.demandsAttention = true
+                publishWindowState(managed)
+            }
         }
         let arrangedInGrid = !managed.minimized && tileFourWindowsIfReady()
         if !arrangedInGrid, framePosition.interactive, !managed.restoredFromSession,
@@ -420,7 +425,8 @@ extension WindowManager {
             resourceDecorations: MotifWindowPolicy.resourceDecorations(effective.clientDecoration),
             frameBorderWidth: effective.frameBorderWidth,
             resizeBorderWidth: effective.resizeBorderWidth,
-            usesDecorationHints: effective.useClientDecorationHints
+            usesDecorationHints: effective.useClientDecorationHints,
+            scale: DisplayScale.factor
         ).applying(windowType: readWindowType(client, isTransient: isTransient))
     }
 

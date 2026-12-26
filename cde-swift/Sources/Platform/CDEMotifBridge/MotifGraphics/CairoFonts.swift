@@ -10,10 +10,15 @@ import Foundation
 public enum CairoFonts {
     private static let lock = NSLock()
     /// Guarded by `lock`.
-    nonisolated(unsafe) private static var faces: [String: OpaquePointer] = [:]
+    nonisolated(unsafe) private static var faces: [Key: OpaquePointer] = [:]
+
+    private struct Key: Hashable {
+        let family: String
+        let bold: Bool
+    }
 
     public static func face(_ family: String, bold: Bool) -> OpaquePointer? {
-        let key = "\(family)|\(bold ? "b" : "n")"
+        let key = Key(family: family, bold: bold)
         lock.lock()
         defer { lock.unlock() }
         if let face = faces[key] { return face }

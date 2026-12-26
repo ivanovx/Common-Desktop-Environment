@@ -7,8 +7,8 @@ import CX11
 /// in one XPutImage. Prefer RetainedSurface (MotifControls) for widgets
 /// that are repainted often: it keeps the pixels between repaints so an
 /// Expose costs one upload instead of a full redraw.
-public final class OffscreenDrawing {
-    private let raster = RasterSurface()
+public struct OffscreenDrawing: ~Copyable {
+    private let raster: RasterSurface
     private let blitter: XImageBlitter
     private let drawable: Drawable
     public let context: OpaquePointer
@@ -19,8 +19,10 @@ public final class OffscreenDrawing {
     /// `blitter` is shared and long-lived: creating one per repaint used to
     /// cost a GC allocation and an XListPixmapFormats round trip each time.
     public init?(blitter: XImageBlitter, drawable: Drawable, width: Int32, height: Int32) {
+        let raster = RasterSurface()
         guard drawable != 0, raster.prepare(width: Int(width), height: Int(height)),
               let surface = raster.surface, let context = cairo_create(surface) else { return nil }
+        self.raster = raster
         self.blitter = blitter
         self.drawable = drawable
         self.context = context

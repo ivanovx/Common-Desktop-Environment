@@ -29,6 +29,8 @@ usage: cdeinstall build|install|uninstall|check|clean [options]
   --destdir=DIR           install under DIR (packaging)
   --build-dir=DIR         where to build (default SOURCE/cde-swift/build)
   --source=DIR            the repository (default: found from here)
+  --static-swift          Linux: the Swift runtime inside every program, not
+                          shared from PREFIX/lib (more disk and memory)
   --debug                 build the Swift programs without optimization
   --version               the version of the desktop
 
@@ -61,6 +63,7 @@ struct Options {
     var destdir = ""
     var buildDir: String?
     var source: String?
+    var staticSwift = false
     var configuration = "release"
 }
 
@@ -92,6 +95,7 @@ for arg in CommandLine.arguments.dropFirst() {
     case "--destdir": options.destdir = value.hasSuffix("/") ? String(value.dropLast()) : value
     case "--build-dir": options.buildDir = path()
     case "--source": options.source = path()
+    case "--static-swift": options.staticSwift = true
     case "--debug": options.configuration = "debug"
     case "-h", "--help": print(usage, terminator: ""); exit(0)
     case "--version": print("cdeinstall (\(CDEVersion.title))\n\(CDEVersion.author)"); exit(0)
@@ -246,6 +250,10 @@ let binaries: [(String, [String])] = [
     .map { ($0, [$0]) }
   + desktopPrograms.map { ($0, [$0]) }
 
+/// Programs installed setuid root. The dynamic linker ignores $ORIGIN in
+/// them, so they carry the Swift runtime inside.
+let setuidPrograms = ["dtappgather"]
+
 /// Wallpapers installed unless --wallpapers=all: the whole set is ~700 MB.
 let wallpaperSelection = [
     "default.jpg", "explorer_green_day.jpg", "explorer_orange_sunset.jpg", "northern-night.jpg",
@@ -395,38 +403,78 @@ final class Builder {
     func src(_ relative: String) -> String { source + "/" + relative }
     var swiftOut: String { build + "/swift/\(swiftScratch)/\(o.configuration)" }
 
-    /// -static-stdlib on Linux; on the BSDs the packages' headers and
-    /// libraries in /usr/local (Motif has no pkg-config file); then
-    /// CDE_SWIFT_FLAGS (for headers and libraries in other places).
-    var swiftFlags: [String] {
+    /// The Swift runtime is installed once, in PREFIX/lib, and all programs
+    /// share it (Linux; on the BSDs it belongs to the system's Swift).
+    var sharedRuntime: Bool { platform == .linux && !o.staticSwift }
+    var staticScratch: String { build + "/swift/\(swiftScratch)-static" }
+
+    /// Where the C libraries are: on the BSDs the packages in /usr/local;
+    /// then CDE_SWIFT_FLAGS (for headers and libraries in other places).
+    var libraryFlags: [String] {
         let extra = ProcessInfo.processInfo.environment["CDE_SWIFT_FLAGS"] ?? ""
+        let packages = ["-Xcc", "-I/usr/local/include", "-Xlinker", "-L/usr/local/lib",
+                        "-Xlinker", "-rpath", "-Xlinker", "/usr/local/lib"]
+        return (platform.isBSD ? packages : []) + extra.split(separator: " ").map(String.init)
+    }
+
+    /// How the programs find the Swift runtime (Linux), and libraryFlags.
+    func swiftFlags(shared: Bool) -> [String] {
         var flags: [String] = []
-        if platform == .linux { flags += ["-Xswiftc", "-static-stdlib"] }
-        if platform.isBSD {
-            flags += ["-Xcc", "-I/usr/local/include", "-Xlinker", "-L/usr/local/lib",
-                      "-Xlinker", "-rpath", "-Xlinker", "/usr/local/lib"]
+        if shared {
+            // Not the path of the toolchain, which is only on this machine.
+            flags += ["-Xswiftc", "-no-toolchain-stdlib-rpath",
+                      "-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/../lib"]
+        } else if platform == .linux {
+            flags += ["-Xswiftc", "-static-stdlib"]
         }
-        return flags + extra.split(separator: " ").map(String.init)
+        return flags + libraryFlags
     }
 
     // MARK: Swift
 
-    /// One `swift build` of cde-swift makes every program and library.
+    /// One `swift build` of cde-swift makes every program and library; with
+    /// a shared runtime the setuid programs are built once more, static.
     func compile() throws {
         say("  SWIFT    \(swiftPackage)")
-        try mustRun(["swift", "build", "-c", o.configuration] + swiftFlags
-                    + ["--package-path", src(swiftPackage), "--scratch-path", build + "/swift/\(swiftScratch)"])
+        func swiftBuild(_ more: [String], shared: Bool, scratch: String) throws {
+            try mustRun(["swift", "build", "-c", o.configuration] + swiftFlags(shared: shared) + more
+                        + ["--package-path", src(swiftPackage), "--scratch-path", scratch])
+        }
+        try swiftBuild([], shared: sharedRuntime, scratch: build + "/swift/\(swiftScratch)")
+        if sharedRuntime {
+            for program in setuidPrograms {
+                say("  SWIFT    \(program) (static)")
+                try swiftBuild(["--product", program], shared: false, scratch: staticScratch)
+            }
+        }
+    }
+
+    /// The libraries of the Swift runtime the staged programs need, into PREFIX/lib.
+    func stageRuntime() throws {
+        let info = build + "/target-info.json"
+        guard try run(["swift", "-print-target-info"], stdout: info) == 0,
+              let directory = SwiftRuntime.directory(targetInfo: try read(info)) else {
+            throw Step(description: "swift -print-target-info does not name the runtime libraries")
+        }
+        let programs = files(in: stage.path(l.bin)).map { stage.path(l.bin) + "/" + $0 }
+        let libraries = SwiftRuntime.libraries(for: programs + [stage.path(l.lib) + "/libpam-swift.so"], in: directory)
+        guard libraries.contains("libswiftCore.so") else {
+            throw Step(description: "no Swift runtime libraries in \(directory); try --static-swift")
+        }
+        for name in libraries { try stage.copy(directory + "/" + name, to: l.lib + "/" + name, mode: 0o755) }
     }
 
     func stagePrograms() throws {
         for (program, names) in binaries {
-            let built = swiftOut + "/" + program
+            let built = sharedRuntime && setuidPrograms.contains(program)
+                ? "\(staticScratch)/\(o.configuration)/\(program)" : swiftOut + "/" + program
             guard fm.isExecutableFile(atPath: built) else {
                 throw Step(description: "missing \(built); the Swift build did not make it")
             }
             for name in names { try stage.copy(built, to: l.bin + "/" + name, mode: 0o755) }
         }
         try stage.copy(swiftOut + "/libpam-swift.so", to: l.lib + "/libpam-swift.so", mode: 0o755)
+        if sharedRuntime { try stageRuntime() }
         for h in ["pam_appl.h", "pam_modules.h"] {
             try stage.copy(src(swiftPackage + "/Sources/Platform/CDEAuth/Include/security/" + h), to: l.include + "/pam-swift/security/" + h)
         }
@@ -726,7 +774,7 @@ final class Builder {
     var stamp: String { build + "/root.options" }
     var stampText: String {
         "\(l) pam=\(pamEnabled) languages=\(locales) fixed=\(o.miscFixed) utmp=\(o.utmpFile ?? "")"
-            + " wtmp=\(o.wtmpFile ?? "") wallpapers=\(o.allWallpapers) \(o.configuration)\n"
+            + " wtmp=\(o.wtmpFile ?? "") wallpapers=\(o.allWallpapers) runtime=\(sharedRuntime ? "shared" : "own") \(o.configuration)\n"
     }
 
     /// Every file and link of the staging tree, as installed paths; links
@@ -768,8 +816,8 @@ final class Builder {
             if rename(tmp, to) != 0 { throw Step(description: "cannot install \(to)") }
         }
         // dtappgather makes directories under CDE_LOGFILES_TOP for every user.
-        let gather = dest + l.bin + "/dtappgather"
-        if getuid() == 0 && chown(gather, 0, 0) == 0 { try setMode(gather, 0o4755) }
+        for program in setuidPrograms.map({ dest + l.bin + "/" + $0 })
+        where getuid() == 0 && chown(program, 0, 0) == 0 { try setMode(program, 0o4755) }
         if dest.isEmpty, let tic = HostTools.find(["tic"]) {
             try? run([tic, l.config + "/dtterm.ti"])
         }
@@ -786,7 +834,7 @@ final class Builder {
 
     func check() throws {
         say("  TEST     \(swiftPackage)")
-        let argv = ["swift", "test", "--package-path", src(swiftPackage), "--scratch-path", build + "/swift/\(swiftScratch)-tests"]
+        let argv = ["swift", "test"] + libraryFlags + ["--package-path", src(swiftPackage), "--scratch-path", build + "/swift/\(swiftScratch)-tests"]
         // The login tests start and signal processes: a process namespace of their own if possible.
         let isolate = (try? run(["unshare", "-Urpf", "--mount-proc", "true"], quiet: true)) == 0
         try mustRun((isolate ? ["unshare", "-Urpf", "--mount-proc"] : []) + argv)

@@ -121,7 +121,7 @@ let package = Package(
 
 | Слой | Модули |
 | :--- | :--- |
-| `Sources/CShim/` | `CX11`, `CXT`, `CXm`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtPanelCairo`, `DtsessionX11/SM/ICE`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar`, `CDBus` |
+| `Sources/CShim/` | `CX11`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtPanelCairo`, `DtsessionX11/SM/ICE`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar`, `CDBus` |
 | `Sources/Platform/CDEMotifBridge/` | `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc` |
 | `Sources/Platform/CDEMessaging/` | `CDEBus`: D-Bus session шината (над libdbus-1, shim `CShim/CDBus`); ToolTalk е премахнат |
 | `Sources/Platform/CDEAuth/` | `PAMCore` (`libpam-swift.so`), C заглавия в `Include/` |

@@ -144,7 +144,7 @@ that runs `X11EventLoop`. An iteration has three phases:
 
 Load distribution:
 
-- **Decoration rasterization** runs on all cores (`ParallelRaster`) when a
+- **Decoration rasterization** runs on up to four cores (`ParallelRaster`) when a
   batch has enough pixels to pay for waking worker threads (workspace
   switch, tiling, many frames); a single title bar is painted inline. Each
   worker owns one `DecorationRaster`. Cairo image surfaces and the shared
@@ -225,7 +225,7 @@ holds the pointer and keyboard grab; the owner forwards ButtonPress,
 ButtonRelease, MotionNotify and KeyPress and acts on the returned outcome.
 Icons come from `DesktopIconCache`: lookup (CDE icons, hicolor, Adwaita,
 pixmaps), SVG/PNG/XPM decoding and scaling run on a utility queue with
-`concurrentPerform`, and only finished Cairo surfaces reach the main thread
+`BackgroundWork.parallel`, and only finished Cairo surfaces reach the main thread
 through `MainThreadMailbox`, so opening a menu never waits for the disk.
 
 The Launch button (S-curved right edge) and the two-line LCD clock are

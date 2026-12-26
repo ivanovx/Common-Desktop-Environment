@@ -1,3 +1,4 @@
+import CDEWork
 import CX11
 import DtPanelCore
 import DtwmCore
@@ -13,7 +14,7 @@ extension WindowManager {
     /// menu icons in parallel, so the first click opens a complete menu.
     func loadApplicationCatalog() {
         let mailbox = mailbox
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        BackgroundWork.run { [weak self] in
             var diagnostics: [String] = []
             let groups = DesktopApplicationCatalog().load(diagnostics: &diagnostics)
             mailbox.post {
@@ -39,13 +40,13 @@ extension WindowManager {
         let (_, entries) = buildLaunchMenu()
         let menu = CascadeMenu(
             blitter: blitter, root: root, router: router, entries: entries, banner: LaunchMenuModel.bannerTitle,
-            screenWidth: Int(XDisplayWidth(display, screen)), screenHeight: Int(XDisplayHeight(display, screen))
+            screenWidth: DisplayScale.screenWidth(display, screen), screenHeight: DisplayScale.screenHeight(display, screen)
         )
         let icons = desktopIcons
         menu.iconProvider = { key, size in icons.surface(for: key, size: size) }
         launchMenu = menu
         frontPanel.setLaunchPressed(true)
-        let bottom = Int(XDisplayHeight(display, screen)) - frontPanel.height
+        let bottom = DisplayScale.screenHeight(display, screen) - frontPanel.height
         if !menu.open(x: 0, bottom: bottom, time: time) {
             // Without the grab the menu could neither be used nor dismissed.
             report("cannot grab the pointer for the Launch menu")

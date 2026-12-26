@@ -4,7 +4,8 @@ import CX11
 /// Owns a Cairo surface and context backed by an Xlib drawable.
 /// cairo_xlib_surface_create can return an error surface; keeping cleanup in
 /// this owner prevents early-return paths from leaking either Cairo object.
-public final class CairoXlibContext {
+/// A value with one owner: no heap object, no reference counting.
+public struct CairoXlibContext: ~Copyable {
     public let surface: OpaquePointer
     public let context: OpaquePointer
 

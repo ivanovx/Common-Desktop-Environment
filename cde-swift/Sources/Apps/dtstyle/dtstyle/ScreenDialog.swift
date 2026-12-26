@@ -27,7 +27,8 @@ final class SaverPreview: XEventTarget {
         invoker = ActionInvoker(database: database, environment: app.environment, interface: dialogs, deliver: { [mailbox = app.mailbox] in mailbox.post($0) })
         register = XInternAtom(app.display, "_DT_SAVER_REGISTER", 0)
         let black = XBlackPixel(app.display, app.forms.screen)
-        window = XCreateSimpleWindow(app.display, parent, Int32(frame.x), Int32(frame.y), UInt32(frame.width), UInt32(frame.height), 0, black, black)
+        window = XCreateSimpleWindow(app.display, parent, Int32(DisplayScale.physical(frame.x)), Int32(DisplayScale.physical(frame.y)),
+                                     UInt32(DisplayScale.physical(frame.width)), UInt32(DisplayScale.physical(frame.height)), 0, black, black)
         XMapWindow(app.display, window)
         app.router.register(window, self)
     }
