@@ -1,4 +1,4 @@
-import CDEWork
+@testable import CDEWork
 import Foundation
 import XCTest
 
@@ -18,6 +18,55 @@ final class BackgroundWorkTests: XCTestCase {
         BackgroundWork.run { gate.wait(); first.fulfill() }
         BackgroundWork.run { gate.signal(); second.fulfill() }
         wait(for: [first, second], timeout: 5)
+    }
+
+    func testManyJobsAreBounded() {
+        let lock = NSLock()
+        var running = 0, most = 0
+        let done = expectation(description: "done")
+        done.expectedFulfillmentCount = 50
+        for _ in 0..<50 {
+            BackgroundWork.run {
+                lock.withLock { running += 1; most = max(most, running) }
+                usleep(2000)
+                lock.withLock { running -= 1 }
+                done.fulfill()
+            }
+        }
+        wait(for: [done], timeout: 10)
+        XCTAssertLessThanOrEqual(most, BackgroundWork.maximumJobs)
+        XCTAssertGreaterThan(most, 1)
+    }
+
+    func testParallelCallersShareTheHelpers() {
+        let lock = NSLock()
+        var running = 0, most = 0, calls = 0
+        let callers = 3
+        let done = expectation(description: "done")
+        done.expectedFulfillmentCount = callers
+        for _ in 0..<callers {
+            BackgroundWork.dedicated {
+                BackgroundWork.parallel(20) { _ in
+                    lock.withLock { running += 1; most = max(most, running); calls += 1 }
+                    usleep(1000)
+                    lock.withLock { running -= 1 }
+                }
+                done.fulfill()
+            }
+        }
+        wait(for: [done], timeout: 10)
+        XCTAssertEqual(calls, 20 * callers)
+        XCTAssertLessThanOrEqual(most, callers + BackgroundWork.maximumHelpers)
+    }
+
+    /// What waits for other work must not take the place of that work.
+    func testDedicatedWorkDoesNotBlockJobs() {
+        let gate = DispatchSemaphore(value: 0)
+        for _ in 0..<BackgroundWork.maximumJobs * 2 { BackgroundWork.dedicated { gate.wait(); gate.signal() } }
+        let done = expectation(description: "done")
+        BackgroundWork.run { done.fulfill() }
+        wait(for: [done], timeout: 5)
+        gate.signal()
     }
 
     #if os(Linux)

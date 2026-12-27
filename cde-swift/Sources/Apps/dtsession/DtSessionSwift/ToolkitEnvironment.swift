@@ -1,3 +1,4 @@
+import CDESystemPaths
 import Foundation
 
 /// One look for every window: dtwm draws the frames, so toolkits that would
@@ -22,8 +23,7 @@ enum ToolkitEnvironment {
 
     /// Qt's GTK 3 platform theme plugin (qt5-/qt6-gtk-platformtheme).
     static func qtGtkThemeAvailable(fileManager: FileManager = .default) -> Bool {
-        var directories = ["/usr/lib/qt5/plugins", "/usr/lib/qt6/plugins",
-                           "/usr/lib64/qt5/plugins", "/usr/lib64/qt6/plugins"]
+        var directories = SystemPaths.current.qtPlugins
         if let entries = try? fileManager.contentsOfDirectory(atPath: "/usr/lib") {
             for entry in entries where entry.hasSuffix("-linux-gnu") {
                 directories += ["/usr/lib/\(entry)/qt5/plugins", "/usr/lib/\(entry)/qt6/plugins"]

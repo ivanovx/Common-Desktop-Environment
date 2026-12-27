@@ -1,5 +1,6 @@
 // The XDG base directories.
 
+import CDESystemPaths
 import Foundation
 
 public struct BaseDirectories: Equatable, Sendable {
@@ -20,7 +21,7 @@ public struct BaseDirectories: Equatable, Sendable {
         func or(_ list: [String], _ standard: [String]) -> [String] { list.isEmpty ? standard : list }
         let home = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
         configuration = or(Array(absolute("XDG_CONFIG_HOME").prefix(1)), [home + "/.config"])
-            + or(absolute("XDG_CONFIG_DIRS"), ["/etc/xdg"])
+            + or(absolute("XDG_CONFIG_DIRS"), SystemPaths.current.configuration)
         data = or(Array(absolute("XDG_DATA_HOME").prefix(1)), [home + "/.local/share"])
         let installation = environment["CDE_INSTALLATION_TOP"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/dt"
         for directory in [installation + "/share"] + or(absolute("XDG_DATA_DIRS"), ["/usr/local/share", "/usr/share"])

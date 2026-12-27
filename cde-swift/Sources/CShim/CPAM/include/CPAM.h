@@ -4,6 +4,25 @@
 #include <grp.h>
 #include <pwd.h>
 #include <sys/types.h>
+
+/* The dates of master.passwd, in seconds, as the days of shadow(3).
+   `change`: when the password must be changed, 0 for never and negative for
+   now. It has no field there, so it becomes a password set on day 1 that is
+   good until that day; a last change of 0 means "change it now". */
+static inline void cpam_password_dates(long long change, long long now, long *last, long *maximum) {
+    *last = change == 0 ? -1 : change <= now ? 0 : 1;
+    *maximum = change > now && change > 0 ? (long)(change / 86400) - 1 : -1;
+}
+
+/* The first day on which an account that ends at `expire` is closed. */
+static inline long cpam_expiry_day(long long expire, long long now) {
+    if (expire <= 0) return -1;
+    return (long)(expire / 86400) + (expire > now ? 1 : 0);
+}
+
+/* `pw usermod -n name -H 0 -p change` with `hash` on its standard input.
+   The exit code, -1 when it did not run. */
+int cpam_store_with_pw(const char *program, const char *name, const char *change, const char *hash);
 #if defined(__linux__)
 #include <shadow.h>
 #include <sys/auxv.h>
@@ -14,6 +33,7 @@
 #include <errno.h>
 #include <stddef.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 struct spwd {
@@ -31,14 +51,12 @@ struct spwd {
 static inline void cpam_fill_spwd(struct spwd *sp, const struct passwd *pw) {
     sp->sp_namp = pw->pw_name;
     sp->sp_pwdp = pw->pw_passwd;
-    /* pw_change is when the password must be changed (seconds), not when
-       it was: it has no shadow field of its own. */
-    sp->sp_lstchg = -1;
+    long long now = (long long)time(NULL);
+    cpam_password_dates(pw->pw_change, now, &sp->sp_lstchg, &sp->sp_max);
     sp->sp_min = -1;
-    sp->sp_max = -1;
-    sp->sp_warn = -1;
+    sp->sp_warn = 14;   /* as login(1) without "warnpassword" */
     sp->sp_inact = -1;
-    sp->sp_expire = pw->pw_expire > 0 ? (long)(pw->pw_expire / 86400) : -1;
+    sp->sp_expire = cpam_expiry_day(pw->pw_expire, now);
     sp->sp_flag = 0;
 }
 

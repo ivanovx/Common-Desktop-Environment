@@ -17,22 +17,22 @@ public struct CalcEngine: Sendable {
         public init(_ value: String, _ comment: String) { (self.value, self.comment) = (value, comment) }
     }
 
-    public private(set) var settings = Settings()
-    public private(set) var memory = [BigNumber](repeating: .zero, count: 10)
+    public internal(set) var settings = Settings()
+    public internal(set) var memory = [BigNumber](repeating: .zero, count: 10)
     /// n, i%, Pv, Pmt, Fv, P/YR.
-    public private(set) var financial: [Double] = [0, 0, 0, 0, 0, 12]
+    public internal(set) var financial: [Double] = [0, 0, 0, 0, 0, 12]
     public var constants: [Definition]
     /// The keys of each function; empty for none.
     public var functions = [Definition](repeating: Definition("", ""), count: 10)
 
-    public private(set) var display = "0.00"
+    public internal(set) var display = "0.00"
     /// The value that the display stands for, with all its digits.
-    public private(set) var value = BigNumber.zero
-    public private(set) var operatorText = ""
-    public private(set) var isInverse = false, isHyperbolic = false
-    public private(set) var isError = false
+    public internal(set) var value = BigNumber.zero
+    public internal(set) var operatorText = ""
+    public internal(set) var isInverse = false, isHyperbolic = false
+    public internal(set) var isError = false
     /// The last key did nothing; the window rings the bell.
-    public private(set) var wantsBell = false
+    public internal(set) var wantsBell = false
     /// "Keys" changes the labels, "Quit" ends: the window does both.
     public private(set) var showsKeys = false, wantsQuit = false
     /// A message of its own, for what does not fit in the display.
@@ -42,22 +42,22 @@ public struct CalcEngine: Sendable {
     public static let errorMark = "CLR"
 
     // The state of the arithmetic.
-    private var result = BigNumber.zero, lastInput = BigNumber.zero
-    private var operation: Character?, lastCalculation: Character?
-    private var hasNewInput = false, startsNew = true, hasPoint = false, typesExponent = false
+    var result = BigNumber.zero, lastInput = BigNumber.zero
+    var operation: Character?, lastCalculation: Character?
+    var hasNewInput = false, startsNew = true, hasPoint = false, typesExponent = false
     /// The key that waits for another: Sto waits for the register.
     private var pending: Character?, memoryOperation: Character?
-    private var lastWasFinancial = false
+    var lastWasFinancial = false
     /// The result of the last key, when that was Sin, Cos or Tan, for each angle unit.
-    private var trigonometric: [AngleUnit: BigNumber]?
+    var trigonometric: [AngleUnit: BigNumber]?
     private var depth = 0
 
     /// An expression in parentheses is only collected until it is whole.
-    private struct Expression: Sendable {
+    struct Expression: Sendable {
         var prefix: String, keys: [Character] = [], open = 0
         var isFirst: Bool
     }
-    private var expression: Expression?
+    var expression: Expression?
 
     public init() {
         constants = [
@@ -181,7 +181,7 @@ public struct CalcEngine: Sendable {
         }
     }
 
-    private mutating func fail(_ text: String) {
+    mutating func fail(_ text: String) {
         display = text
         isError = true
         wantsBell = true
@@ -190,7 +190,7 @@ public struct CalcEngine: Sendable {
         operatorText = Self.errorMark
     }
 
-    private mutating func show() {
+    mutating func show() {
         guard let text = CalcFormat.text(value, base: settings.base, notation: settings.notation, accuracy: settings.accuracy) else { return fail("Error") }
         display = text
         (startsNew, hasPoint, typesExponent) = (true, false, false)
@@ -215,12 +215,12 @@ public struct CalcEngine: Sendable {
         typed()
     }
 
-    private mutating func typed() {
+    mutating func typed() {
         value = CalcFormat.parse(display, base: settings.base) ?? .zero
         hasNewInput = true
     }
 
-    private mutating func point() {
+    mutating func point() {
         guard !hasPoint else { wantsBell = true; return }
         display = startsNew ? "." : display + "."
         (startsNew, hasPoint) = (false, true)
@@ -253,118 +253,6 @@ public struct CalcEngine: Sendable {
             hasNewInput = false
             show()
         } else { typed() }
-    }
-
-    // MARK: arithmetic
-
-    private mutating func calculate(_ key: Character) throws {
-        if key == "=", lastCalculation == "=" {
-            if hasNewInput { result = value } else { value = lastInput }
-        }
-        if key != "=", lastCalculation == "=" { operation = nil }
-        result = try apply(operation, result, value).checked()
-        if !(key == "=" && lastCalculation == "=") { lastInput = value }
-        value = result
-        show()
-        (operation, lastCalculation) = (key, key)
-        hasNewInput = false
-    }
-
-    private func apply(_ operation: Character?, _ a: BigNumber, _ b: BigNumber) throws -> BigNumber {
-        switch operation {
-        case "+": a + b
-        case "-": a - b
-        case "x": a * b
-        case "/": try BigNumber.divide(a, b)
-        case "%": a * b * BigNumber(digits: "0.01")
-        case "y": try a.power(b)
-        case "&": BigNumber(Int(Self.bits(a) & Self.bits(b)))
-        case "|": BigNumber(Int(Self.bits(a) | Self.bits(b)))
-        case "^": BigNumber(Int(Self.bits(a) ^ Self.bits(b)))
-        case "n": BigNumber(Int(~Self.bits(a) ^ Self.bits(b)))
-        case "=": a
-        default: b
-        }
-    }
-
-    /// `ibool`: 32 bits, and 0 for what is far outside.
-    private static func bits(_ number: BigNumber) -> UInt32 {
-        guard number.magnitude <= BigNumber(68_719_476_736), let whole = number.truncated.integer else { return 0 }
-        return UInt32(truncatingIfNeeded: whole)
-    }
-
-    private mutating func immediate(_ key: Character) throws {
-        switch key {
-        case "h": isHyperbolic.toggle(); return
-        case "i": isInverse.toggle(); return
-        case "C":
-            if typesExponent, let sign = display.lastIndex(where: { $0 == "+" || $0 == "-" }) {
-                display.replaceSubrange(sign...sign, with: display[sign] == "+" ? "-" : "+")
-                return typed()
-            }
-            let isTyping = !startsNew
-            value = -value
-            // A number that is being typed can go on.
-            if isTyping, !value.isZero {
-                display = display.hasPrefix("-") ? String(display.dropFirst()) : "-" + display
-                return
-            }
-        case "I": value = value.truncated
-        case control("f"): value = value.fraction
-        case control("u"): value = value.magnitude
-        case "r": value = try BigNumber.divide(.one, value)
-        case "@": value = try (value * value).checked()
-        case "s": value = try value.squareRoot()
-        case "{": value = try value.exponential()
-        case "}": value = try BigNumber(10).power(value)
-        case "N": value = try value.logarithm()
-        case "G": value = try value.decimalLogarithm()
-        case "!": value = try value.factorial()
-        case "?": value = BigNumber(Double.random(in: 0..<1)) ?? .zero
-        case "~": value = BigNumber(Int(~Self.bits(value)))
-        case "[", "]":
-            guard value.magnitude <= BigNumber(9_007_199_254_740_991), let whole = value.truncated.integer else {
-                throw CalcError("ERR:Num too large for operation")
-            }
-            value = BigNumber(whole & (key == "[" ? 0xffff : 0xffff_ffff))
-        default: wantsBell = true; return
-        }
-        hasNewInput = true
-        show()
-    }
-
-    private mutating func trigonometry(_ key: Character) throws {
-        let number = value, pi = BigNumber.pi
-        let halves: [AngleUnit: BigNumber] = [.degrees: BigNumber(180), .gradients: BigNumber(200), .radians: pi]
-        var results: [AngleUnit: BigNumber] = [:]
-        if isInverse {
-            let angle: BigNumber
-            switch (key, isHyperbolic) {
-            case (control("c"), false): angle = try number.arcCosine()
-            case (control("s"), false): angle = try number.arcSine()
-            case (_, false): angle = number.arcTangent()
-            case (control("c"), true): angle = try number.inverseHyperbolicCosine()
-            case (control("s"), true): angle = try number.inverseHyperbolicSine()
-            case (_, true): angle = try number.inverseHyperbolicTangent()
-            }
-            for (unit, half) in halves { results[unit] = isHyperbolic ? angle : angle * half / pi }
-        } else {
-            let angle = isHyperbolic ? number : number * pi / halves[settings.angle]!
-            let result: BigNumber
-            switch (key, isHyperbolic) {
-            case (control("c"), false): result = angle.cosine()
-            case (control("s"), false): result = angle.sine()
-            case (_, false): result = try angle.tangent()
-            case (control("c"), true): result = try angle.hyperbolicCosine()
-            case (control("s"), true): result = try angle.hyperbolicSine()
-            case (_, true): result = try angle.hyperbolicTangent()
-            }
-            for unit in halves.keys { results[unit] = result }
-        }
-        value = results[settings.angle]!
-        hasNewInput = true
-        show()
-        if !isError { trigonometric = results }
     }
 
     // MARK: keys that wait for another
@@ -444,224 +332,4 @@ public struct CalcEngine: Sendable {
         depth -= 1
     }
 
-    // MARK: parentheses
-
-    private mutating func open() {
-        // A number in front without an operator is multiplied.
-        let isFresh = operation == nil && !hasNewInput && value.isZero
-        var prefix = ""
-        if !isFresh {
-            if operation == nil || hasNewInput || operation == "=" {
-                do { try calculate("x") } catch { return fail("Error") }
-                if isError { return }
-            }
-            prefix = display + (CalcButtons.find(operation ?? "x", in: settings.mode)?.label ?? "x")
-        }
-        expression = Expression(prefix: prefix, keys: ["("], open: 1, isFirst: isFresh)
-        operatorText = "("
-        showExpression()
-    }
-
-    private mutating func showExpression() {
-        guard let expression else { return }
-        let text = expression.prefix + expression.keys.map { key -> String in
-            if key != "x", key.isLetter && key.hexDigitValue == nil || (key.asciiValue ?? 32) < 32, let button = CalcButtons.find(key, in: settings.mode) {
-                return button.label + " "
-            }
-            return key.isLetter && key != "x" ? key.uppercased() : String(key)
-        }.joined()
-        display = String(text.suffix(CalcFormat.maximumDigits))
-    }
-
-    private mutating func collect(_ key: Character) throws {
-        guard var current = expression else { return }
-        switch key {
-        case control("h"):
-            let last = current.keys.removeLast()
-            if last == "(" { current.open -= 1 } else if last == ")" { current.open += 1 }
-            guard !current.keys.isEmpty else {
-                expression = nil
-                operatorText = operation.flatMap { CalcButtons.find($0, in: settings.mode)?.label } ?? ""
-                return show()
-            }
-        case "(":
-            current.open += 1
-            // "2(3" inside means a product as it does outside.
-            if let last = current.keys.last, last.hexDigitValue != nil || last == ")" { current.keys.append("x") }
-            current.keys.append(key)
-        case ")":
-            current.open -= 1
-            current.keys.append(key)
-        case "=":
-            // Closes what is open.
-            current.keys += [Character](repeating: ")", count: current.open)
-            current.open = 0
-        default:
-            guard CalcButtons.find(key, in: settings.mode) != nil || current.keys.last.map({ "FARSX#".contains($0) }) == true else {
-                wantsBell = true
-                return
-            }
-            current.keys.append(key)
-        }
-        expression = current
-        guard current.open == 0 else { return showExpression() }
-
-        expression = nil
-        operatorText = ""
-        var keys = current.keys[...]
-        keys.removeFirst()
-        value = try evaluate(&keys)
-        hasNewInput = true
-        if operation != nil, operation != "=" {
-            value = try apply(operation, result, value).checked()
-        }
-        (operation, lastCalculation, result, lastInput) = (nil, nil, value, value)
-        show()
-        if key == "=" { lastCalculation = "=" }
-    }
-
-    /// The value of the keys up to the matching parenthesis.
-    private mutating func evaluate(_ keys: inout ArraySlice<Character>) throws -> BigNumber {
-        var inner = self
-        inner.clear()
-        while let key = keys.popFirst(), key != ")" {
-            if key == "(" {
-                inner.value = try inner.evaluate(&keys)
-                inner.hasNewInput = true
-                inner.show()
-            } else {
-                inner.press(key)
-            }
-            if inner.isError { throw CalcError(inner.display) }
-        }
-        inner.press("=")
-        if inner.isError { throw CalcError(inner.display) }
-        // Sto and Acc inside count too.
-        (memory, settings) = (inner.memory, inner.settings)
-        return inner.value
-    }
-}
-
-// MARK: financial keys
-
-extension CalcEngine {
-    /// A key stores the number of the display, unless the last key was a
-    /// financial one too: then it computes (`do_business`).
-    private mutating func business(_ key: Character) throws {
-        func memories(_ body: (BigNumber, BigNumber, BigNumber, BigNumber) throws -> BigNumber) throws {
-            value = try body(memory[0], memory[1], memory[2], memory[3])
-            hasNewInput = true
-            show()
-        }
-        let computes = lastWasFinancial
-        let n = financial[0], i = financial[1], pv = financial[2], payment = financial[3], fv = financial[4]
-        let w = 1 + i / (financial[5] * 100), growth = pow(w, n)
-        let noSolution = CalcError("ERROR: No Solution")
-
-        func register(_ index: Int, missing: Bool, _ compute: () throws -> Double) throws {
-            if computes {
-                lastWasFinancial = false
-                guard !missing else { throw noSolution }
-                guard let number = BigNumber(try compute()) else { throw CalcError() }
-                value = number
-            }
-            // Rates have two digits after the point, as they always had.
-            if index == 1 { value = CalcFormat.parse(CalcFormat.fixed(value, base: .decimal, accuracy: 2, limit: 41), base: .decimal) ?? value }
-            financial[index] = value.double
-            lastWasFinancial = true
-            hasNewInput = true
-            show()
-        }
-
-        switch key {
-        case "T":
-            try register(0, missing: i == 0 || (pv == 0 && fv == 0) || payment == 0) {
-                if w == 1 { return -(fv + pv) / payment }
-                return log((payment / (w - 1) - fv) / (pv + payment / (w - 1))) / log(w)
-            }
-        case control("r"):
-            try register(1, missing: n == 0 || (pv == 0 && payment == 0) || (payment == 0 && fv == 0)) {
-                try Finance.rate(periods: n, present: pv, payment: payment, future: fv, perYear: financial[5])
-            }
-        case "p":
-            try register(2, missing: n == 0 || i == 0 || payment == 0) {
-                w == 1 ? -(fv + n * payment) : -(fv / growth + payment * (growth - 1) / growth / (w - 1))
-            }
-        case "P":
-            try register(3, missing: n == 0 || i == 0 || (pv == 0 && fv == 0)) {
-                w == 1 ? -(fv + pv) / n : -(pv * growth + fv) * (w - 1) / (growth - 1)
-            }
-        case "v":
-            try register(4, missing: n == 0 || i == 0 || (pv == 0 && payment == 0)) {
-                w == 1 ? -(pv + n * payment) : -(pv * growth + payment * (growth - 1) / (w - 1))
-            }
-        case "y":
-            financial[5] = max(1, value.double.rounded())
-            lastWasFinancial = true
-            show()
-        case "L":
-            financial = [0, 0, 0, 0, 0, 12]
-            show()
-        case control("t"):
-            guard i != 0, pv != 0, fv != 0 else {
-                notice = "Can't calculate 'Compound Term'\nwithout a non zero interest rate,\na non zero Present value, and\na non zero Future value."
-                return
-            }
-            guard let term = BigNumber(log(fv / pv) / log(1 + i / 1200)) else { throw CalcError() }
-            value = term
-            lastWasFinancial = true
-            hasNewInput = true
-            show()
-        case control("d"): // cost, salvage, life, period
-            try memories { cost, _, life, period in
-                guard let periods = period.truncated.integer, periods < 100_000 else { throw CalcError() }
-                var book = BigNumber.zero, allowance = BigNumber.zero
-                for _ in 0..<max(0, periods) {
-                    allowance = try BigNumber.divide((cost - book) * BigNumber(2), life)
-                    book = book + allowance
-                }
-                return allowance
-            }
-        case control("s"):
-            try memories { cost, salvage, life, _ in try BigNumber.divide(cost - salvage, life) }
-        case control("y"):
-            try memories { cost, salvage, life, period in
-                try BigNumber.divide((cost - salvage) * (life - period + .one), life * (life + .one) * .half)
-            }
-        default: break
-        }
-    }
-}
-
-enum Finance {
-    /// The interest rate of a year in percent (`compute_i`).
-    static func rate(periods n: Double, present: Double, payment: Double, future: Double, perYear: Double) throws -> Double {
-        let flows = [present, payment, future].filter { $0 != 0 }
-        let changes = zip(flows, flows.dropFirst()).filter { ($0 > 0) != ($1 > 0) }.count
-        if changes == 0 {
-            // Both values have the sign of money that one has: their ratio.
-            let rate = (pow(future / present, 1 / n) - 1) * perYear * 100
-            guard rate.isFinite else { throw CalcError("ERROR: Computation Failed") }
-            return rate
-        }
-        if changes > 1 { throw CalcError("ERROR: Multiple Solutions") }
-        if n <= 0 { throw CalcError("ERROR: Term <= 0") }
-
-        /// The balance after the last period for a growth of 1 + r.
-        func balance(_ r: Double) -> Double {
-            let w = 1 + r
-            return abs(r) < 1e-12 ? present + payment * n + future : present * pow(w, n) + payment * (pow(w, n) - 1) / r + future
-        }
-        // One change of sign is one root above -1: enclose and halve it.
-        var low = -0.999_999, high = 1.0
-        while balance(low).sign == balance(high).sign {
-            high *= 2
-            guard high < 1e9, balance(high).isFinite else { throw CalcError("ERROR: Computation Failed") }
-        }
-        for _ in 0..<200 {
-            let middle = (low + high) / 2
-            if balance(middle).sign == balance(low).sign { low = middle } else { high = middle }
-        }
-        return (low + high) / 2 * 100 * perYear
-    }
 }

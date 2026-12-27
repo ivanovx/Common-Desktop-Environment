@@ -28,10 +28,10 @@ public protocol DisplayDecorator {
 
 public final class SessionController: SessionRunner {
     private let loader: ResourceLoader
-    private let logger: Logger
-    private let xserver: XServerManager
+    let logger: Logger
+    let xserver: XServerManager
     private let access: AccessControl
-    private let languageList: String
+    let languageList: String
     private let chooserAddress: () -> NetAddress?
 
     public var users: UserDatabase = SystemUserDatabase()
@@ -72,10 +72,10 @@ public final class SessionController: SessionRunner {
 
     // MARK: помощни
 
-    private var greeterDirectory: String { (config.authDir ?? loader.defaults.authDir) + "/greeter" }
+    var greeterDirectory: String { (config.authDir ?? loader.defaults.authDir) + "/greeter" }
 
     /// Потребителят на екрана; nil, ако процесът не е root (проба) или няма такъв.
-    private func greeterIdentity() -> ProcessIdentity? {
+    func greeterIdentity() -> ProcessIdentity? {
         guard dropsPrivileges else { return nil }
         for name in [config.greeterUser, "dtgreet", "_dtgreet", "nobody"].compactMap({ $0 }) {
             if let entry = users.passwd(named: name), entry.uid != 0 { return ProcessIdentity(entry) }
@@ -83,7 +83,7 @@ public final class SessionController: SessionRunner {
         return nil
     }
 
-    private func location(_ d: ManagedDisplay) -> String {
+    func location(_ d: ManagedDisplay) -> String {
         d.displayType.location == .local ? "local" : "remote"
     }
 
@@ -96,15 +96,15 @@ public final class SessionController: SessionRunner {
     }
 
     /// pingInterval в секунди; nil за локален дисплей.
-    private func pingSeconds(_ d: ManagedDisplay) -> Double? {
+    func pingSeconds(_ d: ManagedDisplay) -> Double? {
         let minutes = d.resources.pingInterval
         return d.displayType.location == .local || minutes <= 0 ? nil : Double(minutes) * pingUnit
     }
 
-    private enum Waited { case exited(ProcessResult), interrupted(Interruption), timedOut }
+    enum Waited { case exited(ProcessResult), interrupted(Interruption), timedOut }
 
     /// Чака процес; ако е даден `display`, проверява и отдалечения му X сървър.
-    private func waitFor(_ pid: pid_t, display: ManagedDisplay? = nil, seconds: Double? = nil) -> Waited {
+    func waitFor(_ pid: pid_t, display: ManagedDisplay? = nil, seconds: Double? = nil) -> Waited {
         let deadline = seconds.map { monotonicSeconds() + $0 }
         let interval = display.flatMap(pingSeconds)
         var nextPing = interval.map { monotonicSeconds() + $0 }
@@ -125,7 +125,7 @@ public final class SessionController: SessionRunner {
     }
 
     /// AbortClient: спира цялата група процеси и прибира водача ѝ.
-    private func stopGroup(_ pid: pid_t) {
+    func stopGroup(_ pid: pid_t) {
         kill(-pid, SIGTERM)
         kill(-pid, SIGCONT)
         if case .exited = waitFor(pid, seconds: killDelay) {
@@ -137,7 +137,7 @@ public final class SessionController: SessionRunner {
     }
 
     /// Пуска скрипт на администратора (Xsetup, Xstartup, Xreset). nil, ако няма такъв.
-    private func runScript(_ command: String?, arguments: [String] = [],
+    func runScript(_ command: String?, arguments: [String] = [],
                            environment: ProcessEnvironment) -> ProcessResult? {
         guard let command, !command.isEmpty else { return nil }
         return ProcessLauncher(argv: ProcessEnvironment.parseArgs([], command) + arguments,
@@ -145,7 +145,7 @@ public final class SessionController: SessionRunner {
     }
 
     /// Изчаква след провал, за да не се върти цикълът; връща `code`.
-    private func pause(then code: Int32) -> Int32 {
+    func pause(then code: Int32) -> Int32 {
         let deadline = monotonicSeconds() + failureDelay
         while monotonicSeconds() < deadline {
             if SignalPipe.takeTerminate() != nil { return DisplayExit.unmanage }
@@ -203,276 +203,6 @@ public final class SessionController: SessionRunner {
             case .login(let login)?: return runSession(d, login, verifier)
             }
         }
-    }
-
-    // MARK: екранът за вход
-
-    private struct Login {
-        var session: LoginSession
-        var entry: PasswdEntry
-        /// Средата от PAM модулите
-        var environment: [String]
-        /// Notify кодът на избраната сесия
-        var choice = Notify.ok
-    }
-
-    private enum GreeterResult { case login(Login), exit(Int32), reload }
-
-    func greeterEnvironment(_ d: ManagedDisplay, _ resources: SessionResources, _ base: ProcessEnvironment,
-                            authority: String?) -> ProcessEnvironment {
-        let r = d.resources
-        var env = base
-        func flag(_ name: String, _ value: Bool) { env.set(name, value ? "True" : "False") }
-        if let authority { env.set("XAUTHORITY", authority) }
-        env.set("HOME", "/")
-        flag(GreeterVariable.grabServer, r.grabServer)
-        env.set(GreeterVariable.grabTimeout, String(r.grabTimeout))
-        if !d.language.isEmpty { env.set("LANG", d.language) }
-        let list = r.langList ?? ""
-        env.set(GreeterVariable.languageList, list.isEmpty ? languageList : list)
-        if let greeting = resources.greeting(displayName: d.name) { env.set(GreeterVariable.greeting, greeting) }
-        env.set(GreeterVariable.sessions, SessionChoice.encode(resources.choices))
-        // Отдалечен терминал не вижда потребителите и не може да спре машината.
-        let isLocal = d.displayType.location == .local
-        flag(GreeterVariable.showUsers, r.showUsers && isLocal)
-        flag(GreeterVariable.allowShutdown, r.allowShutdown && isLocal)
-        flag(GreeterVariable.showLanguage, r.showLanguage)
-        env.set(GreeterVariable.background, greeterDirectory)
-        if let screen = resources.database.get(name: "Dtlogin.xineramaPreferredScreen",
-                                               class: "Dtlogin.XineramaPreferredScreen") {
-            env.set(GreeterVariable.preferredScreen, screen)
-        }
-        return env
-    }
-
-    private func runGreeter(_ d: ManagedDisplay, _ identity: ProcessIdentity?,
-                            _ environment: ProcessEnvironment) -> GreeterResult {
-        let started = monotonicSeconds()
-        guard let program = d.resources.greeter, let greeter = GreeterChannel(
-            argv: ProcessEnvironment.parseArgs([], program), environment: environment, identity: identity,
-            checkInterval: pingSeconds(d), check: { [xserver] in xserver.pingServer(d) }, logger: logger)
-        else { return .exit(pause(then: DisplayExit.remanage)) }
-
-        var login: Login?
-        while login == nil, let response = try? greeter.askLogin() {
-            switch response {
-            case .language(let language): d.language = language
-            case .challenge(let name) where !name.isEmpty: login = attempt(d, name, greeter)
-            default: break
-            }
-        }
-        if login != nil { _ = try? greeter.exchange(.exit) }
-
-        // Оттук екранът трябва да излезе сам.
-        var ending = greeter.interruption
-        if ending == nil || ending == .closed {
-            switch waitFor(greeter.pid, seconds: 10) {
-            case .interrupted(let reason): ending = reason
-            case .timedOut: ending = .terminated
-            case .exited(let result):
-                logger.debug("Login screen of \(d.name) ended: \(result)\n")
-                if var accepted = login {
-                    if let code = result.exitCode.map(Int.init), Self.isSession(code) {
-                        accepted.choice = code
-                        return .login(accepted)
-                    }
-                    accepted.session.close()
-                }
-                return greeterEnded(d, result, lasted: monotonicSeconds() - started)
-            }
-        }
-        stopGroup(greeter.pid)
-        login?.session.close()
-        switch ending {
-        case .hangup: return .reload
-        case .displayLost: return .exit(displayLost(d))
-        default: return .exit(DisplayExit.unmanage)
-        }
-    }
-
-    static func isSession(_ code: Int) -> Bool {
-        [Notify.ok, Notify.failsafe, Notify.dtlite, Notify.dt, Notify.xdm, Notify.lastDt].contains(code)
-            || code > Notify.altDts
-    }
-
-    /// Екранът е излязъл без вход.
-    private func greeterEnded(_ d: ManagedDisplay, _ result: ProcessResult, lasted: Double) -> GreeterResult {
-        switch result.exitCode.map(Int.init) {
-        case Notify.abort: return .exit(DisplayExit.openFailed)
-        case Notify.restart: return .exit(DisplayExit.reserver)
-        case Notify.abortDisplay: return .exit(DisplayExit.unmanage)
-        case Notify.noWindows: return .exit(DisplayExit.suspend)
-        case Notify.langChange: return .reload
-        case Notify.shutdown: return .exit(DisplayExit.shutdown)
-        case Notify.reboot: return .exit(DisplayExit.reboot)
-        default:
-            logger.error("The login screen of display \(d.name) ended: \(result)\n")
-            return .exit(lasted < 10 ? pause(then: DisplayExit.remanage) : DisplayExit.remanage)
-        }
-    }
-
-    /// Един опит за вход. nil: питай отначало.
-    private func attempt(_ d: ManagedDisplay, _ name: String, _ greeter: GreeterChannel) -> Login? {
-        switch authenticator.login(display: d, name: name, prompter: greeter) {
-        case .cancelled: return nil
-        case .failure(let text):
-            logger.info("Login failed on display \(d.name)\n")
-            greeter.show(text)
-            return nil
-        case .success(let session):
-            let variables = ["XDG_SESSION_TYPE=x11", "XDG_SESSION_CLASS=user", "XDG_SESSION_DESKTOP=CDE",
-                             "XDG_CURRENT_DESKTOP=CDE", "DISPLAY=\(d.name)"]
-            guard greeter.interruption == nil, let entry = users.passwd(named: session.userName),
-                  let environment = session.open(identity: ProcessIdentity(entry), environment: variables) else {
-                session.close()
-                greeter.show("The session could not be opened; please see your system administrator.")
-                return nil
-            }
-            return Login(session: session, entry: entry, environment: environment)
-        }
-    }
-
-    // MARK: сесията
-
-    /// userEnviron, допълнена от PAM модулите.
-    private func sessionEnvironment(_ d: ManagedDisplay, _ login: Login,
-                                    _ base: ProcessEnvironment) -> ProcessEnvironment {
-        var env = base
-        // Езикът, избран на екрана, е по-важен от /etc/default/locale.
-        let keepsLanguage = d.resources.showLanguage && !d.language.isEmpty
-        for entry in login.environment {
-            guard let eq = entry.firstIndex(of: "=") else { continue }
-            let name = String(entry[..<eq])
-            if name == "LANG" && keepsLanguage { continue }
-            env.set(name, String(entry[entry.index(after: eq)...]))
-        }
-        env.set(GreeterVariable.location, location(d))
-        return env
-    }
-
-    private func runSession(_ d: ManagedDisplay, _ login: Login, _ verifier: Verifier) -> Int32 {
-        defer { login.session.close() }
-        let user = login.entry.name
-        var greet = GreetInfo(name: user)
-        if login.choice == Notify.failsafe {
-            greet.string = "failsafe"
-        } else if login.choice != Notify.ok {
-            d.sessionType = login.choice
-        }
-        guard let verified = verifier.verify(display: d, greet: greet) else {
-            logger.error("There is no account information for \(user)\n")
-            return DisplayExit.remanage
-        }
-        let userEnvironment = sessionEnvironment(d, login, verified.userEnviron)
-
-        var system = verified.systemEnviron
-        if let auth = d.resources.authFile { system.set("XAUTHORITY", auth) }
-        system.set(GreeterVariable.location, location(d))
-        if d.displayType.location == .local, let line = d.gettyLine { system.set("ITE", line) }
-        system.set("USER_GID", String(login.entry.gid))
-        system.set("ROOT_GID", String(users.passwd(named: "root")?.gid ?? 0))
-
-        if let result = runScript(d.resources.startup, arguments: verified.argv, environment: system),
-           result.exitCode != 0 {
-            logger.error("The startup script refused the session of \(user): \(result)\n")
-            return sessionExit(d, DisplayExit.obeySession)
-        }
-        captureBackground(d, login.entry, userEnvironment)
-
-        guard let pid = startClient(d, verified.argv, userEnvironment, ProcessIdentity(login.entry),
-                                    isFailsafe: login.choice == Notify.failsafe) else {
-            return sessionExit(d, DisplayExit.remanage)
-        }
-        logger.debug("Session of \(user) started, pid \(pid)\n")
-
-        var code = DisplayExit.obeySession
-        switch waitFor(pid, display: d) {
-        case .interrupted(let reason):
-            stopGroup(pid)
-            code = reason == .displayLost ? displayLost(d) : DisplayExit.unmanage
-        case .exited(let result):
-            logger.debug("Session of \(user) ended: \(result)\n")
-            kill(-pid, SIGTERM)   // останалите от групата
-        case .timedOut: break
-        }
-
-        captureBackground(d, login.entry, userEnvironment)
-        _ = runScript(d.resources.reset, environment: system)
-        return sessionExit(d, code)
-    }
-
-    private func captureBackground(_ d: ManagedDisplay, _ entry: PasswdEntry, _ environment: ProcessEnvironment) {
-        guard let program = d.resources.greeter else { return }
-        BackgroundStore(directory: greeterDirectory, logger: logger).capture(
-            argv: ProcessEnvironment.parseArgs([], program) + [BackgroundStore.exportOption],
-            environment: environment, user: dropsPrivileges ? ProcessIdentity(entry) : nil,
-            owner: greeterIdentity())
-    }
-
-    /// SessionPingFailed
-    private func displayLost(_ d: ManagedDisplay) -> Int32 {
-        logger.debug("Display \(d.name) does not answer\n")
-        return d.displayType.origin == .fromXDMCP ? DisplayExit.unmanage : DisplayExit.openFailed
-    }
-
-    /// SessionExit: от сесията не бива да остане нищо на локалния сървър.
-    private func sessionExit(_ d: ManagedDisplay, _ code: Int32) -> Int32 {
-        let r = d.resources
-        guard !r.terminateServer, code != DisplayExit.openFailed else { return code }
-        if d.serverPid >= 2 && r.resetSignal != 0 {
-            kill(pid_t(d.serverPid), Int32(r.resetSignal))
-        } else {
-            xserver.resetServer(d)
-        }
-        return code
-    }
-
-    /// StartClient: процесът на потребителя.
-    private func startClient(_ d: ManagedDisplay, _ command: [String], _ environment: ProcessEnvironment,
-                             _ identity: ProcessIdentity, isFailsafe: Bool) -> pid_t? {
-        let failsafe = ProcessEnvironment.parseArgs([], d.resources.failsafeClient ?? "") + ["-ls"]
-        let argv = isFailsafe ? failsafe : command
-        let pid = fork()
-        if pid != 0 {
-            if pid < 0 {
-                logger.error("Cannot create a process for the session\n")
-                return nil
-            }
-            setpgid(pid, pid)
-            return pid
-        }
-
-        ChildProcess.cleanUp(closeOnFork: {})
-        closeInheritedDescriptors()
-        // Групите са наследени: зададе ги LoginSession.open().
-        if dropsPrivileges && !identity.assume(withGroups: false) {
-            logger.error("Cannot become user \(identity.user)\n")
-            _exit(1)
-        }
-        var env = environment
-        var home = env.get("HOME") ?? ""
-        if home.isEmpty || chdir(home) != 0 {
-            logger.error("No home directory \(home) for \(identity.user), using /\n")
-            _ = chdir("/")
-            home = "/"
-            env.set("HOME", home)
-        }
-        if !isFailsafe {
-            let fd = open(home + Verifier.lastSessionFile, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
-            if fd >= 0 {
-                writeAll(fd: fd, argv.joined(separator: " "))
-                close(fd)
-            }
-        }
-        if let path = UserAuthorization(logger: logger).set(display: d, context: UserAuthContext(
-            home: home, userAuthDir: d.resources.userAuthDir, uid: identity.uid, gid: identity.gid)) {
-            env.set("XAUTHORITY", path)
-        }
-        dup2(2, 1)
-        executeProgram(argv, environment: env)
-        logger.error("Session \(argv.first ?? "") cannot be executed: \(String(cString: strerror(errno)))\n")
-        if !isFailsafe { executeProgram(failsafe, environment: env) }
-        _exit(1)
     }
 
     // MARK: избор на хост

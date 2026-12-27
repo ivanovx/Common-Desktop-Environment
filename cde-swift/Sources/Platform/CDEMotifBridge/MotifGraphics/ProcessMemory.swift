@@ -1,7 +1,4 @@
-import CXext
-#if canImport(Glibc)
-import Glibc
-#endif
+import CMemory
 
 /// Keeps the heap of a desktop program small.
 ///
@@ -14,18 +11,14 @@ public enum ProcessMemory {
 
     /// Call early, before worker threads start. Idempotent.
     public static func limitArenas() {
-        #if os(Linux)
         guard !configured else { return }
         configured = true
-        if getenv("MALLOC_ARENA_MAX") == nil { _ = mallopt(M_ARENA_MAX, 2) }
-        #endif
+        cde_limit_arenas(2)
     }
 
     /// Hands free heap pages back to the system, e.g. after a burst of
     /// decoding or when a large window was closed.
     public static func trim() {
-        #if os(Linux)
-        _ = malloc_trim(0)
-        #endif
+        cde_trim_heap()
     }
 }

@@ -12,7 +12,7 @@ extension WindowManager {
     func loadColormapWindows(for managed: ManagedWindow) {
         let values = readLongs(
             from: managed.client,
-            property: wmColormapWindows,
+            property: known.wmColormapWindows,
             type: Atom(33),
             limit: 256
         ).map(Window.init(truncatingIfNeeded:))

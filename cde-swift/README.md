@@ -4,7 +4,7 @@
 
 За да държиш пренаписването на **CDE на Swift** чисто, компилируемо и без циклични зависимости, най-добрата структура е **слоест monorepo с Swift Package Manager (SPM)**, където C/системните биндинги са напълно изолирани от `CDECore` и `dt/*` приложенията.
 
-Основното правило: **зависимостите вървят само надолу** (`dt/*` → `UI/Core` → `Platform wrappers` → `C system shims`). Никоя библиотека в `libs/` не трябва да знае за `dtpanel`, `dtfile` или `dtsession`.
+Основното правило: **зависимостите вървят само надолу** (`Apps`, `Tools` → `Kits` → `Platform` → `Core` → `CShim`), а едно приложение не ползва кода на друго: общото е в `Kits`. `Tests/ArchitectureTests` проверява `Package.swift` и импортите спрямо това правило. Никоя библиотека в `libs/` не трябва да знае за `dtpanel`, `dtfile` или `dtsession`.
 
 ---
 
@@ -27,7 +27,7 @@ cde-swift/
 │   │   ├── CDECore/               # Пътища, ресурси, Xrm/Dt config парсер, логове
 │   │   ├── CDESession/            # Състояние на сесия, env, lock/unlock модели
 │   │   └── CDETheme/              # Color sets, 3D bevel метрики, шрифтови правила
-│   ├── AssetsKit/                 # Типизиран достъп до икони/тапети + резолвър на пътища
+│   ├── Kits/                      # Общото за няколко приложения: икони, панел, работен плот, действия
 │   └── Apps/                      # Тънки executable таргети (`dt/*`)
 │       ├── dtpanel/
 │       ├── dtsession/
@@ -48,7 +48,7 @@ cde-swift/
 | :--- | :--- | :--- |
 | `libs/pam`, `dbus`, `motif` | `CShim/*` + `Platform/*` | Разделяш суровия C ABI (`module.modulemap`) от Swift типовете, `defer`/RAII освобождаването и `Sendable` границите. |
 | `libs/core` | `Core/CDECore` (+ `CDESession`, `CDETheme`) | Избягваш „god module“. Сесийната логика и темите еволюират по-често от базовите типове. |
-| `assets/wallpapers`, `icons` | `Assets/` + `AssetsKit` | Тапетите не бива да влизат в статични архиви на бинаритата; `AssetsKit` търси по тема, DPI и `CDE_DATA_DIRS` / `PREFIX`. |
+| `assets/wallpapers`, `icons` | `Assets/` + `Kits` | Тапетите не бива да влизат в статични архиви на бинаритата; `Kits` търси по тема, DPI и `CDE_DATA_DIRS` / `PREFIX`. |
 | `application/dt` | `Apps/dt*` | Всеки `dt*` бинарен файл остава тънък composition root (CLI парсинг + event loop + wiring). |
 
 ---
@@ -93,11 +93,11 @@ let package = Package(
 
         .target(name: "CDECore", dependencies: []),
         .target(name: "CDETheme", dependencies: ["CDECore"]),
-        .target(name: "AssetsKit", dependencies: ["CDECore"]),
+        .target(name: "Kits", dependencies: ["CDECore"]),
 
         .executableTarget(
             name: "dtpanel",
-            dependencies: ["CDECore", "CDETheme", "AssetsKit", "CDEMotifBridge", "CDEMessaging"]
+            dependencies: ["CDECore", "CDETheme", "Kits", "CDEMotifBridge", "CDEMessaging"]
         ),
     ]
 )
@@ -108,7 +108,7 @@ let package = Package(
 ## Практичен ред за миграция
 
 1. Първо стабилизирай границата **`CShim` → `Platform`** за `dtpanel` (най-видимият таргет).
-2. Изнеси общите типове за пътища, теми и икони в `CDECore` / `AssetsKit`.
+2. Изнеси общите типове за пътища, теми и икони в `CDECore` / `Kits`.
 3. Едва след като имаш 2–3 работещи `dt*` приложения, унифицирай `CDEMessaging` и `CDEAuth` интерфейсите.
 ---
 
@@ -121,14 +121,15 @@ let package = Package(
 
 | Слой | Модули |
 | :--- | :--- |
-| `Sources/CShim/` | `CX11`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtPanelCairo`, `DtsessionX11/SM/ICE`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar`, `CDBus` |
-| `Sources/Platform/CDEMotifBridge/` | `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc` |
+| `Sources/CShim/` | `CX11`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtsessionX11/SM/ICE`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar`, `CDBus` |
+| `Sources/Platform/CDEMotifBridge/` | `MotifX11`, `MotifGraphics`, `MotifControls` |
+| `Sources/Platform/SVGRendering/` | SVG през librsvg, отворена по време на работа |
 | `Sources/Platform/CDEMessaging/` | `CDEBus`: D-Bus session шината (над libdbus-1, shim `CShim/CDBus`); ToolTalk е премахнат |
 | `Sources/Platform/CDEAuth/` | `PAMCore` (`libpam-swift.so`), C заглавия в `Include/` |
-| `Sources/Core/CDECore/` | `DtSvcCore`, `DtSvc` |
+| `Sources/Core/CDECore/` | `DtSvcCore` |
 | `Sources/Core/CDETheme/` | `MotifTheme` |
 | `Sources/Core/` | `DtwmCore` (модел на прозоречния мениджър, без X11) |
-| `Sources/AssetsKit/` | `DtPanelCore` (иконите и резолвърът им, моделът на панела) |
+| `Sources/Kits/` | `DtPanelCore` (иконите и резолвърът им, моделът на панела), `DesktopModel` (настройките и местата на иконите на работния плот), `MotifDesktop`, `MotifDtSvc`, `DtSvc` |
 | `Sources/Apps/<програма>/` | изпълнимите target-и и техните `*Core` модули: dtwm, dtpanel, dtfile, dtpad, dtterm, dticon, dtlogin, dtsession, dtstyle, dtcalc, dtcm, dtcreate, dthello, dtpdm, dtprintinfo, dtscreen, dttools |
 | `Sources/Tools/` | `dtbuild` (`cdeinstall`, `dtcpp`, `dtmerge`), `WMToolSupport`, `ewmhcheck`, `wmstress`, `wmclose`, `xshot` |
 | `Tests/` | тестовете на всички модули |

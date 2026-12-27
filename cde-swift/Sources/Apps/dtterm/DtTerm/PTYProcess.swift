@@ -67,12 +67,23 @@ final class PTYProcess {
         _ = dtterm_set_window_size(master, &size)
     }
 
+    /// A program that writes without end must leave time for the window.
+    private static let readLimit = 256 * 1024
+    private var chunk = [UInt8](repeating: 0, count: 65_536)
+    /// The last read stopped at the limit; there can be more at once.
+    private(set) var hasMoreOutput = false
+
+    /// What the command wrote, up to `readLimit` bytes.
     func readAvailable() -> [UInt8] {
         var result: [UInt8] = []
-        var chunk = [UInt8](repeating: 0, count: 16_384)
+        hasMoreOutput = false
         while true {
             let count = chunk.withUnsafeMutableBytes { Glibc.read(master, $0.baseAddress, $0.count) }
-            if count > 0 { result.append(contentsOf: chunk.prefix(count)); continue }
+            if count > 0 {
+                result.append(contentsOf: chunk[..<count])
+                guard result.count < Self.readLimit else { hasMoreOutput = true; break }
+                continue
+            }
             if count < 0 && errno == EINTR { continue }
             break
         }

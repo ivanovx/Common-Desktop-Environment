@@ -97,8 +97,8 @@ extension WindowManager {
         let layout = managed.layout
         guard resources.positionIsFrame,
               layout.clientX != 0 || layout.clientY != 0,
-              readLongs(from: managed.client, property: motifWmMessages, type: 0, limit: 256)
-                .contains(Int(motifWmOffset)) else { return }
+              readLongs(from: managed.client, property: known.motifWmMessages, type: 0, limit: 256)
+                .contains(Int(known.motifWmOffset)) else { return }
         let offset = gravityOffset(
             managed.windowGravity, layout: layout, borderWidth: managed.originalBorderWidth
         )
@@ -106,9 +106,9 @@ extension WindowManager {
         event.xclient.type = XEventKind.clientMessage
         event.xclient.display = display
         event.xclient.window = managed.client
-        event.xclient.message_type = motifWmMessages
+        event.xclient.message_type = known.motifWmMessages
         event.xclient.format = 32
-        event.xclient.data.l.0 = Int(truncatingIfNeeded: motifWmOffset)
+        event.xclient.data.l.0 = Int(truncatingIfNeeded: known.motifWmOffset)
         event.xclient.data.l.1 = offset.x
         event.xclient.data.l.2 = managed.windowGravity == 5
             ? (layout.clientY - layout.clientX) / 2 : offset.y
@@ -174,10 +174,10 @@ extension WindowManager {
         var bottom = 0
 
         for window in desktopWindows {
-            var strut = readLongs(from: window, property: netWmStrutPartial, type: Atom(6), limit: 12)
+            var strut = readLongs(from: window, property: known.netWmStrutPartial, type: Atom(6), limit: 12)
             let partial = strut.count == 12
             if !partial {
-                strut = readLongs(from: window, property: netWmStrut, type: Atom(6), limit: 4)
+                strut = readLongs(from: window, property: known.netWmStrut, type: Atom(6), limit: 4)
             }
             guard strut.count >= 4 else { continue }
             if !partial || (strut[4] <= screenHeight - 1 && strut[5] >= 0 && strut[4] <= strut[5]) {
@@ -267,7 +267,7 @@ extension WindowManager {
             _ = XChangeProperty(
                 display,
                 root,
-                netWorkarea,
+                known.netWorkarea,
                 Atom(6),
                 32,
                 0,

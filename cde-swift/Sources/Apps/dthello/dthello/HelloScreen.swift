@@ -59,22 +59,16 @@ final class HelloScreen {
         surface.show()
         surface.redraw()
         XMapWindow(display, probe)
-        let end = Date().addingTimeInterval(Double(seconds))
-        while true {
-            while XPending(display) > 0 {
-                var event = XEvent()
-                XNextEvent(display, &event)
-                if event.xany.window == probe {
-                    if event.type == XEventKind.reparentNotify, event.xreparent.parent != root { return }
-                } else {
-                    _ = surface.handle(&event)
-                }
+        var isWaiting = true
+        let scheduler = TimerScheduler()
+        scheduler.schedule("end", after: Double(seconds)) { isWaiting = false }
+        X11EventLoop(display: display, scheduler: scheduler, mailbox: MainThreadMailbox()) { [self] event in
+            if event.xany.window == probe {
+                if event.type == XEventKind.reparentNotify, event.xreparent.parent != root { isWaiting = false }
+            } else {
+                _ = surface.handle(&event)
             }
-            let rest = end.timeIntervalSinceNow
-            guard rest > 0 else { return }
-            var descriptor = pollfd(fd: XConnectionNumber(display), events: Int16(POLLIN), revents: 0)
-            _ = poll(&descriptor, 1, Int32(min(rest * 1000 + 1, 60_000)))
-            if descriptor.revents & Int16(POLLHUP | POLLERR) != 0 { return }
         }
+        .run(while: { isWaiting })
     }
 }

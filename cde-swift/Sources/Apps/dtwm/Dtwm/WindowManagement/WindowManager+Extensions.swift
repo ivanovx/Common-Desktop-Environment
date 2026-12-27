@@ -15,7 +15,7 @@ import MotifX11
 //          fewer, larger steps instead of an ever-growing backlog of
 //          ConfigureNotify events (the classic "rubbery resize" lag).
 extension WindowManager {
-    private enum Shape {
+    enum Shape {
         static let bounding: Int32 = 0
         static let set: Int32 = 0
         static let union: Int32 = 1
@@ -23,7 +23,7 @@ extension WindowManager {
         static let notifyMask: UInt = 1
     }
 
-    private enum SyncAttribute {
+    enum SyncAttribute {
         static let counter: UInt = 1 << 0
         static let valueType: UInt = 1 << 1
         static let value: UInt = 1 << 2
@@ -184,7 +184,7 @@ extension WindowManager {
         var event = XEvent()
         event.xclient.type = XEventKind.clientMessage
         event.xclient.window = managed.client
-        event.xclient.message_type = wmProtocols
+        event.xclient.message_type = known.wmProtocols
         event.xclient.format = 32
         event.xclient.data.l = (
             Int(atoms["_NET_WM_SYNC_REQUEST"]), Int(truncatingIfNeeded: lastUserTime),

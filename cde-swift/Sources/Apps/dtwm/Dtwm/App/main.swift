@@ -117,7 +117,7 @@ do {
             }
             for (screen, manager) in managers {
                 group.enter()
-                BackgroundWork.run(qos: .userInteractive) {
+                BackgroundWork.dedicated(qos: .userInteractive) {
                     defer { group.leave() }
                     do {
                         try manager.run()

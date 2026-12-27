@@ -23,11 +23,11 @@ extension WindowManager {
         )
         guard supportingWindow != 0 else { return }
         let name = "\(applicationIdentity)-swift"
-        props.writeWindows([supportingWindow], to: supportingWindow, property: netSupportingWmCheck)
-        props.writeUtf8(name, to: supportingWindow, property: netWmName)
+        props.writeWindows([supportingWindow], to: supportingWindow, property: known.netSupportingWmCheck)
+        props.writeUtf8(name, to: supportingWindow, property: known.netWmName)
         props.writeCardinal(Int(getpid()), to: supportingWindow, property: atoms["_NET_WM_PID"])
-        props.writeWindows([supportingWindow], to: root, property: netSupportingWmCheck)
-        props.writeUtf8(name, to: root, property: netWmName)
+        props.writeWindows([supportingWindow], to: root, property: known.netSupportingWmCheck)
+        props.writeUtf8(name, to: root, property: known.netWmName)
     }
 
     func destroySupportingWindow() {
@@ -39,7 +39,7 @@ extension WindowManager {
     // MARK: Window types
 
     func readWindowType(_ client: Window, isTransient: Bool) -> EwmhWindowType {
-        let names = props.readAtoms(from: client, property: netWmWindowType, limit: 16).compactMap { atom in
+        let names = props.readAtoms(from: client, property: known.netWmWindowType, limit: 16).compactMap { atom in
             EwmhWindowType.allCases.first { atoms[$0.rawValue] == atom }?.rawValue
         }
         return EwmhWindowType.resolve(names, isTransient: isTransient)
@@ -99,8 +99,8 @@ extension WindowManager {
         if let panel = frontPanel {
             let strut = [0, 0, 0, panel.height]
             let partial = [0, 0, 0, panel.height, 0, 0, 0, 0, 0, 0, 0, Int(width) - 1]
-            props.writeCardinals(strut, to: panel.window, property: netWmStrut)
-            props.writeCardinals(partial, to: panel.window, property: netWmStrutPartial)
+            props.writeCardinals(strut, to: panel.window, property: known.netWmStrut)
+            props.writeCardinals(partial, to: panel.window, property: known.netWmStrutPartial)
         }
         publishDesktopGeometry()
         updateWorkarea()
@@ -124,7 +124,7 @@ extension WindowManager {
 
     // MARK: Client-initiated move/resize
 
-    private enum MoveResizeDirection {
+    enum MoveResizeDirection {
         static let sizeKeyboard = 9
         static let moveKeyboard = 10
         static let move = 8
@@ -278,18 +278,18 @@ extension WindowManager {
     /// Honour _NET_WM_STATE set by the client before it was mapped (e.g. a
     /// video player or browser restarting in fullscreen).
     func applyInitialNetWmState(_ managed: ManagedWindow) {
-        let requested = Set(props.readAtoms(from: managed.client, property: netWmState, limit: 32))
+        let requested = Set(props.readAtoms(from: managed.client, property: known.netWmState, limit: 32))
         guard !requested.isEmpty else { return }
         if requested.contains(atoms["_NET_WM_STATE_SKIP_TASKBAR"]) { managed.skipTaskbar = true }
         if requested.contains(atoms["_NET_WM_STATE_SKIP_PAGER"]) { managed.skipPager = true }
-        if requested.contains(netWmStateAbove) { managed.alwaysOnTop = true }
-        if requested.contains(netWmStateBelow) { managed.alwaysBelow = true }
-        if requested.contains(netWmStateDemandsAttention) { managed.demandsAttention = true }
-        if requested.contains(netWmStateModal) { managed.modal = true }
+        if requested.contains(known.netWmStateAbove) { managed.alwaysOnTop = true }
+        if requested.contains(known.netWmStateBelow) { managed.alwaysBelow = true }
+        if requested.contains(known.netWmStateDemandsAttention) { managed.demandsAttention = true }
+        if requested.contains(known.netWmStateModal) { managed.modal = true }
         if requested.contains(atoms["_NET_WM_STATE_STICKY"]) { setSticky(managed, true) }
-        if requested.contains(netWmStateFullscreen) {
+        if requested.contains(known.netWmStateFullscreen) {
             setFullscreen(managed, true)
-        } else if requested.contains(netWmStateMaximizedVert) && requested.contains(netWmStateMaximizedHorz) {
+        } else if requested.contains(known.netWmStateMaximizedVert) && requested.contains(known.netWmStateMaximizedHorz) {
             maximize(managed)
         }
     }

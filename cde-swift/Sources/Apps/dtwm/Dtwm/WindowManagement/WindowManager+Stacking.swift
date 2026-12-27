@@ -9,7 +9,13 @@ import Glibc
 
 // Window stacking order and transient families.
 extension WindowManager {
+    /// The stacking order changed: it is read and published once, when the
+    /// batch commits, or earlier when `windowOrder` is asked for.
+    func invalidateStacking() { stackingChanged = true }
+
+    /// Reads the order from the server (a round trip) and publishes it.
     func publishClientStackingList() {
+        stackingChanged = false
         var rootReturn: Window = 0
         var parentReturn: Window = 0
         var children: UnsafeMutablePointer<Window>?
@@ -31,8 +37,10 @@ extension WindowManager {
             }
         }
         let stackedSet = Set(stackedClients)
-        windowOrder = stackedClients + windowOrder.filter { !stackedSet.contains($0) && windows[$0] != nil }
-        writeWindowList(stacking, property: netClientListStacking)
+        stackOrder = stackedClients + stackOrder.filter { !stackedSet.contains($0) && windows[$0] != nil }
+        guard stacking != publishedStacking else { return }
+        publishedStacking = stacking
+        writeWindowList(stacking, property: known.netClientListStacking)
     }
 
     func restack(
@@ -75,7 +83,7 @@ extension WindowManager {
                 XRestackWindows(display, base, Int32(buffer.count))
             }
         }
-        publishClientStackingList()
+        invalidateStacking()
     }
 
     /// Notifications, then the panels: the built-in one first, then external _NET_WM_WINDOW_TYPE_DOCK clients.
@@ -118,8 +126,8 @@ extension WindowManager {
 
     func moveWindowsToStackEnd(_ clients: [Window]) {
         for client in clients {
-            windowOrder.removeAll { $0 == client }
-            windowOrder.append(client)
+            stackOrder.removeAll { $0 == client }
+            stackOrder.append(client)
         }
     }
 
@@ -144,9 +152,9 @@ extension WindowManager {
         for member in family.reversed() { XLowerWindow(display, member.frame) }
         lowerBackground()
         let familyClients = Set(family.map(\.client))
-        windowOrder.removeAll { familyClients.contains($0) }
-        windowOrder.insert(contentsOf: family.map(\.client), at: 0)
-        publishClientStackingList()
+        stackOrder.removeAll { familyClients.contains($0) }
+        stackOrder.insert(contentsOf: family.map(\.client), at: 0)
+        invalidateStacking()
     }
 
     func raiseTransientWindows(of client: Window) {
@@ -202,7 +210,7 @@ extension WindowManager {
                 let candidate = stack[index]
                 if stack[..<index].contains(where: { overlaps(candidate.geometry, $0.geometry) }) {
                     if candidate.isFrame { lowerTransientFamily(candidate.managed) }
-                    else { lowerWindow(candidate.window); publishClientStackingList() }
+                    else { lowerWindow(candidate.window); invalidateStacking() }
                     return
                 }
             }
@@ -211,7 +219,7 @@ extension WindowManager {
                 let candidate = stack[index]
                 if stack.dropFirst(index + 1).contains(where: { overlaps(candidate.geometry, $0.geometry) }) {
                     if candidate.isFrame { raiseTransientFamily(candidate.managed) }
-                    else { XRaiseWindow(display, candidate.window); publishClientStackingList() }
+                    else { XRaiseWindow(display, candidate.window); invalidateStacking() }
                     return
                 }
             }

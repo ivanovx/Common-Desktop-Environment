@@ -46,7 +46,7 @@ extension WindowManager {
         guard containsActiveWindow else { return }
 
         activeClient = nil
-        XDeleteProperty(display, root, netActiveWindow)
+        XDeleteProperty(display, root, known.netActiveWindow)
         XSetInputFocus(display, root, 1, 0)
         let treeWindows = Set(tree.map(\.client))
         if let next = bestPreviousFocus(excluding: treeWindows) {

@@ -192,7 +192,7 @@ extension ControlPanelWindow {
             return
         }
         section("Wi-Fi")
-        row("Interface", wireless.interface)
+        if !wireless.interface.isEmpty { row("Interface", wireless.interface) }
         let state = row("State", wireless.enabled ? (wireless.connected ? "Connected" : "Not connected") : "Off")
         if let signal = wireless.signal { row("Signal", "\(signal)%") }
         if wireless.connected, CommandFinder.find("nmcli") != nil {
@@ -201,8 +201,22 @@ extension ControlPanelWindow {
                 if let name = line?.dropFirst(4), !name.isEmpty { state?.text = "Connected to \(name)" }
             }
         }
+        if reader.hasBSDWireless, wireless.connected {
+            app.execute(BSDWireless.readCommand(wireless.interface)) { [weak state] output in
+                let details = BSDWireless(output: output)
+                guard let name = details.network else { return }
+                state?.text = "Connected to \(name)" + (details.signal.map { " (\($0)%)" } ?? "")
+            }
+        }
         y += 6
         checkBox("Wi-Fi on", on: wireless.enabled) { [app, unowned self] on in
+            if reader.hasBSDWireless {
+                let command = !wireless.interface.isEmpty ? BSDWireless.enableCommand(wireless.interface, on)
+                    : BSDInterface.cards.first.map { BSDWireless.setUpCommand(device: $0) }
+                // sudo or su asks for the password in the terminal.
+                if let command { app.open([(command, true)], what: "network settings") }
+                return
+            }
             guard let command = CommandFinder.first([["nmcli", "radio", "wifi", on ? "on" : "off"],
                                                      ["rfkill", on ? "unblock" : "block", "wlan"]]) else {
                 return app.report("Neither nmcli nor rfkill is installed.")
@@ -215,7 +229,7 @@ extension ControlPanelWindow {
 
     private func networkButtons() {
         buttons([("Network connections…", { [app] in
-            app.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true), (["networkmgr"], false)], what: "network settings")
+            app.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true), (["networkmgr"], false), (["wpa_gui"], false)], what: "network settings")
         })])
     }
 

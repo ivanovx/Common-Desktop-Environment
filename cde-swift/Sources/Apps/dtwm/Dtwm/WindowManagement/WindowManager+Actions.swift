@@ -203,13 +203,13 @@ extension WindowManager {
             else { shouldQuit = true }
         case .exitSession:
             closePopupMenu()
-            if !sendSessionManagerRequest(dtWmExitSession) {
+            if !sendSessionManagerRequest(known.dtWmExitSession) {
                 if let onQuitRequested { onQuitRequested() }
                 else { shouldQuit = true }
             }
         case .lockDisplay:
             closePopupMenu()
-            if !sendSessionManagerRequest(dtWmLockDisplay) {
+            if !sendSessionManagerRequest(known.dtWmLockDisplay) {
                 report("no CDE session manager is available to lock the display")
             }
         case .restart:

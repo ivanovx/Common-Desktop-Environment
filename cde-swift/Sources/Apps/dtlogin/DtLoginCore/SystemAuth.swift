@@ -76,7 +76,7 @@ enum SystemLibc {
         -> UnsafeMutablePointer<CChar>?
 
     static let getspnam: GetSpnam? = lookup("getspnam", libraries: [])
-    static let crypt: Crypt? = lookup("crypt", libraries: ["libcrypt.so.1", "libcrypt.so.2", "libcrypt.so"])
+    static let crypt: Crypt? = lookup("crypt", libraries: ["libcrypt.so.1", "libcrypt.so.2", "libcrypt.so.5", "libcrypt.so"])
 
     private static func lookup<T>(_ symbol: String, libraries: [String]) -> T? {
         var handles: [UnsafeMutableRawPointer?] = [dlopen(nil, RTLD_NOW)]

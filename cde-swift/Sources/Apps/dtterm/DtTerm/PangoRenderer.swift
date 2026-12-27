@@ -54,11 +54,28 @@ final class PangoRenderer {
 
     enum RendererError: Error { case initializationFailed }
 
+    /// What a row of the screen shows. A row is painted when this changes.
+    private struct RowContent: Equatable {
+        var cells: [TerminalCell]
+        var selection: Range<Int>?
+        /// The column of the cursor, when it is visible in this row.
+        var cursor: Int?
+    }
+
+    /// The rows on the screen; empty when all has to be painted.
+    private var painted: [RowContent] = []
+    private var paintedScrollbar: [Int] = []
+
+    /// Forgets what is on the screen: the next draw() paints everything.
+    func invalidate() { painted.removeAll(keepingCapacity: true) }
+
     func resize(width: Int, height: Int) {
+        invalidate()
         cairo_xlib_surface_set_size(surface, Int32(DisplayScale.physical(width)), Int32(DisplayScale.physical(height)))
     }
 
     func setFont(_ fontName: String) {
+        invalidate()
         guard let next = fontName.withCString({ pango_font_description_from_string($0) }) else { return }
         pango_font_description_free(fontDescription); fontDescription = next
         pango_layout_set_font_description(layout, fontDescription)
@@ -68,120 +85,153 @@ final class PangoRenderer {
         cellWidth = max(1, Int(glyphWidth)); cellHeight = max(1, Int(glyphHeight))
     }
 
+    /// Paints the rows that changed since the last call, or everything after
+    /// invalidate(). An overlay lies over the rows, so with one all is painted.
     func draw(_ terminal: TerminalBuffer, width: Int, height: Int, scrollbackOffset: Int,
               selectedRange: ((column: Int, row: Int), (column: Int, row: Int))?,
               cursorVisible: Bool, scrollbarDragging: Bool = false,
               showScrollbar: Bool = true, overlay: TerminalOverlay? = nil) {
         cairo_save(context)
-        setRGB(0xc0c0c0)
-        cairo_paint(context)
-        if menuHeight > 0 { drawMenuBar(width: width) }
-        let terminalHeight = max(1, height - menuHeight)
-        let terminalWidth = max(1, width - (showScrollbar ? scrollbarWidth : 0))
-        setRGB(0x000000)
-        cairo_rectangle(context, 0, Double(menuHeight), Double(terminalWidth), Double(terminalHeight))
-        cairo_fill(context)
-
-        let visibleRows = min(terminal.rows, terminalHeight / cellHeight)
-        visibleFirstAbsoluteRow = terminal.historyRows - min(terminal.historyRows, scrollbackOffset)
+        let visibleRows = min(terminal.rows, max(1, height - menuHeight) / cellHeight)
+        if overlay != nil || painted.count != visibleRows { invalidate() }
+        let paintsAll = painted.isEmpty
+        if paintsAll {
+            drawBackground(width: width, height: height, showScrollbar: showScrollbar)
+            paintedScrollbar = []
+        }
+        let offset = min(terminal.historyRows, scrollbackOffset)
+        let hasCursor = cursorVisible && terminal.cursorVisible && scrollbackOffset == 0
         for screenRow in 0..<visibleRows {
-            let absoluteRow = terminal.historyRows - min(terminal.historyRows, scrollbackOffset) + screenRow
-            let row = terminal.visibleLine(screenRow, scrollbackOffset: scrollbackOffset)
-            drawRow(row, rowNumber: absoluteRow, selectedRange: selectedRange)
+            let cells = terminal.visibleLine(screenRow, scrollbackOffset: scrollbackOffset)
+            let content = RowContent(
+                cells: cells,
+                selection: selectedColumns(terminal.historyRows - offset + screenRow, count: cells.count, selectedRange),
+                cursor: hasCursor && screenRow == terminal.cursorRow ? terminal.cursorColumn : nil
+            )
+            if !paintsAll, painted[screenRow] == content { continue }
+            drawRow(content, y: menuHeight + screenRow * cellHeight, terminal: terminal)
+            if paintsAll { painted.append(content) } else { painted[screenRow] = content }
         }
-        if showScrollbar { drawScrollbar(terminal, width: width, height: height, offset: scrollbackOffset, dragging: scrollbarDragging) }
-        if cursorVisible && terminal.cursorVisible && scrollbackOffset == 0 {
-            let x = Double(terminal.cursorColumn * cellWidth)
-            let y = Double(menuHeight + terminal.cursorRow * cellHeight)
-            setRGB(0xffffff)
-            cairo_set_line_width(context, 1)
-            cairo_rectangle(context, x + 0.5, y + 0.5, Double(cellWidth - 1), Double(cellHeight - 1))
-            cairo_stroke(context)
+        if showScrollbar {
+            let state = [width, height, scrollbackOffset, terminal.maximumScrollbackOffset, terminal.rows, scrollbarDragging ? 1 : 0]
+            if state != paintedScrollbar {
+                drawScrollbar(terminal, width: width, height: height, offset: scrollbackOffset, dragging: scrollbarDragging)
+                paintedScrollbar = state
+            }
         }
-        if let overlay { drawOverlay(overlay, width: width, height: height) }
+        if let overlay {
+            drawOverlay(overlay, width: width, height: height)
+            invalidate()
+        }
         cairo_restore(context)
         cairo_surface_flush(surface)
         XFlush(display)
     }
 
-    private func drawRow(_ row: [TerminalCell], rowNumber: Int,
-                         selectedRange: ((column: Int, row: Int), (column: Int, row: Int))?) {
+    private func drawBackground(width: Int, height: Int, showScrollbar: Bool) {
+        setRGB(0xc0c0c0)
+        cairo_paint(context)
+        if menuHeight > 0 { drawMenuBar(width: width) }
+        setRGB(0x000000)
+        cairo_rectangle(context, 0, Double(menuHeight), Double(max(1, width - (showScrollbar ? scrollbarWidth : 0))),
+                        Double(max(1, height - menuHeight)))
+        cairo_fill(context)
+    }
+
+    /// The text of the run being painted, as UTF-8; kept for its memory.
+    private var runText: [UInt8] = []
+
+    private func drawRow(_ content: RowContent, y rowTop: Int, terminal: TerminalBuffer) {
+        let row = content.cells
         guard !row.isEmpty else { return }
+        let y = Double(rowTop)
+        cairo_save(context)
+        defer { cairo_restore(context) }
+        // Nothing of a row may stay in its neighbours: they are not painted with it.
+        cairo_rectangle(context, 0, y, Double(row.count * cellWidth), Double(cellHeight))
+        cairo_clip(context)
         var column = 0
         while column < row.count {
             let cell = row[column]
             if cell.width == 0 { column += 1; continue }
-            let isSelected = selectionContains(column, rowNumber, selectedRange)
-            var foreground = cell.foreground, background = cell.background
-            if cell.inverse { swap(&foreground, &background) }
-            if isSelected { foreground = 15; background = 24 }
-            let style = (foreground, background, cell.bold, cell.faint, cell.italic, cell.underline, cell.strike, isSelected)
+            let style = RunStyle(cell, isSelected: content.selection?.contains(column) == true)
             let runStart = column
-            var runWidth = max(1, cell.width)
-            var text = cell.text
-            column += max(1, cell.width)
+            runText.removeAll(keepingCapacity: true)
+            var isBlank = true
             while column < row.count {
                 let next = row[column]
-                if next.width == 0 { column += 1; continue }
-                let nextSelected = selectionContains(column, rowNumber, selectedRange)
-                var nextForeground = next.foreground, nextBackground = next.background
-                if next.inverse { swap(&nextForeground, &nextBackground) }
-                if nextSelected { nextForeground = 15; nextBackground = 24 }
-                let nextStyle = (nextForeground, nextBackground, next.bold, next.faint, next.italic,
-                                 next.underline, next.strike, nextSelected)
-                guard nextStyle.0 == style.0, nextStyle.1 == style.1, nextStyle.2 == style.2,
-                      nextStyle.3 == style.3, nextStyle.4 == style.4, nextStyle.5 == style.5,
-                      nextStyle.6 == style.6, nextStyle.7 == style.7 else { break }
-                runWidth += max(1, next.width); text += next.text
-                column += max(1, next.width)
+                if next.width != 0 {
+                    guard RunStyle(next, isSelected: content.selection?.contains(column) == true) == style else { break }
+                    if next.glyph != 0x20 { isBlank = false }
+                    terminal.appendText(of: next, to: &runText)
+                }
+                column += max(1, Int(next.width))
             }
-            let x = Double(runStart * cellWidth), y = Double(menuHeight + rowNumberInViewport(rowNumber) * cellHeight)
-            let bg = rgb(background, faint: false)
+            let x = Double(runStart * cellWidth), width = Double((column - runStart) * cellWidth)
+            let bg = rgb(Int(style.background), faint: false)
             cairo_set_source_rgb(context, bg.0, bg.1, bg.2)
-            cairo_rectangle(context, x, y, Double(runWidth * cellWidth), Double(cellHeight))
+            cairo_rectangle(context, x, y, width, Double(cellHeight))
             cairo_fill(context)
-            let fg = rgb(foreground, faint: cell.faint)
+            let fg = rgb(Int(style.foreground), faint: style.attributes.contains(.faint))
             cairo_set_source_rgb(context, fg.0, fg.1, fg.2)
-            pango_font_description_set_weight(fontDescription, cell.bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL)
-            pango_font_description_set_style(fontDescription, cell.italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL)
-            pango_layout_set_font_description(layout, fontDescription)
-            text.withCString { pango_layout_set_text(layout, $0, Int32(text.utf8.count)) }
-            pango_cairo_update_layout(context, layout)
-            cairo_move_to(context, x, y)
-            pango_cairo_show_layout(context, layout)
-            if cell.underline > 0 {
-                cairo_set_line_width(context, cell.underline > 1 ? 2 : 1)
+            if !isBlank {
+                pango_font_description_set_weight(fontDescription, style.attributes.contains(.bold) ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL)
+                pango_font_description_set_style(fontDescription, style.attributes.contains(.italic) ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL)
+                pango_layout_set_font_description(layout, fontDescription)
+                runText.withUnsafeBytes {
+                    pango_layout_set_text(layout, $0.bindMemory(to: CChar.self).baseAddress, Int32($0.count))
+                }
+                pango_cairo_update_layout(context, layout)
+                cairo_move_to(context, x, y)
+                pango_cairo_show_layout(context, layout)
+            }
+            if style.underline > 0 {
+                cairo_set_line_width(context, style.underline > 1 ? 2 : 1)
                 cairo_move_to(context, x, y + Double(cellHeight - 1))
-                cairo_line_to(context, x + Double(runWidth * cellWidth), y + Double(cellHeight - 1))
+                cairo_line_to(context, x + width, y + Double(cellHeight - 1))
                 cairo_stroke(context)
             }
-            if cell.strike {
+            if style.attributes.contains(.strike) {
                 cairo_set_line_width(context, 1)
                 cairo_move_to(context, x, y + Double(cellHeight / 2))
-                cairo_line_to(context, x + Double(runWidth * cellWidth), y + Double(cellHeight / 2))
+                cairo_line_to(context, x + width, y + Double(cellHeight / 2))
                 cairo_stroke(context)
             }
         }
+        if let cursor = content.cursor {
+            setRGB(0xffffff)
+            cairo_set_line_width(context, 1)
+            cairo_rectangle(context, Double(cursor * cellWidth) + 0.5, y + 0.5, Double(cellWidth - 1), Double(cellHeight - 1))
+            cairo_stroke(context)
+        }
     }
 
-    private func rowNumberInViewport(_ absoluteRow: Int) -> Int {
-        // Absolute row selection is tracked separately; text rows are rendered in order.
-        max(0, absoluteRow - visibleFirstAbsoluteRow)
+    /// Cells that look alike are painted as one run of text.
+    private struct RunStyle: Equatable {
+        var foreground: UInt32
+        var background: UInt32
+        var attributes: TerminalCell.Attributes
+        var underline: UInt8
+
+        init(_ cell: TerminalCell, isSelected: Bool) {
+            foreground = cell.foreground; background = cell.background
+            if cell.attributes.contains(.inverse) { swap(&foreground, &background) }
+            if isSelected { foreground = 15; background = 24 }
+            attributes = cell.attributes.subtracting(.inverse)
+            underline = cell.underline
+        }
     }
 
-    private var visibleFirstAbsoluteRow = 0
-
-    private func selectionContains(_ column: Int, _ row: Int,
-                                   _ selection: ((column: Int, row: Int), (column: Int, row: Int))?) -> Bool {
-        guard let selection else { return false }
-        let a = selection.0, b = selection.1
+    /// The selected columns of a row with `count` cells.
+    private func selectedColumns(_ row: Int, count: Int,
+                                 _ selection: ((column: Int, row: Int), (column: Int, row: Int))?) -> Range<Int>? {
+        guard let (a, b) = selection else { return nil }
         let forward = a.row < b.row || (a.row == b.row && a.column <= b.column)
         let low = forward ? a : b, high = forward ? b : a
-        if row < low.row || row > high.row { return false }
-        if low.row == high.row { return row == low.row && column >= low.column && column <= high.column }
-        if row == low.row { return column >= low.column }
-        if row == high.row { return column <= high.column }
-        return true
+        guard row >= low.row, row <= high.row else { return nil }
+        let first = row == low.row ? max(0, low.column) : 0
+        let end = row == high.row ? min(count, high.column + 1) : count
+        return first < end ? first..<end : nil
     }
 
     private func drawMenuBar(width: Int) {
@@ -222,6 +272,7 @@ final class PangoRenderer {
         let h = Double(max(1, height - menuHeight))
         setRGB(0xaaaaaa); cairo_rectangle(context, x, y, Double(scrollbarWidth), h); cairo_fill(context)
         setRGB(0x707070)
+        cairo_set_line_width(context, 1)
         cairo_move_to(context, x + 0.5, y); cairo_line_to(context, x + 0.5, y + h); cairo_stroke(context)
         let total = max(1, terminal.maximumScrollbackOffset + terminal.rows)
         let thumbHeight = max(18.0, h * Double(terminal.rows) / Double(total))

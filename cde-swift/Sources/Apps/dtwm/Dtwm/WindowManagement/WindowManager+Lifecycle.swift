@@ -35,7 +35,7 @@ extension WindowManager {
                 registerDesktopWindow(client)
                 continue
             }
-            let existingWMState = readLongs(from: client, property: wmState, type: wmState, limit: 2).first
+            let existingWMState = readLongs(from: client, property: known.wmState, type: known.wmState, limit: 2).first
             let hasRestartIconicState = existingWMState == 3
             guard attributes.map_state != 0 || hasRestartIconicState else { continue }
             manage(client, attributes: attributes, activateAfterManagement: false)
@@ -130,7 +130,7 @@ extension WindowManager {
         loadSizeHints(for: managed)
         loadColormapWindows(for: managed)
         loadWMHints(for: managed, applyInitialState: true)
-        if readLongs(from: client, property: wmState, type: wmState, limit: 2).first == 3 {
+        if readLongs(from: client, property: known.wmState, type: known.wmState, limit: 2).first == 3 {
             managed.minimized = true
         }
         restoreSessionState(for: managed)
@@ -142,7 +142,7 @@ extension WindowManager {
         managed.clientWidth = constrained.width
         managed.clientHeight = constrained.height
         windows[client] = managed
-        windowOrder.append(client)
+        stackOrder.append(client)
         clientListOrder.append(client)
         clientForFrame[frame] = client
         setupShape(managed)
@@ -204,20 +204,20 @@ extension WindowManager {
 
     func requestClose(_ managed: ManagedWindow) {
         guard managed.policy.canClose else { return }
-        if supportsProtocol(wmDeleteWindow, client: managed.client) {
+        if supportsProtocol(known.wmDeleteWindow, client: managed.client) {
             // Let the client perform its normal close handling. If it ignores
             // the request, leave it alone rather than bypassing an unsaved
             // changes prompt or terminating its X connection.
-            sendProtocol(wmDeleteWindow, to: managed.client, timestamp: lastUserTime)
+            sendProtocol(known.wmDeleteWindow, to: managed.client, timestamp: lastUserTime)
             return
         }
 
-        if supportsProtocol(wmSaveYourself, client: managed.client) {
+        if supportsProtocol(known.wmSaveYourself, client: managed.client) {
             // Give legacy clients a bounded chance to save before withdrawing
             // the selected window, without terminating their whole X client.
             let timeout = max(1, resources.quitTimeout)
             pendingCloseDeadlines[managed.client] = Date().addingTimeInterval(Double(timeout) / 1_000)
-            sendProtocol(wmSaveYourself, to: managed.client, timestamp: lastUserTime)
+            sendProtocol(known.wmSaveYourself, to: managed.client, timestamp: lastUserTime)
             return
         }
 
@@ -245,16 +245,16 @@ extension WindowManager {
     }
 
     func isDesktopWindow(_ window: Window) -> Bool {
-        let types = readLongs(from: window, property: netWmWindowType, type: Atom(4), limit: 32)
-        return types.contains(Int(netWmWindowTypeDock)) || types.contains(Int(netWmWindowTypeDesktop))
+        let types = readLongs(from: window, property: known.netWmWindowType, type: Atom(4), limit: 32)
+        return types.contains(Int(known.netWmWindowTypeDock)) || types.contains(Int(known.netWmWindowTypeDesktop))
     }
 
     func registerDesktopWindow(_ window: Window) {
         guard desktopWindows.insert(window).inserted else { return }
-        let types = readLongs(from: window, property: netWmWindowType, type: Atom(4), limit: 32)
-        if types.contains(Int(netWmWindowTypeDock)) {
+        let types = readLongs(from: window, property: known.netWmWindowType, type: Atom(4), limit: 32)
+        if types.contains(Int(known.netWmWindowTypeDock)) {
             externalDocks.insert(window)
-        } else if types.contains(Int(netWmWindowTypeDesktop)) {
+        } else if types.contains(Int(known.netWmWindowTypeDesktop)) {
             backgroundWindows.insert(window)
             lowerBackground()
         }
@@ -266,297 +266,6 @@ extension WindowManager {
         XSelectInput(display, window, existing | XEventMask.structureNotify | XEventMask.propertyChange)
         publishClientList()
         updateWorkarea()
-    }
-
-    func readTitle(_ client: Window) -> String {
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(
-            display, client, netWmName, 0, 1024, 0, utf8String,
-            &type, &format, &count, &remaining, &data
-        )
-        if status == 0, format == 8, count > 0, let data {
-            defer { XFree(data) }
-            return String(decoding: UnsafeBufferPointer(start: data, count: Int(count)), as: UTF8.self)
-        }
-        if let data { XFree(data) }
-
-        var legacyName: UnsafeMutablePointer<CChar>?
-        guard XFetchName(display, client, &legacyName) != 0, let legacyName else { return "" }
-        defer { XFree(legacyName) }
-        return String(cString: legacyName)
-    }
-
-    func loadSizeHints(for managed: ManagedWindow) {
-        var hints = XSizeHints()
-        var supplied: Int = 0
-        guard XGetWMNormalHints(display, managed.client, &hints, &supplied) != 0 else {
-            managed.sizeConstraints = ClientSizeConstraints()
-            managed.windowGravity = 1
-            return
-        }
-
-        let flags = Int(hints.flags)
-        managed.windowGravity = flags & (1 << 9) != 0 ? Int(hints.win_gravity) : 1
-        let minimumWidth = flags & (1 << 4) != 0 ? Int(hints.min_width) : 1
-        let minimumHeight = flags & (1 << 4) != 0 ? Int(hints.min_height) : 1
-        let hasBaseSize = flags & (1 << 8) != 0
-        managed.sizeConstraints = ClientSizeConstraints(
-            minimumWidth: minimumWidth,
-            minimumHeight: minimumHeight,
-            maximumWidth: flags & (1 << 5) != 0 ? Int(hints.max_width) : nil,
-            maximumHeight: flags & (1 << 5) != 0 ? Int(hints.max_height) : nil,
-            baseWidth: hasBaseSize ? Int(hints.base_width) : (flags & (1 << 4) != 0 ? minimumWidth : 0),
-            baseHeight: hasBaseSize ? Int(hints.base_height) : (flags & (1 << 4) != 0 ? minimumHeight : 0),
-            widthIncrement: flags & (1 << 6) != 0 ? Int(hints.width_inc) : 1,
-            heightIncrement: flags & (1 << 6) != 0 ? Int(hints.height_inc) : 1,
-            minimumAspect: flags & (1 << 7) != 0
-                ? AspectRatio(Int(hints.min_aspect.x), Int(hints.min_aspect.y))
-                : nil,
-            maximumAspect: flags & (1 << 7) != 0
-                ? AspectRatio(Int(hints.max_aspect.x), Int(hints.max_aspect.y))
-                : nil
-        )
-        if let maximum = managed.clientResources.maximumClientSize {
-            managed.sizeConstraints.maximumWidth = managed.sizeConstraints.maximumWidth.map {
-                min($0, max(managed.sizeConstraints.minimumWidth, maximum.width))
-            } ?? max(managed.sizeConstraints.minimumWidth, maximum.width)
-            managed.sizeConstraints.maximumHeight = managed.sizeConstraints.maximumHeight.map {
-                min($0, max(managed.sizeConstraints.minimumHeight, maximum.height))
-            } ?? max(managed.sizeConstraints.minimumHeight, maximum.height)
-        }
-    }
-
-    func loadWMHints(for managed: ManagedWindow, applyInitialState: Bool = false) {
-        let namedImage = managed.clientResources.clientIconImage
-        let previousPixmap = managed.iconPixmap
-        let previousMask = managed.iconMask
-        managed.iconPixmap = 0
-        managed.iconMask = 0
-        if let hints = XGetWMHints(display, managed.client) {
-            defer { XFree(hints) }
-            let flags = Int(hints.pointee.flags)
-            if applyInitialState, flags & (1 << 1) != 0 {
-                let initialState = Int(hints.pointee.initial_state)
-                if initialState == 3 {
-                    managed.minimized = true
-                } else if initialState == 1 && managed.minimized && windows[managed.client] != nil {
-                    activate(managed)
-                }
-            }
-
-            if managed.clientResources.useClientIcon || namedImage == nil {
-                managed.iconPixmap = flags & (1 << 2) != 0 ? hints.pointee.icon_pixmap : 0
-                managed.iconMask = flags & (1 << 5) != 0 ? hints.pointee.icon_mask : 0
-            }
-            // XUrgencyHint (ICCCM 4.1.2.4) maps to EWMH demands-attention.
-            let urgent = flags & (1 << 8) != 0
-            if urgent != managed.demandsAttention, windows[managed.client] != nil, !managed.active {
-                managed.demandsAttention = urgent
-                publishWindowState(managed)
-                draw(managed)
-            }
-            if flags & (1 << 4) != 0 {
-                managed.iconX = Int(hints.pointee.icon_x)
-                managed.iconY = Int(hints.pointee.icon_y)
-            }
-        }
-        if managed.iconPixmap != 0 && !validClientIcon(managed.iconPixmap) {
-            report("invalid or unsupported client icon pixmap for window \(managed.client)")
-            managed.iconPixmap = 0
-            managed.iconMask = 0
-        }
-        if managed.iconPixmap == 0, let namedImage {
-            if let bitmap = iconBitmapCache?.bitmap(named: namedImage) {
-                let minimum = resources.iconImageMinimum ?? (16, 16)
-                if Int(bitmap.width) >= minimum.width, Int(bitmap.height) >= minimum.height {
-                    managed.iconPixmap = bitmap.pixmap
-                    managed.iconMask = bitmap.mask
-                } else {
-                    report("icon image \(namedImage) is smaller than iconImageMinimum")
-                }
-            } else {
-                report("cannot load icon image \(namedImage)")
-            }
-        }
-        guard managed.iconPixmap != previousPixmap || managed.iconMask != previousMask else { return }
-        if let icon = managed.icon {
-            clientForIcon.removeValue(forKey: icon.window)
-            icon.close()
-            managed.icon = nil
-        }
-        if managed.minimized, windows[managed.client] != nil { showIcon(for: managed) }
-    }
-
-    func validClientIcon(_ pixmap: Pixmap) -> Bool {
-        var sourceRoot: Window = 0
-        var x: Int32 = 0
-        var y: Int32 = 0
-        var width: UInt32 = 0
-        var height: UInt32 = 0
-        var border: UInt32 = 0
-        var sourceDepth: UInt32 = 0
-        let minimum = resources.iconImageMinimum ?? (16, 16)
-        return XGetGeometry(
-            display, pixmap, &sourceRoot, &x, &y, &width, &height, &border, &sourceDepth
-        ) != 0 && sourceRoot == root
-            && Int(width) >= minimum.width && Int(height) >= minimum.height
-            && (sourceDepth == 1 || sourceDepth == UInt32(depth))
-    }
-
-    func readMotifPolicy(
-        _ client: Window,
-        isTransient: Bool,
-        resources: MwmResources? = nil
-    ) -> MotifWindowPolicy {
-        let property = readLongs(from: client, property: motifWmHints, type: motifWmHints, limit: 5)
-        let effective = resources ?? self.resources
-        let systemModalAllowed = !windows.values.contains {
-            $0.client != client && $0.policy.inputMode == .systemModal
-        }
-        return MotifWindowPolicy(
-            property: property,
-            isTransient: isTransient,
-            systemModalAllowed: systemModalAllowed,
-            resourceFunctions: MotifWindowPolicy.resourceFunctions(effective.clientFunctions),
-            resourceDecorations: MotifWindowPolicy.resourceDecorations(effective.clientDecoration),
-            frameBorderWidth: effective.frameBorderWidth,
-            resizeBorderWidth: effective.resizeBorderWidth,
-            usesDecorationHints: effective.useClientDecorationHints,
-            scale: DisplayScale.factor
-        ).applying(windowType: readWindowType(client, isTransient: isTransient))
-    }
-
-    func updateMotifPolicy(_ managed: ManagedWindow) {
-        let frame = currentFrameRect(managed)
-        let oldLayout = managed.layout
-        let transient = readTransientFor(managed.client)
-        managed.clientResources = readClientResources(managed.client)
-        managed.policy = readMotifPolicy(
-            managed.client,
-            isTransient: transient.isTransient,
-            resources: managed.clientResources
-        )
-        managed.transientFor = managed.policy.inputMode == .systemModal
-            ? nil
-            : validTransientParent(transient.parent, for: managed.client)
-        if managed.fullscreenGeometry != nil { managed.policy = managed.policy.fullscreen }
-        let newLayout = managed.layout
-        let newFrame = FrameRect(
-            x: frame.x + oldLayout.clientX - newLayout.clientX,
-            y: frame.y + oldLayout.clientY - newLayout.clientY,
-            width: newLayout.frameWidth,
-            height: newLayout.frameHeight
-        )
-        applyGeometry(managed, frame: newFrame)
-        installModalGrab()
-        publishWindowState(managed)
-        publishAllowedActions(managed)
-        publishFrameExtents(managed)
-        draw(managed)
-    }
-
-    func readClientResources(_ client: Window) -> MwmResources {
-        var hints = XClassHint()
-        var instance = "defaults"
-        var className = "defaults"
-        if XGetClassHint(display, client, &hints) != 0 {
-            if let resName = hints.res_name { instance = String(cString: resName) }
-            if let resClass = hints.res_class { className = String(cString: resClass) }
-            if let resName = hints.res_name { XFree(resName) }
-            if let resClass = hints.res_class { XFree(resClass) }
-        }
-        var effectiveDatabase = ResourceDatabase(resourceDatabase)
-        effectiveDatabase.merge(commandLineResourceDatabase)
-        var clientResources = MwmResources()
-        clientResources.merge(environment: ProcessInfo.processInfo.environment)
-        clientResources.merge(
-            effectiveDatabase,
-            screen: Int(screen),
-            screenName: resources.screenNames[Int(screen)],
-            client: (instance, className),
-            applicationName: applicationName,
-            applicationIdentity: applicationIdentity
-        )
-        return clientResources
-    }
-
-    func readTransientFor(_ client: Window) -> (isTransient: Bool, parent: Window?) {
-        var parent: Window = 0
-        guard XGetTransientForHint(display, client, &parent) != 0 else { return (false, nil) }
-        return (true, parent != 0 && parent != client && parent != root ? parent : nil)
-    }
-
-    func validTransientParent(_ parent: Window?, for client: Window) -> Window? {
-        var current = parent
-        var visited: Set<Window> = [client]
-        while let window = current {
-            guard visited.insert(window).inserted else {
-                report("ignoring cyclic WM_TRANSIENT_FOR relationship for window \(client)")
-                return nil
-            }
-            guard windowAttributes(for: window) != nil else { return nil }
-            current = readTransientFor(window).parent
-        }
-        return parent
-    }
-
-    /// Re-evaluate the whole graph when a parent is mapped or a transient hint
-    /// changes. This handles children mapped before their parent and rejects
-    /// cycles even when one link belonged to a not-yet-managed client.
-    func resolveTransientRelationships() {
-        var changed = false
-        for managed in windowOrder.compactMap({ windows[$0] }) {
-            let hint = readTransientFor(managed.client)
-            let parent = managed.policy.inputMode == .systemModal
-                ? nil
-                : validTransientParent(hint.parent, for: managed.client)
-            if managed.transientFor != parent {
-                managed.transientFor = parent
-                changed = true
-            }
-            if !managed.hasExplicitWorkspace, let parent, let leader = windows[parent],
-               managed.workspace != leader.workspace {
-                managed.workspace = leader.workspace
-                managed.occupiedWorkspaces = managed.workspace.map { Set([$0]) }
-                publishWindowWorkspace(managed)
-                updateVisibility(managed)
-                changed = true
-            }
-        }
-        guard changed else { return }
-        installModalGrab()
-        reconcileActiveWindow()
-    }
-
-    func transientLeader(of managed: ManagedWindow) -> ManagedWindow {
-        var leader = managed
-        var visited: Set<Window> = [managed.client]
-        while let parent = leader.transientFor,
-              visited.insert(parent).inserted,
-              let next = windows[parent] {
-            leader = next
-        }
-        return leader
-    }
-
-    func transientTree(of managed: ManagedWindow) -> [ManagedWindow] {
-        var result: [ManagedWindow] = []
-        var pending = [managed.client]
-        var visited: Set<Window> = []
-        while let client = pending.popLast() {
-            guard visited.insert(client).inserted, let member = windows[client] else { continue }
-            result.append(member)
-            let children = windows.values
-                .filter { $0.transientFor == client }
-                .sorted { $0.client < $1.client }
-                .map(\.client)
-            pending.append(contentsOf: children.reversed())
-        }
-        return result
     }
 
     func unmanage(_ managed: ManagedWindow, destroyed: Bool) {
@@ -588,7 +297,7 @@ extension WindowManager {
             if destroyed && window == managed.client { continue }
             XUngrabButton(display, 0, anyModifier, window)
         }
-        windowOrder.removeAll { $0 == managed.client }
+        stackOrder.removeAll { $0 == managed.client }
         clientListOrder.removeAll { $0 == managed.client }
         if let icon = managed.icon {
             clientForIcon.removeValue(forKey: icon.window)
@@ -628,7 +337,7 @@ extension WindowManager {
         XDestroyWindow(display, managed.frame)
         if managed.active { managed.active = false }
         installModalGrab()
-        if activeClient == nil { XDeleteProperty(display, root, netActiveWindow) }
+        if activeClient == nil { XDeleteProperty(display, root, known.netActiveWindow) }
         publishClientList()
         // Return focus to the most recently focused window, not to whichever
         // window the dictionary happens to yield first.

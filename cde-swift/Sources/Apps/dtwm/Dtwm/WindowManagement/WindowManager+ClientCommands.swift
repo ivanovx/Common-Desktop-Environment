@@ -11,49 +11,49 @@ import Glibc
 extension WindowManager {
     func commandAtom(_ atom: Atom) -> Atom? {
         [
-            motifWmDefineCommand,
-            motifWmIncludeCommand,
-            motifWmRemoveCommand,
-            motifWmEnableCommand,
-            motifWmDisableCommand,
-            motifWmRenameCommand,
-            motifWmInvokeCommand,
-            motifWmRequestCommand,
+            known.motifWmDefineCommand,
+            known.motifWmIncludeCommand,
+            known.motifWmRemoveCommand,
+            known.motifWmEnableCommand,
+            known.motifWmDisableCommand,
+            known.motifWmRenameCommand,
+            known.motifWmInvokeCommand,
+            known.motifWmRequestCommand,
         ].contains(atom) ? atom : nil
     }
 
     func processClientCommandMessage(_ event: XClientMessageEvent) {
         let id = UInt32(truncatingIfNeeded: event.data.l.0)
         switch event.message_type {
-        case motifWmRemoveCommand:
+        case known.motifWmRemoveCommand:
             clientCommandRegistry.remove(id)
-        case motifWmEnableCommand:
+        case known.motifWmEnableCommand:
             clientCommandRegistry.setEnabled(
                 true,
                 id: id,
                 for: UInt32(truncatingIfNeeded: event.data.l.1)
             )
-        case motifWmDisableCommand:
+        case known.motifWmDisableCommand:
             clientCommandRegistry.setEnabled(
                 false,
                 id: id,
                 for: UInt32(truncatingIfNeeded: event.data.l.1)
             )
-        case motifWmIncludeCommand:
+        case known.motifWmIncludeCommand:
             clientCommandRegistry.include(id, client: UInt32(truncatingIfNeeded: event.data.l.1))
-        case motifWmInvokeCommand:
+        case known.motifWmInvokeCommand:
             invokeClientCommand(
                 id,
                 target: UInt64(truncatingIfNeeded: event.data.l.1),
                 timestamp: lastUserTime
             )
-        case motifWmRenameCommand:
+        case known.motifWmRenameCommand:
             if let label = readStringProperty(event.message_type, from: event.window) {
                 clientCommandRegistry.rename(id, to: label)
             }
-        case motifWmRequestCommand:
+        case known.motifWmRequestCommand:
             publishClientCommandRegistry(to: Window(truncatingIfNeeded: event.data.l.1))
-        case motifWmDefineCommand:
+        case known.motifWmDefineCommand:
             processClientCommandProperty(event.message_type, source: event.window)
         default:
             report("unknown client command message \(event.message_type)")
@@ -107,7 +107,7 @@ extension WindowManager {
         event.xclient.type = XEventKind.clientMessage
         event.xclient.display = display
         event.xclient.window = Window(command.notifyWindow)
-        event.xclient.message_type = motifWmInvokeCommand
+        event.xclient.message_type = known.motifWmInvokeCommand
         event.xclient.format = 32
         event.xclient.data.l = (
             Int(command.id),
@@ -129,8 +129,8 @@ extension WindowManager {
             _ = XChangeProperty(
                 display,
                 requester,
-                motifWmRequestCommand,
-                utf8String,
+                known.motifWmRequestCommand,
+                known.utf8String,
                 8,
                 0,
                 buffer.baseAddress,

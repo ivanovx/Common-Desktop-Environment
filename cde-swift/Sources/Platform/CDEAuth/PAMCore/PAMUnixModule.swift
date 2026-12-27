@@ -2,6 +2,7 @@
 // Пренесен от libs/pam/pam_modules/unix за Linux. Няма NIS и NIS+: такива
 // потребители се виждат през NSS, но паролата им не се сменя оттук.
 
+import CLogin
 import CPAM
 #if canImport(Glibc)
 import Glibc
@@ -17,7 +18,7 @@ enum PasswordHash {
 
     /// libcrypt се отваря при нужда, за да не иска пакета си при компилация.
     private static func symbol<T>(_ name: String) -> T? {
-        for library in ["libcrypt.so.1", "libcrypt.so.2", "libcrypt.so"] {
+        for library in ["libcrypt.so.1", "libcrypt.so.2", "libcrypt.so.5", "libcrypt.so"] {
             if let handle = dlopen(library, RTLD_NOW), let address = dlsym(handle, name) {
                 return unsafeBitCast(address, to: T.self)
             }
@@ -75,6 +76,13 @@ struct UnixAccounts {
 
     static let system = UnixAccounts()
 
+    /// BSD: хешът и сроковете са в master.passwd, който getpwnam() чете за root.
+    #if os(Linux)
+    private static let usesMasterPasswd = false
+    #else
+    private static let usesMasterPasswd = true
+    #endif
+
     func find(_ name: String) -> UnixAccount? {
         var account: UnixAccount
         if let passwdFile {
@@ -86,7 +94,8 @@ struct UnixAccounts {
             guard let entry = getpwnam(name)?.pointee else { return nil }
             account = UnixAccount(name: name, uid: entry.pw_uid, hash: entry.pw_passwd.map { String(cString: $0) })
         }
-        guard account.hash == "x" || account.hash?.hasPrefix("##") == true || account.hash == "*" else { return account }
+        guard account.hash == "x" || account.hash?.hasPrefix("##") == true || account.hash == "*"
+                || (Self.usesMasterPasswd && passwdFile == nil) else { return account }
 
         if passwdFile != nil {
             guard let fields = Self.fields(of: name, in: shadowFile), fields.count >= 8 else { return account }
@@ -98,6 +107,8 @@ struct UnixAccounts {
             account.hash = entry.sp_pwdp.map { String(cString: $0) }
             account.aging = .init(lastChange: entry.sp_lstchg, minimum: entry.sp_min, maximum: entry.sp_max,
                                   warning: entry.sp_warn, inactive: entry.sp_inact, expires: entry.sp_expire)
+            // Без root на мястото на хеша стои "*".
+            if Self.usesMasterPasswd && geteuid() != 0 { account.hash = nil }
         } else if geteuid() != 0 {
             account.hash = nil
         }
@@ -112,6 +123,9 @@ struct UnixAccounts {
     /// Записва нов хеш и днешна дата в shadow файла, с нов файл и rename.
     func store(hash: String, for name: String, today: Int) -> PAMStatus {
         let isSystem = passwdFile == nil
+        if isSystem && Self.usesMasterPasswd {
+            return storeWithPW(hash: hash, for: name, mustChangeAt: Int(cde_next_password_change(name)))
+        }
         if isSystem {
             guard lckpwdf() == 0 else { return .authTokenLockBusy }
         }
@@ -142,6 +156,19 @@ struct UnixAccounts {
             return .authTokenError
         }
         return .success
+    }
+}
+
+extension UnixAccounts {
+    /// pw(8) на FreeBSD заключва и обновява master.passwd и базите му. Хешът
+    /// минава през тръба, за да не се вижда в списъка с процеси.
+    func storeWithPW(hash: String, for name: String, mustChangeAt date: Int, program: String = "/usr/sbin/pw") -> PAMStatus {
+        guard access(program, X_OK) == 0 else { return .authTokenError }
+        // Процесът може да чака децата си сам; тук изходният код е нужен.
+        let previous = signal(SIGCHLD, SIG_DFL)
+        let previousPipe = signal(SIGPIPE, SIG_IGN)
+        defer { _ = signal(SIGCHLD, previous); _ = signal(SIGPIPE, previousPipe) }
+        return cpam_store_with_pw(program, name, String(date), hash) == 0 ? .success : .authTokenError
     }
 }
 

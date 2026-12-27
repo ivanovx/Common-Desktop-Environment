@@ -134,4 +134,98 @@ final class AppletTests: XCTestCase {
         XCTAssertNil(Sysctl.integer("hw.ncpu"))
         #endif
     }
+
+    // MARK: Wi-Fi of FreeBSD
+
+    private let wirelessOutput = """
+        wlan0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+        \tssid "Home Net" channel 6 (2437 MHz 11g ht/20) bssid 00:11:22:33:44:55
+        \tstatus: associated
+
+        --cde--
+        ADDR               AID CHAN RATE RSSI IDLE  TXSEQ  RXSEQ CAPS FLAG
+        00:11:22:33:44:55    1    6  54M 30.0    0   1234   5678 EPS  AQEHTR RSN WME
+
+        --cde--
+        SSID/MESH ID                      BSSID              CHAN RATE    S:N     INT CAPS
+        Home Net                          00:11:22:33:44:55    6   54M  -65:-95   100 EPS  RSN HTCAP WME
+        Home Net                          00:11:22:33:44:66   11   54M  -85:-95   100 EPS  RSN HTCAP WME
+        Cafe                              00:11:22:33:44:77    1   54M  -80:-96   100 ES   HTCAP WME
+        Old                               00:11:22:33:44:88    1   54M  -60:-96   100 EPS  WME
+                                          00:11:22:33:44:99    1   54M  -60:-96   100 EPS  RSN
+        0xd094d0bed0bc                    00:11:22:33:44:aa    1   54M  -60:-96   100 EPS  WPA
+
+        --cde--
+        network id / ssid / bssid / flags
+        0\tHome Net\tany\t[CURRENT]
+        3\t\\xd0\\x94\\xd0\\xbe\\xd0\\xbc\tany\t
+        """
+
+    func testReadsBSDWireless() {
+        let wireless = BSDWireless(output: wirelessOutput)
+        XCTAssertEqual(wireless.network, "Home Net")
+        XCTAssertEqual(wireless.signal, 75)
+        XCTAssertEqual(wireless.networks, [
+            WirelessNetwork(name: "Дом", signal: 90, isSecured: true),
+            WirelessNetwork(name: "Home Net", signal: 75, isSecured: true),
+            WirelessNetwork(name: "Cafe", signal: 40, isSecured: false),
+        ])
+        XCTAssertEqual(wireless.known, ["Home Net": 0, "Дом": 3])
+        XCTAssertEqual(BSDWireless(output: ""), BSDWireless(output: "\n--cde--\n--cde--\n--cde--\n"))
+    }
+
+    func testRootCommands() {
+        XCTAssertEqual(BSDWireless.asRoot(["ifconfig", "wlan0"], find: { $0 == "sudo" ? "/usr/local/bin/sudo" : nil }),
+                       ["/usr/local/bin/sudo", "ifconfig", "wlan0"])
+        XCTAssertEqual(BSDWireless.asRoot(["a", "it's"], find: { $0 == "su" ? "/usr/bin/su" : nil }),
+                       ["/usr/bin/su", "root", "-c", "'a' 'it'\\''s'"])
+        XCTAssertFalse(BSDWireless.joinScript.contains("!") || BSDWireless.joinScript.contains("\n"))
+    }
+
+    /// The real script, on a file of the test.
+    func testJoinScriptWritesTheNetwork() throws {
+        let file = directory + "/wpa_supplicant.conf"
+        try write("ctrl_interface=/var/run/wpa_supplicant\nnetwork={\n\tssid=\"Other\"\n\tpriority=7\n\tpsk=\"other-secret\"\n}\n",
+                  "/wpa_supplicant.conf")
+        func join(_ name: String, secured: String, input: String) throws -> Int32 {
+            let process = Process(), pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            // The interface has a name that no system has: nothing is restarted.
+            process.arguments = ["-c", BSDWireless.joinScript.replacingOccurrences(of: "/usr/sbin/service", with: "/nonexistent"),
+                                 "sh", "cde-test0", name, secured, file]
+            process.standardInput = pipe
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            pipe.fileHandleForWriting.write(Data(input.utf8))
+            try pipe.fileHandleForWriting.close()
+            process.waitUntilExit()
+            return process.terminationStatus
+        }
+        _ = try join("486f6d65", secured: "1", input: "first pass\n\n")
+        _ = try join("486f6d65", secured: "1", input: " a\"b\\c $HOME\n\n")
+        _ = try join("43616665", secured: "0", input: "\n")
+        XCTAssertEqual(try join("486f6d65", secured: "1", input: "short\n\n"), 1)
+        XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), """
+            ctrl_interface=/var/run/wpa_supplicant
+            network={
+            \tssid="Other"
+            \tpriority=7
+            \tpsk="other-secret"
+            }
+            network={
+            \tssid=486f6d65
+            \tpriority=9
+            \tpsk=" a"b\\c $HOME"
+            }
+            network={
+            \tssid=43616665
+            \tpriority=10
+            \tkey_mgmt=NONE
+            }
+
+            """)
+        let mode = try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+    }
 }

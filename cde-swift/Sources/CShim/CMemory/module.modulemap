@@ -1,0 +1,4 @@
+module CMemory [system] {
+    header "shim.h"
+    export *
+}

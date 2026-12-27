@@ -1,0 +1,5 @@
+module CLogin [system] {
+    header "shim.h"
+    link "util"
+    export *
+}

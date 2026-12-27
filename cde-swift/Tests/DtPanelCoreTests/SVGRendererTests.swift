@@ -1,4 +1,5 @@
 @testable import DtPanelCore
+import SVGRendering
 import Foundation
 import XCTest
 
@@ -14,10 +15,10 @@ final class SVGRendererTests: XCTestCase {
             throw XCTSkip("librsvg is not installed")
         }
         var pixels = [UInt32](repeating: 0, count: 64)
-        let ok = pixels.withUnsafeMutableBufferPointer { dtpanel_svg_render(path, 8, 8, $0.baseAddress, $0.count) }
+        let ok = pixels.withUnsafeMutableBufferPointer { renderSVG(path, 8, 8, $0.baseAddress, $0.count) }
         XCTAssertEqual(ok, 1)
         XCTAssertEqual(pixels[0], 0xFFFF_0000, "top half is opaque red")
         XCTAssertEqual(pixels[63], 0, "bottom half stays clear")
-        XCTAssertEqual(dtpanel_svg_render("/nonexistent.svg", 8, 8, &pixels, 64), 0)
+        XCTAssertEqual(renderSVG("/nonexistent.svg", 8, 8, &pixels, 64), 0)
     }
 }

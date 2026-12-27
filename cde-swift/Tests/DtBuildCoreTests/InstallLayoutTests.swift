@@ -23,7 +23,8 @@ final class InstallLayoutTests: XCTestCase {
         XCTAssertEqual(session["DTSM_CMD1"], "\"/usr/dt/bin/dtaction OpenHomeDir\"")
         XCTAssertEqual(session["UTMP_FLAG"], "-u\\ /var/run/utx.active")
         XCTAssertEqual(d.session.last?.name, "XCOMM")
-        XCTAssertTrue(d.pam(stack: nil).contains { $0.name == "PAM_AUTHENTICATION_MODULE" })
+        // PAMCore does not load the modules of OpenPAM.
+        XCTAssertFalse(d.pam(stack: nil).contains { $0.name == "PAM_AUTHENTICATION_MODULE" })
     }
 
     func testTemplateThroughPreprocessor() throws {

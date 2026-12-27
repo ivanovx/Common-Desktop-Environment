@@ -17,10 +17,10 @@ extension WindowManager {
             request,
             formats: WSMProtocol.ConfigFormats(),
             additionalTargets: [
-                motifWmDefineCommand, motifWmIncludeCommand,
-                motifWmRemoveCommand, motifWmEnableCommand,
-                motifWmDisableCommand, motifWmRenameCommand,
-                motifWmInvokeCommand, motifWmRequestCommand,
+                known.motifWmDefineCommand, known.motifWmIncludeCommand,
+                known.motifWmRemoveCommand, known.motifWmEnableCommand,
+                known.motifWmDisableCommand, known.motifWmRenameCommand,
+                known.motifWmInvokeCommand, known.motifWmRequestCommand,
             ],
             dispatch: { [weak self] in
                 guard let self else { return nil }
@@ -33,16 +33,16 @@ extension WindowManager {
         var property = request.property
         let converted: Bool
         switch request.target {
-        case targets:
+        case known.targets:
             converted = writeSelectionAtoms(clientCommandSelectionTargets,
                                             request: request, propertyType: Atom(4))
-        case timestampAtom:
+        case known.timestampAtom:
             converted = writeSelectionLongs([Int(request.time)], request: request)
-        case multiple:
+        case known.multiple:
             converted = convertMultipleSelection(request)
-        case motifWmDefineCommand, motifWmIncludeCommand, motifWmRemoveCommand,
-             motifWmEnableCommand, motifWmDisableCommand, motifWmRenameCommand,
-             motifWmRequestCommand:
+        case known.motifWmDefineCommand, known.motifWmIncludeCommand, known.motifWmRemoveCommand,
+             known.motifWmEnableCommand, known.motifWmDisableCommand, known.motifWmRenameCommand,
+             known.motifWmRequestCommand:
             converted = processSelectionCommand(request)
         default:
             converted = false
@@ -291,10 +291,10 @@ extension WindowManager {
             nested.target = target
             nested.property = atoms[cursor + 1]
             let converted: Bool
-            if target == targets {
+            if target == known.targets {
                 converted = writeSelectionAtoms(clientCommandSelectionTargets,
                                                 request: nested, propertyType: Atom(4))
-            } else if target == timestampAtom {
+            } else if target == known.timestampAtom {
                 converted = writeSelectionLongs([Int(request.time)], request: nested)
             } else {
                 converted = processSelectionCommand(nested)
@@ -306,19 +306,19 @@ extension WindowManager {
         let property = request.property == 0 ? request.target : request.property
         var resultRequest = request
         resultRequest.property = property
-        return writeSelectionAtoms(output, request: resultRequest, propertyType: atomPair)
+        return writeSelectionAtoms(output, request: resultRequest, propertyType: known.atomPair)
     }
 
     var clientCommandSelectionTargets: [Atom] {
-        [targets, multiple, timestampAtom]
+        [known.targets, known.multiple, known.timestampAtom]
             + wsmTransport.supportedTargets.filter {
-                $0 != targets && $0 != multiple && $0 != timestampAtom
+                $0 != known.targets && $0 != known.multiple && $0 != known.timestampAtom
             }
             + [
-                motifWmDefineCommand, motifWmIncludeCommand,
-                motifWmRemoveCommand, motifWmEnableCommand,
-                motifWmDisableCommand, motifWmRenameCommand,
-                motifWmInvokeCommand, motifWmRequestCommand,
+                known.motifWmDefineCommand, known.motifWmIncludeCommand,
+                known.motifWmRemoveCommand, known.motifWmEnableCommand,
+                known.motifWmDisableCommand, known.motifWmRenameCommand,
+                known.motifWmInvokeCommand, known.motifWmRequestCommand,
             ]
     }
 
@@ -326,7 +326,7 @@ extension WindowManager {
         guard let bytes = readSelectionBytes(request) else { return false }
         var decoder = SelectionDecoder(bytes)
         switch request.target {
-        case motifWmDefineCommand:
+        case known.motifWmDefineCommand:
             guard let id = decoder.card32(), let selection = decoder.card32(),
                   let parent = decoder.card32(), let name = decoder.string(),
                   let label = decoder.string() else { return false }
@@ -338,28 +338,28 @@ extension WindowManager {
                 label: label,
                 notifyWindow: UInt32(request.requestor)
             )
-        case motifWmIncludeCommand:
+        case known.motifWmIncludeCommand:
             guard let _ = decoder.card8(), let id = decoder.card32(),
                   let _ = decoder.card32(), let count = decoder.card32() else { return false }
             for _ in 0..<Int(count) {
                 guard let encoded = decoder.card32() else { return false }
                 clientCommandRegistry.include(id, client: encoded & 0x3FFF_FFFF)
             }
-        case motifWmRemoveCommand, motifWmEnableCommand, motifWmDisableCommand:
+        case known.motifWmRemoveCommand, known.motifWmEnableCommand, known.motifWmDisableCommand:
             guard let id = decoder.card32() else { return false }
-            if request.target == motifWmRemoveCommand {
+            if request.target == known.motifWmRemoveCommand {
                 clientCommandRegistry.remove(id)
             } else {
                 clientCommandRegistry.setEnabled(
-                    request.target == motifWmEnableCommand,
+                    request.target == known.motifWmEnableCommand,
                     id: id,
                     for: nil
                 )
             }
-        case motifWmRenameCommand:
+        case known.motifWmRenameCommand:
             guard let id = decoder.card32(), let label = decoder.string() else { return false }
             clientCommandRegistry.rename(id, to: label)
-        case motifWmRequestCommand:
+        case known.motifWmRequestCommand:
             let bytes = Array(clientCommandRegistry.commands.values.sorted { $0.id < $1.id }.map {
                 "\($0.id)|\($0.selectionOwner)|\($0.parent)|\($0.name)|\($0.label)|\($0.enabled ? 1 : 0)"
             }.joined(separator: "\n").utf8)
@@ -367,7 +367,7 @@ extension WindowManager {
                 XChangeProperty(
                     display, request.requestor,
                     request.property == 0 ? request.target : request.property,
-                    utf8String, 8, 0, buffer.baseAddress, Int32(buffer.count)
+                    known.utf8String, 8, 0, buffer.baseAddress, Int32(buffer.count)
                 ) != 0
             }
         default:
@@ -401,11 +401,11 @@ extension WindowManager {
         var remaining: UInt = 0
         var pointer: UnsafeMutablePointer<UInt8>?
         let status = XGetWindowProperty(
-            display, request.requestor, property, 0, 1 << 16, 1, atomPair,
+            display, request.requestor, property, 0, 1 << 16, 1, known.atomPair,
             &type, &format, &count, &remaining, &pointer
         )
         defer { if let pointer { XFree(pointer) } }
-        guard status == 0, type == atomPair, format == 32, remaining == 0,
+        guard status == 0, type == known.atomPair, format == 32, remaining == 0,
               count.isMultiple(of: 2), let pointer else { return nil }
         let words = UnsafeRawPointer(pointer).assumingMemoryBound(to: CLong.self)
         return (0..<Int(count)).map { Atom(truncatingIfNeeded: words[$0]) }

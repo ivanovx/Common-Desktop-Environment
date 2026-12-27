@@ -10,16 +10,16 @@ import Glibc
 // CDE/EWMH workspaces, visibility and workspace presence.
 extension WindowManager {
     func publishWorkspaceProperties() {
-        writeCardinal(workspaces.count, to: root, property: netNumberOfDesktops)
-        writeCardinal(workspaces.current, to: root, property: netCurrentDesktop)
+        writeCardinal(workspaces.count, to: root, property: known.netNumberOfDesktops)
+        writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
         let names = (0..<workspaces.count).compactMap { workspaces.name(for: $0) }
         let encoded = Array((names.joined(separator: "\0") + "\0").utf8)
         encoded.withUnsafeBufferPointer { buffer in
             _ = XChangeProperty(
                 display,
                 root,
-                netDesktopNames,
-                utf8String,
+                known.netDesktopNames,
+                known.utf8String,
                 8,
                 0,
                 buffer.baseAddress,
@@ -41,7 +41,7 @@ extension WindowManager {
             XUngrabServer(display)
             XFlush(display)
         }
-        writeCardinal(workspaces.current, to: root, property: netCurrentDesktop)
+        writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
         cdeBridge?.publishCurrent(index)
         for managed in windows.values {
             updateVisibility(managed)
@@ -53,7 +53,7 @@ extension WindowManager {
         if let activeClient, let active = windows[activeClient], !isVisible(active) {
             active.active = false
             self.activeClient = nil
-            XDeleteProperty(display, root, netActiveWindow)
+            XDeleteProperty(display, root, known.netActiveWindow)
             XSetInputFocus(display, root, 1, 0)
         }
         if activateVisible, let next = bestPreviousFocus(excluding: []) {
@@ -90,12 +90,12 @@ extension WindowManager {
         let state = PublishedWorkspace(desktop: managed.workspace, presence: managed.occupiedWorkspaces)
         guard managed.publishedWorkspace != state else { return }
         managed.publishedWorkspace = state
-        writeCardinal(managed.workspace ?? Int(UInt32.max), to: managed.client, property: netWmDesktop)
+        writeCardinal(managed.workspace ?? Int(UInt32.max), to: managed.client, property: known.netWmDesktop)
         cdeBridge?.publishPresence(for: managed.client, workspaces: managed.occupiedWorkspaces)
     }
 
     func readWorkspace(_ client: Window) -> (found: Bool, index: Int?) {
-        guard let value = readCardinal(from: client, property: netWmDesktop) else { return (false, nil) }
+        guard let value = readCardinal(from: client, property: known.netWmDesktop) else { return (false, nil) }
         if value == Int(UInt32.max) || value == -1 { return (true, nil) }
         guard workspaces.contains(value) else { return (false, nil) }
         return (true, value)
@@ -104,8 +104,8 @@ extension WindowManager {
     func loadWorkspaceHints(for managed: ManagedWindow) {
         let values = readLongs(
             from: managed.client,
-            property: dtWorkspaceHints,
-            type: dtWorkspaceHints,
+            property: known.dtWorkspaceHints,
+            type: known.dtWorkspaceHints,
             limit: 256
         )
         guard values.count >= 4 else { return }

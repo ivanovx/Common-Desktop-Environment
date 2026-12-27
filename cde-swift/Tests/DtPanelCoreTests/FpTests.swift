@@ -337,14 +337,11 @@ final class ActionAndIconTests: XCTestCase {
         XCTAssertEqual(DateFormatting.format(d, "%Y").count, 4)
     }
 
-    func testFileStatusMonitor() async throws {
+    func testFileStatus() throws {
         let path = NSTemporaryDirectory() + "dtpanel-test-\(UUID().uuidString)"
-        let mon = FileStatusMonitor(path: path)
-        var s = await mon.poll()
-        XCTAssertFalse(s.hasContent)
+        XCTAssertFalse(FileStatus(path: path).hasContent)
         try "mail".write(toFile: path, atomically: true, encoding: .utf8)
-        s = await mon.poll()
-        XCTAssertTrue(s.hasContent)
+        XCTAssertTrue(FileStatus(path: path).hasContent)
         try? FileManager.default.removeItem(atPath: path)
     }
 }

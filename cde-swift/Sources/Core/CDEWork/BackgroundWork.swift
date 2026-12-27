@@ -6,23 +6,45 @@ import Foundation
 /// The global queues, concurrent queues, `concurrentPerform` and `Task` make
 /// libdispatch start a thread that wakes every second for the rest of the
 /// process. Serial queues do not, so every job here has one of its own.
+///
+/// One program uses at most: its X thread, `maximumHelpers` threads for
+/// computing, `maximumJobs` for `run`, and the few `dedicated` ones. They
+/// come when there is work and go afterwards.
 public enum BackgroundWork {
-    /// More threads decode images hardly faster, and each keeps memory.
-    private static let maximumWorkers = 4
+    /// Threads that help the callers of `parallel`, together: with the
+    /// caller one for each core. More than four decode images hardly
+    /// faster, and each keeps memory.
+    static let maximumHelpers = min(ProcessInfo.processInfo.activeProcessorCount, 4) - 1
+    /// Jobs of `run` at a time. They mostly wait for files and commands, so
+    /// this does not follow the cores: one that hangs must not stop the rest.
+    static let maximumJobs = 4
 
+    private static let jobs = JobQueue(limit: maximumJobs)
+    private static let helpers = Slots(count: maximumHelpers)
+
+    /// Runs `body` off the main thread, after earlier jobs when many wait.
+    /// For work with an end; what waits for another job needs `dedicated`.
     public static func run(qos: DispatchQoS = .utility, _ body: @escaping () -> Void) {
-        DispatchQueue(label: "cde.work", qos: qos).async(execute: body)
+        jobs.add(qos: qos, body)
     }
 
     public static func run(after delay: Double, _ body: @escaping () -> Void) {
         DispatchQueue(label: "cde.work").asyncAfter(deadline: .now() + delay, execute: body)
     }
 
+    /// Runs `body` at once on a thread of its own: for event loops, and for
+    /// work that waits for other work.
+    public static func dedicated(qos: DispatchQoS = .utility, _ body: @escaping () -> Void) {
+        DispatchQueue(label: "cde.work.dedicated", qos: qos).async(execute: body)
+    }
+
     /// Calls `body` with 0..<count, spread over some cores, and returns when
-    /// all calls did. The calling thread works too.
+    /// all calls did. The calling thread works too, and alone when the
+    /// helpers are busy elsewhere. Whoever is free takes the next index, so
+    /// one slow call does not hold up the others.
     public static func parallel(_ count: Int, _ body: (Int) -> Void) {
-        let workers = min(count, maximumWorkers, ProcessInfo.processInfo.activeProcessorCount)
-        guard workers > 1 else { return (0..<max(0, count)).forEach(body) }
+        let taken = helpers.take(min(count - 1, maximumHelpers))
+        guard taken > 0 else { return (0..<max(0, count)).forEach(body) }
         let next = Counter()
         // The caller guarantees that the calls are independent.
         withoutActuallyEscaping(body) { body in
@@ -31,12 +53,67 @@ public enum BackgroundWork {
             let work: @Sendable () -> Void = {
                 while case let index = next.take(), index < count { body(index) }
             }
-            for _ in 1..<workers {
-                DispatchQueue(label: "cde.work.parallel", qos: .userInitiated).async(group: group, execute: work)
+            for _ in 0..<taken {
+                DispatchQueue(label: "cde.work.parallel", qos: .userInitiated).async(group: group) {
+                    work()
+                    helpers.give(1)
+                }
             }
             work()
             group.wait()
         }
+    }
+
+    /// Runs jobs in order, at most `limit` at a time.
+    private final class JobQueue: @unchecked Sendable {
+        private let limit: Int
+        private let lock = NSLock()
+        private var waiting: [() -> Void] = []
+        private var running = 0
+
+        init(limit: Int) { self.limit = limit }
+
+        func add(qos: DispatchQoS, _ job: @escaping () -> Void) {
+            let startsWorker = lock.withLock {
+                waiting.append(job)
+                guard running < limit else { return false }
+                running += 1
+                return true
+            }
+            guard startsWorker else { return }
+            DispatchQueue(label: "cde.work", qos: qos).async { [self] in
+                while let job = next() { job() }
+            }
+        }
+
+        /// The next job, or nil: then the worker that asked is done.
+        private func next() -> (() -> Void)? {
+            lock.withLock {
+                guard !waiting.isEmpty else {
+                    running -= 1
+                    return nil
+                }
+                return waiting.removeFirst()
+            }
+        }
+    }
+
+    private final class Slots: @unchecked Sendable {
+        private let lock = NSLock()
+        private var free: Int
+
+        init(count: Int) { free = count }
+
+        /// As many as are free, up to `wanted`.
+        func take(_ wanted: Int) -> Int {
+            lock.withLock {
+                let count = max(0, min(wanted, free))
+                free -= count
+                return count
+            }
+        }
+
+        func give(_ count: Int) { lock.withLock { free += count } }
     }
 
     private final class Counter: @unchecked Sendable {

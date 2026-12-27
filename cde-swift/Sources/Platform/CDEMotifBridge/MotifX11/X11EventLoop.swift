@@ -57,6 +57,9 @@ public final class X11EventLoop {
         self.mailbox = mailbox
     }
 
+    /// Adds a descriptor, also while the loop runs. X thread only.
+    public func add(_ source: Source) { sources.append(source) }
+
     public func run(while shouldContinue: () -> Bool, onBatchEnd: () -> Void = {}) {
         RepaintQueue.begin()
         defer { RepaintQueue.end() }
@@ -138,7 +141,8 @@ public final class X11EventLoop {
         }
         let readyMask = Int16(POLLIN | POLLERR | POLLHUP | POLLNVAL)
         var dead: [Int32] = []
-        for (offset, source) in sources.enumerated()
+        // Closures of the mailbox and of the sources may have added some.
+        for (offset, source) in sources.prefix(descriptors.count - firstSource).enumerated()
         where descriptors[firstSource + offset].revents & readyMask != 0 {
             // A dead connection reports HUP forever: drop it as soon as its
             // owner reports EOF, or the loop would spin.

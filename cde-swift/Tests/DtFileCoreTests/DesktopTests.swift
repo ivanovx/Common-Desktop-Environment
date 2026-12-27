@@ -1,3 +1,4 @@
+import DesktopModel
 import XCTest
 @testable import DtFileCore
 

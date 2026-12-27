@@ -38,8 +38,8 @@ extension WindowManager {
             // without the WM seeing it, and the server ignores older times.
             XSetInputFocus(display, managed.client, 1, timestamp)
         }
-        if supportsProtocol(wmTakeFocus, client: managed.client) {
-            sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
+        if supportsProtocol(known.wmTakeFocus, client: managed.client) {
+            sendProtocol(known.wmTakeFocus, to: managed.client, timestamp: focusTime)
         }
         installModalGrab()
         if focusConfiguration.colormap == .keyboard {
@@ -51,7 +51,7 @@ extension WindowManager {
             _ = XChangeProperty(
                 display,
                 root,
-                netActiveWindow,
+                known.netActiveWindow,
                 Atom(33),
                 32,
                 0,
@@ -90,8 +90,8 @@ extension WindowManager {
             // without the WM seeing it, and the server ignores older times.
             XSetInputFocus(display, managed.client, 1, timestamp)
         }
-        if supportsProtocol(wmTakeFocus, client: managed.client) {
-            sendProtocol(wmTakeFocus, to: managed.client, timestamp: focusTime)
+        if supportsProtocol(known.wmTakeFocus, client: managed.client) {
+            sendProtocol(known.wmTakeFocus, to: managed.client, timestamp: focusTime)
         }
         installModalGrab()
         draw(managed)
@@ -100,7 +100,7 @@ extension WindowManager {
             _ = XChangeProperty(
                 display,
                 root,
-                netActiveWindow,
+                known.netActiveWindow,
                 Atom(33),
                 32,
                 0,
@@ -147,14 +147,14 @@ extension WindowManager {
     }
 
     func canReceiveFocus(_ managed: ManagedWindow) -> Bool {
-        clientAcceptsInput(managed.client) || supportsProtocol(wmTakeFocus, client: managed.client)
+        clientAcceptsInput(managed.client) || supportsProtocol(known.wmTakeFocus, client: managed.client)
     }
 
     func repairActiveFocusIfNeeded(_ managed: ManagedWindow) {
         guard activeClient == managed.client, !canReceiveFocus(managed) else { return }
         managed.active = false
         activeClient = nil
-        XDeleteProperty(display, root, netActiveWindow)
+        XDeleteProperty(display, root, known.netActiveWindow)
         XSetInputFocus(display, root, 1, 0)
         draw(managed)
         if let next = bestPreviousFocus(excluding: [managed.client]) {
@@ -168,7 +168,7 @@ extension WindowManager {
         guard let activeClient, let active = windows[activeClient], !isVisible(active) else { return }
         active.active = false
         self.activeClient = nil
-        XDeleteProperty(display, root, netActiveWindow)
+        XDeleteProperty(display, root, known.netActiveWindow)
         XSetInputFocus(display, root, 1, 0)
         if let next = bestPreviousFocus(excluding: []) {
             activate(next)
@@ -331,7 +331,7 @@ extension WindowManager {
             // must stay there for icon keyboard navigation and renaming.
             managed.active = false
             self.activeClient = nil
-            XDeleteProperty(display, root, netActiveWindow)
+            XDeleteProperty(display, root, known.netActiveWindow)
             draw(managed)
             invalidateFrontPanel()
             return
@@ -343,8 +343,8 @@ extension WindowManager {
         }
         if clientAcceptsInput(managed.client) {
             XSetInputFocus(display, managed.client, 1, 0)
-        } else if supportsProtocol(wmTakeFocus, client: managed.client) {
-            sendProtocol(wmTakeFocus, to: managed.client, timestamp: lastUserTime)
+        } else if supportsProtocol(known.wmTakeFocus, client: managed.client) {
+            sendProtocol(known.wmTakeFocus, to: managed.client, timestamp: lastUserTime)
         }
     }
 
@@ -373,7 +373,7 @@ extension WindowManager {
         managed.icon?.hide()
         if focusConfiguration.colormap == .keyboard { installActiveColormap() }
         draw(managed)
-        writeWindowList([managed.client], property: netActiveWindow)
+        writeWindowList([managed.client], property: known.netActiveWindow)
         invalidateFrontPanel()
     }
 

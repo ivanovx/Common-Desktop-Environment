@@ -1,3 +1,4 @@
+import CDESystemPaths
 import Foundation
 
 /// Builds the ordered resource text consumed by the Swift resource converter.
@@ -43,7 +44,7 @@ public enum MwmResourceSourceLoader {
         }
 
         let systemSearch = environment["XFILESEARCHPATH"]
-            ?? "/etc/X11/%L/app-defaults/%N:/etc/X11/app-defaults/%N:/usr/share/X11/%L/app-defaults/%N:/usr/share/X11/app-defaults/%N:/usr/lib/X11/%L/app-defaults/%N:/usr/lib/X11/app-defaults/%N"
+            ?? defaultSystemSearchPath
         appendFirstFile(in: systemSearch)
 
         let userSearch = environment["XUSERFILESEARCHPATH"]
@@ -81,7 +82,7 @@ public enum MwmResourceSourceLoader {
         return entries.joined(separator: ":")
     }
 
-    private static let defaultSystemSearchPath = "/etc/X11/%L/app-defaults/%N:/etc/X11/app-defaults/%N:/usr/share/X11/%L/app-defaults/%N:/usr/share/X11/app-defaults/%N:/usr/lib/X11/%L/app-defaults/%N:/usr/lib/X11/app-defaults/%N"
+    private static let defaultSystemSearchPath = SystemPaths.current.applicationDefaults
 
     private static func expandSearchPath(
         _ value: String,

@@ -8,7 +8,7 @@ import MotifGraphics
 // org.freedesktop.Notifications: dtwm is the notification server of the
 // desktop, on the bus connection it has anyway.
 extension WindowManager {
-    private enum Service {
+    enum Service {
         static let name = "org.freedesktop.Notifications"
         static let path = "/org/freedesktop/Notifications"
         static let members = ["Notify", "CloseNotification", "GetCapabilities", "GetServerInformation"]

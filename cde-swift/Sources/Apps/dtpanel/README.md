@@ -22,7 +22,7 @@ workspace протоколите. За употреба с Swift `dtwm` изкл
 | `XParseGeometry`                           | `XGeometry.parse`                            |
 | `FrontPanelReadDatabases()` (избор, LOCKED, DELETE, дубликати, POSITION_HINTS) | `FpResolver` |
 | ACTION записи / `DtActionInvoke`           | `ActionRegistry` (чете `.dt`, подменя `%Arg_1%`) |
-| Clock/Date контроли, mail монитор          | `ClockCollector`, `FileStatusMonitor` (actors) |
+| Clock/Date контроли, mail монитор          | `PanelApp+Monitors`, `FileStatus` |
 | XPM/XBM икони                              | `XpmDecoder`, `XbmDecoder`, `IconLocator`    |
 | Разполагане на кутии/превключвател/подпанели | `PanelLayout`                              |
 | Xlib прозорец, рисуване, събития           | `Sources/DtPanel` (`XCanvas`, `PanelApp`)    |
@@ -37,10 +37,10 @@ swift test                       # тестове на ядрото
 .build/release/dtpanel --demo --dump          # без X: показва разрешеното дърво
 .build/release/dtpanel --demo --no-wm         # примерен панел
 .build/release/dtpanel                        # чете ~/.dt/types, /usr/local/dt/appconfig/types/C, ... (*.fp, *.dt)
-.build/release/dtpanel --fp Examples/dtwm.fp --icons /usr/dt/appconfig/icons/C --stats
+.build/release/dtpanel --fp Examples/dtwm.fp --icons /usr/dt/appconfig/icons/C
 ```
 
-Опции: `--fp`, `--demo`, `--icons`, `--workspaces N`, `--stats`, `--no-wm`, `--display`, `--dump`.
+Опции: `--fp`, `--demo`, `--icons`, `--workspaces N`, `--no-wm`, `--display`, `--dump`.
 Панелът не може да се мести или затваря с мишката; `--no-wm` изключва резервирането на екранно място.
 Менюто Start зарежда приложенията от XDG `.desktop` файловете в `XDG_DATA_HOME` и `XDG_DATA_DIRS`
 и ги групира по категории; записи с `Hidden=true` или `NoDisplay=true` се пропускат.

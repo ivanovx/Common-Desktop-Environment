@@ -4,6 +4,7 @@
 // средата (GreeterVariable). Изходният му код е изборът на потребителя (Notify).
 // Сам не пуска никого: паролата я проверява dtlogin.
 
+import CLogin
 import DtLoginCore
 import Foundation
 import MotifX11
@@ -26,6 +27,7 @@ func protectMemory() {
     if let symbol = dlsym(nil, "prctl") {
         _ = unsafeBitCast(symbol, to: Control.self)(4, 0, 0, 0, 0)   // PR_SET_DUMPABLE
     }
+    cde_deny_tracing()
 }
 
 /// `-render файл.png [-size ШxВ]`: екранът без X сървър.

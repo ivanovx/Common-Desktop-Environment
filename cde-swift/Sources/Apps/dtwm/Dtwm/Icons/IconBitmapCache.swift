@@ -1,3 +1,4 @@
+import CDESystemPaths
 import CX11
 import MotifGraphics
 import MotifX11
@@ -32,7 +33,7 @@ final class IconBitmapCache {
         if let bitmapDirectory {
             if !bitmapDirectory.isEmpty { directories.append(bitmapDirectory) }
         } else {
-            directories.append("/usr/lib/X11/bitmaps")
+            directories = SystemPaths.current.bitmaps
         }
         var templates: [String] = []
         if let xbmLangPath = ProcessInfo.processInfo.environment["XBMLANGPATH"] {

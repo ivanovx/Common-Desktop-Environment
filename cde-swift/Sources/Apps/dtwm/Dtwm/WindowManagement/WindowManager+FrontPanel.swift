@@ -23,10 +23,10 @@ extension WindowManager {
         guard applicationIdentity == "dtwm", resources.useFrontPanel else { return }
         let panel = FrontPanel(display: display, root: root, visual: visual, screen: screen, blitter: blitter)
         frontPanel = panel
-        let windowTypes = [Int(netWmWindowTypeDock)]
+        let windowTypes = [Int(known.netWmWindowTypeDock)]
         windowTypes.withUnsafeBufferPointer { buffer in
             _ = XChangeProperty(
-                display, panel.window, netWmWindowType, Atom(4), 32, 0,
+                display, panel.window, known.netWmWindowType, Atom(4), 32, 0,
                 buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
                 Int32(buffer.count)
             )
@@ -70,12 +70,16 @@ extension WindowManager {
     func handleFrontPanelButtonPress(_ event: XButtonEvent) -> Bool {
         guard let frontPanel, frontPanel.containsWindow(event.window) else { return false }
         guard let control = frontPanel.control(at: Int(event.x), y: Int(event.y), in: event.window) else {
-            // The right button on the empty panel: which applets it shows.
             if event.button == 3, event.window == frontPanel.window { openPanelMenu(event) }
             return true
         }
         if case .applet(let id) = control {
             handleAppletButton(id, event)
+            return true
+        }
+        // The right button anywhere else on the panel opens its menu.
+        if event.button == 3, event.window == frontPanel.window {
+            openPanelMenu(event)
             return true
         }
         switch control {

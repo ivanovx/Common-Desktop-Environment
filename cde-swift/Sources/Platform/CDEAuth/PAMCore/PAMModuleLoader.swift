@@ -21,7 +21,7 @@ final class PAMModuleLoader: PAMModuleResolving {
             logToSystem(LOG_ERR, "no built-in module \(entry.modulePath)")
             throw PAMStatus.moduleUnknown
         }
-        if let path = Self.locate(entry.modulePath) {
+        if Self.loadsNativeModules, let path = Self.locate(entry.modulePath) {
             if let module = libraries[path] { return module }
             if requireTrustedOwner { try requireTrustedPath(path) }
             if let module = load(path) { return module }
@@ -54,6 +54,14 @@ final class PAMModuleLoader: PAMModuleResolving {
     /// библиотеки е различен. Безопасни са само ако глобалните pam_* символи
     /// на процеса са нашите.
     static let symbolsAreOurs = cpam_symbols_are_ours() != 0
+
+    /// Модулите на OpenPAM (BSD) имат друг pam_handle_t и други номера на
+    /// грешките: там работят само вградените.
+    #if os(Linux)
+    static let loadsNativeModules = true
+    #else
+    static let loadsNativeModules = false
+    #endif
 
     private static let directories: [String] = {
         var found: [String] = []

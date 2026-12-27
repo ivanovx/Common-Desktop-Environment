@@ -1,5 +1,6 @@
 import DtPanelCore
 import Foundation
+import MotifDesktop
 
 /// The applets at the right end of the panel, in the order the user chose.
 /// Each refreshes at its own pace; the tray tells the window manager how
@@ -94,12 +95,16 @@ final class AppletTray {
     static let controlPanelPages = ["keyboard": "keyboard", "wifi": "network", "bluetooth": "bluetooth",
                                     "volume": "sound", "battery": "power", "clock": "datetime"]
 
-    /// The menu of the empty part of the panel. Configure panel and Task
-    /// manager are there to come: they are shown, but not yet enabled.
+    private var taskManagerItem: AppletMenuItem {
+        AppletMenuItem("Task manager…") { [host] in host.spawn([LaunchMenuModel.desktopBinary("dttaskman")]) }
+    }
+
+    /// The menu of the panel itself. Configure panel is there to come: it
+    /// is shown, but not yet enabled.
     func panelMenu() -> [AppletMenuItem] {
         [
             AppletMenuItem("Configure panel…", enabled: false),
-            AppletMenuItem("Task manager…", enabled: false),
+            taskManagerItem,
             .separator,
             AppletMenuItem("Panel applets", children: appletList),
             AppletMenuItem("Control Panel…") { [host] in host.openControlPanel("panel") },
@@ -114,6 +119,7 @@ final class AppletTray {
         let page = Self.controlPanelPages[applet.id] ?? ""
         return applet.menu() + [
             AppletMenuItem("Control Panel…") { [host] in host.openControlPanel(page) },
+            taskManagerItem,
             .separator,
             AppletMenuItem("Move left", enabled: index > 0) { [unowned self] in move(applet.id, by: -1) },
             AppletMenuItem("Move right", enabled: index < visible.count - 1) { [unowned self] in

@@ -1,3 +1,4 @@
+import CPAM
 import Foundation
 import XCTest
 @testable import PAMCore
@@ -373,6 +374,38 @@ final class UnixModuleTests: PAMTestCase {
             XCTAssertEqual(t.changeAuthToken(flags: flag), expected, "\(given)")
             XCTAssertEqual(accounts.find("ivan")?.aging?.lastChange, 0)
         }
+    }
+}
+
+final class MasterPasswdTests: PAMTestCase {
+    /// Seconds of master.passwd against the rules for shadow days.
+    func testDates() {
+        let day = 86_400, now = 20_000 * day + 3_600
+        func aging(_ change: Int) -> UnixAccount.Aging {
+            var last = 0, maximum = 0
+            cpam_password_dates(Int64(change), Int64(now), &last, &maximum)
+            return .init(lastChange: last, maximum: maximum)
+        }
+        XCTAssertFalse(UnixModule.isExpired(aging(0), 20_000))
+        XCTAssertTrue(UnixModule.isExpired(aging(-1), 20_000))
+        XCTAssertTrue(UnixModule.isExpired(aging(now - 1), 20_000))
+        XCTAssertFalse(UnixModule.isExpired(aging(now + 1), 20_000))
+        XCTAssertFalse(UnixModule.isExpired(aging(now + 5 * day), 20_000))
+        let later = aging(now + 5 * day)
+        XCTAssertEqual(later.lastChange + later.maximum - 20_000, 5)
+        XCTAssertEqual(cpam_expiry_day(0, Int64(now)), -1)
+        XCTAssertLessThanOrEqual(cpam_expiry_day(Int64(now - 1), Int64(now)), 20_000)
+        XCTAssertEqual(cpam_expiry_day(Int64(now + 60), Int64(now)), 20_001)
+    }
+
+    func testStoresWithPW() throws {
+        let output = write("pw.out", "")
+        let program = write("pw", "#!/bin/sh\necho \"$@\" > \(output)\ncat >> \(output)\n[ \"$3\" = ivan ]\n")
+        chmod(program, 0o755)
+        XCTAssertEqual(UnixAccounts.system.storeWithPW(hash: "$6$salt$hash", for: "ivan", mustChangeAt: 0, program: program), .success)
+        XCTAssertEqual(try String(contentsOfFile: output, encoding: .utf8), "usermod -n ivan -H 0 -p 0\n$6$salt$hash\n")
+        XCTAssertEqual(UnixAccounts.system.storeWithPW(hash: "x", for: "nobody", mustChangeAt: 0, program: program), .authTokenError)
+        XCTAssertEqual(UnixAccounts.system.storeWithPW(hash: "x", for: "ivan", mustChangeAt: 0, program: "/nonexistent"), .authTokenError)
     }
 }
 

@@ -2,7 +2,8 @@ import CCairo
 import CX11
 import MotifGraphics
 
-/// One line of text (XmTextField).
+/// One line of text (XmTextField). A secret one, for passwords, shows dots
+/// and lets nobody copy its text.
 public final class FormField: FormControl {
     private var model: TextModel
     /// The first visible character.
@@ -13,9 +14,11 @@ public final class FormField: FormControl {
     public var onChange: () -> Void = {}
     /// Return; nil leaves it to the default button.
     public var onReturn: (() -> Void)?
+    private let isSecret: Bool
     private static let margin = 7
 
-    public init(_ frame: PixelRect, _ text: String = "", maximumLength: Int? = nil) {
+    public init(_ frame: PixelRect, _ text: String = "", maximumLength: Int? = nil, isSecret: Bool = false) {
+        self.isSecret = isSecret
         model = TextModel(text, maximumLength: maximumLength)
         super.init(frame)
     }
@@ -33,7 +36,12 @@ public final class FormField: FormControl {
 
     public override var acceptsFocus: Bool { true }
 
-    private func width(_ range: Range<Int>) -> Double { TextLayout.width(String(model.characters[range]), size: 12) }
+    /// The text as it is drawn.
+    private func shown(_ range: Range<Int>) -> String {
+        isSecret ? String(repeating: "•", count: range.count) : String(model.characters[range])
+    }
+
+    private func width(_ range: Range<Int>) -> Double { TextLayout.width(shown(range), size: 12) }
 
     /// Keeps the caret visible.
     private func scroll() {
@@ -58,7 +66,7 @@ public final class FormField: FormControl {
             CairoDrawing.fill(context, PixelRect(x: Int(left + start), y: frame.y + 4, width: Int((end - start).rounded(.up)), height: frame.height - 8),
                               style.rowHighlight)
         }
-        Controls.label(context, String(model.characters[visible]), x: left, y: base, size: 12, color: isEnabled ? style.fieldText : style.disabledText)
+        Controls.label(context, shown(visible), x: left, y: base, size: 12, color: isEnabled ? style.fieldText : style.disabledText)
         guard focused else { return }
         let x = (left + width(first..<model.caret)).rounded() + 0.5
         CairoDrawing.setSource(context, style.caret)
@@ -77,7 +85,10 @@ public final class FormField: FormControl {
     }
 
     public override func pointerDown(x: Int, y: Int, time: Time) {
-        if time >= lastClick, time - lastClick < 400 { model.selectWord(at: position(x)) } else { model.move(to: position(x)) }
+        if time >= lastClick, time - lastClick < 400 {
+            // The ends of words would tell something about a secret.
+            if isSecret { model.selectAll() } else { model.selectWord(at: position(x)) }
+        } else { model.move(to: position(x)) }
         lastClick = time
         isSelecting = true
         redraw()
@@ -91,7 +102,7 @@ public final class FormField: FormControl {
 
     public override func pointerUp(x: Int, y: Int) {
         isSelecting = false
-        form?.context.clipboard.copy(model.selectedText, to: .primary)
+        if !isSecret { form?.context.clipboard.copy(model.selectedText, to: .primary) }
     }
 
     public override func pasteRequest(x: Int, y: Int, time: Time) {
@@ -115,6 +126,7 @@ public final class FormField: FormControl {
         case .backspace: model.deleteBackward()
         case .delete: model.deleteForward()
         default:
+            if isSecret, key.command == "c" || key.command == "x" { return true }
             if let command = key.command, TextCommands.run(command, on: &model, form: form, paste: { [weak self] in self?.insert($0) }) { break }
             guard let typed = key.text else { return false }
             model.insert(typed)

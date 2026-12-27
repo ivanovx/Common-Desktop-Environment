@@ -98,12 +98,12 @@ extension WindowManager {
         case .save(let title):
             if let client = instantTitleTarget, let managed = windows[client] {
                 if title.isEmpty {
-                    XDeleteProperty(display, client, netWmVisibleName)
-                    XDeleteProperty(display, client, netWmVisibleIconName)
+                    XDeleteProperty(display, client, known.netWmVisibleName)
+                    XDeleteProperty(display, client, known.netWmVisibleIconName)
                     managed.title = readTitle(client)
                 } else {
-                    writeUtf8(title, to: client, property: netWmVisibleName)
-                    writeUtf8(title, to: client, property: netWmVisibleIconName)
+                    writeUtf8(title, to: client, property: known.netWmVisibleName)
+                    writeUtf8(title, to: client, property: known.netWmVisibleIconName)
                     managed.title = title
                 }
                 managed.icon?.update(title: managed.title)

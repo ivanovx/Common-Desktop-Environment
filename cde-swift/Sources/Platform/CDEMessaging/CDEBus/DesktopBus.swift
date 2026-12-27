@@ -17,96 +17,6 @@
 import CDBus
 import Foundation
 
-/// One argument of a desktop message.
-public struct BusArgument: Equatable, Sendable {
-    public enum Mode: Int32, Sendable { case input = 0, output = 1, both = 2 }
-    public var type: String
-    public var mode: Mode
-    public var bytes: [UInt8]
-
-    public init(type: String, mode: Mode = .input, bytes: [UInt8] = []) {
-        self.type = type
-        self.mode = mode
-        self.bytes = bytes
-    }
-
-    public init(type: String, mode: Mode = .input, text: String) {
-        self.init(type: type, mode: mode, bytes: Array(text.utf8))
-    }
-
-    public var text: String { String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self) }
-}
-
-public enum BusError: Error, Equatable, CustomStringConvertible {
-    /// No session bus (DBUS_SESSION_BUS_ADDRESS unset, daemon gone).
-    case unavailable(String)
-    /// Nobody handles the operation and nothing could be started for it.
-    case noHandler(String)
-    /// The handler could not do it.
-    case failed(String)
-    /// The user stopped it; there is nothing to report.
-    case canceled
-
-    public var description: String {
-        switch self {
-        case .unavailable(let why): "The desktop message bus is not available: \(why)"
-        case .noHandler(let op): "No program handles \(op)."
-        case .failed(let why): why
-        case .canceled: "Canceled."
-        }
-    }
-}
-
-/// A method call this program answers.
-public final class BusRequest: @unchecked Sendable {
-    public let member: String
-    /// The file the request is about, if any.
-    public let file: String?
-    public let arguments: [BusArgument]
-    let message: OpaquePointer
-    private let bus: DesktopBus
-    private let desktopCall: Bool
-    private var answered = false
-
-    init(message: OpaquePointer, member: String, file: String?, arguments: [BusArgument],
-         desktopCall: Bool, bus: DesktopBus) {
-        dbus_message_ref(message)
-        self.message = message
-        self.member = member
-        self.file = file
-        self.arguments = arguments
-        self.desktopCall = desktopCall
-        self.bus = bus
-    }
-
-    deinit {
-        if !answered { bus.answer(message, with: nil, error: (Self.failedName, "No answer")) }
-        dbus_message_unref(message)
-    }
-
-    static let failedName = "org.cde.Error.Failed"
-    static let canceledName = "org.cde.Error.Canceled"
-
-    /// Answers the request; `results` are its output arguments. Any thread.
-    public func reply(_ results: [BusArgument] = []) {
-        guard !answered else { return }
-        answered = true
-        bus.answer(message, with: desktopCall ? results : nil, error: nil)
-    }
-
-    func finish(_ values: [BusValue]) {
-        guard !answered else { return }
-        answered = true
-        bus.answer(message, with: nil, values: values, error: nil)
-    }
-
-    public func fail(_ reason: String = "Failed", canceled: Bool = false) {
-        guard !answered else { return }
-        answered = true
-        bus.answer(message, with: nil, error: (canceled ? Self.canceledName : Self.failedName, reason))
-    }
-}
-
 /// A connection to the session bus. All callbacks run on `queue`; the
 /// methods may be called from any thread.
 public final class DesktopBus: @unchecked Sendable {
@@ -342,7 +252,7 @@ public final class DesktopBus: @unchecked Sendable {
         return false
     }
 
-    fileprivate func answer(_ request: OpaquePointer, with results: [BusArgument]?, values: [BusValue] = [],
+    func answer(_ request: OpaquePointer, with results: [BusArgument]?, values: [BusValue] = [],
                             error: (String, String)?) {
         let send = { [self] in
             guard let connection, dbus_message_get_no_reply(request) == 0 else { return }
@@ -362,109 +272,10 @@ public final class DesktopBus: @unchecked Sendable {
         }
     }
 
-    // MARK: marshalling: a(siay)
-
-    private static let typeArray = Int32(UInt8(ascii: "a"))
-    private static let typeStruct = Int32(UInt8(ascii: "r"))
-    private static let typeString = Int32(UInt8(ascii: "s"))
-    private static let typeInt32 = Int32(UInt8(ascii: "i"))
-    private static let typeByte = Int32(UInt8(ascii: "y"))
-
-    /// Appends `file` (when given) and the arguments.
-    static func append(_ arguments: [BusArgument], file: String? = nil, to message: OpaquePointer) {
-        var iter = DBusMessageIter()
-        dbus_message_iter_init_append(message, &iter)
-        if let file {
-            file.withCString { text in
-                var pointer: UnsafePointer<CChar>? = text
-                _ = dbus_message_iter_append_basic(&iter, typeString, &pointer)
-            }
-        }
-        var array = DBusMessageIter()
-        dbus_message_iter_open_container(&iter, typeArray, "(siay)", &array)
-        for argument in arguments {
-            var entry = DBusMessageIter()
-            dbus_message_iter_open_container(&array, typeStruct, nil, &entry)
-            argument.type.withCString { text in
-                var pointer: UnsafePointer<CChar>? = text
-                _ = dbus_message_iter_append_basic(&entry, typeString, &pointer)
-            }
-            var mode = argument.mode.rawValue
-            _ = dbus_message_iter_append_basic(&entry, typeInt32, &mode)
-            var bytes = DBusMessageIter()
-            dbus_message_iter_open_container(&entry, typeArray, "y", &bytes)
-            var empty: UInt8 = 0
-            if argument.bytes.isEmpty {
-                withUnsafePointer(to: &empty) { first in
-                    var pointer: UnsafePointer<UInt8>? = first
-                    _ = dbus_message_iter_append_fixed_array(&bytes, typeByte, &pointer, 0)
-                }
-            } else {
-                argument.bytes.withUnsafeBufferPointer { buffer in
-                    var pointer = buffer.baseAddress
-                    _ = dbus_message_iter_append_fixed_array(&bytes, typeByte, &pointer, Int32(buffer.count))
-                }
-            }
-            dbus_message_iter_close_container(&entry, &bytes)
-            dbus_message_iter_close_container(&array, &entry)
-        }
-        dbus_message_iter_close_container(&iter, &array)
-    }
-
-    /// The file (when the message has one) and the arguments.
-    static func arguments(of message: OpaquePointer) -> (file: String?, arguments: [BusArgument]) {
-        var iter = DBusMessageIter()
-        guard dbus_message_iter_init(message, &iter) != 0 else { return (nil, []) }
-        var file: String?
-        if dbus_message_iter_get_arg_type(&iter) == typeString {
-            var text: UnsafePointer<CChar>?
-            dbus_message_iter_get_basic(&iter, &text)
-            file = text.map { String(cString: $0) }.flatMap { $0.isEmpty ? nil : $0 }
-            dbus_message_iter_next(&iter)
-        }
-        guard dbus_message_iter_get_arg_type(&iter) == typeArray else { return (file, []) }
-        var array = DBusMessageIter()
-        dbus_message_iter_recurse(&iter, &array)
-        var result: [BusArgument] = []
-        while dbus_message_iter_get_arg_type(&array) == typeStruct {
-            var entry = DBusMessageIter()
-            dbus_message_iter_recurse(&array, &entry)
-            var argument = BusArgument(type: "")
-            if dbus_message_iter_get_arg_type(&entry) == typeString {
-                var text: UnsafePointer<CChar>?
-                dbus_message_iter_get_basic(&entry, &text)
-                argument.type = text.map { String(cString: $0) } ?? ""
-                dbus_message_iter_next(&entry)
-            }
-            if dbus_message_iter_get_arg_type(&entry) == typeInt32 {
-                var mode: Int32 = 0
-                dbus_message_iter_get_basic(&entry, &mode)
-                argument.mode = BusArgument.Mode(rawValue: mode) ?? .input
-                dbus_message_iter_next(&entry)
-            }
-            if dbus_message_iter_get_arg_type(&entry) == typeArray {
-                var bytes = DBusMessageIter()
-                dbus_message_iter_recurse(&entry, &bytes)
-                var pointer: UnsafeMutableRawPointer?
-                var count: Int32 = 0
-                dbus_message_iter_get_fixed_array(&bytes, &pointer, &count)
-                if let pointer, count > 0 {
-                    argument.bytes = Array(UnsafeRawBufferPointer(start: pointer, count: Int(count)))
-                }
-            }
-            result.append(argument)
-            dbus_message_iter_next(&array)
-        }
-        return (file, result)
-    }
-
-    static func text(_ error: DBusError) -> String {
-        error.message.map { String(cString: $0) } ?? "unknown error"
-    }
 }
 
 /// Waits for the reply of one request.
-private final class ReplyBox {
+final class ReplyBox {
     let operation: String
     let completion: (Result<[BusArgument], BusError>) -> Void
 

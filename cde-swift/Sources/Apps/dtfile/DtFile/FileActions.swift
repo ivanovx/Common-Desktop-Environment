@@ -1,3 +1,4 @@
+import DesktopModel
 import CDEFreedesktop
 import CX11
 import DtFileCore
@@ -432,9 +433,14 @@ final class FolderWatcher {
     var isWorking: Bool { descriptor >= 0 && !watches.isEmpty }
 
     /// The folder is not watched, or lies on a network file system, where the
-    /// kernel does not see what other machines change.
+    /// kernel does not see what other machines change. kqueue also tells only
+    /// of files that come, go and get another name, not of new contents.
     func missesChanges(in path: String) -> Bool {
+        #if os(Linux)
         !isWorking || watches[path] == nil || RemoteFolders.isRemote(path)
+        #else
+        true
+        #endif
     }
 
     func watch(_ directories: [String]) {

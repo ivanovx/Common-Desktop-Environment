@@ -68,8 +68,10 @@ final class AppContext {
     private var menuActions: [() -> Void] = []
     private var menuOrigin: (x: Int, y: Int)?
     private var menuClosed: (() -> Void)?
-    private var sources: [(descriptor: Int32, handler: () -> Void)] = []
-    private var timers: [(id: Int, deadline: Date, action: () -> Void)] = []
+    private let scheduler = TimerScheduler()
+    private lazy var loop = X11EventLoop(display: display, scheduler: scheduler, mailbox: mailbox) { [unowned self] event in
+        dispatch(&event)
+    }
     private var nextTimer = 0
 
     init?() {
@@ -220,60 +222,28 @@ final class AppContext {
     // MARK: Event loop
 
     func watch(_ descriptor: Int32, _ handler: @escaping () -> Void) {
-        sources.append((descriptor, handler))
+        loop.add(X11EventLoop.Source(fileDescriptor: descriptor) {
+            handler()
+            return true
+        })
     }
 
     @discardableResult
     func after(_ seconds: Double, _ action: @escaping () -> Void) -> Int {
         nextTimer += 1
-        timers.append((nextTimer, Date().addingTimeInterval(seconds), action))
+        scheduler.schedule(Self.timerKey(nextTimer), after: seconds, action)
         return nextTimer
     }
 
-    func cancelTimer(_ id: Int?) { timers.removeAll { $0.id == id } }
+    func cancelTimer(_ id: Int?) {
+        if let id { scheduler.cancel(Self.timerKey(id)) }
+    }
+
+    private static func timerKey(_ id: Int) -> String { "timer-\(id)" }
 
     func run() {
-        while !stopped {
-            while !stopped, XPending(display) > 0 {
-                var event = XEvent()
-                XNextEvent(display, &event)
-                if event.type == XEventKind.motionNotify { skipToLastMotion(&event) }
-                dispatch(&event)
-            }
-            let now = Date()
-            let due = timers.filter { $0.deadline <= now }
-            timers.removeAll { timer in due.contains { $0.id == timer.id } }
-            due.forEach { $0.action() }
-            if stopped { break }
-            beforeWait.forEach { $0() }
-            // XPending also flushes; painting may have read new events in.
-            if XPending(display) > 0 { continue }
-            wait()
-        }
+        loop.run(while: { !stopped }, onBatchEnd: { beforeWait.forEach { $0() } })
         XSync(display, 0)
-    }
-
-    private func wait() {
-        var descriptors = [pollfd(fd: XConnectionNumber(display), events: Int16(POLLIN), revents: 0),
-                           pollfd(fd: mailbox.fileDescriptor ?? -1, events: Int16(POLLIN), revents: 0)]
-        descriptors += sources.map { pollfd(fd: $0.descriptor, events: Int16(POLLIN), revents: 0) }
-        let timeout = timers.map(\.deadline).min()
-            .map { Int32(max(0, min(60_000, $0.timeIntervalSinceNow * 1000 + 1))) }
-        guard poll(&descriptors, nfds_t(descriptors.count), timeout ?? -1) > 0 else { return }
-        if descriptors[0].revents & Int16(POLLHUP | POLLERR) != 0 { stopped = true }
-        if descriptors[1].revents != 0 { mailbox.drain() }
-        for (index, source) in sources.enumerated() where descriptors[index + 2].revents != 0 { source.handler() }
-    }
-
-    /// Only the newest of consecutive motion events matters.
-    private func skipToLastMotion(_ event: inout XEvent) {
-        while XPending(display) > 0 {
-            var next = XEvent()
-            XPeekEvent(display, &next)
-            guard next.type == XEventKind.motionNotify, next.xmotion.window == event.xmotion.window,
-                  next.xmotion.state == event.xmotion.state else { return }
-            XNextEvent(display, &event)
-        }
     }
 
     private func dispatch(_ event: inout XEvent) {

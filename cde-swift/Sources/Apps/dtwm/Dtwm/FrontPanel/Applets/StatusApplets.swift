@@ -29,6 +29,9 @@ final class WirelessApplet: PanelApplet {
     private let reader: SystemStatusReader
     private var status: WirelessStatus?
     private var network: String?
+    /// FreeBSD only: what its commands told last.
+    private var details: BSDWireless?
+    private var isReading = false
 
     init(host: AppletHost, reader: SystemStatusReader = SystemStatusReader()) {
         self.host = host
@@ -41,13 +44,38 @@ final class WirelessApplet: PanelApplet {
     private var showsSignal: Bool { host.settings.bool("wifi.signal", default: false) }
 
     func refresh() -> Bool {
-        let new = reader.wireless()
+        var new = reader.wireless()
+        if reader.hasBSDWireless {
+            // Its commands tell the signal; until they answer the last one stays.
+            if new?.connected == true { new?.signal = status?.signal } else { network = nil }
+            defer { status = new }
+            if new?.enabled == true { readDetails() }
+            return new != status
+        }
         defer { status = new }
         if new?.connected != status?.connected {
             network = nil
             if new?.connected == true { readNetworkName() }
         }
         return new != status
+    }
+
+    private func readDetails() {
+        guard !isReading, let interface = reader.wireless()?.interface, !interface.isEmpty else { return }
+        isReading = true
+        host.execute(BSDWireless.readCommand(interface)) { [weak self] output in
+            guard let self else { return }
+            isReading = false
+            let new = BSDWireless(output: output)
+            let isConnected = status?.connected == true
+            guard new != details || (isConnected && (network != new.network || status?.signal != new.signal)) else { return }
+            details = new
+            if isConnected {
+                network = new.network
+                status?.signal = new.signal
+            }
+            host.changed()
+        }
     }
 
     /// The name of the network costs a process: read only when the
@@ -57,13 +85,6 @@ final class WirelessApplet: PanelApplet {
             host.execute(["nmcli", "-t", "-f", "active,ssid", "dev", "wifi"]) { [weak self] output in
                 let line = output.split(whereSeparator: \.isNewline).first { $0.hasPrefix("yes:") }
                 self?.network = line.map { String($0.dropFirst(4)).replacingOccurrences(of: "\\:", with: ":") }
-                self?.host.changed()
-            }
-        } else if let interface = status?.interface ?? reader.wireless()?.interface, interface.hasPrefix("wlan"),
-                  CommandFinder.find("ifconfig") != nil, CommandFinder.find("iwgetid") == nil {
-            // FreeBSD
-            host.execute(["ifconfig", interface]) { [weak self] output in
-                self?.network = WirelessStatus.networkName(ifconfig: output)
                 self?.host.changed()
             }
         } else if CommandFinder.find("iwgetid") != nil {
@@ -96,16 +117,48 @@ final class WirelessApplet: PanelApplet {
     func activate() { openSettings() }
 
     private func openSettings() {
-        host.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true), (["networkmgr"], false)], what: "network settings")
+        host.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true), (["networkmgr"], false),
+                   (["wpa_gui"], false)], what: "network settings")
     }
 
     private func setEnabled(_ enabled: Bool) {
+        if reader.hasBSDWireless {
+            let interface = status?.interface ?? ""
+            if !interface.isEmpty { return runAsRoot(BSDWireless.enableCommand(interface, enabled)) }
+            if let card = BSDInterface.cards.first { runAsRoot(BSDWireless.setUpCommand(device: card)) }
+            return
+        }
         let command = CommandFinder.first([["nmcli", "radio", "wifi", enabled ? "on" : "off"],
                                            ["rfkill", enabled ? "unblock" : "block", "wlan"]])
         guard let command else { return host.report("neither nmcli nor rfkill is installed") }
         host.execute(command) { [weak self] _ in
             if self?.refresh() == true { self?.host.changed() }
         }
+    }
+
+    /// In a terminal, which asks for the password.
+    private func runAsRoot(_ argv: [String]) { host.spawn(host.inTerminal(argv)) }
+
+    private func connect(to network: WirelessNetwork) {
+        guard let interface = status?.interface, !interface.isEmpty else { return }
+        if let number = details?.known[network.name] {
+            host.execute(BSDWireless.selectCommand(interface, number: number)) { [weak self] output in
+                // This user may ask wpa_supplicant but not change it.
+                if output.contains("FAIL") { self?.runAsRoot(BSDWireless.joinCommand(interface, network: network)) }
+                if self?.refresh() == true { self?.host.changed() }
+            }
+        } else {
+            runAsRoot(BSDWireless.joinCommand(interface, network: network))
+        }
+    }
+
+    private var networkRows: [AppletMenuItem] {
+        guard reader.hasBSDWireless, status?.enabled == true else { return [] }
+        let rows = (details?.networks ?? []).prefix(15).map { network in
+            AppletMenuItem("\(network.name)  \(network.signal)%" + (network.isSecured ? "" : "  (open)"),
+                           checked: network.name == self.network) { [unowned self] in connect(to: network) }
+        }
+        return [rows.isEmpty ? .info("No networks found") : AppletMenuItem("Networks", children: Array(rows))]
     }
 
     func menu() -> [AppletMenuItem] {
@@ -121,6 +174,7 @@ final class WirelessApplet: PanelApplet {
             AppletMenuItem("Wi-Fi", checked: status?.enabled ?? false) { [unowned self] in
                 setEnabled(!(status?.enabled ?? false))
             },
+        ] + networkRows + [
             .separator,
             AppletMenuItem("Show network name", checked: showsName) { [unowned self] in
                 host.settings.set("wifi.name", !showsName)

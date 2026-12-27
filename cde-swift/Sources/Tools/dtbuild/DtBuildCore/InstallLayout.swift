@@ -136,7 +136,6 @@ public struct TemplateDefines {
         var d = session
         if let stack { d.append((stack, "1")) }
         switch platform {
-        case .freebsd: d.append(("PAM_AUTHENTICATION_MODULE", "/usr/local/lib/security/pam_pwauth_suid.so"))
         case .netbsd: d.append(("PAM_AUTHENTICATION_MODULE", "/usr/pkg/lib/security/pam_pwauth_suid.so"))
         default: break
         }

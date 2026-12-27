@@ -1,0 +1,160 @@
+import CCairo
+import CX11
+import DtPanelCore
+import Foundation
+import MotifControls
+import MotifDesktop
+import MotifGraphics
+import MotifX11
+#if canImport(Glibc)
+import Glibc
+#endif
+
+extension PanelApp {
+    // MARK: - Работни пространства (EWMH)
+
+    func readWorkspaces() {
+        if let info = canvas.longs(of: canvas.root, "_MOTIF_WM_INFO"), info.count >= 2, info[1] != 0,
+           let list = canvas.longs(of: Window(info[1]), "_DT_WORKSPACE_LIST"), !list.isEmpty {
+            let wm = Window(info[1])
+            if cdeWmWindow != wm {
+                cdeWmWindow = wm
+                XSelectInput(canvas.display, wm, XConst.propertyChangeMask)
+            }
+            cdeWorkspaces = list
+            cdeWorkspaceInfoAtoms = Set(list.compactMap { id in
+                guard let name = canvas.atomName(Atom(id)) else { return nil }
+                return canvas.atom("_DT_WORKSPACE_INFO_\(name)")
+            })
+            workspaceCount = list.count
+            let current = canvas.longs(of: wm, "_DT_WORKSPACE_CURRENT")?.first
+            currentWorkspace = current.flatMap { list.firstIndex(of: $0) } ?? 0
+            workspaceNames = list.map { id in
+                guard let name = canvas.atomName(Atom(id)) else { return "" }
+                return canvas.stringList(of: wm, "_DT_WORKSPACE_INFO_\(name)")?.first ?? name
+            }
+            return
+        }
+        cdeWmWindow = nil
+        cdeWorkspaces = []
+        cdeWorkspaceInfoAtoms.removeAll()
+        if options.workspaces == nil, let n = canvas.longs(of: canvas.root, "_NET_NUMBER_OF_DESKTOPS")?.first, n > 0 {
+            workspaceCount = n
+        }
+        currentWorkspace = canvas.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? 0
+        workspaceNames = canvas.stringList(of: canvas.root, "_NET_DESKTOP_NAMES") ?? []
+    }
+
+    func relayoutIfNeeded(force: Bool = false) {
+        func makeLayout() -> PanelLayout {
+            PanelLayout.dock(config, metrics: metrics, workspaceCount: workspaceCount,
+                             displayWidth: canvas.screenWidth,
+                             activeWindowCount: clients.count,
+                             activeWindowOffset: taskWindowOffset)
+        }
+        var newLayout = makeLayout()
+        let visibleTasks = newLayout.items.reduce(into: 0) { count, item in
+            if case .activeWindow = item.kind { count += 1 }
+        }
+        let maximumOffset = max(0, clients.count - visibleTasks)
+        if taskWindowOffset > maximumOffset {
+            taskWindowOffset = maximumOffset
+            newLayout = makeLayout()
+        }
+        guard force || newLayout != layout else { return }
+        layout = newLayout
+        let w = layout.width, h = layout.height
+        if w != windowWidth || h != windowHeight {
+            windowWidth = w
+            windowHeight = h
+            XResizeWindow(canvas.display, canvas.window, UInt32(DisplayScale.physical(w)), UInt32(DisplayScale.physical(h)))
+            canvas.resizeBuffer(width: w, height: h)
+        }
+        XMoveWindow(canvas.display, canvas.window, 0, Int32(DisplayScale.physical(canvas.screenHeight - h)))
+        publishStrut(x: 0)
+        needsRedraw = true
+    }
+
+    func readClients() {
+        // Client list order is stable as windows are raised. Use stacking order
+        // only for WMs that do not publish the EWMH client list.
+        let ids = canvas.longs(of: canvas.root, "_NET_CLIENT_LIST")
+            ?? canvas.longs(of: canvas.root, "_NET_CLIENT_LIST_STACKING") ?? []
+        let desktop = canvas.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? currentWorkspace
+        let dockTypes = [Int(canvas.atom("_NET_WM_WINDOW_TYPE_DOCK")),
+                         Int(canvas.atom("_NET_WM_WINDOW_TYPE_DESKTOP"))]
+        let skipTaskbar = Int(canvas.atom("_NET_WM_STATE_SKIP_TASKBAR"))
+        let hidden = Int(canvas.atom("_NET_WM_STATE_HIDDEN"))
+        let activeWindow = canvas.longs(of: canvas.root, "_NET_ACTIVE_WINDOW")?.first
+        let activeChanged = activeWindow != lastActiveWindow
+        lastActiveWindow = activeWindow
+        var found: [DesktopClient] = []
+
+        var seen: Set<Int> = []
+        var listedWindows: Set<Window> = []
+        for id in ids where seen.insert(id).inserted {
+            let window = Window(id)
+            // dtwm lists docks too. Selecting PropertyNotify on our own
+            // window would replace its event mask and end all mouse input.
+            guard !isMenuWindow(window), window != cdeWmWindow else { continue }
+            listedWindows.insert(window)
+            if observedClientWindows.insert(window).inserted {
+                // Subscribe before reading the title/state so a newly mapped
+                // client with a late-arriving WM_NAME is observed as soon as
+                // that property is set.
+                XSelectInput(canvas.display, window, XConst.propertyChangeMask)
+            }
+            let types = canvas.longs(of: window, "_NET_WM_WINDOW_TYPE") ?? []
+            let states = canvas.longs(of: window, "_NET_WM_STATE") ?? []
+            if types.contains(where: { dockTypes.contains($0) }) || states.contains(skipTaskbar) { continue }
+            if let windowDesktop = canvas.longs(of: window, "_NET_WM_DESKTOP")?.first,
+               windowDesktop != 0xFFFF_FFFF, windowDesktop != desktop { continue }
+
+            let title = canvas.stringList(of: window, "_NET_WM_VISIBLE_NAME")?.first
+                ?? canvas.stringList(of: window, "_NET_WM_NAME")?.first
+                ?? canvas.stringList(of: window, "WM_NAME")?.first
+                ?? ""
+            guard !title.isEmpty else { continue }
+            found.append(DesktopClient(window: window, title: title,
+                                       isActive: activeWindow == id, isMinimized: states.contains(hidden)))
+        }
+        clients = found
+        observedClientWindows.formIntersection(listedWindows)
+        if clients.isEmpty { taskWindowOffset = 0 }
+        else { taskWindowOffset = min(taskWindowOffset, clients.count - 1) }
+        if activeChanged, let activeWindow,
+           let activeIndex = clients.firstIndex(where: { Int($0.window) == activeWindow }) {
+            let capacityLayout = PanelLayout.dock(
+                config, metrics: metrics, workspaceCount: workspaceCount,
+                displayWidth: canvas.screenWidth, activeWindowCount: clients.count,
+                activeWindowOffset: 0
+            )
+            let pageSize = max(1, capacityLayout.items.reduce(into: 0) { count, item in
+                if case .activeWindow = item.kind { count += 1 }
+            })
+            taskWindowOffset = (activeIndex / pageSize) * pageSize
+        }
+    }
+
+    func scheduleWindowRefresh(workspaces: Bool = false) {
+        workspaceRefreshPending = workspaceRefreshPending || workspaces
+        clientRefreshPending = true
+    }
+
+    /// X property bursts commonly describe one logical state change (client
+    /// list, active window, desktop, and window state). Query the server once
+    /// after draining the current event batch instead of rescanning every
+    /// client for each individual notification.
+    func flushPendingWindowRefresh() {
+        if workspaceRefreshPending {
+            workspaceRefreshPending = false
+            readWorkspaces()
+            clientRefreshPending = true
+        }
+        guard clientRefreshPending else { return }
+        clientRefreshPending = false
+        readClients()
+        relayoutIfNeeded()
+        needsRedraw = true
+    }
+}

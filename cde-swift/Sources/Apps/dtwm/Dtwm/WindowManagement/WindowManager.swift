@@ -11,7 +11,7 @@ import Foundation
 import Glibc
 #endif
 
-private enum WMError: Error, CustomStringConvertible {
+enum WMError: Error, CustomStringConvertible {
     case displayUnavailable(String?)
     case anotherWindowManager
     case visualUnavailable
@@ -31,7 +31,7 @@ private enum WMError: Error, CustomStringConvertible {
     }
 }
 
-private var startupXError: UInt8 = 0
+var startupXError: UInt8 = 0
 
 final class WindowManager {
     var onQuitRequested: (() -> Void)?
@@ -46,6 +46,8 @@ final class WindowManager {
     let renderer: DecorationRenderer
     /// Every atom of the WM, interned in one round trip (see atomNames).
     let atoms: AtomTable
+    /// The ones the WM itself uses, by name.
+    let known: KnownAtoms
     /// Typed ICCCM/EWMH property access.
     let props: XProperties
     /// Window → widget table for menus and dialogs (Expose repair).
@@ -81,7 +83,18 @@ final class WindowManager {
     var iconBitmapCache: IconBitmapCache?
     var iconPlaces: [Window: Int] = [:]
     var windows: [Window: ManagedWindow] = [:]
-    var windowOrder: [Window] = []
+    /// The clients from the bottom of the stack to the top, as the X server has them.
+    var windowOrder: [Window] {
+        if stackingChanged { publishClientStackingList() }
+        return stackOrder
+    }
+    /// `windowOrder` as last read; the X server may be ahead of it while
+    /// `stackingChanged` is set.
+    var stackOrder: [Window] = []
+    /// Coalesces the stacking changes of a batch into one query of the server.
+    var stackingChanged = false
+    /// The last _NET_CLIENT_LIST_STACKING written.
+    var publishedStacking: [Window]?
     var clientListOrder: [Window] = []
     var desktopWindows: Set<Window> = []
     /// The members of `desktopWindows` that are the desktop itself
@@ -149,88 +162,8 @@ final class WindowManager {
     var restoredSessionWindows: [WindowSessionState] = []
     var selectionOwners: Set<Atom> = []
 
-    let wmProtocols: Atom
-    let wmDeleteWindow: Atom
-    let wmTakeFocus: Atom
-    let wmChangeState: Atom
-    let wmSaveYourself: Atom
-    let signalShutdown: Atom
-    let wmState: Atom
-    let netSupported: Atom
-    let netClientList: Atom
-    let netClientListStacking: Atom
-    let netActiveWindow: Atom
-    let netWmName: Atom
-    let utf8String: Atom
-    let netWmState: Atom
-    let netWmStateMaximizedVert: Atom
-    let netWmStateMaximizedHorz: Atom
-    let netWmStateHidden: Atom
-    let netWmStateAbove: Atom
-    let netWmStateBelow: Atom
-    let netWmStateFullscreen: Atom
-    let netWmStateDemandsAttention: Atom
-    let netWmStateModal: Atom
-    let netWmStateSkipTaskbar: Atom
-    let netWmAllowedActions: Atom
-    let netWmActionMove: Atom
-    let netWmActionResize: Atom
-    let netWmActionMinimize: Atom
-    let netWmActionMaximizeHorz: Atom
-    let netWmActionMaximizeVert: Atom
-    let netWmActionClose: Atom
-    let netCloseWindow: Atom
-    let netRestackWindow: Atom
-    let netMoveresizeWindow: Atom
-    let netRequestFrameExtents: Atom
-    let netFrameExtents: Atom
-    let netWmPing: Atom
-    let netWmVisibleName: Atom
-    let netWmVisibleIconName: Atom
-    let netSupportingWmCheck: Atom
-    let targets: Atom
-    let multiple: Atom
-    let timestampAtom: Atom
-    let atomPair: Atom
     let wsmTransport: WsmSelectionTransport
-    let wmNormalHints: Atom
-    let wmTransientFor: Atom
-    let wmHints: Atom
-    let wmColormapWindows: Atom
-    let motifWmHints: Atom
-    let motifWmMessages: Atom
-    let motifWmOffset: Atom
-    let wmClientId: Atom
-    let wmCommand: Atom
-    let smClientId: Atom
-    let dtSmWindowInfo: Atom
-    let dtSmWmProtocol: Atom
-    let dtWmReady: Atom
-    let dtWmExitSession: Atom
-    let dtWmLockDisplay: Atom
-    let motifWmDefineCommand: Atom
-    let motifWmIncludeCommand: Atom
-    let motifWmRemoveCommand: Atom
-    let motifWmEnableCommand: Atom
-    let motifWmDisableCommand: Atom
-    let motifWmRenameCommand: Atom
-    let motifWmInvokeCommand: Atom
-    let motifWmRequestCommand: Atom
-    let dtWorkspaceHints: Atom
-    let dtWorkspacePresence: Atom
-    let wmSelection: Atom
-    let wmQuerySelection: Atom
     let clientCommandRegistry = ClientCommandRegistry()
-    let netNumberOfDesktops: Atom
-    let netDesktopNames: Atom
-    let netCurrentDesktop: Atom
-    let netWmDesktop: Atom
-    let netWmWindowType: Atom
-    let netWmWindowTypeDock: Atom
-    let netWmWindowTypeDesktop: Atom
-    let netWmStrut: Atom
-    let netWmStrutPartial: Atom
-    let netWorkarea: Atom
     var workspaces = WorkspaceState()
     var cdeBridge: CdeWorkspaceBridge?
     var lastUserTime: Time = 0
@@ -322,92 +255,13 @@ final class WindowManager {
         }
         self.visual = visual
         depth = XDefaultDepth(display, screen)
-        atoms = AtomTable(display: display, names: Self.atomNames(screen: screen))
+        atoms = AtomTable(display: display, names: KnownAtoms.names(screen: screen))
+        known = KnownAtoms(atoms, screen: screen)
         props = XProperties(display: display, utf8String: atoms["UTF8_STRING"])
         blitter = XImageBlitter(display: display, root: root, visual: visual, depth: depth)
         colors = ColorResolver(display: display, colormap: XDefaultColormap(display, screen))
         renderer = DecorationRenderer(display: display, screen: screen, blitter: blitter, colors: colors)
         feedback = FeedbackWindow(display: display, root: root, visual: visual, blitter: blitter)
-        wmProtocols = atoms["WM_PROTOCOLS"]
-        wmDeleteWindow = atoms["WM_DELETE_WINDOW"]
-        wmTakeFocus = atoms["WM_TAKE_FOCUS"]
-        wmChangeState = atoms["WM_CHANGE_STATE"]
-        wmSaveYourself = atoms["WM_SAVE_YOURSELF"]
-        signalShutdown = atoms["_DTWM_SWIFT_SIGNAL_SHUTDOWN"]
-        wmState = atoms["WM_STATE"]
-        netSupported = atoms["_NET_SUPPORTED"]
-        netClientList = atoms["_NET_CLIENT_LIST"]
-        netClientListStacking = atoms["_NET_CLIENT_LIST_STACKING"]
-        netActiveWindow = atoms["_NET_ACTIVE_WINDOW"]
-        netWmName = atoms["_NET_WM_NAME"]
-        utf8String = atoms["UTF8_STRING"]
-        netWmState = atoms["_NET_WM_STATE"]
-        netWmStateMaximizedVert = atoms["_NET_WM_STATE_MAXIMIZED_VERT"]
-        netWmStateMaximizedHorz = atoms["_NET_WM_STATE_MAXIMIZED_HORZ"]
-        netWmStateHidden = atoms["_NET_WM_STATE_HIDDEN"]
-        netWmStateAbove = atoms["_NET_WM_STATE_ABOVE"]
-        netWmStateBelow = atoms["_NET_WM_STATE_BELOW"]
-        netWmStateFullscreen = atoms["_NET_WM_STATE_FULLSCREEN"]
-        netWmStateDemandsAttention = atoms["_NET_WM_STATE_DEMANDS_ATTENTION"]
-        netWmStateModal = atoms["_NET_WM_STATE_MODAL"]
-        netWmStateSkipTaskbar = atoms["_NET_WM_STATE_SKIP_TASKBAR"]
-        netWmAllowedActions = atoms["_NET_WM_ALLOWED_ACTIONS"]
-        netWmActionMove = atoms["_NET_WM_ACTION_MOVE"]
-        netWmActionResize = atoms["_NET_WM_ACTION_RESIZE"]
-        netWmActionMinimize = atoms["_NET_WM_ACTION_MINIMIZE"]
-        netWmActionMaximizeHorz = atoms["_NET_WM_ACTION_MAXIMIZE_HORZ"]
-        netWmActionMaximizeVert = atoms["_NET_WM_ACTION_MAXIMIZE_VERT"]
-        netWmActionClose = atoms["_NET_WM_ACTION_CLOSE"]
-        netCloseWindow = atoms["_NET_CLOSE_WINDOW"]
-        netRestackWindow = atoms["_NET_RESTACK_WINDOW"]
-        netMoveresizeWindow = atoms["_NET_MOVERESIZE_WINDOW"]
-        netRequestFrameExtents = atoms["_NET_REQUEST_FRAME_EXTENTS"]
-        netFrameExtents = atoms["_NET_FRAME_EXTENTS"]
-        netWmPing = atoms["_NET_WM_PING"]
-        netWmVisibleName = atoms["_NET_WM_VISIBLE_NAME"]
-        netWmVisibleIconName = atoms["_NET_WM_VISIBLE_ICON_NAME"]
-        netSupportingWmCheck = atoms["_NET_SUPPORTING_WM_CHECK"]
-        targets = atoms["TARGETS"]
-        multiple = atoms["MULTIPLE"]
-        timestampAtom = atoms["TIMESTAMP"]
-        atomPair = atoms["ATOM_PAIR"]
-        wmNormalHints = atoms["WM_NORMAL_HINTS"]
-        wmTransientFor = atoms["WM_TRANSIENT_FOR"]
-        wmHints = atoms["WM_HINTS"]
-        wmColormapWindows = atoms["WM_COLORMAP_WINDOWS"]
-        motifWmHints = atoms["_MOTIF_WM_HINTS"]
-        motifWmMessages = atoms["_MOTIF_WM_MESSAGES"]
-        motifWmOffset = atoms["_MOTIF_WM_OFFSET"]
-        wmClientId = atoms["WM_CLIENT_ID"]
-        wmCommand = atoms["WM_COMMAND"]
-        smClientId = atoms["SM_CLIENT_ID"]
-        dtSmWindowInfo = atoms["_DT_SM_WINDOW_INFO"]
-        dtSmWmProtocol = atoms["_DT_SM_WM_PROTOCOL"]
-        dtWmReady = atoms["_DT_WM_READY"]
-        dtWmExitSession = atoms["_DT_WM_EXIT_SESSION"]
-        dtWmLockDisplay = atoms["_DT_WM_LOCK_DISPLAY"]
-        motifWmDefineCommand = atoms["_MOTIF_WM_DEFINE_COMMAND"]
-        motifWmIncludeCommand = atoms["_MOTIF_WM_INCLUDE_COMMAND"]
-        motifWmRemoveCommand = atoms["_MOTIF_WM_REMOVE_COMMAND"]
-        motifWmEnableCommand = atoms["_MOTIF_WM_ENABLE_COMMAND"]
-        motifWmDisableCommand = atoms["_MOTIF_WM_DISABLE_COMMAND"]
-        motifWmRenameCommand = atoms["_MOTIF_WM_RENAME_COMMAND"]
-        motifWmInvokeCommand = atoms["_MOTIF_WM_INVOKE_COMMAND"]
-        motifWmRequestCommand = atoms["_MOTIF_WM_REQUEST_COMMAND"]
-        dtWorkspaceHints = atoms["_DT_WORKSPACE_HINTS"]
-        dtWorkspacePresence = atoms["_DT_WORKSPACE_PRESENCE"]
-        wmSelection = atoms["WM_S\(screen)"]
-        wmQuerySelection = atoms["_MOTIF_WM_QUERY_\(screen)"]
-        netNumberOfDesktops = atoms["_NET_NUMBER_OF_DESKTOPS"]
-        netDesktopNames = atoms["_NET_DESKTOP_NAMES"]
-        netCurrentDesktop = atoms["_NET_CURRENT_DESKTOP"]
-        netWmDesktop = atoms["_NET_WM_DESKTOP"]
-        netWmWindowType = atoms["_NET_WM_WINDOW_TYPE"]
-        netWmWindowTypeDock = atoms["_NET_WM_WINDOW_TYPE_DOCK"]
-        netWmWindowTypeDesktop = atoms["_NET_WM_WINDOW_TYPE_DESKTOP"]
-        netWmStrut = atoms["_NET_WM_STRUT"]
-        netWmStrutPartial = atoms["_NET_WM_STRUT_PARTIAL"]
-        netWorkarea = atoms["_NET_WORKAREA"]
         wsmTransport = WsmSelectionTransport(display: display, screen: screen, root: root)
         resourceDatabase = preliminaryDatabaseText
         var effectiveResourceDatabase = ResourceDatabase(resourceDatabase)
@@ -454,131 +308,6 @@ final class WindowManager {
         loadFocusConfiguration()
     }
 
-    /// Every atom the WM uses, interned in one round trip at startup.
-    static func atomNames(screen: Int32) -> [String] {
-        [
-            "WM_PROTOCOLS",
-            "WM_DELETE_WINDOW",
-            "WM_TAKE_FOCUS",
-            "WM_CHANGE_STATE",
-            "WM_SAVE_YOURSELF",
-            "_DTWM_SWIFT_SIGNAL_SHUTDOWN",
-            "WM_STATE",
-            "_NET_SUPPORTED",
-            "_NET_CLIENT_LIST",
-            "_NET_CLIENT_LIST_STACKING",
-            "_NET_ACTIVE_WINDOW",
-            "_NET_WM_NAME",
-            "UTF8_STRING",
-            "_NET_WM_STATE",
-            "_NET_WM_STATE_MAXIMIZED_VERT",
-            "_NET_WM_STATE_MAXIMIZED_HORZ",
-            "_NET_WM_STATE_HIDDEN",
-            "_NET_WM_STATE_ABOVE",
-            "_NET_WM_STATE_BELOW",
-            "_NET_WM_STATE_FULLSCREEN",
-            "_NET_WM_STATE_DEMANDS_ATTENTION",
-            "_NET_WM_STATE_MODAL",
-            "_NET_WM_STATE_SKIP_TASKBAR",
-            "_NET_WM_ALLOWED_ACTIONS",
-            "_NET_WM_ACTION_MOVE",
-            "_NET_WM_ACTION_RESIZE",
-            "_NET_WM_ACTION_MINIMIZE",
-            "_NET_WM_ACTION_MAXIMIZE_HORZ",
-            "_NET_WM_ACTION_MAXIMIZE_VERT",
-            "_NET_WM_ACTION_CLOSE",
-            "_NET_CLOSE_WINDOW",
-            "_NET_RESTACK_WINDOW",
-            "_NET_MOVERESIZE_WINDOW",
-            "_NET_REQUEST_FRAME_EXTENTS",
-            "_NET_FRAME_EXTENTS",
-            "_NET_WM_PING",
-            "_NET_WM_VISIBLE_NAME",
-            "_NET_WM_VISIBLE_ICON_NAME",
-            "_NET_SUPPORTING_WM_CHECK",
-            "TARGETS",
-            "MULTIPLE",
-            "TIMESTAMP",
-            "ATOM_PAIR",
-            "WM_NORMAL_HINTS",
-            "WM_TRANSIENT_FOR",
-            "WM_HINTS",
-            "WM_COLORMAP_WINDOWS",
-            "_MOTIF_WM_HINTS",
-            "_MOTIF_WM_MESSAGES",
-            "_MOTIF_WM_OFFSET",
-            "WM_CLIENT_ID",
-            "WM_COMMAND",
-            "SM_CLIENT_ID",
-            "_DT_SM_WINDOW_INFO",
-            "_DT_SM_WM_PROTOCOL",
-            "_DT_WM_READY",
-            "_DT_WM_EXIT_SESSION",
-            "_DT_WM_LOCK_DISPLAY",
-            "_MOTIF_WM_DEFINE_COMMAND",
-            "_MOTIF_WM_INCLUDE_COMMAND",
-            "_MOTIF_WM_REMOVE_COMMAND",
-            "_MOTIF_WM_ENABLE_COMMAND",
-            "_MOTIF_WM_DISABLE_COMMAND",
-            "_MOTIF_WM_RENAME_COMMAND",
-            "_MOTIF_WM_INVOKE_COMMAND",
-            "_MOTIF_WM_REQUEST_COMMAND",
-            "_DT_WORKSPACE_HINTS",
-            "_DT_WORKSPACE_PRESENCE",
-            "WM_S\(screen)",
-            "_MOTIF_WM_QUERY_\(screen)",
-            "_NET_NUMBER_OF_DESKTOPS",
-            "_NET_DESKTOP_NAMES",
-            "_NET_CURRENT_DESKTOP",
-            "_NET_WM_DESKTOP",
-            "_NET_WM_WINDOW_TYPE",
-            "_NET_WM_WINDOW_TYPE_DOCK",
-            "_NET_WM_WINDOW_TYPE_DESKTOP",
-            "_NET_WM_STRUT",
-            "_NET_WM_STRUT_PARTIAL",
-            "_NET_WORKAREA",
-        ] + ewmhSupported + extendedAtomNames + SystemTray.atomNames
-    }
-
-    static func systemConfigurationFiles(
-        environment: [String: String], applicationIdentity: String
-    ) -> [URL] {
-        let prefix = environment["CDE_INSTALLATION_TOP"] ?? "/usr/dt"
-        let roots = (environment["DT_CONFIG_PATH"] ?? "\(prefix)/config /etc/dt/config")
-            .split(whereSeparator: \.isWhitespace)
-            .map(String.init)
-        let locale = environment["LC_ALL"] ?? environment["LC_MESSAGES"] ?? environment["LANG"] ?? "C"
-        var locales = ["C"]
-        var normalized = locale
-        if let modifier = normalized.firstIndex(of: "@") {
-            normalized = String(normalized[..<modifier])
-        }
-        if let encoding = normalized.firstIndex(of: ".") {
-            normalized = String(normalized[..<encoding])
-        }
-        let localeParts = normalized.split(separator: "_")
-        if localeParts.count > 1 { locales.append(String(localeParts[0])) }
-        if normalized != "C", normalized != "POSIX" { locales.append(normalized) }
-        var seen = Set<String>()
-        locales = locales.filter { seen.insert($0).inserted }
-
-        let filenames = applicationIdentity == "mwm"
-            ? ["sys.mwmrc", "sys.dtwmrc"]
-            : ["sys.dtwmrc", "sys.mwmrc"]
-        var paths = ["/etc/X11/mwm/system.mwmrc"]
-        for root in roots {
-            let candidates = [root] + locales.map { "\(root)/\($0)" }
-            for directory in candidates {
-                if let path = filenames
-                    .map({ "\(directory)/\($0)" })
-                    .first(where: { FileManager.default.fileExists(atPath: $0) }) {
-                    paths.append(path)
-                }
-            }
-        }
-        return paths.map(URL.init(fileURLWithPath:))
-    }
-
     deinit {
         cdeBridge = nil
         workspacePresenceDialog?.close()
@@ -602,39 +331,10 @@ final class WindowManager {
         XCloseDisplay(display)
     }
 
-    func prepare() throws {
-        try claimRootWindow()
-        installSignalHandlers()
-        cdeBridge = try CdeWorkspaceBridge(display: display, root: root, workspaces: workspaces)
-        claimSelections()
-        publishSupportedAtoms()
-        publishWorkspaceProperties()
-        initializeExtensions()
-        publishDesktopGeometry()
-        setupFrontPanel()
-        loadSession()
-        adoptExistingWindows()
-        updateWorkarea()
-        invalidateFrontPanel()
-        installConfiguredKeyBindings()
-        installConfiguredButtonBindings()
-        if ProcessInfo.processInfo.environment["SESSION_MANAGER"] != nil {
-            sessionInterop = SessionInterop.connect(
-                previousClientID: ProcessInfo.processInfo.environment["SM_CLIENT_ID"],
-                onSave: { [weak self] in
-                    guard let self else { return false }
-                    return self.saveSession()
-                },
-                onDie: { [weak self] in self?.requestSignalShutdown() }
-            )
-        }
-        notifySessionManagerReady()
-    }
-
     /// Releases CDE dtsession's WaitForWM() loop once initialization is complete.
     func notifySessionManagerReady() {
         let sessionInfo = readLongs(
-            from: root, property: dtSmWindowInfo, type: dtSmWindowInfo, limit: 2
+            from: root, property: known.dtSmWindowInfo, type: known.dtSmWindowInfo, limit: 2
         )
         guard sessionInfo.count >= 2, sessionInfo[1] > 0 else { return }
 
@@ -642,9 +342,9 @@ final class WindowManager {
         event.xclient.type = XEventKind.clientMessage
         event.xclient.display = display
         event.xclient.window = Window(sessionInfo[1])
-        event.xclient.message_type = dtSmWmProtocol
+        event.xclient.message_type = known.dtSmWmProtocol
         event.xclient.format = 32
-        event.xclient.data.l.0 = Int(dtWmReady)
+        event.xclient.data.l.0 = Int(known.dtWmReady)
         XSendEvent(display, event.xclient.window, 0, 0, &event)
         XFlush(display)
     }
@@ -652,7 +352,7 @@ final class WindowManager {
     @discardableResult
     func sendSessionManagerRequest(_ request: Atom) -> Bool {
         let sessionInfo = readLongs(
-            from: root, property: dtSmWindowInfo, type: dtSmWindowInfo, limit: 2
+            from: root, property: known.dtSmWindowInfo, type: known.dtSmWindowInfo, limit: 2
         )
         guard sessionInfo.count >= 2, sessionInfo[1] > 0 else { return false }
 
@@ -660,7 +360,7 @@ final class WindowManager {
         event.xclient.type = XEventKind.clientMessage
         event.xclient.display = display
         event.xclient.window = Window(sessionInfo[1])
-        event.xclient.message_type = dtSmWmProtocol
+        event.xclient.message_type = known.dtSmWmProtocol
         event.xclient.format = 32
         event.xclient.data.l.0 = Int(request)
         let sent = XSendEvent(display, event.xclient.window, 0, 0, &event)
@@ -733,6 +433,7 @@ final class WindowManager {
             scheduler.cancel("pointer-focus")
         }
         commitDecorations()
+        if stackingChanged { publishClientStackingList() }
         if frontPanelDirty {
             frontPanelDirty = false
             frontPanel?.update(
@@ -749,7 +450,7 @@ final class WindowManager {
         event.xclient.type = XEventKind.clientMessage
         event.xclient.display = display
         event.xclient.window = root
-        event.xclient.message_type = signalShutdown
+        event.xclient.message_type = known.signalShutdown
         event.xclient.format = 32
         event.xclient.data.l.0 = 1
         XSendEvent(display, root, 0, XEventMask.substructureNotify, &event)
@@ -785,187 +486,15 @@ final class WindowManager {
         }
         wsmTransport.releaseAll()
         selectionOwners.removeAll()
-        XDeleteProperty(display, root, netSupported)
-        XDeleteProperty(display, root, netClientList)
-        XDeleteProperty(display, root, netClientListStacking)
-        XDeleteProperty(display, root, netActiveWindow)
-        XDeleteProperty(display, root, netSupportingWmCheck)
+        XDeleteProperty(display, root, known.netSupported)
+        XDeleteProperty(display, root, known.netClientList)
+        XDeleteProperty(display, root, known.netClientListStacking)
+        XDeleteProperty(display, root, known.netActiveWindow)
+        XDeleteProperty(display, root, known.netSupportingWmCheck)
         destroySupportingWindow()
         XSelectInput(display, root, 0)
         XSync(display, 0)
         renderer.close()
-    }
-
-    func installSignalHandlers() {
-        for signalNumber in [SIGILL, SIGFPE, SIGBUS, SIGSEGV] {
-            _ = signal(signalNumber, reraiseFatalSignal)
-        }
-        #if canImport(Glibc)
-        _ = signal(SIGSYS, reraiseFatalSignal)
-        #endif
-    }
-
-    func claimSelections() {
-        if wsmTransport.claim(.windowManager, timestamp: lastUserTime) {
-            selectionOwners.insert(wmSelection)
-        } else {
-            report("failed to own selection \(wmSelection)")
-        }
-        for selection in [wmQuerySelection] {
-            XSetSelectionOwner(display, selection, root, 0)
-            if XGetSelectionOwner(display, selection) == root {
-                selectionOwners.insert(selection)
-            } else {
-                report("failed to own selection \(selection)")
-            }
-        }
-        createSupportingWindow()
-    }
-
-    func claimRootWindow() throws {
-        startupXError = 0
-        let oldHandler = XSetErrorHandler { _, error in
-            if let error, startupXError == 0 {
-                startupXError = error.pointee.error_code
-            }
-            return 0
-        }
-        XSelectInput(
-            display,
-            root,
-            XEventMask.substructureRedirect | XEventMask.substructureNotify | XEventMask.propertyChange
-                | XEventMask.structureNotify
-        )
-        XSync(display, 0)
-        _ = XSetErrorHandler(oldHandler)
-        if startupXError == 10 { throw WMError.anotherWindowManager }
-        if startupXError != 0 { throw WMError.rootSelectionFailed(startupXError) }
-    }
-
-    /// EWMH hints advertised in _NET_SUPPORTED.
-    static let ewmhSupported = [
-        "_NET_SUPPORTED",
-        "_NET_CLIENT_LIST",
-        "_NET_CLIENT_LIST_STACKING",
-        "_NET_ACTIVE_WINDOW",
-        "_NET_WM_NAME",
-        "_NET_WM_STATE",
-        "_NET_WM_STATE_MAXIMIZED_VERT",
-        "_NET_WM_STATE_MAXIMIZED_HORZ",
-        "_NET_WM_STATE_HIDDEN",
-        "_NET_WM_STATE_ABOVE",
-        "_NET_WM_STATE_BELOW",
-        "_NET_WM_STATE_FULLSCREEN",
-        "_NET_WM_STATE_MODAL",
-        "_NET_WM_STATE_DEMANDS_ATTENTION",
-        "_NET_WM_STATE_SKIP_TASKBAR",
-        "_NET_WM_STATE_SKIP_PAGER",
-        "_NET_WM_STATE_STICKY",
-        "_NET_WM_STATE_FOCUSED",
-        "_NET_WM_ALLOWED_ACTIONS",
-        "_NET_WM_ACTION_MOVE",
-        "_NET_WM_ACTION_RESIZE",
-        "_NET_WM_ACTION_MINIMIZE",
-        "_NET_WM_ACTION_MAXIMIZE_HORZ",
-        "_NET_WM_ACTION_MAXIMIZE_VERT",
-        "_NET_WM_ACTION_FULLSCREEN",
-        "_NET_WM_ACTION_CHANGE_DESKTOP",
-        "_NET_WM_ACTION_ABOVE",
-        "_NET_WM_ACTION_BELOW",
-        "_NET_WM_ACTION_STICK",
-        "_NET_WM_ACTION_CLOSE",
-        "_NET_CLOSE_WINDOW",
-        "_NET_RESTACK_WINDOW",
-        "_NET_MOVERESIZE_WINDOW",
-        "_NET_WM_MOVERESIZE",
-        "_NET_REQUEST_FRAME_EXTENTS",
-        "_NET_FRAME_EXTENTS",
-        "_NET_WM_PING",
-        "_NET_WM_SYNC_REQUEST",
-        "_NET_WM_SYNC_REQUEST_COUNTER",
-        "_NET_WM_VISIBLE_NAME",
-        "_NET_WM_VISIBLE_ICON_NAME",
-        "_NET_WM_ICON",
-        "_NET_SUPPORTING_WM_CHECK",
-        "_NET_NUMBER_OF_DESKTOPS",
-        "_NET_DESKTOP_NAMES",
-        "_NET_CURRENT_DESKTOP",
-        "_NET_DESKTOP_GEOMETRY",
-        "_NET_DESKTOP_VIEWPORT",
-        "_NET_SHOWING_DESKTOP",
-        "_NET_WM_DESKTOP",
-        "_NET_WM_WINDOW_TYPE",
-        "_NET_WM_WINDOW_TYPE_NORMAL",
-        "_NET_WM_WINDOW_TYPE_DIALOG",
-        "_NET_WM_WINDOW_TYPE_UTILITY",
-        "_NET_WM_WINDOW_TYPE_TOOLBAR",
-        "_NET_WM_WINDOW_TYPE_MENU",
-        "_NET_WM_WINDOW_TYPE_SPLASH",
-        "_NET_WM_WINDOW_TYPE_NOTIFICATION",
-        "_NET_WM_WINDOW_TYPE_DOCK",
-        "_NET_WM_WINDOW_TYPE_DESKTOP",
-        "_NET_WM_STRUT",
-        "_NET_WM_STRUT_PARTIAL",
-        "_NET_WORKAREA",
-        "_NET_DESKTOP_LAYOUT",
-        "_NET_WM_USER_TIME",
-        "_NET_WM_USER_TIME_WINDOW",
-        "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU",
-        "_NET_WM_WINDOW_TYPE_POPUP_MENU",
-        "_NET_WM_WINDOW_TYPE_TOOLTIP",
-        "_NET_WM_WINDOW_TYPE_COMBO",
-        "_NET_WM_WINDOW_TYPE_DND",
-        // Client-side decorations: the invisible shadow around GTK windows
-        // that draw their own frame, left out when maximizing.
-        "_GTK_FRAME_EXTENTS",
-    ]
-
-    /// Atoms used but not advertised.
-    static let extendedAtomNames = [
-        "_NET_WM_PID",
-        "_NET_WM_STATE_SHADED",
-        "_MOTIF_WM_MESSAGES",
-        "WM_CLASS",
-        "_DT_WORKSPACE_PRESENCE",
-    ]
-
-    func publishSupportedAtoms() {
-        props.writeAtoms(Self.ewmhSupported.map { atoms[$0] }, to: root, property: netSupported)
-        XFlush(display)
-    }
-
-    static func openedResourceDatabase(
-        displayName: String?,
-        applicationIdentity: String,
-        applicationName: String?,
-        screenNumber: Int32?,
-        language: String? = nil
-    ) -> String {
-        let display: OpaquePointer?
-        if let displayName {
-            display = displayName.withCString { XOpenDisplay($0) }
-        } else {
-            display = XOpenDisplay(nil)
-        }
-        guard let display else { return "" }
-        defer { XCloseDisplay(display) }
-        let serverDatabase = XResourceManagerString(display).map { String(cString: $0) } ?? ""
-        let screenIndex = screenNumber ?? XDefaultScreen(display)
-        let screenDatabase = XScreenResourceString(XScreenOfDisplay(display, screenIndex))
-            .map { String(cString: $0) } ?? ""
-        var environment = ProcessInfo.processInfo.environment
-        if let language { environment["LC_ALL"] = language }
-        return MwmResourceSourceLoader.load(
-            applicationIdentity: applicationIdentity,
-            applicationName: applicationName,
-            serverDatabase: serverDatabase,
-            screenDatabase: screenDatabase,
-            environment: environment,
-            hostName: displayName.flatMap { name in
-                let host = name.split(separator: ":", maxSplits: 1).first.map(String.init) ?? ""
-                return host.isEmpty || host == "unix" ? nil : host
-            } ?? ProcessInfo.processInfo.hostName
-        )
     }
 
     func report(_ message: String) {

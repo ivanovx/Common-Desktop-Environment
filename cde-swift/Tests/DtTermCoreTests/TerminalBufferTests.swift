@@ -1,0 +1,189 @@
+import DtTermCore
+import XCTest
+
+final class TerminalBufferTests: XCTestCase {
+    private func terminal(_ columns: Int = 10, _ rows: Int = 3, scrollback: Int = 100) -> TerminalBuffer {
+        TerminalBuffer(columns: columns, rows: rows, scrollbackLimit: scrollback)
+    }
+
+    private func row(_ terminal: TerminalBuffer, _ row: Int, offset: Int = 0) -> String {
+        let text = terminal.visibleLine(row, scrollbackOffset: offset).map { terminal.text(of: $0) }.joined()
+        return String(text.reversed().drop { $0 == " " }.reversed())
+    }
+
+    private func screen(_ terminal: TerminalBuffer) -> [String] { (0..<terminal.rows).map { row(terminal, $0) } }
+
+    func testCellsAreSmall() {
+        XCTAssertEqual(MemoryLayout<TerminalCell>.stride, 16)
+    }
+
+    func testTextWrapsAndScrollsIntoTheHistory() {
+        var t = terminal(5, 2)
+        t.feed(bytes: Array("abcdefgh\r\nxy\r\nz".utf8))
+        XCTAssertEqual(screen(t), ["xy", "z"])
+        XCTAssertEqual(t.historyRows, 2)
+        XCTAssertEqual(row(t, 0, offset: 2), "abcde")
+        XCTAssertEqual(row(t, 1, offset: 2), "fgh")
+    }
+
+    func testAFullLineWrapsOnlyWithTheNextCharacter() {
+        var t = terminal(5, 2)
+        t.feed(bytes: Array("abcde".utf8))
+        XCTAssertEqual(t.cursorRow, 0)
+        t.feed(bytes: Array("\rX".utf8))
+        XCTAssertEqual(screen(t), ["Xbcde", ""])
+        t.feed(bytes: Array("\u{1b}[?7l\u{1b}[H1234567".utf8))
+        XCTAssertEqual(screen(t), ["12347", ""])
+    }
+
+    func testTheHistoryKeepsTheNewestLinesInOrder() {
+        var t = terminal(5, 2, scrollback: 3)
+        for number in 0..<10 { t.feed(bytes: Array("\(number)\r\n".utf8)) }
+        XCTAssertEqual(t.historyRows, 3)
+        XCTAssertEqual((0..<2).map { row(t, $0, offset: 3) }, ["6", "7"])
+        XCTAssertEqual(screen(t), ["9", ""])
+        t.resize(columns: 6, rows: 2)
+        XCTAssertEqual(row(t, 0, offset: 3), "6")
+    }
+
+    func testNoHistory() {
+        var t = terminal(5, 2, scrollback: 0)
+        t.feed(bytes: Array("1\r\n2\r\n3".utf8))
+        XCTAssertEqual(t.historyRows, 0)
+        XCTAssertEqual(screen(t), ["2", "3"])
+    }
+
+    func testUTF8SplitBetweenReads() {
+        var t = terminal()
+        for byte in "Жъ漢😀".utf8 { t.feed(bytes: [byte]) }
+        XCTAssertEqual(row(t, 0), "Жъ漢😀")
+        XCTAssertEqual(t.cursorColumn, 6)
+    }
+
+    func testInvalidUTF8() {
+        var t = terminal()
+        t.feed(bytes: [0x41, 0xFF, 0xE0, 0x80, 0x80, 0xED, 0xA0, 0x80, 0x42])
+        XCTAssertEqual(row(t, 0), "A\u{FFFD}\u{FFFD}\u{FFFD}B")
+    }
+
+    func testCharactersOfSeveralScalarsShareACell() {
+        var t = terminal(20, 2)
+        t.feed(bytes: Array("e\u{301}x🇧🇬👩\u{200D}🚀!".utf8))
+        XCTAssertEqual(row(t, 0), "e\u{301}x🇧🇬👩\u{200D}🚀!")
+        XCTAssertEqual(t.text(of: t.visibleLine(0)[0]), "e\u{301}")
+        XCTAssertEqual(t.cursorColumn, 7)
+        var bytes: [UInt8] = []
+        t.appendText(of: t.visibleLine(0)[0], to: &bytes)
+        XCTAssertEqual(String(decoding: bytes, as: UTF8.self), "e\u{301}")
+    }
+
+    func testColoursAndAttributes() {
+        var t = terminal()
+        t.feed(bytes: Array("\u{1b}[1;4;31;48;5;20mA\u{1b}[0;7;38;2;1;2;3mB\u{1b}[mC".utf8))
+        let line = t.visibleLine(0)
+        XCTAssertEqual(line[0].foreground, 1)
+        XCTAssertEqual(line[0].background, 36)
+        XCTAssertEqual(line[0].attributes, .bold)
+        XCTAssertEqual(line[0].underline, 1)
+        XCTAssertEqual(line[1].foreground, 0x1010203)
+        XCTAssertEqual(line[1].attributes, .inverse)
+        XCTAssertEqual(line[2].foreground, 7)
+        XCTAssertEqual(line[2].attributes, [])
+    }
+
+    func testEditingInTheLine() {
+        var t = terminal()
+        t.feed(bytes: Array("abcdef\u{1b}[3G\u{1b}[2P".utf8))
+        XCTAssertEqual(row(t, 0), "abef")
+        t.feed(bytes: Array("\u{1b}[2@".utf8))
+        XCTAssertEqual(row(t, 0), "ab  ef")
+        t.feed(bytes: Array("\u{1b}[4hXY\u{1b}[4l".utf8))
+        XCTAssertEqual(row(t, 0), "abXY  ef")
+        t.feed(bytes: Array("\u{1b}[K".utf8))
+        XCTAssertEqual(row(t, 0), "abXY")
+    }
+
+    func testScrollRegion() {
+        var t = terminal(5, 4)
+        t.feed(bytes: Array("1\r\n2\r\n3\r\n4\u{1b}[2;3r\u{1b}[3;1H\n".utf8))
+        XCTAssertEqual(screen(t), ["1", "3", "", "4"])
+        XCTAssertEqual(t.historyRows, 0)
+        t.feed(bytes: Array("\u{1b}[2;1H\u{1b}M".utf8))
+        XCTAssertEqual(screen(t), ["1", "", "3", "4"])
+    }
+
+    func testLineDrawing() {
+        var t = terminal()
+        t.feed(bytes: Array("\u{1b}(0lqkx|}\u{1b}(Bq".utf8))
+        XCTAssertEqual(row(t, 0), "┌─┐│≠£q")
+    }
+
+    func testHugeNumbersDoNoHarm() {
+        var t = terminal()
+        for final in "ABCDEFGHJKLMPSTXdr@b" { t.feed(bytes: Array("a\u{1b}[9223372036854775807\(final)".utf8)) }
+        t.feed(bytes: Array("\u{1b}[99999999999999999999;1Hx".utf8))
+        XCTAssertEqual(t.visibleLine(0).count, 10)
+    }
+
+    /// vim sends "ESC [ > 4 ; 2 m" for xterm's key modes: it is no colour.
+    func testSequencesOfOtherTerminalsAreIgnored() {
+        var t = terminal()
+        t.feed(bytes: Array("\u{1b}[31m\u{1b}[>4;2mA".utf8))
+        XCTAssertEqual(t.visibleLine(0)[0].foreground, 1)
+        XCTAssertEqual(t.visibleLine(0)[0].attributes, [])
+    }
+
+    func testReflowKeepsTheText() {
+        var t = terminal(10, 3)
+        t.feed(bytes: Array("0123456789abcde\r\nend".utf8))
+        t.resize(columns: 5, rows: 3)
+        XCTAssertEqual(screen(t), ["56789", "abcde", "end"])
+        t.resize(columns: 20, rows: 3)
+        XCTAssertEqual(screen(t).filter { !$0.isEmpty }, ["0123456789abcde", "end"])
+        t.feed(bytes: Array("!".utf8))
+        XCTAssertTrue(screen(t).contains("end!"))
+    }
+
+    func testAShorterWindowKeepsThePromptInSight() {
+        var t = terminal(10, 6)
+        t.feed(bytes: Array("$ ".utf8))
+        t.resize(columns: 10, rows: 3)
+        XCTAssertEqual(screen(t), ["$", "", ""])
+        XCTAssertEqual(t.historyRows, 0)
+        XCTAssertEqual(t.cursorRow, 0)
+    }
+
+    /// Resizing the window under vim or less, and leaving it.
+    func testResizeInTheAlternateScreen() {
+        for (columns, rows) in [(20, 6), (4, 2), (10, 6), (20, 3)] {
+            var t = terminal(10, 3)
+            t.feed(bytes: Array("shell\u{1b}[?1049hprogram\r\n2\r\n3".utf8))
+            t.resize(columns: columns, rows: rows)
+            XCTAssertEqual(t.visibleLine(0).count, columns)
+            XCTAssertEqual(t.historyRows, 0, "the program's screen is no history")
+            t.feed(bytes: Array("\u{1b}[?1049l".utf8))
+            XCTAssertEqual((0..<rows).map { t.visibleLine($0).count }, Array(repeating: columns, count: rows))
+            t.feed(bytes: Array("!".utf8))
+            XCTAssertTrue(t.text(from: (0, 0), to: (columns - 1, t.historyRows + rows - 1))
+                .replacingOccurrences(of: "\n", with: "").contains("shell!"), "\(columns)x\(rows)")
+        }
+    }
+
+    func testWordsAndSelectedText() {
+        var t = terminal(10, 2)
+        t.feed(bytes: Array("one\r\ntwo три\r\nx".utf8))
+        let word = t.wordRange(at: 1, column: 5)
+        XCTAssertEqual(word?.start.column, 4)
+        XCTAssertEqual(word?.end.column, 6)
+        XCTAssertEqual(t.text(from: (4, 1), to: (6, 1)), "три")
+        XCTAssertNil(t.wordRange(at: 99, column: 0))
+    }
+
+    func testReports() {
+        var t = terminal()
+        t.feed(bytes: Array("ab\u{1b}[6n\u{1b}[c\u{1b}]0;Title\u{7}\u{7}".utf8))
+        XCTAssertEqual(String(decoding: t.takeResponses(), as: UTF8.self), "\u{1b}[1;3R\u{1b}[?1;2c")
+        XCTAssertEqual(t.title, "Title")
+        XCTAssertEqual(t.bellCount, 1)
+    }
+}

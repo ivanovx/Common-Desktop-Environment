@@ -1,0 +1,69 @@
+import DtTermWideChar
+import Foundation
+
+extension TerminalBuffer {
+    /// A row counted from the oldest line of the history.
+    private func absoluteLine(_ row: Int) -> [TerminalCell]? {
+        guard row >= 0, row < scrollback.count + cells.count else { return nil }
+        return row < scrollback.count ? scrollback[row].cells : cells[row - scrollback.count]
+    }
+
+    public func visibleLine(_ row: Int, scrollbackOffset: Int = 0) -> [TerminalCell] {
+        guard row >= 0, row < rows else { return [] }
+        return absoluteLine(scrollback.count - min(scrollback.count, max(0, scrollbackOffset)) + row) ?? []
+    }
+
+    /// The characters of `cell`; "" for the second half of a wide one.
+    public func text(of cell: TerminalCell) -> String { clusters.text(cell.glyph) }
+
+    /// Adds the characters of `cell` to `bytes` as UTF-8, without a String.
+    public func appendText(of cell: TerminalCell, to bytes: inout [UInt8]) {
+        if cell.glyph < 0x80 {
+            if cell.glyph != 0 { bytes.append(UInt8(cell.glyph)) }
+        } else if cell.glyph & TerminalCell.clusterFlag == 0, let scalar = UnicodeScalar(cell.glyph) {
+            bytes.append(contentsOf: UTF8.encode(scalar)!)
+        } else {
+            bytes.append(contentsOf: text(of: cell).utf8)
+        }
+    }
+
+    public mutating func clearScrollback() { scrollback.removeAll() }
+
+    public func wordRange(at absoluteRow: Int, column: Int) -> (start: (column: Int, row: Int), end: (column: Int, row: Int))? {
+        guard let row = absoluteLine(absoluteRow), row.indices.contains(column) else { return nil }
+        func isWord(_ cell: TerminalCell) -> Bool {
+            guard let scalar = text(of: cell).unicodeScalars.first else { return false }
+            return CharacterSet.alphanumerics.contains(scalar) || scalar == "_"
+        }
+        let kind = isWord(row[column])
+        var left = column, right = column
+        while left > 0 && isWord(row[left - 1]) == kind { left -= 1 }
+        while right + 1 < row.count && isWord(row[right + 1]) == kind { right += 1 }
+        return ((left, absoluteRow), (right, absoluteRow))
+    }
+
+    public func lineRange(at absoluteRow: Int) -> (start: (column: Int, row: Int), end: (column: Int, row: Int))? {
+        guard absoluteRow >= 0, absoluteRow < scrollback.count + rows else { return nil }
+        return ((0, absoluteRow), (columns - 1, absoluteRow))
+    }
+
+    /// Extracts the selected rectangle, preserving grapheme clusters and line breaks.
+    public func text(from start: (column: Int, row: Int), to end: (column: Int, row: Int)) -> String {
+        let a = (row: start.row, column: start.column), b = (row: end.row, column: end.column)
+        let first = a.row < b.row || (a.row == b.row && a.column <= b.column) ? a : b
+        let last = first.row == a.row && first.column == a.column ? b : a
+        guard first.row >= 0, last.row < scrollback.count + cells.count else { return "" }
+        var output = ""
+        for row in first.row...last.row {
+            let low = row == first.row ? first.column : 0
+            let high = row == last.row ? last.column : columns - 1
+            guard low < columns, high >= low else { continue }
+            let line = absoluteLine(row) ?? []
+            for column in max(0, low)...min(columns - 1, high) where line.indices.contains(column) {
+                output += text(of: line[column])
+            }
+            if row != last.row { output += "\n" }
+        }
+        return output
+    }
+}

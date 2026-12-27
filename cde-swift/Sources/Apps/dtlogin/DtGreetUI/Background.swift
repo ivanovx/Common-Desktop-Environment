@@ -1,8 +1,8 @@
 // Фонът на екрана: копието на тапета (BackgroundStore) и изнасянето му от
 // името на потребителя.
 
+import DesktopModel
 import CCairo
-import DtFileCore
 import DtLoginCore
 import Foundation
 import MotifDesktop

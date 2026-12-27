@@ -11,7 +11,6 @@ func printUsage() {
       --icons DIR       допълнителна директория с икони (може да се повтори)
       --display NAME    X дисплей (по подразбиране $DISPLAY)
       --workspaces N    принудителен брой работни пространства
-      --stats           показва натоварване/батерия в долна лента
       --no-wm           не резервира място за панела на екрана
       --dump            отпечатва разрешената конфигурация и излиза (не трябва X)
       -h, --help        тази помощ
@@ -36,7 +35,7 @@ func parseOptions() -> Options? {
         case "--display": guard let v = next(a) else { return nil }; o.displayName = v
         case "--workspaces": guard let v = next(a), let n = Int(v), n > 0 else { return nil }; o.workspaces = n
         case "--exit-after": guard let v = next(a), let n = Double(v) else { return nil }; o.screenshotAfter = n
-        case "--stats": o.stats = true
+        case "--stats": break // от времето, когато панелът имаше долна лента
         case "--no-wm": o.noWM = true
         case "--demo": o.demo = true
         case "--dump": o.dump = true

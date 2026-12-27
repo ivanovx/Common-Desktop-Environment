@@ -12,22 +12,22 @@ extension WindowManager {
     func publishWindowState(_ managed: ManagedWindow) {
         var atoms: [Atom] = []
         if managed.restoreGeometry != nil {
-            atoms.append(contentsOf: [netWmStateMaximizedVert, netWmStateMaximizedHorz])
+            atoms.append(contentsOf: [known.netWmStateMaximizedVert, known.netWmStateMaximizedHorz])
         }
-        if managed.minimized { atoms.append(netWmStateHidden) }
-        if managed.alwaysOnTop { atoms.append(netWmStateAbove) }
-        if managed.alwaysBelow { atoms.append(netWmStateBelow) }
-        if managed.fullscreenGeometry != nil { atoms.append(netWmStateFullscreen) }
-        if managed.demandsAttention { atoms.append(netWmStateDemandsAttention) }
-        if managed.modal { atoms.append(netWmStateModal) }
+        if managed.minimized { atoms.append(known.netWmStateHidden) }
+        if managed.alwaysOnTop { atoms.append(known.netWmStateAbove) }
+        if managed.alwaysBelow { atoms.append(known.netWmStateBelow) }
+        if managed.fullscreenGeometry != nil { atoms.append(known.netWmStateFullscreen) }
+        if managed.demandsAttention { atoms.append(known.netWmStateDemandsAttention) }
+        if managed.modal { atoms.append(known.netWmStateModal) }
         if managed.workspace == nil { atoms.append(self.atoms["_NET_WM_STATE_STICKY"]) }
-        if managed.skipTaskbar { atoms.append(netWmStateSkipTaskbar) }
+        if managed.skipTaskbar { atoms.append(known.netWmStateSkipTaskbar) }
         if managed.skipPager { atoms.append(self.atoms["_NET_WM_STATE_SKIP_PAGER"]) }
         atoms.withUnsafeBufferPointer { buffer in
             _ = XChangeProperty(
                 display,
                 managed.client,
-                netWmState,
+                known.netWmState,
                 Atom(4),
                 32,
                 0,
@@ -35,19 +35,19 @@ extension WindowManager {
                 Int32(buffer.count)
             )
         }
-        publishClientStackingList()
+        invalidateStacking()
         invalidateFrontPanel()
     }
 
     func publishAllowedActions(_ managed: ManagedWindow) {
         var actions: [Atom] = []
-        if managed.policy.canMove { actions.append(netWmActionMove) }
-        if managed.policy.canResize { actions.append(netWmActionResize) }
-        if managed.policy.canMinimize { actions.append(netWmActionMinimize) }
+        if managed.policy.canMove { actions.append(known.netWmActionMove) }
+        if managed.policy.canResize { actions.append(known.netWmActionResize) }
+        if managed.policy.canMinimize { actions.append(known.netWmActionMinimize) }
         if managed.policy.canMaximize {
-            actions.append(contentsOf: [netWmActionMaximizeHorz, netWmActionMaximizeVert])
+            actions.append(contentsOf: [known.netWmActionMaximizeHorz, known.netWmActionMaximizeVert])
         }
-        if managed.policy.canClose { actions.append(netWmActionClose) }
+        if managed.policy.canClose { actions.append(known.netWmActionClose) }
         actions.append(contentsOf: [
             atoms["_NET_WM_ACTION_FULLSCREEN"], atoms["_NET_WM_ACTION_CHANGE_DESKTOP"],
             atoms["_NET_WM_ACTION_ABOVE"], atoms["_NET_WM_ACTION_BELOW"], atoms["_NET_WM_ACTION_STICK"],
@@ -56,7 +56,7 @@ extension WindowManager {
             _ = XChangeProperty(
                 display,
                 managed.client,
-                netWmAllowedActions,
+                known.netWmAllowedActions,
                 Atom(4),
                 32,
                 0,
@@ -73,7 +73,7 @@ extension WindowManager {
             _ = XChangeProperty(
                 display,
                 managed.client,
-                netFrameExtents,
+                known.netFrameExtents,
                 Atom(6),
                 32,
                 0,
@@ -87,7 +87,7 @@ extension WindowManager {
         var event = XEvent()
         event.xclient.type = XEventKind.clientMessage
         event.xclient.window = client
-        event.xclient.message_type = wmProtocols
+        event.xclient.message_type = known.wmProtocols
         event.xclient.format = 32
         event.xclient.data.l = (Int(protocolAtom), Int(truncatingIfNeeded: timestamp), 0, 0, 0)
         XSendEvent(display, client, 0, 0, &event)
@@ -101,8 +101,8 @@ extension WindowManager {
             _ = XChangeProperty(
                 display,
                 client,
-                wmState,
-                wmState,
+                known.wmState,
+                known.wmState,
                 32,
                 0,
                 UnsafeMutableRawPointer(base).assumingMemoryBound(to: UInt8.self),
@@ -113,8 +113,8 @@ extension WindowManager {
 
     func publishClientList() {
         let clients = clientListOrder.filter { windows[$0] != nil } + desktopWindows.sorted()
-        writeWindowList(clients, property: netClientList)
-        publishClientStackingList()
+        writeWindowList(clients, property: known.netClientList)
+        invalidateStacking()
         invalidateFrontPanel()
     }
 
@@ -187,7 +187,7 @@ extension WindowManager {
         let bytes = Array(value.utf8)
         bytes.withUnsafeBufferPointer { buffer in
             _ = XChangeProperty(
-                display, window, property, utf8String, 8, 0,
+                display, window, property, known.utf8String, 8, 0,
                 buffer.baseAddress, Int32(buffer.count)
             )
         }
@@ -228,7 +228,7 @@ extension WindowManager {
         let status = XGetWindowProperty(
             display,
             window,
-            wmCommand,
+            known.wmCommand,
             0,
             65536,
             0,

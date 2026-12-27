@@ -11,7 +11,7 @@ import MotifX11
 // repaint), the keyboard through XKB, their refresh timer and the settings
 // menu on the right mouse button.
 extension WindowManager {
-    private enum Xkb {
+    enum Xkb {
         static let useCoreKeyboard: UInt32 = 0x0100
         static let newKeyboardNotify: Int32 = 0
         static let stateNotify: Int32 = 2
