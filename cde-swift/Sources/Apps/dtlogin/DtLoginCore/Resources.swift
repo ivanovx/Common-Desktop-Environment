@@ -127,7 +127,6 @@ public final class ResourceLoader {
         setAppName()
         let rest = db.parseCommand(options: Self.optionTable, appName: appName, argv: afterFirst)
 
-        config.sessionSet = db.get(name: "Dtlogin.session", class: "Dtlogin.Session") != nil
 
         if rest.count > 1 {
             let extras = rest.dropFirst().map { " \"\($0)\"" }.joined()

@@ -12,7 +12,7 @@ extension FileView {
     func openContextMenu(_ e: XButtonEvent) {
         let x = Int(e.x), y = Int(e.y), time = e.time
         var menu: [MenuItem]
-        if let row = treeButtons.first(where: { $0.rect.contains(x, y) }) {
+        if let row = treeButtons.first(where: { $0.rect.contains(x: x, y: y) }) {
             guard let entry = FileClassifier.entry(atPath: row.path) else { return }
             menu = actions.menu(for: [entry], time: time) { [unowned self] in startRename($0.path) }
             // Преименуване и кошче само за това, което се вижда в изгледа.
@@ -22,7 +22,7 @@ extension FileView {
         } else if let index = itemIndex(atX: x, y: y), entries[index].name != ".." {
             if !selected.contains(entries[index].name) { selected = [entries[index].name]; anchor = index }
             menu = actions.menu(for: selectedEntries, time: time) { [unowned self] in startRename($0.path) }
-        } else if filePaneRect.contains(x, y) {
+        } else if filePaneRect.contains(x: x, y: y) {
             selected = []
             menu = backgroundMenu(time)
         } else {

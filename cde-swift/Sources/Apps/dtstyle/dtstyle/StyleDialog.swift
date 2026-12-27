@@ -1,3 +1,4 @@
+import CDEGeometry
 import DtStyleCore
 import MotifControls
 import MotifGraphics

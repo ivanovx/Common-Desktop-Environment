@@ -7,11 +7,7 @@ public enum MotifTheme {
     public static let controlHighlight: UInt32 = 0xF5F5F5
     public static let controlShadow: UInt32 = 0x888A85
     public static let text: UInt32 = 0x2E3436
-    public static let selectedTop: UInt32 = 0x729FCF
-    public static let selectedBottom: UInt32 = 0x4E78A0
     public static let selectedText: UInt32 = 0xFFFFFF
 
     public static let menuBarHeight = 26
-    public static let menuItemMinimumHeight = 22
-    public static let dialogInset = 14
 }

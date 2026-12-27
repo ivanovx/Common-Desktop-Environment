@@ -54,21 +54,21 @@ extension TerminalApp {
         let time = Time(event.time)
         let hasShift = event.state & UInt32(ShiftMask) != 0, hasControl = event.state & UInt32(ControlMask) != 0
         if dialog != nil {
-            guard [Key.escape, Key.enter, Key.keypadEnter].contains(key) else { return }
+            guard [XKey.escape, XKey.enter, XKey.keypadEnter].contains(key) else { return }
             dialog = nil
             isDirty = true
-        } else if activeMenu != nil, key == Key.escape {
+        } else if activeMenu != nil, key == XKey.escape {
             activeMenu = nil
             isDirty = true
         } else if hasControl, hasShift, key == KeySym(XK_C) || key == KeySym(XK_c) {
             copySelection(toClipboard: true, time: time)
         } else if hasControl, hasShift, key == KeySym(XK_V) || key == KeySym(XK_v) {
             selection.pasteClipboard(time: time)
-        } else if hasShift, key == Key.insert {
+        } else if hasShift, key == XKey.insert {
             selection.pastePrimary(time: time)
-        } else if key == Key.pageUp {
+        } else if key == XKey.pageUp {
             scroll(by: 3)
-        } else if key == Key.pageDown {
+        } else if key == XKey.pageDown {
             scroll(by: -3)
         } else if let bytes = KeySequence.bytes(for: key, applicationCursorKeys: terminal.applicationCursorKeys,
                                                 applicationKeypad: terminal.applicationKeypad) {

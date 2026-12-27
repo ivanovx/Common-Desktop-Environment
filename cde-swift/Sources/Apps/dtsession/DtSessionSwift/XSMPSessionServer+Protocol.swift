@@ -1,7 +1,7 @@
 import CDEVersion
 import Dispatch
-import DtsessionICE
-import DtsessionSM
+import CICE
+import CSM
 import Foundation
 #if canImport(Glibc)
 import Glibc

@@ -46,25 +46,3 @@ public enum ControlPage: String, CaseIterable, Sendable {
         self = page
     }
 }
-
-/// How the date is written next to the clock (clock.dateStyle).
-public enum ClockDateStyle: String, CaseIterable, Sendable {
-    case long, short, numeric, iso
-
-    public var title: String {
-        switch self {
-        case .long: "Fri 25 Dec 2026"
-        case .short: "25 Dec"
-        case .numeric: "25.12.2026"
-        case .iso: "2026-12-25"
-        }
-    }
-}
-
-/// The applets of the panel (dtwm), as the Panel page lists them.
-public enum PanelAppletInfo {
-    public static let all: [(id: String, title: String)] = [
-        ("keyboard", "Keyboard language"), ("wifi", "Wi-Fi"), ("bluetooth", "Bluetooth"),
-        ("volume", "Volume"), ("battery", "Battery"), ("clock", "Clock"),
-    ]
-}

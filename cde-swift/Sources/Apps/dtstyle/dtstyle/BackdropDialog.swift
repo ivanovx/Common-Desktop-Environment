@@ -1,6 +1,7 @@
 // The picture behind the windows (Backdrop.c). `dtfile -desktop` paints it and
 // watches the file of its settings.
 
+import CDEGeometry
 import DesktopModel
 import CDEWork
 import MotifX11

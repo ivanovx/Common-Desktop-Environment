@@ -92,8 +92,7 @@ final class SessionClient {
     }
 
     private func write(_ text: String, to window: Window, _ property: Atom) {
-        let bytes = Array(text.utf8) + [0], replace: Int32 = 0
-        XChangeProperty(display, window, property, XPredefinedAtom.string, 8, replace, bytes, Int32(bytes.count))
+        properties.writeBytes(Array(text.utf8) + [0], to: window, property: property, type: XPredefinedAtom.string)
         XFlush(display)
     }
 

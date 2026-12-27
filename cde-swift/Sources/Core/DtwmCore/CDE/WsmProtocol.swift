@@ -259,29 +259,4 @@ public enum WSMProtocol {
             }
         }
     }
-
-    /// Stateful counterpart to the C library's per-screen format cache.
-    /// `EXTENSIONS` starts a fresh negotiation; the `CONFIG_FORMAT` reply
-    /// determines the packing tables used by subsequent state messages.
-    public struct Session: Sendable {
-        public internal(set) var formats = ConfigFormats()
-
-        public init() {}
-
-        public mutating func encode(_ request: Request) throws -> Data {
-            let bytes = try WSMProtocol.encode(request, formats: formats)
-            if case .extensions = request { formats = ConfigFormats() }
-            return bytes
-        }
-
-        public mutating func decodeReply(_ data: Data, for request: Request) throws -> Reply {
-            let reply = try WSMProtocol.decodeReply(data, for: request, formats: formats)
-            accept(reply)
-            return reply
-        }
-
-        public mutating func accept(_ reply: Reply) {
-            if case .configFormat(let negotiated) = reply { formats = negotiated }
-        }
-    }
 }

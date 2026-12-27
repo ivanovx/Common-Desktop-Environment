@@ -1,3 +1,4 @@
+import CDEGeometry
 import DtCmCore
 import Foundation
 import MotifControls

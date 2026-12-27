@@ -1,27 +1,12 @@
 import CCairo
+import CDEGeometry
+import CDEImages
 import CX11
 import Foundation
 import Glibc
 import MotifGraphics
 import MotifX11
 import SVGRendering
-
-enum Tool: String, CaseIterable {
-    case pencil = "Pencil"
-    case line = "Line"
-    case rectangle = "Rectangle"
-    case ellipse = "Ellipse"
-    case fill = "Flood fill"
-    case erase = "Eraser"
-    case picker = "Pick color"
-    case select = "Select"
-    case paste = "Paste"
-    case hotspot = "Hot spot"
-    case polyline = "Polyline"
-    case polygon = "Polygon"
-}
-
-enum PromptAction { case open, save, resize, color }
 
 /// The icon editor: one window with the icon, the tools and the colours.
 final class IconEditor {

@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import MotifX11
 
 /// A reusable Cairo image surface (CAIRO_FORMAT_RGB24, i.e. x8r8g8b8).
@@ -41,8 +42,6 @@ public final class RasterSurface {
         (width, height, capacityWidth, capacityHeight) = (0, 0, 0, 0)
     }
 
-    /// True when the pixels live in memory shared with the X server.
-    public var isShared: Bool { segment != nil }
 
     /// Prepare a drawing area of `width` x `height`. Returns false when the
     /// area is empty or Cairo cannot allocate it.

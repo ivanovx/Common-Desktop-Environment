@@ -1,3 +1,4 @@
+import CDEGeometry
 import DesktopModel
 import CDEText
 import CCairo
@@ -176,12 +177,12 @@ final class BackgroundWindow: ToolWindow {
 
     override func key(_ key: KeyStroke) {
         switch key.symbol {
-        case Keys.down: scrollBy(cellHeight)
-        case Keys.up: scrollBy(-cellHeight)
-        case Keys.pageDown: scrollBy(viewHeight)
-        case Keys.pageUp: scrollBy(-viewHeight)
-        case Keys.home: scrollBy(-scroll)
-        case Keys.end: scrollBy(maximumScroll)
+        case XKey.down: scrollBy(cellHeight)
+        case XKey.up: scrollBy(-cellHeight)
+        case XKey.pageDown: scrollBy(viewHeight)
+        case XKey.pageUp: scrollBy(-viewHeight)
+        case XKey.home: scrollBy(-scroll)
+        case XKey.end: scrollBy(maximumScroll)
         default: super.key(key)
         }
     }

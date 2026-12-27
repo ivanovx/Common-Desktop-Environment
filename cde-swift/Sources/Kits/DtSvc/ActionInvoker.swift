@@ -4,30 +4,6 @@
 import DtSvcCore
 import Foundation
 
-/// What the user sees of an action. `ActionDialogs` in MotifDtSvc shows
-/// windows. Called where the invoker delivers; each completion runs once,
-/// there too.
-public protocol ActionInterface: AnyObject {
-    /// Nil when the user gives up.
-    func ask(_ questions: [ActionQuestion], action: String, summary: String?, completion: @escaping ([String]?) -> Void)
-    /// The action takes fewer arguments than it was given.
-    func confirmExtraArguments(_ count: Int, action: String, completion: @escaping (Bool) -> Void)
-    func report(_ error: String, action: String)
-}
-
-public struct ActionResult: Equatable, Sendable {
-    /// Commands started and messages sent.
-    public var started = 0
-    public var errors: [ActionError] = []
-    public var isCanceled = false
-    /// Buffers that the action changed, by the place of the argument.
-    public var buffers: [Int: [UInt8]] = [:]
-    /// Of the last command that failed, else 0.
-    public var exitStatus: Int32 = 0
-
-    public init() {}
-}
-
 /// Everything here runs where `deliver` puts it, which has to be one thread:
 /// the main queue, or the mailbox of an X11 event loop.
 public final class ActionInvoker: @unchecked Sendable {
@@ -72,7 +48,7 @@ public final class ActionInvoker: @unchecked Sendable {
         Invocation(self, name, typed, options, invoked, completion).start()
     }
 
-    fileprivate final class Invocation {
+    final class Invocation {
         private let invoker: ActionInvoker
         private let name: String
         private let options: Options

@@ -49,13 +49,6 @@ public struct MimeApplications: Sendable {
         return result
     }
 
-    public func defaultApplication(for types: [String]) -> DesktopEntry? {
-        for type in types {
-            for id in candidates(for: type) { if let entry = entry(id) { return entry } }
-        }
-        return nil
-    }
-
     private func candidates(for type: String) -> [String] {
         var result = lists.flatMap { KeyFile.list($0.defaults[type] ?? "") }
         // Removed in a list: not taken from it nor from the ones after it.

@@ -170,20 +170,8 @@ extension WindowManager {
         }
         // The button may already be up when the message arrives; starting a
         // grab then would leave the window glued to the pointer.
-        var rootWindow: Window = 0
-        var child: Window = 0
-        var rootX: Int32 = 0
-        var rootY: Int32 = 0
-        var childX: Int32 = 0
-        var childY: Int32 = 0
-        var mask: UInt32 = 0
-        let anyButton: UInt32 = 0x1F00
-        guard XQueryPointer(display, root, &rootWindow, &child, &rootX, &rootY, &childX, &childY, &mask) != 0,
-              mask & anyButton != 0 else { return }
-        guard XGrabPointer(
-            display, root, 0, UInt32(XEventMask.pointerMotion | XEventMask.buttonRelease),
-            1, 1, 0, 0, lastUserTime
-        ) == 0 else { return }
+        guard let pointer = XPointer(display: display, root: root), pointer.hasButton,
+              grabPointerForDrag(at: lastUserTime) else { return }
         if managed.restoreGeometry != nil, case .move = mode {
             // Dragging a maximized window restores its size first.
             restoreGeometry(managed)
@@ -191,7 +179,7 @@ extension WindowManager {
         let geometry = currentFrameRect(managed)
         drag = DragOperation(
             client: managed.client, mode: mode,
-            startRootX: Int(rootX), startRootY: Int(rootY),
+            startRootX: pointer.x, startRootY: pointer.y,
             origin: geometry, initial: geometry, latest: geometry
         )
         showFeedback(for: managed, geometry: geometry, option: feedbackOption(for: mode))

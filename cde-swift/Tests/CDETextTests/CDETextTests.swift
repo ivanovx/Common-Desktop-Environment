@@ -28,6 +28,5 @@ final class CDETextTests: XCTestCase {
         XCTAssertTrue("Терминал — dtterm".containsIgnoringCase("ТЕРМ"))
         XCTAssertTrue("abc".containsIgnoringCase(""))
         XCTAssertFalse("ab".containsIgnoringCase("abc"))
-        XCTAssertTrue("Main".equalsIgnoringCase("mAIN"))
     }
 }

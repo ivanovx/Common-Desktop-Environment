@@ -37,9 +37,6 @@ extension WindowManager {
             closeWorkspacePresence()
         case .apply(let selection):
             if let client = workspacePresenceTarget, let managed = windows[client] {
-                for member in transientTree(of: transientLeader(of: managed)) {
-                    for box in iconBoxes.values { box.remove(client: member.client) }
-                }
                 applyWorkspacePresence(selection, to: managed)
             }
             closeWorkspacePresence()
@@ -102,13 +99,10 @@ extension WindowManager {
                     XDeleteProperty(display, client, known.netWmVisibleIconName)
                     managed.title = readTitle(client)
                 } else {
-                    writeUtf8(title, to: client, property: known.netWmVisibleName)
-                    writeUtf8(title, to: client, property: known.netWmVisibleIconName)
+                    props.writeUtf8(title, to: client, property: known.netWmVisibleName)
+                    props.writeUtf8(title, to: client, property: known.netWmVisibleIconName)
                     managed.title = title
                 }
-                managed.icon?.update(title: managed.title)
-                for box in iconBoxes.values { box.remove(client: client) }
-                if managed.minimized { showIcon(for: managed) }
                 draw(managed)
             }
             closeInstantTitleDialog()
@@ -247,15 +241,8 @@ extension WindowManager {
             let rect = currentFrameRect(managed)
             return (rect.x + managed.policy.metrics.border, rect.y + managed.policy.metrics.titleHeight)
         }
-        var rootWindow: Window = 0
-        var child: Window = 0
-        var rootX: Int32 = 0
-        var rootY: Int32 = 0
-        var childX: Int32 = 0
-        var childY: Int32 = 0
-        var mask: UInt32 = 0
-        _ = XQueryPointer(display, root, &rootWindow, &child, &rootX, &rootY, &childX, &childY, &mask)
-        return (Int(rootX), Int(rootY))
+        let pointer = XPointer(display: display, root: root)
+        return (pointer?.x ?? 0, pointer?.y ?? 0)
     }
 
     func handlePopupButtonPress(_ event: XButtonEvent) -> Bool {

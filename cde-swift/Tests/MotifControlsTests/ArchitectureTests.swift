@@ -1,3 +1,4 @@
+import CDEGeometry
 import MotifTheme
 import XCTest
 @testable import MotifControls

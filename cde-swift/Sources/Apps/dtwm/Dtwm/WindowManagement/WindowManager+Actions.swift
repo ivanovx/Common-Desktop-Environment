@@ -243,7 +243,7 @@ extension WindowManager {
                 timestamp: timestamp
             )
         case .packIcons:
-            packIcons()
+            break // Minimized windows are in the task list, not on the desktop.
         case .passKeys:
             passKeyboardEventTo(timestamp: timestamp)
         case .screen(let name):
@@ -286,14 +286,7 @@ extension WindowManager {
     }
 
     func sendMotifMessage(_ number: UInt32, to client: Window) {
-        var event = XEvent()
-        event.xclient.type = XEventKind.clientMessage
-        event.xclient.display = display
-        event.xclient.window = client
-        event.xclient.message_type = XInternAtom(display, "_MOTIF_WM_MESSAGES", 0)
-        event.xclient.format = 32
-        event.xclient.data.l = (Int(number), 0, 0, 0, 0)
-        XSendEvent(display, client, 0, 0, &event)
+        props.sendClientMessage(to: client, window: client, type: known.motifWmMessages, data: (Int(number), 0, 0, 0, 0))
     }
 
     func launch(_ command: String) {

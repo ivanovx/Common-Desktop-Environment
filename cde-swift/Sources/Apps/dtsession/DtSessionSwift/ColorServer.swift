@@ -18,7 +18,7 @@
 
 import Dispatch
 import DtSvcCore
-import DtsessionX11
+import CX11
 import Foundation
 
 typealias RGB = MotifColorCalculation.RGB
@@ -28,7 +28,6 @@ final class ColorServer {
     static let defaultColorPalette = "Default.dp"
     private static let defaultGrayPalette = "GrayScale.dp"
     static let doRGB: CChar = 7 // DoRed | DoGreen | DoBlue
-    private static let xaString = Atom(31)
 
     /// Per screen state (`ColorSrv`).
     struct Screen {
@@ -41,8 +40,6 @@ final class ColorServer {
         var customize = Atom(0)
         var window = Window(0)
         var palette: Palette!
-
-        var pixmapsOn: Bool { usePixmaps != 0 }
     }
 
     let display: OpaquePointer
@@ -224,10 +221,7 @@ final class ColorServer {
         var bytes = pixelSet(0)
         bytes.append(UInt8(ascii: "1")) // XmPIXEL_SET_PROP_VERSION
         palette.converted = bytes
-        bytes.withUnsafeBufferPointer {
-            _ = XChangeProperty(display, screens[0].window, pixelSetPropertyAtom, Self.xaString, 8,
-                                PropModeAppend, $0.baseAddress, Int32($0.count))
-        }
+        WindowProperty.setBytes(display, screens[0].window, pixelSetPropertyAtom, bytes, appending: true)
     }
 
     /// `convert_selection`.
@@ -267,24 +261,9 @@ final class ColorServer {
 
     private func answer(_ request: XSelectionRequestEvent) {
         let property = request.property == 0 ? request.target : request.property
-        var notify = XSelectionEvent()
-        notify.type = SelectionNotify
-        notify.display = display
-        notify.requestor = request.requestor
-        notify.selection = request.selection
-        notify.target = request.target
-        notify.time = request.time
-        notify.property = 0
-        if let data = reply(selection: request.selection, target: request.target) {
-            data.withUnsafeBufferPointer {
-                _ = XChangeProperty(display, request.requestor, property, Self.xaString, 8, PropModeReplace,
-                                    $0.baseAddress, Int32($0.count))
-            }
-            notify.property = property
-        }
-        var event = XEvent()
-        event.xselection = notify
-        XSendEvent(display, request.requestor, 0, 0, &event)
+        let data = reply(selection: request.selection, target: request.target)
+        if let data { WindowProperty.setBytes(display, request.requestor, property, data) }
+        WindowProperty.answer(display, request, property: data == nil ? 0 : property)
     }
 
     /// `lose_selection`: should never happen.

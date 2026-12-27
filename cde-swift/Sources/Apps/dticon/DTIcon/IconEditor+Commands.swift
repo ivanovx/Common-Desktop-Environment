@@ -1,4 +1,5 @@
 import CCairo
+import CDEImages
 import CX11
 import Foundation
 import Glibc
@@ -47,7 +48,7 @@ extension IconEditor {
         clipboard = doc.extract(x: x, y: y, width: w, height: h)
         if cut {
             checkpoint()
-            for py in y..<min(doc.height, y + h) { for px in x..<min(doc.width, x + w) { doc[px, py] = .clear } }
+            for py in y..<min(doc.height, y + h) { for px in x..<min(doc.width, x + w) { doc[px, py] = .transparent } }
             selection = nil
             message = "Cut selection"
         } else {

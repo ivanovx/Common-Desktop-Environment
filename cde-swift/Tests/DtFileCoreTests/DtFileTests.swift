@@ -106,17 +106,10 @@ final class ListingTests: TempTestCase {
         XCTAssertNil(IconicPath.parent(of: "/home/ivan", restrictedRoot: "/home/ivan"))
     }
 
-    func testPermissionsRoundTripAndFind() throws {
+    func testPermissionsRoundTrip() {
         let p = Permissions(mode: 0o4755)
         XCTAssertTrue(p.setUID); XCTAssertTrue(p.ownerExecute); XCTAssertFalse(p.groupWrite)
         XCTAssertEqual(p.mode, 0o4755)
-        write("s/one.txt", "needle here"); write("s/two.log", "nothing"); write("s/deep/three.txt", "NEEDLE")
-        var q = FindEngine.Query(root: root); q.namePattern = "*.txt"
-        XCTAssertEqual(FindEngine.find(q).map { ($0 as NSString).lastPathComponent }, ["three.txt", "one.txt"])
-        q.contains = "needle"
-        XCTAssertEqual(FindEngine.find(q).count, 1)
-        q.caseInsensitive = true
-        XCTAssertEqual(FindEngine.find(q).count, 2)
     }
 }
 

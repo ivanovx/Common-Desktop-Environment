@@ -72,7 +72,6 @@ final class DocumentTests: XCTestCase {
 
     func testLinesAndColumns() {
         let d = TextDocument(text: "one\ntwo\nthree")
-        XCTAssertEqual(d.lineCount, 3)
         XCTAssertEqual(d.lineAndColumn(5).line, 2); XCTAssertEqual(d.lineAndColumn(5).column, 2)
         XCTAssertEqual(d.offset(ofLine: 3), 8)
         XCTAssertEqual(d.lineStart(6), 4); XCTAssertEqual(d.lineEnd(4), 7)

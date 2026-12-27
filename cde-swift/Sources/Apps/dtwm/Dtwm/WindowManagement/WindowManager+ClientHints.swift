@@ -9,20 +9,8 @@ import Glibc
 
 extension WindowManager {
     func readTitle(_ client: Window) -> String {
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(
-            display, client, known.netWmName, 0, 1024, 0, known.utf8String,
-            &type, &format, &count, &remaining, &data
-        )
-        if status == 0, format == 8, count > 0, let data {
-            defer { XFree(data) }
-            return String(decoding: UnsafeBufferPointer(start: data, count: Int(count)), as: UTF8.self)
-        }
-        if let data { XFree(data) }
+        if let name = props.read(from: client, property: known.netWmName, type: known.utf8String, limit: 1024)?.bytes,
+           !name.isEmpty { return String(decoding: name, as: UTF8.self) }
 
         var legacyName: UnsafeMutablePointer<CChar>?
         guard XFetchName(display, client, &legacyName) != 0, let legacyName else { return "" }
@@ -71,11 +59,6 @@ extension WindowManager {
     }
 
     func loadWMHints(for managed: ManagedWindow, applyInitialState: Bool = false) {
-        let namedImage = managed.clientResources.clientIconImage
-        let previousPixmap = managed.iconPixmap
-        let previousMask = managed.iconMask
-        managed.iconPixmap = 0
-        managed.iconMask = 0
         if let hints = XGetWMHints(display, managed.client) {
             defer { XFree(hints) }
             let flags = Int(hints.pointee.flags)
@@ -88,10 +71,6 @@ extension WindowManager {
                 }
             }
 
-            if managed.clientResources.useClientIcon || namedImage == nil {
-                managed.iconPixmap = flags & (1 << 2) != 0 ? hints.pointee.icon_pixmap : 0
-                managed.iconMask = flags & (1 << 5) != 0 ? hints.pointee.icon_mask : 0
-            }
             // XUrgencyHint (ICCCM 4.1.2.4) maps to EWMH demands-attention.
             let urgent = flags & (1 << 8) != 0
             if urgent != managed.demandsAttention, windows[managed.client] != nil, !managed.active {
@@ -99,52 +78,7 @@ extension WindowManager {
                 publishWindowState(managed)
                 draw(managed)
             }
-            if flags & (1 << 4) != 0 {
-                managed.iconX = Int(hints.pointee.icon_x)
-                managed.iconY = Int(hints.pointee.icon_y)
-            }
         }
-        if managed.iconPixmap != 0 && !validClientIcon(managed.iconPixmap) {
-            report("invalid or unsupported client icon pixmap for window \(managed.client)")
-            managed.iconPixmap = 0
-            managed.iconMask = 0
-        }
-        if managed.iconPixmap == 0, let namedImage {
-            if let bitmap = iconBitmapCache?.bitmap(named: namedImage) {
-                let minimum = resources.iconImageMinimum ?? (16, 16)
-                if Int(bitmap.width) >= minimum.width, Int(bitmap.height) >= minimum.height {
-                    managed.iconPixmap = bitmap.pixmap
-                    managed.iconMask = bitmap.mask
-                } else {
-                    report("icon image \(namedImage) is smaller than iconImageMinimum")
-                }
-            } else {
-                report("cannot load icon image \(namedImage)")
-            }
-        }
-        guard managed.iconPixmap != previousPixmap || managed.iconMask != previousMask else { return }
-        if let icon = managed.icon {
-            clientForIcon.removeValue(forKey: icon.window)
-            icon.close()
-            managed.icon = nil
-        }
-        if managed.minimized, windows[managed.client] != nil { showIcon(for: managed) }
-    }
-
-    func validClientIcon(_ pixmap: Pixmap) -> Bool {
-        var sourceRoot: Window = 0
-        var x: Int32 = 0
-        var y: Int32 = 0
-        var width: UInt32 = 0
-        var height: UInt32 = 0
-        var border: UInt32 = 0
-        var sourceDepth: UInt32 = 0
-        let minimum = resources.iconImageMinimum ?? (16, 16)
-        return XGetGeometry(
-            display, pixmap, &sourceRoot, &x, &y, &width, &height, &border, &sourceDepth
-        ) != 0 && sourceRoot == root
-            && Int(width) >= minimum.width && Int(height) >= minimum.height
-            && (sourceDepth == 1 || sourceDepth == UInt32(depth))
     }
 
     func readMotifPolicy(
@@ -152,7 +86,7 @@ extension WindowManager {
         isTransient: Bool,
         resources: MwmResources? = nil
     ) -> MotifWindowPolicy {
-        let property = readLongs(from: client, property: known.motifWmHints, type: known.motifWmHints, limit: 5)
+        let property = props.readLongs(from: client, property: known.motifWmHints, type: known.motifWmHints, limit: 5)
         let effective = resources ?? self.resources
         let systemModalAllowed = !windows.values.contains {
             $0.client != client && $0.policy.inputMode == .systemModal

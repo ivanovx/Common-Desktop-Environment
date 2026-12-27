@@ -1,3 +1,4 @@
+import CDEGeometry
 import CX11
 import DtFileCore
 import Foundation
@@ -46,7 +47,7 @@ extension FileView {
         pointer = (x, y)
         if e.button == 4 || e.button == 5 {
             let delta = e.button == 4 ? -40 : 40
-            if contentRect.contains(x, y), x < treeWidth {
+            if contentRect.contains(x: x, y: y), x < treeWidth {
                 treeScroll = max(0, treeScroll + delta)
             } else {
                 scroll += delta
@@ -55,18 +56,18 @@ extension FileView {
             needsRedraw = true
             return
         }
-        if let rename, renameRect(rename.name, rename.editor)?.contains(x, y) == true { return }
+        if let rename, renameRect(rename.name, rename.editor)?.contains(x: x, y: y) == true { return }
         commitRename()
-        if locationEditing, !locationRect.contains(x, y) { locationEditing = false; needsRedraw = true }
+        if locationEditing, !locationRect.contains(x: x, y: y) { locationEditing = false; needsRedraw = true }
         if e.button == 3 { return openContextMenu(e) }
         guard e.button == 1 else { return }
 
-        if let menu = menuButtons.first(where: { $0.rect.contains(x, y) }) {
+        if let menu = menuButtons.first(where: { $0.rect.contains(x: x, y: y) }) {
             openMenu(menu, rootX: Int(e.x_root) - x, rootY: Int(e.y_root) - y, time: e.time)
             return
         }
-        if let b = buttons.first(where: { $0.rect.contains(x, y) }) { perform(b.id, time: e.time); return }
-        if locationRect.contains(x, y) {
+        if let b = buttons.first(where: { $0.rect.contains(x: x, y: y) }) { perform(b.id, time: e.time); return }
+        if locationRect.contains(x: x, y: y) {
             if !locationEditing {
                 location = TextEditor(currentPath)
                 location.selectAll()
@@ -75,12 +76,12 @@ extension FileView {
             needsRedraw = true
             return
         }
-        if showAllRect.contains(x, y) {
+        if showAllRect.contains(x: x, y: y) {
             perform("hidden")
             return
         }
-        if let row = treeButtons.first(where: { $0.rect.contains(x, y) }) {
-            if let twisty = row.twisty, twisty.contains(x, y), row.current {
+        if let row = treeButtons.first(where: { $0.rect.contains(x: x, y: y) }) {
+            if let twisty = row.twisty, twisty.contains(x: x, y: y), row.current {
                 treeExpanded.toggle()
                 needsRedraw = true
             } else {
@@ -89,10 +90,10 @@ extension FileView {
             return
         }
 
-        let control = e.state & Keys.controlMask != 0
+        let control = e.state & XModifierMask.control != 0
         guard let idx = itemIndex(atX: x, y: y) else {
             lastClick = nil
-            if filePaneRect.contains(x, y) {
+            if filePaneRect.contains(x: x, y: y) {
                 if !control { selected = []; anchor = nil }
                 press = .band(x: x, y: y, base: selected)
                 needsRedraw = true
@@ -105,7 +106,7 @@ extension FileView {
             selected.insert(entry.name)
             press = .item(index: idx, x: x, y: y, wasSelected: was)
             lastClick = nil
-        } else if e.state & Keys.shiftMask != 0, let a = anchor, entries.indices.contains(a) {
+        } else if e.state & XModifierMask.shift != 0, let a = anchor, entries.indices.contains(a) {
             for i in min(a, idx)...max(a, idx) { selected.insert(entries[i].name) }
             lastClick = nil
             needsRedraw = true
@@ -149,14 +150,14 @@ extension FileView {
     private func onRelease(_ e: XButtonEvent) {
         if case .item(let index, _, _, let wasSelected) = press, entries.indices.contains(index) {
             let name = entries[index].name
-            if e.state & Keys.controlMask == 0 { selected = [name] } else if wasSelected { selected.remove(name) }
+            if e.state & XModifierMask.control == 0 { selected = [name] } else if wasSelected { selected.remove(name) }
         }
         press = nil
         needsRedraw = true
     }
 
-    func bandRect(_ x: Int, _ y: Int) -> Rect {
-        Rect(x: min(x, pointer.x), y: min(y, pointer.y), width: abs(x - pointer.x) + 1, height: abs(y - pointer.y) + 1)
+    func bandRect(_ x: Int, _ y: Int) -> PixelRect {
+        PixelRect(x: min(x, pointer.x), y: min(y, pointer.y), width: abs(x - pointer.x) + 1, height: abs(y - pointer.y) + 1)
     }
 
     // MARK: - Влачене и пускане
@@ -183,8 +184,8 @@ extension FileView {
         guard let (x, y, _) = DisplayScale.translate(context.display, from: context.root, to: surface.window, x: rootX, y: rootY) else {
             return nil
         }
-        if let row = treeButtons.first(where: { $0.rect.contains(x, y) }) { return (row.path, nil) }
-        guard filePaneRect.contains(x, y) else { return nil }
+        if let row = treeButtons.first(where: { $0.rect.contains(x: x, y: y) }) { return (row.path, nil) }
+        guard filePaneRect.contains(x: x, y: y) else { return nil }
         if let index = itemIndex(atX: x, y: y), entries[index].isDirectory,
            !(isLocal && selected.contains(entries[index].name)) {
             return (entries[index].path, entries[index].name)
@@ -214,24 +215,24 @@ extension FileView {
             return
         }
         switch key.symbol {
-        case Keys.backSpace: goUp()
-        case Keys.returnKey where key.alt: perform("properties")
-        case Keys.returnKey:
+        case XKey.backSpace: goUp()
+        case XKey.enter where key.alt: perform("properties")
+        case XKey.enter:
             if let entry = selectedEntries.first ?? entries.first(where: { selected.contains($0.name) }) { open(entry) }
-        case Keys.delete where key.shift: actions.deleteForever(selectedPaths)
-        case Keys.delete: perform("delete")
-        case Keys.f2: perform("rename")
-        case Keys.f5: perform("reread")
-        case Keys.escape: selected = []
-        case Keys.left: step(-1, key)
-        case Keys.right: step(1, key)
-        case Keys.up: step(-columns, key)
-        case Keys.down: step(columns, key)
-        case Keys.home: step(-entries.count, key)
-        case Keys.end: step(entries.count, key)
-        case Keys.pageUp: scroll -= contentRect.height; clampScroll()
-        case Keys.pageDown: scroll += contentRect.height; clampScroll()
-        case Keys.menu, Keys.f10 where key.shift: openKeyboardMenu(key.time)
+        case XKey.delete where key.shift: actions.deleteForever(selectedPaths)
+        case XKey.delete: perform("delete")
+        case XKey.f2: perform("rename")
+        case XKey.f5: perform("reread")
+        case XKey.escape: selected = []
+        case XKey.left: step(-1, key)
+        case XKey.right: step(1, key)
+        case XKey.up: step(-columns, key)
+        case XKey.down: step(columns, key)
+        case XKey.home: step(-entries.count, key)
+        case XKey.end: step(entries.count, key)
+        case XKey.pageUp: scroll -= contentRect.height; clampScroll()
+        case XKey.pageDown: scroll += contentRect.height; clampScroll()
+        case XKey.menu, XKey.f10 where key.shift: openKeyboardMenu(key.time)
         case 0x62 where key.control: goBack()
         case 0x66 where key.control: goForward()
         case 0x68 where key.control: perform("hidden")

@@ -121,13 +121,14 @@ let package = Package(
 
 | Слой | Модули |
 | :--- | :--- |
-| `Sources/CShim/` | `CX11`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtsessionX11/SM/ICE`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar`, `CDBus` |
+| `Sources/CShim/` | `CX11`, `CXext`, `CXpm`, `CSM`, `CICE`, `CCairo`, `CPAM`, `CNLTypes`, `DtTermSystem`, `DtTermPango`, `DtTermWideChar`, `CDBus` |
 | `Sources/Platform/CDEMotifBridge/` | `MotifX11`, `MotifGraphics`, `MotifControls` |
 | `Sources/Platform/SVGRendering/` | SVG през librsvg, отворена по време на работа |
 | `Sources/Platform/CDEMessaging/` | `CDEBus`: D-Bus session шината (над libdbus-1, shim `CShim/CDBus`); ToolTalk е премахнат |
 | `Sources/Platform/CDEAuth/` | `PAMCore` (`libpam-swift.so`), C заглавия в `Include/` |
 | `Sources/Core/CDECore/` | `DtSvcCore` |
 | `Sources/Core/CDETheme/` | `MotifTheme` |
+| `Sources/Core/CDEGeometry`, `CDEImages`, `CDEResources` | Правоъгълници и частично прерисуване; декодирани изображения (XPM, XBM); търсене в X ресурсите |
 | `Sources/Core/` | `DtwmCore` (модел на прозоречния мениджър, без X11) |
 | `Sources/Kits/` | `DtPanelCore` (иконите и резолвърът им, моделът на панела), `DesktopModel` (настройките и местата на иконите на работния плот), `MotifDesktop`, `MotifDtSvc`, `DtSvc` |
 | `Sources/Apps/<програма>/` | изпълнимите target-и и техните `*Core` модули: dtwm, dtpanel, dtfile, dtpad, dtterm, dticon, dtlogin, dtsession, dtstyle, dtcalc, dtcm, dtcreate, dthello, dtpdm, dtprintinfo, dtscreen, dttools |

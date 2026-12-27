@@ -121,7 +121,7 @@ extension IconEditor {
         case .pencil, .erase, .line, .rectangle, .ellipse:
             checkpoint()
             switch tool {
-            case .pencil, .erase: doc.line(a.0, a.1, b.0, b.1, color: tool == .erase ? .clear : color)
+            case .pencil, .erase: doc.line(a.0, a.1, b.0, b.1, color: tool == .erase ? .transparent : color)
             case .line: doc.line(a.0, a.1, b.0, b.1, color: color)
             case .rectangle: doc.shape(a, b, color: color, ellipse: false, filled: filledShapes)
             case .ellipse: doc.shape(a, b, color: color, ellipse: true, filled: filledShapes)

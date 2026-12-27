@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import MotifControls
 import MotifDesktop
@@ -26,7 +27,7 @@ extension FrontPanel {
 
     func makeButtons(availableWidth: Int) -> [Button] {
         var result = [
-            Button(x: 0, width: launchWidth, title: Self.launchLabel, control: .rootMenu, active: launchPressed,
+            Button(x: 0, width: launchWidth, title: "Launch", control: .rootMenu, active: launchPressed,
                    iconPath: nil, subpanel: nil, controlSpec: nil, identity: "launch", y: 0, height: height),
         ]
         // The applets, right-aligned; measured once per layout.
@@ -108,7 +109,7 @@ extension FrontPanel {
         let rect = PixelRect(x: button.x, y: button.y, width: button.width, height: button.height)
         switch button.control {
         case .rootMenu:
-            PanelControls.launchButton(context, rect, label: button.title, pressed: button.active)
+            PanelControls.launchButton(context, rect, launchContent, pressed: button.active)
         case .applet(let id):
             tray?.applet(id)?.draw(context, rect)
         default:

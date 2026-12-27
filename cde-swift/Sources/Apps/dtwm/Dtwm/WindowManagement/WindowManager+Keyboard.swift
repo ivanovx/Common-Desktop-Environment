@@ -86,19 +86,9 @@ extension WindowManager {
             case .resize:
                 drag.mode = .move
                 drag.initial = drag.latest
-                var rootWindow: Window = 0
-                var child: Window = 0
-                var rootX: Int32 = 0
-                var rootY: Int32 = 0
-                var childX: Int32 = 0
-                var childY: Int32 = 0
-                var mask: UInt32 = 0
-                if XQueryPointer(
-                    display, root, &rootWindow, &child, &rootX, &rootY,
-                    &childX, &childY, &mask
-                ) != 0 {
-                    drag.startRootX = Int(rootX)
-                    drag.startRootY = Int(rootY)
+                if let pointer = XPointer(display: display, root: root) {
+                    drag.startRootX = pointer.x
+                    drag.startRootY = pointer.y
                 }
             }
             self.drag = drag

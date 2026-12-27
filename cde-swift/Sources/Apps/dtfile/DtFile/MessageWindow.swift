@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import DtFileCore
 import Foundation
@@ -59,6 +60,6 @@ final class MessageWindow: ToolWindow {
     }
 
     override func key(_ key: KeyStroke) {
-        if key.symbol == Keys.returnKey { buttons.first?.action() } else { super.key(key) }
+        if key.symbol == XKey.enter { buttons.first?.action() } else { super.key(key) }
     }
 }

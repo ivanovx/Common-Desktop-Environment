@@ -1,3 +1,4 @@
+import CDEGeometry
 import DesktopModel
 import CDEWork
 import CDEText
@@ -164,6 +165,6 @@ final class PropertiesWindow: ToolWindow {
     }
 
     override func key(_ key: KeyStroke) {
-        if key.symbol == Keys.returnKey { close() } else { super.key(key) }
+        if key.symbol == XKey.enter { close() } else { super.key(key) }
     }
 }

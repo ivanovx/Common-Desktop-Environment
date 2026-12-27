@@ -4,15 +4,6 @@
 // MitInitAuth() не е портната: пазеше името в статична променлива,
 // която MitGetAuth() никога не четеше.
 
-/// Запис за Xauthority файл (като Xauth от libXau).
-public struct XAuth: Equatable {
-    public var family: UInt16
-    public var address: [UInt8]
-    public var number: [UInt8]
-    public var name: [UInt8]
-    public var data: [UInt8]
-}
-
 public enum MitAuth {
     /// Байтове данни в бисквитката.
     public static let dataLength = 16

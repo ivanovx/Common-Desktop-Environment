@@ -48,7 +48,7 @@ extension WindowManager {
                 timestamp: lastUserTime
             )
         case known.motifWmRenameCommand:
-            if let label = readStringProperty(event.message_type, from: event.window) {
+            if let label = props.readString(from: event.window, property: event.message_type) {
                 clientCommandRegistry.rename(id, to: label)
             }
         case known.motifWmRequestCommand:
@@ -62,7 +62,7 @@ extension WindowManager {
 
     func processClientCommandProperty(_ atom: Atom, source: Window = 0) {
         let owner = source == 0 ? root : source
-        guard let definition = readStringProperty(atom, from: owner),
+        guard let definition = props.readString(from: owner, property: atom),
               let parsed = parseClientCommandDefinition(definition, source: owner) else {
             report("invalid client command definition property \(atom)")
             return
@@ -103,20 +103,9 @@ extension WindowManager {
             report("cannot invoke disabled or unknown client command \(id)")
             return
         }
-        var event = XEvent()
-        event.xclient.type = XEventKind.clientMessage
-        event.xclient.display = display
-        event.xclient.window = Window(command.notifyWindow)
-        event.xclient.message_type = known.motifWmInvokeCommand
-        event.xclient.format = 32
-        event.xclient.data.l = (
-            Int(command.id),
-            Int(target),
-            Int(truncatingIfNeeded: timestamp),
-            0,
-            0
-        )
-        XSendEvent(display, Window(command.notifyWindow), 0, 0, &event)
+        let notified = Window(command.notifyWindow)
+        props.sendClientMessage(to: notified, window: notified, type: known.motifWmInvokeCommand,
+                                data: (Int(command.id), Int(target), Int(truncatingIfNeeded: timestamp), 0, 0))
     }
 
     func publishClientCommandRegistry(to requester: Window) {
@@ -124,18 +113,6 @@ extension WindowManager {
         let entries = clientCommandRegistry.commands.values.sorted { $0.id < $1.id }.map {
             "\($0.id)|\($0.selectionOwner)|\($0.parent)|\($0.name)|\($0.label)|\($0.enabled ? 1 : 0)"
         }
-        let bytes = Array(entries.joined(separator: "\n").utf8)
-        bytes.withUnsafeBufferPointer { buffer in
-            _ = XChangeProperty(
-                display,
-                requester,
-                known.motifWmRequestCommand,
-                known.utf8String,
-                8,
-                0,
-                buffer.baseAddress,
-                Int32(buffer.count)
-            )
-        }
+        props.writeUtf8(entries.joined(separator: "\n"), to: requester, property: known.motifWmRequestCommand)
     }
 }

@@ -1,19 +1,5 @@
 import Foundation
 
-/// Тип на редакцията – за обединяване на последователно писане в една стъпка за Undo.
-enum EditKind { case typing, backspace, forwardDelete, other }
-
-struct EditRecord {
-    var location: Int
-    var removed: [Unicode.Scalar]
-    var inserted: [Unicode.Scalar]
-    var cursorBefore: Int
-    var cursorAfter: Int
-    var revisionBefore: Int
-    var revisionAfter: Int
-    var kind: EditKind
-}
-
 /// Замества `DtEditor` уиджета: текстов буфер, курсор, селекция, Undo/Redo, клипборд,
 /// Insert/Overstrike и операциите от менюто Edit (Cut, Copy, Paste, Clear, Delete, Select All).
 public final class TextDocument {
@@ -71,7 +57,6 @@ public final class TextDocument {
     }
 
     public func selectAll() { anchor = 0; cursor = count }
-    public func clearSelectionMark() { anchor = nil }
 
     public func select(_ range: Range<Int>) {
         anchor = range.lowerBound
@@ -106,7 +91,6 @@ public final class TextDocument {
         return (line, p - lineStart(p) + 1)
     }
 
-    public var lineCount: Int { scalars.reduce(1) { $0 + ($1 == "\n" ? 1 : 0) } }
 
     /// Позиция на 1-базиран ред (ограничава се до последния).
     public func offset(ofLine line: Int) -> Int {

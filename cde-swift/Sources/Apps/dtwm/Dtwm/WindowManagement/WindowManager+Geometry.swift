@@ -97,7 +97,7 @@ extension WindowManager {
         let layout = managed.layout
         guard resources.positionIsFrame,
               layout.clientX != 0 || layout.clientY != 0,
-              readLongs(from: managed.client, property: known.motifWmMessages, type: 0, limit: 256)
+              props.readLongs(from: managed.client, property: known.motifWmMessages, type: 0, limit: 256)
                 .contains(Int(known.motifWmOffset)) else { return }
         let offset = gravityOffset(
             managed.windowGravity, layout: layout, borderWidth: managed.originalBorderWidth
@@ -147,7 +147,7 @@ extension WindowManager {
     /// drops its shadow, and it would only make the frame too big.
     func clientShadowExtents(_ managed: ManagedWindow) -> ClientShadowExtents {
         guard !managed.policy.hasBorder, !managed.policy.hasTitle else { return .zero }
-        let values = readLongs(from: managed.client, property: atoms["_GTK_FRAME_EXTENTS"],
+        let values = props.readLongs(from: managed.client, property: atoms["_GTK_FRAME_EXTENTS"],
                                type: Atom(6), limit: 4)
         // A shadow wider than this is a broken property, not a shadow.
         guard values.count == 4, values.allSatisfy({ (0...256).contains($0) }) else { return .zero }
@@ -174,10 +174,10 @@ extension WindowManager {
         var bottom = 0
 
         for window in desktopWindows {
-            var strut = readLongs(from: window, property: known.netWmStrutPartial, type: Atom(6), limit: 12)
+            var strut = props.readLongs(from: window, property: known.netWmStrutPartial, type: Atom(6), limit: 12)
             let partial = strut.count == 12
             if !partial {
-                strut = readLongs(from: window, property: known.netWmStrut, type: Atom(6), limit: 4)
+                strut = props.readLongs(from: window, property: known.netWmStrut, type: Atom(6), limit: 4)
             }
             guard strut.count >= 4 else { continue }
             if !partial || (strut[4] <= screenHeight - 1 && strut[5] >= 0 && strut[4] <= strut[5]) {
@@ -263,18 +263,7 @@ extension WindowManager {
         let area = workarea()
         let values = Array(repeating: [area.x, area.y, area.width, area.height], count: workspaces.count)
             .flatMap { $0 }
-        values.withUnsafeBufferPointer { buffer in
-            _ = XChangeProperty(
-                display,
-                root,
-                known.netWorkarea,
-                Atom(6),
-                32,
-                0,
-                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                Int32(buffer.count)
-            )
-        }
+        props.writeCardinals(values, to: root, property: known.netWorkarea)
         for managed in windows.values where managed.restoreGeometry != nil {
             resizeMaximized(managed)
             draw(managed)

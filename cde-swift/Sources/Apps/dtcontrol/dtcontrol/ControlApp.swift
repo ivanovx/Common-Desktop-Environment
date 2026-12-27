@@ -160,19 +160,8 @@ final class ControlApp {
 
     /// `_XKB_RULES_NAMES` of the root window: the keyboard the server has.
     func keyboardSetup() -> KeyboardSetup {
-        let property = XInternAtom(display, "_XKB_RULES_NAMES", 0)
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(display, root, property, 0, 1024, 0, Atom(31) /* STRING */,
-                                        &type, &format, &count, &remaining, &data)
-        defer { if let data { XFree(data) } }
-        guard status == 0, format == 8, let data else { return KeyboardSetup(layouts: [], options: []) }
-        let bytes = Array(UnsafeBufferPointer(start: data, count: Int(count)))
-        let names = bytes.split(separator: 0, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
-        return KeyboardSetup(rulesNames: names)
+        let names = XkbRules.names(display: display, root: root)
+        return names.isEmpty ? KeyboardSetup(layouts: [], options: []) : KeyboardSetup(rulesNames: names)
     }
 
     /// The X server and the screen, for the Display and About pages.

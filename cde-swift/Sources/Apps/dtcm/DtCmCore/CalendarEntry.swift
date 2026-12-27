@@ -90,11 +90,6 @@ public struct CalendarEntry: Equatable, Sendable {
         }
     }
 
-    /// Whether `date` is one occurrence of the series.
-    public func occurs(at date: Date, calendar: Calendar = .current) -> Bool {
-        occurrences(from: date, to: date.addingTimeInterval(1), calendar: calendar).contains(date)
-    }
-
     /// The occurrence number of `date` (0 = first), as the C "Delete
     /// Forward" and the callog exceptions count them.
     public func ordinal(of date: Date, calendar: Calendar = .current) -> Int? {
@@ -104,11 +99,6 @@ public struct CalendarEntry: Equatable, Sendable {
     /// The start of occurrence `n` (0 = first), skipped ones included.
     public func occurrence(_ n: Int, calendar: Calendar = .current) -> Date? {
         Series(entry: self, calendar: calendar).nth(n)
-    }
-
-    /// The last occurrence, or nil when the series has no end.
-    public func lastOccurrence(calendar: Calendar = .current) -> Date? {
-        Series(entry: self, calendar: calendar).last()
     }
 
     /// Removes one occurrence: an exception for a series, nothing left for a

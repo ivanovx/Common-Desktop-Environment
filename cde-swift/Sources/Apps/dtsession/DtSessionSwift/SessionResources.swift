@@ -4,7 +4,7 @@
 // dtsession_res script folded in.
 
 import DtSvcCore
-import DtsessionX11
+import CX11
 import Foundation
 
 enum SessionResources {

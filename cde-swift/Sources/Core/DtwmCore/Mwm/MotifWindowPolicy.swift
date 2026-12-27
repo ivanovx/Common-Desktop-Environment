@@ -1,10 +1,3 @@
-public enum MotifInputMode: Int, Sendable {
-    case modeless = 0
-    case primaryApplicationModal = 1
-    case systemModal = 2
-    case fullApplicationModal = 3
-}
-
 public struct MotifWindowPolicy: Equatable, Sendable {
     private static let allFlag = 1
     private static let resize = 1 << 1

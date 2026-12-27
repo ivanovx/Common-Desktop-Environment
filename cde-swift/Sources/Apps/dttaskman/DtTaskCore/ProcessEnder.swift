@@ -6,26 +6,6 @@ import Glibc
 import Musl
 #endif
 
-public enum EndRequest: Sendable {
-    /// Asks the process to end; it can save its work.
-    case end
-    /// The kernel removes it at once.
-    case force
-
-    var signal: Int32 { self == .end ? SIGTERM : SIGKILL }
-    var signalName: String { self == .end ? "TERM" : "KILL" }
-}
-
-public enum EndResult: Equatable, Sendable {
-    case sent
-    /// It ended by itself before that.
-    case gone
-    case wrongPassword
-    /// sudo knows the password but does not let this user be root.
-    case notAllowed
-    case failed(String)
-}
-
 /// Ends processes. Those of root only with a password, which sudo or su
 /// check: this program has no rights of its own and keeps no password.
 public enum ProcessEnder {

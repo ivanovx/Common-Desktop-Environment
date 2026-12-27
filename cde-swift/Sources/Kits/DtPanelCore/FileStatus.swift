@@ -1,7 +1,5 @@
 import Foundation
 
-// MARK: - Поща / файл (MONITOR_TYPE mail|file)
-
 public struct FileStatus: Equatable, Sendable {
     public var exists: Bool
     public var size: UInt64
@@ -19,17 +17,5 @@ public struct FileStatus: Equatable, Sendable {
         }
         self.init(exists: true, size: (attributes[.size] as? NSNumber)?.uint64Value ?? 0,
                   modified: attributes[.modificationDate] as? Date)
-    }
-}
-
-public enum MailboxLocator {
-    public static func defaultPath(environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
-        if let m = environment["MAIL"], !m.isEmpty { return m }
-        let user = environment["USER"] ?? environment["LOGNAME"] ?? NSUserName()
-        for base in ["/var/mail", "/var/spool/mail"] {
-            let p = "\(base)/\(user)"
-            if FileManager.default.fileExists(atPath: p) { return p }
-        }
-        return "/var/mail/\(user)"
     }
 }

@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CDEVersion
 import CX11
 import MotifControls

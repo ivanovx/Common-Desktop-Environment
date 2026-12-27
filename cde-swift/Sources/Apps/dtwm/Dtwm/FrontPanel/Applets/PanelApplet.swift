@@ -1,68 +1,7 @@
+import CDEGeometry
 import DtPanelCore
 import Foundation
-import MotifDesktop
 import MotifGraphics
-
-/// One row of an applet's settings menu (right mouse button).
-struct AppletMenuItem {
-    var label: String
-    var checked = false
-    var enabled = true
-    var children: [AppletMenuItem]?
-    var action: (() -> Void)?
-    var isSeparator = false
-
-    init(_ label: String, checked: Bool = false, enabled: Bool = true, action: (() -> Void)? = nil) {
-        self.label = label
-        self.checked = checked
-        self.enabled = enabled
-        self.action = action
-    }
-
-    init(_ label: String, children: [AppletMenuItem]) {
-        self.label = label
-        self.children = children
-    }
-
-    /// A row that only tells something.
-    static func info(_ label: String) -> AppletMenuItem { AppletMenuItem(label, enabled: false) }
-
-    static let separator: AppletMenuItem = {
-        var item = AppletMenuItem("")
-        item.isSeparator = true
-        return item
-    }()
-}
-
-/// What the applets may ask of the window manager.
-struct AppletHost {
-    let settings: AppletSettings
-    /// Runs a command in the background; `completion` gets its standard
-    /// output on the main thread.
-    let execute: (_ argv: [String], _ completion: ((String) -> Void)?) -> Void
-    /// Starts a program and does not wait for it.
-    let spawn: (_ argv: [String]) -> Void
-    /// The applet's look changed: repaint the panel.
-    let changed: () -> Void
-    let report: (String) -> Void
-    /// Opens the Control Panel at a page (its id; "" for the first).
-    let openControlPanel: (String) -> Void
-
-    /// `argv` in a terminal window.
-    func inTerminal(_ argv: [String]) -> [String] {
-        [LaunchMenuModel.desktopBinary("dtterm"), "-e"] + argv
-    }
-
-    /// Opens the first installed of `programs` (each an argv); the
-    /// terminal ones (`terminal: true`) run in dtterm.
-    func open(_ programs: [(argv: [String], terminal: Bool)], what: String) {
-        guard let choice = programs.first(where: { CommandFinder.find($0.argv[0]) != nil }) else {
-            report("no program to open the \(what) is installed")
-            return
-        }
-        spawn(choice.terminal ? inTerminal(choice.argv) : choice.argv)
-    }
-}
 
 /// A part of the panel that shows the state of something and changes it:
 /// the clock, the keyboard language, the network, ...

@@ -99,6 +99,17 @@ final class AppletTray {
         AppletMenuItem("Task manager…") { [host] in host.spawn([LaunchMenuModel.desktopBinary("dttaskman")]) }
     }
 
+    /// What the Launch button shows.
+    private var launchButtonFaces: [AppletMenuItem] {
+        let current = LaunchButtonFace(host.settings)
+        return LaunchButtonFace.allCases.map { face in
+            AppletMenuItem(face.title, checked: face == current) { [host] in
+                host.settings.set(LaunchButtonFace.settingsKey, face.rawValue)
+                host.changed()
+            }
+        }
+    }
+
     /// The menu of the panel itself. Configure panel is there to come: it
     /// is shown, but not yet enabled.
     func panelMenu() -> [AppletMenuItem] {
@@ -106,6 +117,7 @@ final class AppletTray {
             AppletMenuItem("Configure panel…", enabled: false),
             taskManagerItem,
             .separator,
+            AppletMenuItem("Launch button", children: launchButtonFaces),
             AppletMenuItem("Panel applets", children: appletList),
             AppletMenuItem("Control Panel…") { [host] in host.openControlPanel("panel") },
         ]

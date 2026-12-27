@@ -38,8 +38,8 @@ extension PanelApp {
                 return
             }
         }
-        if a.name == "LockDisplay" { requestSession(SessionRequest.lock); return }
-        if a.name == "ExitSession" { requestSession(SessionRequest.exit); return }
+        if a.name == "LockDisplay" { requestSession(.lock); return }
+        if a.name == "ExitSession" { requestSession(.exit); return }
         if cdeWmWindow != nil {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -87,9 +87,9 @@ extension PanelApp {
     }
 
     /// Lock and log out go to dtsession, exactly as dtwm sends them.
-    func requestSession(_ request: String) {
-        if !canvas.sendSessionRequest(request) {
-            report("няма CDE сесия (dtsession), която да изпълни \(request)")
+    func requestSession(_ request: SessionRequest) {
+        if !desktop.send(request) {
+            report("няма CDE сесия (dtsession), която да изпълни \(request.rawValue)")
         }
     }
 

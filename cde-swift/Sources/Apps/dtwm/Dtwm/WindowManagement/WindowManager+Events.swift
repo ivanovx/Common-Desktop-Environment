@@ -41,10 +41,6 @@ extension WindowManager {
             if event.xexpose.count != 0 { break }
             if frontPanel?.render(event.xexpose.window) == true {
                 break
-            } else if let box = iconBoxes.values.first(where: { $0.window == event.xexpose.window }) {
-                box.render()
-            } else if let client = clientForIcon[event.xexpose.window], let managed = windows[client] {
-                managed.icon?.render(active: managed.active)
             } else {
                 handleExpose(event.xexpose)
             }
@@ -55,30 +51,7 @@ extension WindowManager {
                !handleInstantTitleButtonPress(logical.xbutton),
                !handleWorkspacePresenceButtonPress(logical.xbutton),
                !handlePopupButtonPress(logical.xbutton) {
-                if let box = iconBoxes.values.first(where: { $0.window == event.xbutton.window }) {
-                    if !box.handleScroll(
-                        button: event.xbutton.button, x: Int(event.xbutton.x), y: Int(event.xbutton.y)
-                    ), let client = box.client(at: Int(event.xbutton.y), x: Int(event.xbutton.x)),
-                       let managed = windows[client] {
-                        if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
-                            execute(binding.action, for: managed, timestamp: event.xbutton.time)
-                        } else if !beginConfiguredButtonAction(
-                            event.xbutton, context: .icon, managed: managed
-                        ) {
-                            activate(managed, timestamp: event.xbutton.time)
-                        }
-                    }
-                } else if let client = clientForIcon[event.xbutton.window], let managed = windows[client] {
-                    if let binding = configuredButtonBinding(for: event.xbutton, context: .icon) {
-                        execute(binding.action, for: managed, timestamp: event.xbutton.time)
-                    } else if !beginConfiguredButtonAction(
-                        event.xbutton, context: .icon, managed: managed
-                    ) {
-                        activate(managed, timestamp: event.xbutton.time)
-                    }
-                } else {
-                    handleButtonPress(event.xbutton)
-                }
+                handleButtonPress(event.xbutton)
             }
         case XEventKind.buttonRelease:
             handleButtonRelease(event.xbutton)
@@ -129,9 +102,7 @@ extension WindowManager {
         case XEventKind.selectionRequest:
             handleSelectionRequest(event.xselectionrequest)
         case XEventKind.selectionNotify:
-            if wsmTransport.handle(event.xselection) {
-                break
-            } else if let command = frontPanel?.handleSelectionNotify(event.xselection) {
+            if let command = frontPanel?.handleSelectionNotify(event.xselection) {
                 launch(command)
             }
         case XEventKind.colormapNotify:
@@ -176,20 +147,7 @@ extension WindowManager {
         if event.atom == Atom(39) || event.atom == known.netWmName {
             managed.title = readTitle(managed.client)
             draw(managed)
-            managed.icon?.update(title: managed.title)
             invalidateFrontPanel()
-            if managed.minimized {
-                iconBoxes[managed.workspace ?? workspaces.current]?.add(
-                    client: managed.client,
-                    title: managed.title,
-                    pixmap: managed.iconPixmap,
-                    mask: managed.iconMask,
-                    minimumSize: resources.iconImageMinimum ?? (16, 16),
-                    maximumSize: resources.iconImageMaximum ?? (50, 50),
-                    foreground: managed.clientResources.iconImageForeground,
-                    background: managed.clientResources.iconImageBackground
-                )
-            }
         } else if event.atom == atoms["_NET_WM_ICON"] {
             loadTitleIcon(managed)
             draw(managed)

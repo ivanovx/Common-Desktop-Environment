@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import DtPrintCore
 import Foundation
 import MotifControls

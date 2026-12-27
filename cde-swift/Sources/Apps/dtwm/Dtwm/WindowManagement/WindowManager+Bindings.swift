@@ -136,9 +136,7 @@ extension WindowManager {
         }
         let requiresUngrab = event.window != root
             && windows[event.window] == nil
-            && (clientForFrame[event.window] != nil
-                || clientForIcon[event.window] != nil
-                || workspaceForIconBox[event.window] != nil)
+            && clientForFrame[event.window] != nil
         if requiresUngrab,
            XGrabPointer(
                display,
@@ -174,15 +172,6 @@ extension WindowManager {
         if let managed = windows[event.window] { return (.client, managed) }
         if let client = clientForFrame[event.window], let managed = windows[client] {
             return (frameContext(for: event, managed: managed), managed)
-        }
-        if let client = clientForIcon[event.window], let managed = windows[client] {
-            return (.icon, managed)
-        }
-        if let workspace = workspaceForIconBox[event.window],
-           let box = iconBoxes[workspace],
-           let client = box.client(at: Int(event.y), x: Int(event.x)),
-           let managed = windows[client] {
-            return (.icon, managed)
         }
         return nil
     }

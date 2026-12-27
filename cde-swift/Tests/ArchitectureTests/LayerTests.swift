@@ -100,4 +100,18 @@ final class LayerTests: XCTestCase {
             XCTAssertEqual(module.dependencies.subtracting(used), [], "\(name) declares what it does not import")
         }
     }
+
+    /// A file is named after its one type; only nested types share it.
+    func testEachTypeHasItsFile() throws {
+        let type = #"(?m)^(?:(?:public|private|fileprivate|internal|open|final|indirect|@\w+(?:\([^)]*\))?) )*(?:class|struct|enum|protocol|actor) (\w+)"#
+        let expression = try NSRegularExpression(pattern: type)
+        let folder = Self.root.appendingPathComponent("Sources")
+        for case let file as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)!
+        where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            let names = expression.matches(in: text, range: NSRange(text.startIndex..., in: text))
+                .compactMap { Range($0.range(at: 1), in: text).map { String(text[$0]) } }
+            XCTAssertLessThanOrEqual(names.count, 1, "\(file.lastPathComponent) holds \(names.joined(separator: ", "))")
+        }
+    }
 }

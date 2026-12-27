@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import MotifGraphics
 
 /// The status glyphs of the panel applets, drawn as paths in the text color

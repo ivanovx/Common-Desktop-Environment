@@ -1,17 +1,11 @@
 import CCairo
+import CDEGeometry
 import CX11
 import DtCmCore
 import Foundation
 import MotifControls
 import MotifGraphics
 import MotifTheme
-
-/// The four views of the main window (dayglance.c, weekglance.c,
-/// monthglance.c, yearglance.c).
-enum CalendarView: String, CaseIterable {
-    case day, week, month, year
-    var label: String { rawValue.capitalized }
-}
 
 /// The main window: menu bar, the row of buttons that moves through time,
 /// and the canvas with the current view (calendarA.c).

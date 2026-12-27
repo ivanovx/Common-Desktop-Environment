@@ -35,9 +35,6 @@ public enum NameOrder {
 }
 
 extension StringProtocol {
-    /// The same text but for the case of the letters.
-    public func equalsIgnoringCase(_ other: some StringProtocol) -> Bool { lowercased() == other.lowercased() }
-
     public func containsIgnoringCase(_ other: some StringProtocol) -> Bool {
         let text = Array(lowercased().utf8), wanted = Array(other.lowercased().utf8)
         guard !wanted.isEmpty else { return true }

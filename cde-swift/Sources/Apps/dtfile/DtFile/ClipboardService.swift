@@ -120,19 +120,10 @@ final class ClipboardService {
                                               type: context.atom("INTEGER"))
                 delivered = true
             } else if let name = context.atomName(request.target), let bytes = files.data(for: name) {
-                XChangeProperty(context.display, request.requestor, property, request.target, 8, 0, bytes,
-                                Int32(bytes.count))
+                context.properties.writeBytes(bytes, to: request.requestor, property: property, type: request.target)
                 delivered = true
             }
         }
-        var reply = XEvent()
-        reply.xselection.type = XEventKind.selectionNotify
-        reply.xselection.display = context.display
-        reply.xselection.requestor = request.requestor
-        reply.xselection.selection = request.selection
-        reply.xselection.target = request.target
-        reply.xselection.property = delivered ? property : 0
-        reply.xselection.time = request.time
-        XSendEvent(context.display, request.requestor, 0, 0, &reply)
+        context.properties.sendSelectionNotify(to: request, property: delivered ? property : 0)
     }
 }

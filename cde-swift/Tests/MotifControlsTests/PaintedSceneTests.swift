@@ -1,3 +1,4 @@
+import CDEGeometry
 import MotifGraphics
 import XCTest
 

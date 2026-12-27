@@ -1,3 +1,4 @@
+import CDEGeometry
 import CDEText
 import DtPanelCore
 import Foundation

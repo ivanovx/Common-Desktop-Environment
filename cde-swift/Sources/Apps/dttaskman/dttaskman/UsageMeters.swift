@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import DtTaskCore
 import MotifControls
 import MotifGraphics

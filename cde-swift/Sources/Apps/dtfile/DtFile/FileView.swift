@@ -1,24 +1,12 @@
+import CDEGeometry
 import CX11
 import DtFileCore
 import Foundation
 import MotifControls
 import MotifDesktop
 import MotifGraphics
+import MotifTheme
 import MotifX11
-
-struct Button {
-    var id: String
-    var label: String
-    var rect: Rect
-}
-
-struct TreeRow {
-    var path: String
-    var label: String
-    var depth: Int
-    var current: Bool
-    var expanded: Bool
-}
 
 /// Един файлов изглед (еквивалент на „file view window“ в dtfile).
 final class FileView: XEventTarget, FileDropTarget {
@@ -31,7 +19,7 @@ final class FileView: XEventTarget, FileDropTarget {
     let context: AppContext
     let actions: FileActions
     let surface: ControlWindow
-    let canvas: XCanvas
+    let canvas: FileCanvas
     private let options: DtFileOptions
     var trash: TrashCan { actions.trash }
 
@@ -77,14 +65,14 @@ final class FileView: XEventTarget, FileDropTarget {
     var width: Int, height: Int
     var buttons: [Button] = []
     var menuButtons: [Button] = []
-    var treeButtons: [(rect: Rect, path: String, twisty: Rect?, current: Bool)] = []
-    var locationRect = Rect(x: 0, y: 0, width: 0, height: 0)
-    var showAllRect = Rect(x: 0, y: 0, width: 0, height: 0)
+    var treeButtons: [(rect: PixelRect, path: String, twisty: PixelRect?, current: Bool)] = []
+    var locationRect = PixelRect(x: 0, y: 0, width: 0, height: 0)
+    var showAllRect = PixelRect(x: 0, y: 0, width: 0, height: 0)
 
-    let chrome = RGB(0xBEBEBE)
-    let area = RGB(0xFFFFFF)
-    let selection = RGB(0x316AC5)
-    let treeBackground = RGB(0xF5F5F5)
+    let chrome = PixelColor(0xBEBEBE)
+    let area = PixelColor.white
+    let selection = PixelColor(0x316AC5)
+    let treeBackground = PixelColor(0xF5F5F5)
 
     init?(options: DtFileOptions, startPath: String) {
         self.options = options
@@ -103,7 +91,7 @@ final class FileView: XEventTarget, FileDropTarget {
             background: 0xFFFFFF, overrideRedirect: false
         )
         guard surface.isAlive else { return nil }
-        canvas = XCanvas(context: context, window: surface.window, width: width, height: height)
+        canvas = FileCanvas(context: context, window: surface.window, width: width, height: height)
         currentPath = (startPath as NSString).standardizingPath
         restrictedRoot = options.restricted ? currentPath : nil
         filter.showHidden = options.showHidden

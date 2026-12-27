@@ -6,21 +6,6 @@ import MotifX11
 import Glibc
 #endif
 
-/// How a wallpaper covers the screen.
-public enum WallpaperMode: String, CaseIterable, Codable, Sendable {
-    case fill, fit, stretch, center, tile
-
-    public var title: String {
-        switch self {
-        case .fill: return "Fill"
-        case .fit: return "Fit"
-        case .stretch: return "Stretch"
-        case .center: return "Center"
-        case .tile: return "Tile"
-        }
-    }
-}
-
 /// Decodes pictures and renders wallpapers into Cairo image surfaces.
 ///
 /// JPEG, WebP, PNG, SVG, ... go through gdk-pixbuf, loaded at run time, so
@@ -157,88 +142,6 @@ public enum DesktopImage {
         body(context)
         cairo_destroy(context)
         cairo_surface_flush(surface)
-        return surface
-    }
-}
-
-/// The few gdk-pixbuf entry points needed, resolved with dlopen.
-private final class Pixbuf: @unchecked Sendable {
-    static let shared = Pixbuf()
-
-    private typealias Object = UnsafeMutableRawPointer
-    private typealias FileInfo = @convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<Int32>,
-                                                 UnsafeMutablePointer<Int32>) -> Object?
-    private typealias LoadAtScale = @convention(c) (UnsafePointer<CChar>, Int32, Int32, Int32, Object?) -> Object?
-    private typealias GetInt = @convention(c) (Object) -> Int32
-    private typealias GetPixels = @convention(c) (Object) -> UnsafePointer<UInt8>?
-    private typealias Unref = @convention(c) (Object) -> Void
-
-    private let fileInfo: FileInfo
-    private let loadAtScale: LoadAtScale
-    private let width: GetInt, height: GetInt, stride: GetInt, channels: GetInt
-    private let pixels: GetPixels
-    private let unref: Unref
-
-    private init?() {
-        guard let library = dlopen("libgdk_pixbuf-2.0.so.0", RTLD_NOW | RTLD_GLOBAL) else { return nil }
-        func symbol<T>(_ name: String, _ type: T.Type) -> T? {
-            dlsym(library, name).map { unsafeBitCast($0, to: type) }
-        }
-        guard let fileInfo = symbol("gdk_pixbuf_get_file_info", FileInfo.self),
-              let loadAtScale = symbol("gdk_pixbuf_new_from_file_at_scale", LoadAtScale.self),
-              let width = symbol("gdk_pixbuf_get_width", GetInt.self),
-              let height = symbol("gdk_pixbuf_get_height", GetInt.self),
-              let stride = symbol("gdk_pixbuf_get_rowstride", GetInt.self),
-              let channels = symbol("gdk_pixbuf_get_n_channels", GetInt.self),
-              let pixels = symbol("gdk_pixbuf_get_pixels", GetPixels.self),
-              let unref = symbol("g_object_unref", Unref.self) else { return nil }
-        self.fileInfo = fileInfo
-        self.loadAtScale = loadAtScale
-        self.width = width
-        self.height = height
-        self.stride = stride
-        self.channels = channels
-        self.pixels = pixels
-        self.unref = unref
-    }
-
-    func size(of path: String) -> (width: Int, height: Int)? {
-        var width: Int32 = 0
-        var height: Int32 = 0
-        guard fileInfo(path, &width, &height) != nil else { return nil }
-        return (Int(width), Int(height))
-    }
-
-    func load(_ path: String, width targetWidth: Int, height targetHeight: Int) -> OpaquePointer? {
-        guard let image = loadAtScale(path, Int32(targetWidth), Int32(targetHeight), 0, nil) else { return nil }
-        defer { unref(image) }
-        let columns = Int(width(image)), rows = Int(height(image))
-        let sourceStride = Int(stride(image)), channelCount = Int(channels(image))
-        guard channelCount >= 3, let source = pixels(image),
-              let surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, Int32(columns), Int32(rows)) else {
-            return nil
-        }
-        guard let data = cairo_image_surface_get_data(surface) else {
-            cairo_surface_destroy(surface)
-            return nil
-        }
-        let targetStride = Int(cairo_image_surface_get_stride(surface))
-        for row in 0..<rows {
-            var input = source + row * sourceStride
-            let output = UnsafeMutableRawPointer(data + row * targetStride).assumingMemoryBound(to: UInt32.self)
-            for column in 0..<columns {
-                let alpha = channelCount == 4 ? UInt32(input[3]) : 255
-                if alpha == 255 {
-                    output[column] = 0xFF00_0000 | UInt32(input[0]) << 16 | UInt32(input[1]) << 8 | UInt32(input[2])
-                } else {
-                    func premultiply(_ value: UInt8) -> UInt32 { (UInt32(value) * alpha + 127) / 255 }
-                    output[column] = alpha << 24 | premultiply(input[0]) << 16 | premultiply(input[1]) << 8
-                        | premultiply(input[2])
-                }
-                input += channelCount
-            }
-        }
-        cairo_surface_mark_dirty(surface)
         return surface
     }
 }

@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import MotifControls
 import MotifDesktop
@@ -89,10 +90,16 @@ final class FrontPanel {
     var buttons: [Button] = []
     /// The buttons as last painted.
     var faces: [Face] = []
-    static let launchLabel = "Launch"
-    lazy var launchWidth: Int = measure {
-        PanelControls.launchButtonWidth($0, label: Self.launchLabel)
-    } ?? 96
+    /// What the Launch button shows, and the width that takes.
+    private(set) lazy var launchContent = DesktopLogo.launchButton(launchFace, directories: iconLocator.directories)
+    private(set) lazy var launchWidth = measureLaunchButton()
+    var launchFace = LaunchButtonFace.both {
+        didSet {
+            guard launchFace != oldValue else { return }
+            launchContent = DesktopLogo.launchButton(launchFace, directories: iconLocator.directories)
+            launchWidth = measureLaunchButton()
+        }
+    }
     /// Drawn pressed while the Launch menu is open.
     var launchPressed = false
     let controller: FrontPanelController
@@ -100,6 +107,7 @@ final class FrontPanel {
     /// Decoded icons (SVG, PNG, XPM) by "path@size", painted into the rasters.
     var iconSurfaces: [String: OpaquePointer] = [:]
     let blitter: XImageBlitter
+    let props: XProperties
     /// Back buffers: the panel is composed off-screen and uploaded in one
     /// request, so it no longer flickers through gradient -> text -> icons.
     private let panelRaster = RasterSurface()
@@ -107,7 +115,6 @@ final class FrontPanel {
     /// IconLocator walks several directories and extensions per lookup;
     /// the panel used to repeat that for every launcher on every repaint.
     var iconPaths: [String: String?] = [:]
-    private let xdndAware: Atom
     let xdndEnter: Atom
     let xdndPosition: Atom
     let xdndStatus: Atom
@@ -128,8 +135,9 @@ final class FrontPanel {
     var dropAccepted = false
 
     init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, screen: Int32,
-         blitter: XImageBlitter) {
+         blitter: XImageBlitter, props: XProperties) {
         self.display = display
+        self.props = props
         self.blitter = blitter
         blitter.share(panelRaster)
         blitter.share(subpanelRaster)
@@ -148,7 +156,6 @@ final class FrontPanel {
             UInt32(DisplayScale.physical(Self.height)), 0, 0, X11WindowClass.inputOutput,
             visual, 1 << 9, &attributes
         )
-        xdndAware = XInternAtom(display, "XdndAware", 0)
         xdndEnter = XInternAtom(display, "XdndEnter", 0)
         xdndPosition = XInternAtom(display, "XdndPosition", 0)
         xdndStatus = XInternAtom(display, "XdndStatus", 0)
@@ -159,15 +166,8 @@ final class FrontPanel {
         xdndTypeList = XInternAtom(display, "XdndTypeList", 0)
         uriList = XInternAtom(display, "text/uri-list", 0)
         actionCopy = XInternAtom(display, "XdndActionCopy", 0)
-        let version = [5]
         if window != 0 {
-            version.withUnsafeBufferPointer { buffer in
-                _ = XChangeProperty(
-                    display, window, xdndAware, Atom(4), 32, 0,
-                    buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                    1
-                )
-            }
+            props.writeAtoms([5], to: window, property: XInternAtom(display, "XdndAware", 0)) // The version.
             XSelectInput(display, window, (1 << 2) | (1 << 15) | (1 << 17))
         }
     }
@@ -198,6 +198,10 @@ final class FrontPanel {
         currentWorkspace = current
         windowTasks = windows
         render()
+    }
+
+    private func measureLaunchButton() -> Int {
+        measure { PanelControls.launchButtonWidth($0, launchContent) } ?? 96
     }
 
     func setLaunchPressed(_ pressed: Bool) {

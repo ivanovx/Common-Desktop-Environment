@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import DtwmCore
 import Foundation
@@ -219,51 +220,5 @@ final class NotificationPresenter {
         cairo_move_to(context, Double(cross.maxX), Double(cross.y))
         cairo_line_to(context, Double(cross.x), Double(cross.maxY))
         cairo_stroke(context)
-    }
-}
-
-/// The `image-data` hint: raw RGB or RGBA rows.
-struct NotificationImage: Sendable {
-    let width: Int
-    let height: Int
-    let stride: Int
-    let channels: Int
-    let bytes: [UInt8]
-
-    init?(width: Int, height: Int, stride: Int, channels: Int, bits: Int, bytes: [UInt8]) {
-        guard bits == 8, channels == 3 || channels == 4, (1...1024).contains(width), (1...1024).contains(height),
-              stride >= width * channels, stride <= 1 << 16, bytes.count >= stride * (height - 1) + width * channels else { return nil }
-        (self.width, self.height, self.stride, self.channels, self.bytes) = (width, height, stride, channels, bytes)
-    }
-
-    /// Scaled to fit `size`; the caller owns the surface.
-    func surface(size: Int) -> OpaquePointer? {
-        guard let full = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, Int32(width), Int32(height)),
-              let pixels = cairo_image_surface_get_data(full) else { return nil }
-        defer { cairo_surface_destroy(full) }
-        let row = Int(cairo_image_surface_get_stride(full))
-        bytes.withUnsafeBufferPointer { source in
-            for y in 0..<height {
-                let line = UnsafeMutableRawPointer(pixels + y * row).assumingMemoryBound(to: UInt32.self)
-                for x in 0..<width {
-                    let at = y * stride + x * channels
-                    let alpha = channels == 4 ? UInt32(source[at + 3]) : 255
-                    func premultiplied(_ value: UInt8) -> UInt32 { (UInt32(value) * alpha + 127) / 255 }
-                    line[x] = alpha << 24 | premultiplied(source[at]) << 16
-                        | premultiplied(source[at + 1]) << 8 | premultiplied(source[at + 2])
-                }
-            }
-        }
-        cairo_surface_mark_dirty(full)
-        let scale = min(1, Double(DisplayScale.physical(size)) / Double(max(width, height)))
-        let result = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, Int32(max(1, (Double(width) * scale).rounded())),
-                                                Int32(max(1, (Double(height) * scale).rounded())))
-        guard let context = cairo_create(result) else { return result }
-        cairo_scale(context, scale, scale)
-        cairo_set_source_surface(context, full, 0, 0)
-        cairo_paint(context)
-        cairo_destroy(context)
-        cairo_surface_set_device_scale(result, Double(DisplayScale.factor), Double(DisplayScale.factor))
-        return result
     }
 }

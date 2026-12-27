@@ -17,32 +17,6 @@ import Glibc
 import Musl
 #endif
 
-public struct DisplayType: Equatable {
-    public enum Location: Equatable { case local, foreign }
-    public enum Lifetime: Equatable { case permanent, transient }
-    public enum Origin: Equatable { case fromFile, fromXDMCP }
-
-    public var location: Location
-    public var lifetime: Lifetime
-    public var origin: Origin
-
-    public init(location: Location, lifetime: Lifetime = .permanent, origin: Origin = .fromFile) {
-        self.location = location
-        self.lifetime = lifetime
-        self.origin = origin
-    }
-}
-
-public struct XserverEntry: Equatable {
-    public var name: String
-    public var displayClass: String?
-    public var typeName: String
-    public var type: DisplayType
-    public var gettyLine: String?
-    public var argv: [String]
-    public var pseudoUser: String?
-}
-
 public enum XserversParser {
     /// splitIntoWords: думи, разделени с интервали; '#' започва коментар.
     public static func splitIntoWords(_ s: String) -> [String] {

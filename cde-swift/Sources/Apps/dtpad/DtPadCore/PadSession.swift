@@ -1,19 +1,5 @@
 import Foundation
 
-public struct PadMessage: Equatable, Sendable {
-    public enum Severity: Sendable { case warning, error }
-    public var text: String
-    public var severity: Severity
-}
-
-public enum CloseDecision: Equatable, Sendable {
-    case close
-    /// Има незаписани промени – потребителят трябва да реши (Save / Don't save / Cancel).
-    case askUser
-    /// Автоматичният запис (saveOnClose) е неуспешен – прозорецът остава отворен.
-    case stay(String)
-}
-
 /// Логиката на един прозорец на dtpad (fileIo.c, fileCB.c, dtpad.c): име на файл, само за четене,
 /// заглавие, зареждане/запис, Include, saveOnClose, предупреждения според ресурсите.
 public final class PadSession {

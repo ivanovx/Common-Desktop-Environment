@@ -1,11 +1,6 @@
 import DtPanelCore
 import Foundation
 
-public struct TaskSample: Sendable {
-    public var processes: [ProcessEntry] = []
-    public var usage = SystemUsage()
-}
-
 /// Reads the processes and the usage of the system. The percents are of the
 /// time since the last sample. One thread at a time may use it.
 public final class TaskSampler: @unchecked Sendable {

@@ -2,27 +2,20 @@
 
 import Foundation
 
-public final class MessageLog: @unchecked Sendable {
+public final class MessageLog: Sendable {
     public enum Kind: String, CaseIterable, Sendable {
         case information = "INFORMATION", standardError = "STDERR", debug = "DEBUG", warning = "WARNING", error = "ERROR"
     }
 
-    public typealias Handler = @Sendable (_ program: String, _ kind: Kind, _ message: String) -> Void
-
     public static let shared = MessageLog()
 
-    private let lock = NSLock()
     private let environment: Environment
-    private var replacement: Handler?
     public let program: String
 
     public init(program: String? = nil, environment: Environment = ProcessInfo.processInfo.environment) {
         self.program = program ?? ((CommandLine.arguments.first ?? "dt") as NSString).lastPathComponent
         self.environment = environment
     }
-
-    /// Takes the messages instead of the file; nil goes back to it.
-    public func setHandler(_ handler: Handler?) { lock.withLock { replacement = handler } }
 
     /// Where a message can go, best first.
     public var candidates: [String] {
@@ -50,7 +43,6 @@ public final class MessageLog: @unchecked Sendable {
     }
 
     public func log(_ kind: Kind, _ message: String) {
-        if let handler = lock.withLock({ replacement }) { return handler(program, kind, message) }
         let text = Self.format(program: program, kind: kind, message: message, pid: getpid(), time: time(nil))
         let fd = open()
         defer { if let fd { close(fd) } }

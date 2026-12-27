@@ -24,13 +24,12 @@ extension WindowManager {
             ],
             dispatch: { [weak self] in
                 guard let self else { return nil }
-                return self.onWsmRequest?($0) ?? self.handleWsmRequest($0)
+                return self.handleWsmRequest($0)
             },
             convertAdditional: { [weak self] in self?.processSelectionCommand($0) ?? false }
         ) {
             return
         }
-        var property = request.property
         let converted: Bool
         switch request.target {
         case known.targets:
@@ -47,16 +46,7 @@ extension WindowManager {
         default:
             converted = false
         }
-        if !converted { property = 0 }
-        var notification = XEvent()
-        notification.xselection.type = 31
-        notification.xselection.display = display
-        notification.xselection.requestor = request.requestor
-        notification.xselection.selection = request.selection
-        notification.xselection.target = request.target
-        notification.xselection.property = property
-        notification.xselection.time = request.time
-        XSendEvent(display, request.requestor, 0, 0, &notification)
+        props.sendSelectionNotify(to: request, property: converted ? request.property : 0)
     }
 
     var wsmConfigFormats: WSMProtocol.ConfigFormats {
@@ -148,19 +138,9 @@ extension WindowManager {
         case .focus:
             return .focus(UInt32(truncatingIfNeeded: activeClient ?? 0))
         case .pointer:
-            var rootWindow: Window = 0
-            var child: Window = 0
-            var rootX: Int32 = 0
-            var rootY: Int32 = 0
-            var childX: Int32 = 0
-            var childY: Int32 = 0
-            var mask: UInt32 = 0
-            guard XQueryPointer(
-                display, root, &rootWindow, &child, &rootX, &rootY,
-                &childX, &childY, &mask
-            ) != 0 else { return .pointer(window: 0, locationFlags: 0) }
-            guard let (managed, location) = wsmManagedWindow(UInt32(truncatingIfNeeded: child)) else {
-                return .pointer(window: UInt32(truncatingIfNeeded: child), locationFlags: 0)
+            guard let pointer = XPointer(display: display, root: root) else { return .pointer(window: 0, locationFlags: 0) }
+            guard let (managed, location) = wsmManagedWindow(UInt32(truncatingIfNeeded: pointer.child)) else {
+                return .pointer(window: UInt32(truncatingIfNeeded: pointer.child), locationFlags: 0)
             }
             return .pointer(window: UInt32(truncatingIfNeeded: managed.client), locationFlags: location)
         }
@@ -179,13 +159,12 @@ extension WindowManager {
         )
     }
 
-    /// Resolves an XID through client, frame and icon ancestry, matching the
+    /// Resolves an XID through client and frame ancestry, matching the
     /// lookup performed by C `GetPCD` after stripping the WSM special-ID bits.
     func wsmManagedWindow(_ rawWindow: UInt32) -> (ManagedWindow, UInt32)? {
         let window = Window(truncatingIfNeeded: rawWindow & WSMProtocol.windowMask)
         if let managed = windows[window] { return (managed, 0) }
         if let client = clientForFrame[window], let managed = windows[client] { return (managed, 1) }
-        if let client = clientForIcon[window], let managed = windows[client] { return (managed, 2) }
 
         var current = window
         var visited: Set<Window> = []
@@ -198,7 +177,6 @@ extension WindowManager {
             if let children { XFree(children) }
             if let managed = windows[parent] { return (managed, 0) }
             if let client = clientForFrame[parent], let managed = windows[client] { return (managed, 1) }
-            if let client = clientForIcon[parent], let managed = windows[client] { return (managed, 2) }
             if parent == treeRoot || parent == current { break }
             current = parent
         }
@@ -213,7 +191,6 @@ extension WindowManager {
         let requestedLocations: [(UInt32, (ManagedWindow) -> (Window, Bool))] = [
             (0, { ($0.client, false) }),
             (1, { ($0.frame, false) }),
-            (2, { ($0.icon?.window ?? 0, true) }),
         ].filter { locationFlags & (1 << $0.0) != 0 }
         return windowOrder.compactMap { client in
             guard let managed = windows[client] else { return nil }
@@ -241,44 +218,22 @@ extension WindowManager {
     }
 
     func wsmPropertyValues(window: Window, property: Atom) -> [UInt32]? {
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(
-            display, window, property, 0, 4096, 0, 0,
-            &type, &format, &count, &remaining, &data
-        )
-        defer { if let data { XFree(data) } }
-        guard status == 0, type != 0, format == 32, remaining == 0 else { return nil }
-        guard count > 0 else { return [] }
-        guard let data else { return nil }
-        let values = UnsafeRawPointer(data).assumingMemoryBound(to: CLong.self)
-        return (0..<Int(count)).map { UInt32(truncatingIfNeeded: values[$0]) }
+        guard let value = props.read(from: window, property: property, limit: 4096), value.type != 0, value.isComplete else {
+            return nil
+        }
+        return value.words
     }
 
     func writeSelectionAtoms(_ atoms: [Atom], request: XSelectionRequestEvent,
                                      propertyType: Atom) -> Bool {
         let property = request.property == 0 ? request.target : request.property
-        return atoms.withUnsafeBufferPointer { buffer in
-            XChangeProperty(
-                display, request.requestor, property, propertyType, 32, 0,
-                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                Int32(buffer.count)
-            ) != 0
-        }
+        return props.writeLongs(atoms.map { Int($0) }, to: request.requestor, property: property, type: propertyType)
     }
 
     func writeSelectionLongs(_ values: [Int], request: XSelectionRequestEvent) -> Bool {
         let property = request.property == 0 ? request.target : request.property
-        return values.withUnsafeBufferPointer { buffer in
-            XChangeProperty(
-                display, request.requestor, property, Atom(19), 32, 0,
-                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                Int32(buffer.count)
-            ) != 0
-        }
+        let integer: Atom = 19
+        return props.writeLongs(values, to: request.requestor, property: property, type: integer)
     }
 
     func convertMultipleSelection(_ request: XSelectionRequestEvent) -> Bool {
@@ -363,13 +318,8 @@ extension WindowManager {
             let bytes = Array(clientCommandRegistry.commands.values.sorted { $0.id < $1.id }.map {
                 "\($0.id)|\($0.selectionOwner)|\($0.parent)|\($0.name)|\($0.label)|\($0.enabled ? 1 : 0)"
             }.joined(separator: "\n").utf8)
-            return bytes.withUnsafeBufferPointer { buffer in
-                XChangeProperty(
-                    display, request.requestor,
-                    request.property == 0 ? request.target : request.property,
-                    known.utf8String, 8, 0, buffer.baseAddress, Int32(buffer.count)
-                ) != 0
-            }
+            return props.writeBytes(bytes, to: request.requestor, property: request.property == 0 ? request.target : request.property,
+                                    type: known.utf8String)
         default:
             return false
         }
@@ -378,37 +328,19 @@ extension WindowManager {
 
     func readSelectionBytes(_ request: XSelectionRequestEvent) -> [UInt8]? {
         guard request.property != 0 else { return nil }
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var pointer: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(
-            display, request.requestor, request.property, 0, 1 << 16, 1, 0,
-            &type, &format, &count, &remaining, &pointer
-        )
-        defer { if let pointer { XFree(pointer) } }
-        guard status == 0, type == request.selection, remaining == 0,
-              format == 8, let pointer else { return nil }
-        return Array(UnsafeBufferPointer(start: pointer, count: Int(count)))
+        guard let value = props.read(from: request.requestor, property: request.property, limit: 1 << 16, deleting: true),
+              value.type == request.selection, value.isComplete else { return nil }
+        return value.bytes
     }
 
     func readSelectionAtoms(_ request: XSelectionRequestEvent) -> [Atom]? {
         let property = request.property == 0 ? request.target : request.property
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var pointer: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(
-            display, request.requestor, property, 0, 1 << 16, 1, known.atomPair,
-            &type, &format, &count, &remaining, &pointer
-        )
-        defer { if let pointer { XFree(pointer) } }
-        guard status == 0, type == known.atomPair, format == 32, remaining == 0,
-              count.isMultiple(of: 2), let pointer else { return nil }
-        let words = UnsafeRawPointer(pointer).assumingMemoryBound(to: CLong.self)
-        return (0..<Int(count)).map { Atom(truncatingIfNeeded: words[$0]) }
+        guard let value = props.read(from: request.requestor, property: property, type: known.atomPair, limit: 1 << 16,
+                                     deleting: true),
+              value.type == known.atomPair, value.isComplete, let words = value.words, words.count.isMultiple(of: 2) else {
+            return nil
+        }
+        return words.map { Atom($0) }
     }
 
     struct SelectionDecoder {

@@ -16,7 +16,6 @@ extension WindowManager {
         static let newKeyboardNotify: Int32 = 0
         static let stateNotify: Int32 = 2
         static let newKeyboardNotifyMask: UInt32 = 1 << 0
-        static let stateNotifyMask: UInt32 = 1 << 2
         static let groupStateMask: UInt = 1 << 4
     }
 
@@ -45,6 +44,7 @@ extension WindowManager {
         let tray = AppletTray(host: host, keyboard: initializeKeyboard())
         appletTray = tray
         panel.tray = tray
+        panel.launchFace = LaunchButtonFace(host.settings)
         scheduleAppletRefresh()
     }
 
@@ -60,6 +60,7 @@ extension WindowManager {
 
     /// Something an applet shows changed, or its settings did.
     private func appletsChanged() {
+        if let settings = appletTray?.host.settings { frontPanel?.launchFace = LaunchButtonFace(settings) }
         frontPanel?.render()
         scheduleClock()
         scheduleAppletRefresh()
@@ -108,24 +109,8 @@ extension WindowManager {
                 _ = XkbLockGroup(display, Xkb.useCoreKeyboard, UInt32(group))
                 XFlush(display)
             },
-            setup: { KeyboardSetup(rulesNames: Self.rulesNames(display: display, root: root)) }
+            setup: { KeyboardSetup(rulesNames: XkbRules.names(display: display, root: root)) }
         )
-    }
-
-    /// `_XKB_RULES_NAMES` of the root window: rules, model, layout, variant, options.
-    private static func rulesNames(display: OpaquePointer, root: Window) -> [String] {
-        let property = XInternAtom(display, "_XKB_RULES_NAMES", 0)
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(display, root, property, 0, 1024, 0, Atom(31) /* STRING */,
-                                        &type, &format, &count, &remaining, &data)
-        defer { if let data { XFree(data) } }
-        guard status == 0, format == 8, let data else { return [] }
-        let bytes = Array(UnsafeBufferPointer(start: data, count: Int(count)))
-        return bytes.split(separator: 0, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// An XKB event: the group or the whole keyboard changed.
@@ -210,7 +195,7 @@ extension WindowManager {
 
     /// Input while the applet menu holds the grab.
     func handleAppletMenuEvent(_ event: inout XEvent) -> Bool {
-        guard let menu = appletMenu, let (outcome, _) = cascadeInput(menu, &event) else { return false }
+        guard let menu = appletMenu, let (outcome, _) = menu.handle(&event) else { return false }
         switch outcome {
         case .none:
             break

@@ -1,4 +1,6 @@
 import CCairo
+import CDEGeometry
+import CDEImages
 import CX11
 import Foundation
 import Glibc
@@ -188,7 +190,7 @@ extension IconEditor {
         [
             RGBA(r: 30, g: 90, b: 190, a: 255), RGBA(r: 200, g: 40, b: 40, a: 255), RGBA(r: 40, g: 150, b: 60, a: 255),
             RGBA(r: 245, g: 190, b: 30, a: 255), RGBA(r: 40, g: 40, b: 40, a: 255),
-            RGBA(r: 255, g: 255, b: 255, a: 255), RGBA(r: 150, g: 65, b: 170, a: 255), RGBA.clear,
+            RGBA(r: 255, g: 255, b: 255, a: 255), RGBA(r: 150, g: 65, b: 170, a: 255), RGBA.transparent,
         ][i]
     }
 }

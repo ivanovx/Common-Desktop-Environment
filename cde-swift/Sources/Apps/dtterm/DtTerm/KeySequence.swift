@@ -1,32 +1,23 @@
 import DtTermSystem
-
-/// Keysyms that the terminal treats itself.
-enum Key {
-    static let backspace: KeySym = 0xff08, tab: KeySym = 0xff09, enter: KeySym = 0xff0d, escape: KeySym = 0xff1b
-    static let home: KeySym = 0xff50, left: KeySym = 0xff51, up: KeySym = 0xff52, right: KeySym = 0xff53
-    static let down: KeySym = 0xff54, pageUp: KeySym = 0xff55, pageDown: KeySym = 0xff56, end: KeySym = 0xff57
-    static let insert: KeySym = 0xff63, keypadEnter: KeySym = 0xff8d, delete: KeySym = 0xffff
-    static let keypadDigits: ClosedRange<KeySym> = 0xffb0...0xffb9
-    static let functions: ClosedRange<KeySym> = 0xffbe...0xffc9
-}
+import MotifX11
 
 /// What the keys send to the program in the terminal.
 enum KeySequence {
     /// nil for keys that send the text they type.
     static func bytes(for key: KeySym, applicationCursorKeys: Bool, applicationKeypad: Bool) -> [UInt8]? {
         switch key {
-        case Key.up: return cursor("A", applicationCursorKeys)
-        case Key.down: return cursor("B", applicationCursorKeys)
-        case Key.right: return cursor("C", applicationCursorKeys)
-        case Key.left: return cursor("D", applicationCursorKeys)
-        case Key.home: return Array("\u{1b}[H".utf8)
-        case Key.end: return Array("\u{1b}[F".utf8)
-        case Key.delete: return Array("\u{1b}[3~".utf8)
-        case Key.enter, Key.keypadEnter: return [13]
-        case Key.backspace: return [127]
-        case Key.tab: return [9]
-        case Key.functions: return function(Int(key - Key.functions.lowerBound) + 1)
-        case Key.keypadDigits: return keypad(UInt8(key - Key.keypadDigits.lowerBound), applicationKeypad)
+        case XKey.up: return cursor("A", applicationCursorKeys)
+        case XKey.down: return cursor("B", applicationCursorKeys)
+        case XKey.right: return cursor("C", applicationCursorKeys)
+        case XKey.left: return cursor("D", applicationCursorKeys)
+        case XKey.home: return Array("\u{1b}[H".utf8)
+        case XKey.end: return Array("\u{1b}[F".utf8)
+        case XKey.delete: return Array("\u{1b}[3~".utf8)
+        case XKey.enter, XKey.keypadEnter: return [13]
+        case XKey.backSpace: return [127]
+        case XKey.tab: return [9]
+        case XKey.functions: return function(Int(key - XKey.functions.lowerBound) + 1)
+        case XKey.keypadDigits: return keypad(UInt8(key - XKey.keypadDigits.lowerBound), applicationKeypad)
         default: return nil
         }
     }

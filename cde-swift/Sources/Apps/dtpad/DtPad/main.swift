@@ -3,7 +3,6 @@ import Foundation
 
 var args = Array(CommandLine.arguments.dropFirst())
 var exitAfter: Double?
-var typeInto: String?
 if let i = args.firstIndex(of: "-exit-after"), i + 1 < args.count { exitAfter = Double(args[i + 1]); args.removeSubrange(i...(i + 1)) }
 
 let options: PadOptions

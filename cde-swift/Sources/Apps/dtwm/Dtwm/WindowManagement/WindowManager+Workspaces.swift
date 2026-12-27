@@ -10,22 +10,10 @@ import Glibc
 // CDE/EWMH workspaces, visibility and workspace presence.
 extension WindowManager {
     func publishWorkspaceProperties() {
-        writeCardinal(workspaces.count, to: root, property: known.netNumberOfDesktops)
-        writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
+        props.writeCardinal(workspaces.count, to: root, property: known.netNumberOfDesktops)
+        props.writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
         let names = (0..<workspaces.count).compactMap { workspaces.name(for: $0) }
-        let encoded = Array((names.joined(separator: "\0") + "\0").utf8)
-        encoded.withUnsafeBufferPointer { buffer in
-            _ = XChangeProperty(
-                display,
-                root,
-                known.netDesktopNames,
-                known.utf8String,
-                8,
-                0,
-                buffer.baseAddress,
-                Int32(buffer.count)
-            )
-        }
+        props.writeUtf8List(names, to: root, property: known.netDesktopNames)
         invalidateFrontPanel()
     }
 
@@ -41,15 +29,12 @@ extension WindowManager {
             XUngrabServer(display)
             XFlush(display)
         }
-        writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
+        props.writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
         cdeBridge?.publishCurrent(index)
         for managed in windows.values {
             updateVisibility(managed)
         }
         installModalGrab()
-        for (workspace, box) in iconBoxes {
-            workspace == workspaces.current ? box.show() : box.hide()
-        }
         if let activeClient, let active = windows[activeClient], !isVisible(active) {
             active.active = false
             self.activeClient = nil
@@ -68,11 +53,8 @@ extension WindowManager {
         if isVisible(managed) && !managed.minimized {
             XMapWindow(display, managed.client)
             XMapWindow(display, managed.frame)
-            managed.icon?.hide()
         } else {
-            // Minimized windows are restored from the bottom task list. Keep
-            // legacy desktop icons and Icon Box entries out of the workspace.
-            managed.icon?.hide()
+            // Minimized windows are restored from the bottom task list.
             XUnmapWindow(display, managed.frame)
             managed.decoration.release()
         }
@@ -90,19 +72,19 @@ extension WindowManager {
         let state = PublishedWorkspace(desktop: managed.workspace, presence: managed.occupiedWorkspaces)
         guard managed.publishedWorkspace != state else { return }
         managed.publishedWorkspace = state
-        writeCardinal(managed.workspace ?? Int(UInt32.max), to: managed.client, property: known.netWmDesktop)
+        props.writeCardinal(managed.workspace ?? Int(UInt32.max), to: managed.client, property: known.netWmDesktop)
         cdeBridge?.publishPresence(for: managed.client, workspaces: managed.occupiedWorkspaces)
     }
 
     func readWorkspace(_ client: Window) -> (found: Bool, index: Int?) {
-        guard let value = readCardinal(from: client, property: known.netWmDesktop) else { return (false, nil) }
-        if value == Int(UInt32.max) || value == -1 { return (true, nil) }
+        guard let value = props.readCardinal(from: client, property: known.netWmDesktop) else { return (false, nil) }
+        if value == Int(UInt32.max) { return (true, nil) }
         guard workspaces.contains(value) else { return (false, nil) }
         return (true, value)
     }
 
     func loadWorkspaceHints(for managed: ManagedWindow) {
-        let values = readLongs(
+        let values = props.readLongs(
             from: managed.client,
             property: known.dtWorkspaceHints,
             type: known.dtWorkspaceHints,
@@ -141,7 +123,6 @@ extension WindowManager {
             member.hasExplicitWorkspace = true
             publishWindowWorkspace(member)
             updateVisibility(member)
-            if member.minimized { showIcon(for: member) }
         }
         reconcileActiveWindow()
     }
@@ -181,16 +162,12 @@ extension WindowManager {
             }
         }
         guard workspaces.delete(at: index) else { return }
-        for box in iconBoxes.values { box.close() }
-        iconBoxes.removeAll()
-        workspaceForIconBox.removeAll()
         publishWorkspaceProperties()
         updateWorkarea()
         rebuildWorkspaceBridge()
         for managed in windows.values {
             publishWindowWorkspace(managed)
             updateVisibility(managed)
-            if managed.minimized { showIcon(for: managed) }
         }
         installModalGrab()
         reconcileActiveWindow()
@@ -201,7 +178,7 @@ extension WindowManager {
         for managed in windows.values { managed.publishedWorkspace = nil }
         cdeBridge = nil
         do {
-            cdeBridge = try CdeWorkspaceBridge(display: display, root: root, workspaces: workspaces)
+            cdeBridge = try CdeWorkspaceBridge(display: display, root: root, props: props, workspaces: workspaces)
         } catch {
             report("cannot rebuild CDE workspace bridge: \(error)")
         }
@@ -239,8 +216,6 @@ extension WindowManager {
             XClearArea(display, managed.client, 0, 0, 0, 0, 1)
             draw(managed)
         }
-        for managed in windows.values { managed.icon?.render(active: managed.active) }
-        for box in iconBoxes.values { box.render() }
     }
 
     func refreshWindowTree(_ window: Window) {

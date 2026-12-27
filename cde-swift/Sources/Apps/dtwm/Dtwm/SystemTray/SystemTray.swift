@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import MotifControls
 import MotifGraphics
@@ -55,7 +56,7 @@ final class SystemTray {
             XDestroyWindow(display, container)
             return nil
         }
-        send(to: root, about: root, type: atoms["MANAGER"], (0, Int(selection), Int(container), 0, 0),
+        props.sendClientMessage(to: root, window: root, type: atoms["MANAGER"], data: (0, Int(selection), Int(container), 0, 0),
              mask: XEventMask.structureNotify)
     }
 
@@ -145,7 +146,7 @@ final class SystemTray {
         XUnmapWindow(display, window)
         XReparentWindow(display, window, container, 0, 0)
         // EMBEDDED_NOTIFY, protocol version 0
-        send(to: window, about: window, type: atoms["_XEMBED"], (0, 0, 0, Int(container), 0), mask: 0)
+        props.sendClientMessage(to: window, window: window, type: atoms["_XEMBED"], data: (0, 0, 0, Int(container), 0), mask: 0)
         icons.append((window, false))
         setShown(window, wantsMapping(window))
     }
@@ -183,13 +184,4 @@ final class SystemTray {
         }
     }
 
-    private func send(to destination: Window, about window: Window, type: Atom, _ data: (Int, Int, Int, Int, Int), mask: Int) {
-        var event = XEvent()
-        event.xclient.type = XEventKind.clientMessage
-        event.xclient.window = window
-        event.xclient.message_type = type
-        event.xclient.format = 32
-        event.xclient.data.l = data
-        XSendEvent(display, destination, 0, mask, &event)
-    }
 }

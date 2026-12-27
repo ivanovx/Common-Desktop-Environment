@@ -144,7 +144,6 @@ extension WindowManager {
               let counter = props.readLongs(from: managed.client, property: atoms["_NET_WM_SYNC_REQUEST_COUNTER"],
                                             type: XPredefinedAtom.cardinal, limit: 1).first,
               counter != 0 else { return }
-        managed.syncCounter = UInt(counter)
         managed.syncValue = 0
         var attributes = XSyncAlarmAttributes()
         attributes.trigger.counter = XSyncCounter(counter)
@@ -158,7 +157,7 @@ extension WindowManager {
                 | SyncAttribute.testType | SyncAttribute.events,
             &attributes
         )
-        guard alarm != 0 else { managed.syncCounter = 0; return }
+        guard alarm != 0 else { return }
         managed.syncAlarm = UInt(alarm)
         syncAlarms[UInt(alarm)] = managed.client
     }
@@ -168,7 +167,6 @@ extension WindowManager {
         syncAlarms.removeValue(forKey: managed.syncAlarm)
         XSyncDestroyAlarm(display, XSyncAlarm(managed.syncAlarm))
         managed.syncAlarm = 0
-        managed.syncCounter = 0
         managed.awaitingSync = false
     }
 
@@ -181,16 +179,10 @@ extension WindowManager {
         if managed.awaitingSync { return false }
         managed.syncValue += 1
         let value = managed.syncValue
-        var event = XEvent()
-        event.xclient.type = XEventKind.clientMessage
-        event.xclient.window = managed.client
-        event.xclient.message_type = known.wmProtocols
-        event.xclient.format = 32
-        event.xclient.data.l = (
+        props.sendClientMessage(to: managed.client, window: managed.client, type: known.wmProtocols, data: (
             Int(atoms["_NET_WM_SYNC_REQUEST"]), Int(truncatingIfNeeded: lastUserTime),
             Int(UInt32(truncatingIfNeeded: value)), Int(Int32(truncatingIfNeeded: value >> 32)), 0
-        )
-        XSendEvent(display, managed.client, 0, 0, &event)
+        ))
         var attributes = XSyncAlarmAttributes()
         attributes.trigger.wait_value = Self.syncValue(value)
         XSyncChangeAlarm(display, XSyncAlarm(managed.syncAlarm), SyncAttribute.value, &attributes)

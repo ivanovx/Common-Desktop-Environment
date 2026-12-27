@@ -70,7 +70,6 @@ struct KnownAtoms {
     let motifWmInvokeCommand: Atom
     let motifWmRequestCommand: Atom
     let dtWorkspaceHints: Atom
-    let dtWorkspacePresence: Atom
     let wmSelection: Atom
     let wmQuerySelection: Atom
     let netNumberOfDesktops: Atom
@@ -152,7 +151,6 @@ struct KnownAtoms {
         motifWmInvokeCommand = atoms["_MOTIF_WM_INVOKE_COMMAND"]
         motifWmRequestCommand = atoms["_MOTIF_WM_REQUEST_COMMAND"]
         dtWorkspaceHints = atoms["_DT_WORKSPACE_HINTS"]
-        dtWorkspacePresence = atoms["_DT_WORKSPACE_PRESENCE"]
         wmSelection = atoms["WM_S\(screen)"]
         wmQuerySelection = atoms["_MOTIF_WM_QUERY_\(screen)"]
         netNumberOfDesktops = atoms["_NET_NUMBER_OF_DESKTOPS"]
@@ -177,38 +175,7 @@ struct KnownAtoms {
             "WM_SAVE_YOURSELF",
             "_DTWM_SWIFT_SIGNAL_SHUTDOWN",
             "WM_STATE",
-            "_NET_SUPPORTED",
-            "_NET_CLIENT_LIST",
-            "_NET_CLIENT_LIST_STACKING",
-            "_NET_ACTIVE_WINDOW",
-            "_NET_WM_NAME",
             "UTF8_STRING",
-            "_NET_WM_STATE",
-            "_NET_WM_STATE_MAXIMIZED_VERT",
-            "_NET_WM_STATE_MAXIMIZED_HORZ",
-            "_NET_WM_STATE_HIDDEN",
-            "_NET_WM_STATE_ABOVE",
-            "_NET_WM_STATE_BELOW",
-            "_NET_WM_STATE_FULLSCREEN",
-            "_NET_WM_STATE_DEMANDS_ATTENTION",
-            "_NET_WM_STATE_MODAL",
-            "_NET_WM_STATE_SKIP_TASKBAR",
-            "_NET_WM_ALLOWED_ACTIONS",
-            "_NET_WM_ACTION_MOVE",
-            "_NET_WM_ACTION_RESIZE",
-            "_NET_WM_ACTION_MINIMIZE",
-            "_NET_WM_ACTION_MAXIMIZE_HORZ",
-            "_NET_WM_ACTION_MAXIMIZE_VERT",
-            "_NET_WM_ACTION_CLOSE",
-            "_NET_CLOSE_WINDOW",
-            "_NET_RESTACK_WINDOW",
-            "_NET_MOVERESIZE_WINDOW",
-            "_NET_REQUEST_FRAME_EXTENTS",
-            "_NET_FRAME_EXTENTS",
-            "_NET_WM_PING",
-            "_NET_WM_VISIBLE_NAME",
-            "_NET_WM_VISIBLE_ICON_NAME",
-            "_NET_SUPPORTING_WM_CHECK",
             "TARGETS",
             "MULTIPLE",
             "TIMESTAMP",
@@ -218,7 +185,6 @@ struct KnownAtoms {
             "WM_HINTS",
             "WM_COLORMAP_WINDOWS",
             "_MOTIF_WM_HINTS",
-            "_MOTIF_WM_MESSAGES",
             "_MOTIF_WM_OFFSET",
             "WM_CLIENT_ID",
             "WM_COMMAND",
@@ -237,19 +203,8 @@ struct KnownAtoms {
             "_MOTIF_WM_INVOKE_COMMAND",
             "_MOTIF_WM_REQUEST_COMMAND",
             "_DT_WORKSPACE_HINTS",
-            "_DT_WORKSPACE_PRESENCE",
             "WM_S\(screen)",
             "_MOTIF_WM_QUERY_\(screen)",
-            "_NET_NUMBER_OF_DESKTOPS",
-            "_NET_DESKTOP_NAMES",
-            "_NET_CURRENT_DESKTOP",
-            "_NET_WM_DESKTOP",
-            "_NET_WM_WINDOW_TYPE",
-            "_NET_WM_WINDOW_TYPE_DOCK",
-            "_NET_WM_WINDOW_TYPE_DESKTOP",
-            "_NET_WM_STRUT",
-            "_NET_WM_STRUT_PARTIAL",
-            "_NET_WORKAREA",
         ] + WindowManager.ewmhSupported + WindowManager.extendedAtomNames + SystemTray.atomNames
     }
 }

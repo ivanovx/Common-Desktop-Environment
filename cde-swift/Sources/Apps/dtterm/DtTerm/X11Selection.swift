@@ -1,5 +1,6 @@
 import DtTermSystem
 import Glibc
+import MotifX11
 
 final class X11Selection {
     private struct Outgoing {
@@ -12,6 +13,7 @@ final class X11Selection {
 
     private let display: OpaquePointer
     private let window: Window
+    private let props: XProperties
     private let primary: Atom
     private let clipboard: Atom
     private let targets: Atom
@@ -41,6 +43,7 @@ final class X11Selection {
         clipboard = XInternAtom(display, "CLIPBOARD", 0)
         targets = XInternAtom(display, "TARGETS", 0)
         utf8 = XInternAtom(display, "UTF8_STRING", 0)
+        props = XProperties(display: display, utf8String: utf8)
         text = XInternAtom(display, "TEXT", 0)
         compound = XInternAtom(display, "COMPOUND_TEXT", 0)
         incr = XInternAtom(display, "INCR", 0)
@@ -105,19 +108,11 @@ final class X11Selection {
                                     allowINCR: Bool) -> Bool {
         if target == targets {
             let supported = [targets, multiple, timestamp, utf8, Atom(31), text, compound]
-            return supported.withUnsafeBufferPointer { atoms in
-                let raw = UnsafeRawPointer(atoms.baseAddress!).assumingMemoryBound(to: UInt8.self)
-                return XChangeProperty(display, requestor, destination, Atom(4), 32, 0,
-                    raw, Int32(atoms.count)) != 0
-            }
+            return props.writeAtoms(supported, to: requestor, property: destination)
         }
         if target == timestamp {
             let integer = XInternAtom(display, "INTEGER", 0)
-            var value = UInt(truncatingIfNeeded: selectionTime)
-            return withUnsafePointer(to: &value) { raw in
-                let data = UnsafeRawPointer(raw).assumingMemoryBound(to: UInt8.self)
-                return XChangeProperty(display, requestor, destination, integer, 32, 0, data, 1) != 0
-            }
+            return props.writeLongs([Int(truncatingIfNeeded: selectionTime)], to: requestor, property: destination, type: integer)
         }
         if target == text || target == compound {
             return writeCompoundText(value, requestor: requestor, destination: destination, allowINCR: allowINCR)
@@ -135,16 +130,10 @@ final class X11Selection {
 
     private func convertMultiple(request: XSelectionRequestEvent, property: Atom, value: String) -> Bool {
         guard request.property != 0 else { return false }
-        var type: Atom = 0; var format: Int32 = 0
-        var count: UInt = 0; var remaining: UInt = 0
-        var raw: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(display, request.requestor, property, 0, 1 << 16, 0,
-            Atom(0), &type, &format, &count, &remaining, &raw)
-        defer { if let raw { XFree(raw) } }
-        guard status == 0, (type == atomPair || type == Atom(4)), format == 32,
-              remaining == 0, count >= 2, count % 2 == 0, let raw else { return false }
-        let words = UnsafeRawPointer(raw).assumingMemoryBound(to: UInt.self)
-        var pairs = (0..<Int(count)).map { UInt(words[$0]) }
+        guard let list = props.read(from: request.requestor, property: property, limit: 1 << 16), list.isComplete,
+              list.type == atomPair || list.type == XPredefinedAtom.atom, let words = list.words,
+              words.count >= 2, words.count % 2 == 0 else { return false }
+        var pairs = words.map { Int($0) }
         for index in stride(from: 0, to: pairs.count, by: 2) {
             let target = Atom(pairs[index])
             let destination = Atom(pairs[index + 1])
@@ -155,11 +144,7 @@ final class X11Selection {
                 destination: destination, allowINCR: false)
             if !converted { pairs[index + 1] = 0 }
         }
-        return pairs.withUnsafeBufferPointer { values in
-            let data = UnsafeRawPointer(values.baseAddress!).assumingMemoryBound(to: UInt8.self)
-            return XChangeProperty(display, request.requestor, property, atomPair, 32, 0,
-                                   data, Int32(values.count)) != 0
-        }
+        return props.writeLongs(pairs, to: request.requestor, property: property, type: atomPair)
     }
 
     private func writeCompoundText(_ value: String, requestor: Window, destination: Atom,
@@ -181,30 +166,18 @@ final class X11Selection {
     private func writeOrBeginINCR(_ bytes: [UInt8], requestor: Window, destination: Atom,
                                   target: Atom, allowINCR: Bool) -> Bool {
         if bytes.count <= 60_000 {
-            bytes.withUnsafeBufferPointer { data in
-                _ = XChangeProperty(display, requestor, destination, target, 8, 0, data.baseAddress, Int32(data.count))
-            }
-            return true
+            return props.writeBytes(bytes, to: requestor, property: destination, type: target)
         }
         guard allowINCR else { return false }
         let key = outgoingKey(requestor, destination)
         outgoing[key] = Outgoing(requestor: requestor, property: destination, target: target, bytes: bytes, offset: 0)
         _ = XSelectInput(display, requestor, Int(PropertyChangeMask))
-        var total = UInt(bytes.count)
-        withUnsafePointer(to: &total) { raw in
-            let bytes = UnsafeRawPointer(raw).assumingMemoryBound(to: UInt8.self)
-            _ = XChangeProperty(display, requestor, destination, incr, 32, 0, bytes, 1)
-        }
+        props.writeLongs([bytes.count], to: requestor, property: destination, type: incr)
         return true
     }
 
     private func sendNotify(_ request: XSelectionRequestEvent, property: Atom) {
-        var notify = XEvent()
-        notify.xselection.type = 31; notify.xselection.display = display
-        notify.xselection.requestor = request.requestor; notify.xselection.selection = request.selection
-        notify.xselection.target = request.target; notify.xselection.property = property
-        notify.xselection.time = request.time
-        _ = XSendEvent(display, request.requestor, 0, 0, &notify)
+        props.sendSelectionNotify(to: request, property: property)
         _ = XFlush(display)
     }
 
@@ -213,24 +186,16 @@ final class X11Selection {
     /// terminating chunk has arrived.
     func handlePaste(_ event: XSelectionEvent) -> String? {
         guard event.property != 0 else { tryNextTarget(time: event.time); return nil }
-        var actualType: Atom = 0; var format: Int32 = 0
-        var count: UInt = 0; var remaining: UInt = 0
-        var bytes: UnsafeMutablePointer<UInt8>?
-        let result = XGetWindowProperty(display, window, event.property, 0, 1 << 20, 0,
-            Atom(0), &actualType, &format, &count, &remaining, &bytes)
-        defer { if let bytes { XFree(bytes) } }
-        guard result == 0 else { tryNextTarget(time: event.time); return nil }
-        if actualType == incr {
+        guard let value = props.read(from: window, property: event.property, limit: 1 << 20) else {
+            tryNextTarget(time: event.time); return nil
+        }
+        if value.type == incr {
             incomingINCR = true; incomingBytes.removeAll(keepingCapacity: true)
             incomingType = fallbackTargets.indices.contains(fallbackIndex) ? fallbackTargets[fallbackIndex] : utf8
             _ = XDeleteProperty(display, window, event.property)
             return nil
         }
-        guard format == 8, remaining == 0, let bytes else {
-            tryNextTarget(time: event.time); return nil
-        }
-        let payload = Array(UnsafeBufferPointer(start: bytes, count: Int(count)))
-        guard let decoded = decode(payload, type: actualType) else { tryNextTarget(time: event.time); return nil }
+        guard value.isComplete, let payload = value.bytes, let decoded = decode(payload, type: value.type) else { tryNextTarget(time: event.time); return nil }
         pendingSelection = nil; fallbackTargets.removeAll(); fallbackIndex = 0
         _ = XDeleteProperty(display, window, event.property)
         return decoded
@@ -242,34 +207,24 @@ final class X11Selection {
             guard var transfer = outgoing[key] else { return nil }
             let end = min(transfer.bytes.count, transfer.offset + 32_768)
             let chunk = Array(transfer.bytes[transfer.offset..<end])
-            if chunk.isEmpty {
-                _ = XChangeProperty(display, transfer.requestor, transfer.property, transfer.target, 8, 0, nil, 0)
-                outgoing.removeValue(forKey: key)
-            } else {
-                chunk.withUnsafeBufferPointer { data in
-                    _ = XChangeProperty(display, transfer.requestor, transfer.property, transfer.target, 8, 0, data.baseAddress, Int32(data.count))
-                }
-                transfer.offset = end; outgoing[key] = transfer
-            }
+            // An empty part tells the reader that it was the last one.
+            props.writeBytes(chunk, to: transfer.requestor, property: transfer.property, type: transfer.target)
+            transfer.offset = end
+            outgoing[key] = chunk.isEmpty ? nil : transfer
             XFlush(display)
             return nil
         }
         guard event.window == window, event.atom == property, event.state == 0, incomingINCR else { return nil }
-        var actualType: Atom = 0; var format: Int32 = 0
-        var count: UInt = 0; var remaining: UInt = 0
-        var bytes: UnsafeMutablePointer<UInt8>?
-        let result = XGetWindowProperty(display, window, property, 0, 1 << 20, 1,
-            Atom(0), &actualType, &format, &count, &remaining, &bytes)
-        defer { if let bytes { XFree(bytes) } }
-        guard result == 0, format == 8, remaining == 0 else { return nil }
-        if count == 0 {
+        guard let value = props.read(from: window, property: property, limit: 1 << 20, deleting: true),
+              value.isComplete, let part = value.bytes else { return nil }
+        if part.isEmpty {
             incomingINCR = false
             let decoded = decode(incomingBytes, type: incomingType)
             incomingBytes.removeAll(); pendingSelection = nil
             return decoded
         }
-        incomingType = actualType
-        if let bytes { incomingBytes.append(contentsOf: UnsafeBufferPointer(start: bytes, count: Int(count))) }
+        incomingType = value.type
+        incomingBytes += part
         return nil
     }
 

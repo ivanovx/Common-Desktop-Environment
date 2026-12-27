@@ -13,33 +13,6 @@ typealias MutexStorage = pthread_mutex_t?
 typealias MutexStorage = pthread_mutex_t
 #endif
 
-/// C низ, чийто адрес се дава на модулите. Изчиства се при освобождаване.
-final class PAMBuffer {
-    let pointer: UnsafeMutablePointer<CChar>
-    private let size: Int
-
-    init(_ text: String) {
-        let bytes = text.utf8.prefix { $0 != 0 }
-        size = bytes.count + 1
-        pointer = .allocate(capacity: size)
-        for (index, byte) in bytes.enumerated() { pointer[index] = CChar(bitPattern: byte) }
-        pointer[size - 1] = 0
-    }
-
-    init(copying text: UnsafePointer<CChar>) {
-        size = strlen(text) + 1
-        pointer = .allocate(capacity: size)
-        pointer.update(from: text, count: size)
-    }
-
-    var text: String { String(cString: pointer) }
-
-    deinit {
-        explicit_bzero(pointer, size)
-        pointer.deallocate()
-    }
-}
-
 /// Една PAM транзакция. За C кода е непрозрачният `pam_handle_t` (`handle`), а
 /// за Swift програмите е целият интерфейс: pam_start е init, pam_end е end().
 public final class PAMTransaction {
@@ -417,10 +390,6 @@ public final class PAMTransaction {
         cpam_syslog(priority | 10 << 3, "\(origin): \(text)")   // LOG_AUTHPRIV
     }
 }
-
-// MARK: разговорът през C границата
-
-private final class ConversationBox { var body: PAMConversation? }
 
 private let conversationTrampoline: @convention(c) (
     Int32, UnsafeMutablePointer<UnsafePointer<pam_message>?>?,

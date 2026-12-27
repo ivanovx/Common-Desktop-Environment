@@ -21,36 +21,20 @@ func usage() -> Never {
     exit(1)
 }
 
-/// A POSIX basic regular expression, as regcomp(…, 0) in C.
-final class Pattern {
-    private var regex = regex_t()
-    init(_ source: String?) {
-        guard regcomp(&regex, source ?? "^.*", 0) == 0 else {
-            FileHandle.standardError.write(Data("error in regular expression \(source ?? "(NULL)")\n".utf8))
-            exit(1)
-        }
-    }
-    deinit { regfree(&regex) }
-    func matches(_ text: String) -> Bool { regexec(&regex, text, 0, nil, 0) == 0 }
-}
-
-struct Query {
-    var database: String?
-    var recordName: String?, fieldName: String?, fieldValue: String?
-    /// fld_name with a pattern in -l: only those fields are shown.
-    var shownField: String?
-    var info = false, name = false, fields = false, values = false
-}
-
 var query = Query()
-enum State { case none, whereClause, list }
+
 var state = State.none
+
 var arguments = Array(CommandLine.arguments.dropFirst())[...]
+
 let keywords: Set<String> = ["fld_value", "fld_name", "rec_name", "rec_info"]
+
 var bad = false
 
 var reader = DatabaseReader(kinds: DesktopDatabase.kinds, environment: ProcessInfo.processInfo.environment)
+
 for file in DatabasePath.files(in: DatabasePath.directories()) { reader.read(file: file) }
+
 let records = reader.records
 
 func value(_ word: String) -> String? {
@@ -93,11 +77,13 @@ while let word = arguments.popFirst() {
         FileHandle.standardError.write(Data("Arg = \(word)\n".utf8)); bad = true
     }
 }
+
 if bad { usage() }
 
 if !(query.info || query.fields || query.values || query.name) {
     (query.info, query.name, query.fields, query.values) = (true, true, true, true)
 }
+
 if query.info || query.fields || query.values { query.name = true }
 
 func list(_ kind: String) {

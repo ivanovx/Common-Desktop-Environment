@@ -24,24 +24,6 @@ import Glibc
 import Musl
 #endif
 
-/// Кодове на изход на процеса за дисплея (dm.h; последните два са нови)
-public enum DisplayExit {
-    public static let obeySession: Int32 = 0
-    public static let remanage: Int32 = 1
-    public static let unmanage: Int32 = 2
-    public static let reserver: Int32 = 3
-    public static let openFailed: Int32 = 4
-    public static let suspend: Int32 = 5
-    public static let shutdown: Int32 = 6
-    public static let reboot: Int32 = 7
-}
-
-/// Работата в процеса на дисплея, след fork(). Връща DisplayExit.
-public protocol SessionRunner {
-    func manageSession(_ d: ManagedDisplay) -> Int32
-    func runChooser(_ d: ManagedDisplay) -> Int32
-}
-
 public final class DisplayManager: XdmcpHost {
     public let loader: ResourceLoader
     public let logger: Logger

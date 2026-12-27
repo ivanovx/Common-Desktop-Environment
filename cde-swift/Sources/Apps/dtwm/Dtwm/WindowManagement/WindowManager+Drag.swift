@@ -138,37 +138,15 @@ extension WindowManager {
         draw(managed)
     }
 
+    /// Takes the pointer for a move or resize; the client gets no events of it.
+    func grabPointerForDrag(at time: Time = 0) -> Bool {
+        let events = UInt32(XEventMask.pointerMotion | XEventMask.buttonRelease)
+        return XGrabPointer(display, root, 0, events, 1, 1, 0, 0, time) == 0
+    }
+
     func beginInteractiveConfiguration(_ managed: ManagedWindow, resize: Bool) {
         guard resize ? managed.policy.canResize : managed.policy.canMove else { return }
-        var rootWindow: Window = 0
-        var child: Window = 0
-        var rootX: Int32 = 0
-        var rootY: Int32 = 0
-        var childX: Int32 = 0
-        var childY: Int32 = 0
-        var mask: UInt32 = 0
-        guard XQueryPointer(
-            display,
-            root,
-            &rootWindow,
-            &child,
-            &rootX,
-            &rootY,
-            &childX,
-            &childY,
-            &mask
-        ) != 0,
-              XGrabPointer(
-                display,
-                root,
-                0,
-                UInt32(XEventMask.pointerMotion | XEventMask.buttonRelease),
-                1,
-                1,
-                0,
-                0,
-                0
-              ) == 0 else {
+        guard let pointer = XPointer(display: display, root: root), grabPointerForDrag() else {
             report("cannot start interactive \(resize ? "resize" : "move")")
             return
         }
@@ -178,8 +156,8 @@ extension WindowManager {
             mode: resize
                 ? .resize(ResizeEdges(left: false, right: true, top: false, bottom: true))
                 : .move,
-            startRootX: Int(rootX),
-            startRootY: Int(rootY),
+            startRootX: pointer.x,
+            startRootY: pointer.y,
             origin: geometry,
             initial: geometry,
             latest: geometry
@@ -188,27 +166,7 @@ extension WindowManager {
     }
 
     func beginInteractivePlacement(_ managed: ManagedWindow) {
-        var rootWindow: Window = 0
-        var child: Window = 0
-        var rootX: Int32 = 0
-        var rootY: Int32 = 0
-        var childX: Int32 = 0
-        var childY: Int32 = 0
-        var mask: UInt32 = 0
-        guard XQueryPointer(
-            display, root, &rootWindow, &child, &rootX, &rootY, &childX, &childY, &mask
-        ) != 0,
-              XGrabPointer(
-                display,
-                root,
-                0,
-                UInt32(XEventMask.pointerMotion | XEventMask.buttonRelease),
-                1,
-                1,
-                0,
-                0,
-                0
-              ) == 0 else {
+        guard let pointer = XPointer(display: display, root: root), grabPointerForDrag() else {
             report("cannot start interactive window placement")
             return
         }
@@ -219,15 +177,15 @@ extension WindowManager {
         }
         let current = currentFrameRect(managed)
         let proposed = FrameRect(
-            x: Int(rootX), y: Int(rootY), width: current.width, height: current.height
+            x: pointer.x, y: pointer.y, width: current.width, height: current.height
         )
         let initial = resources.positionOnScreen ? forceOnScreen(proposed) : proposed
         if resources.moveOpaque { applyGeometry(managed, frame: initial) }
         drag = DragOperation(
             client: managed.client,
             mode: .move,
-            startRootX: Int(rootX),
-            startRootY: Int(rootY),
+            startRootX: pointer.x,
+            startRootY: pointer.y,
             origin: current,
             initial: initial,
             latest: initial,

@@ -14,7 +14,7 @@ extension WindowManager {
     func prepare() throws {
         try claimRootWindow()
         installSignalHandlers()
-        cdeBridge = try CdeWorkspaceBridge(display: display, root: root, workspaces: workspaces)
+        cdeBridge = try CdeWorkspaceBridge(display: display, root: root, props: props, workspaces: workspaces)
         claimSelections()
         publishSupportedAtoms()
         publishWorkspaceProperties()

@@ -1,5 +1,5 @@
-import DtsessionICE
-import DtsessionSM
+import CICE
+import CSM
 import Foundation
 import XCTest
 @testable import DtSessionSwift

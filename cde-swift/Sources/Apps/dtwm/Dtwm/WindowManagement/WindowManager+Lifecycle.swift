@@ -35,7 +35,7 @@ extension WindowManager {
                 registerDesktopWindow(client)
                 continue
             }
-            let existingWMState = readLongs(from: client, property: known.wmState, type: known.wmState, limit: 2).first
+            let existingWMState = props.readLongs(from: client, property: known.wmState, type: known.wmState, limit: 2).first
             let hasRestartIconicState = existingWMState == 3
             guard attributes.map_state != 0 || hasRestartIconicState else { continue }
             manage(client, attributes: attributes, activateAfterManagement: false)
@@ -130,7 +130,7 @@ extension WindowManager {
         loadSizeHints(for: managed)
         loadColormapWindows(for: managed)
         loadWMHints(for: managed, applyInitialState: true)
-        if readLongs(from: client, property: known.wmState, type: known.wmState, limit: 2).first == 3 {
+        if props.readLongs(from: client, property: known.wmState, type: known.wmState, limit: 2).first == 3 {
             managed.minimized = true
         }
         restoreSessionState(for: managed)
@@ -156,7 +156,6 @@ extension WindowManager {
         publishWindowWorkspace(managed)
         draw(managed)
         if managed.minimized {
-            showIcon(for: managed)
             setWMState(client, state: 3)
             publishWindowState(managed)
         } else {
@@ -245,13 +244,13 @@ extension WindowManager {
     }
 
     func isDesktopWindow(_ window: Window) -> Bool {
-        let types = readLongs(from: window, property: known.netWmWindowType, type: Atom(4), limit: 32)
+        let types = props.readLongs(from: window, property: known.netWmWindowType, type: Atom(4), limit: 32)
         return types.contains(Int(known.netWmWindowTypeDock)) || types.contains(Int(known.netWmWindowTypeDesktop))
     }
 
     func registerDesktopWindow(_ window: Window) {
         guard desktopWindows.insert(window).inserted else { return }
-        let types = readLongs(from: window, property: known.netWmWindowType, type: Atom(4), limit: 32)
+        let types = props.readLongs(from: window, property: known.netWmWindowType, type: Atom(4), limit: 32)
         if types.contains(Int(known.netWmWindowTypeDock)) {
             externalDocks.insert(window)
         } else if types.contains(Int(known.netWmWindowTypeDesktop)) {
@@ -299,11 +298,6 @@ extension WindowManager {
         }
         stackOrder.removeAll { $0 == managed.client }
         clientListOrder.removeAll { $0 == managed.client }
-        if let icon = managed.icon {
-            clientForIcon.removeValue(forKey: icon.window)
-            icon.close()
-        }
-        removeFromIconBox(managed)
         for command in clientCommandRegistry.commands.values
             where command.notifyWindow == UInt32(managed.client) {
             clientCommandRegistry.remove(command.id)

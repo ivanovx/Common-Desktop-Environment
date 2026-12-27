@@ -20,12 +20,6 @@ import Glibc
 import Musl
 #endif
 
-/// Каквото процесът за дисплея прави направо с X сървъра.
-public protocol DisplayDecorator {
-    /// Черен фон и курсор-часовник, докато се появи екранът.
-    func showBusy()
-}
-
 public final class SessionController: SessionRunner {
     private let loader: ResourceLoader
     let logger: Logger

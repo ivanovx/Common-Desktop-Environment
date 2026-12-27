@@ -33,25 +33,29 @@ extension MwmConfiguration {
         return (tokens, chord, contexts, functionIndex)
     }
 
-    static func parseKeyBinding(_ line: Line, diagnostics: inout [String]) -> MwmKeyBinding? {
-        guard let parts = splitBinding(line, diagnostics: &diagnostics) else { return nil }
-        guard let key = parseKeyChord(parts.chord) else {
-            diagnostics.append(diagnostic(line, "invalid key specification '\(parts.chord)'"))
-            return nil
-        }
-        let action: MwmAction
-        if let function = parts.function {
-            guard let parsed = parsedFunction(parts.tokens, at: function, in: line, diagnostics: &diagnostics) else {
-                return nil
-            }
-            action = parsed
-        } else { action = .nop }
+    /// What a key or a button does; nil when it can only stand in a menu.
+    private static func bindingAction(_ tokens: [Token], at function: Int?, in line: Line,
+                                      diagnostics: inout [String]) -> MwmAction? {
+        guard let function else { return .nop }
+        guard let action = parsedFunction(tokens, at: function, in: line, diagnostics: &diagnostics) else { return nil }
         if case .separator = action {
             diagnostics.append(diagnostic(line, "f.separator is only valid in a menu; skipping binding"))
             return nil
         }
         if case .title = action {
             diagnostics.append(diagnostic(line, "f.title is only valid in a menu; skipping binding"))
+            return nil
+        }
+        return action
+    }
+
+    static func parseKeyBinding(_ line: Line, diagnostics: inout [String]) -> MwmKeyBinding? {
+        guard let parts = splitBinding(line, diagnostics: &diagnostics) else { return nil }
+        guard let key = parseKeyChord(parts.chord) else {
+            diagnostics.append(diagnostic(line, "invalid key specification '\(parts.chord)'"))
+            return nil
+        }
+        guard let action = bindingAction(parts.tokens, at: parts.function, in: line, diagnostics: &diagnostics) else {
             return nil
         }
         return MwmKeyBinding(
@@ -71,19 +75,7 @@ extension MwmConfiguration {
             diagnostics.append(diagnostic(line, "invalid button specification '\(parts.chord)'"))
             return nil
         }
-        let action: MwmAction
-        if let function = parts.function {
-            guard let parsed = parsedFunction(parts.tokens, at: function, in: line, diagnostics: &diagnostics) else {
-                return nil
-            }
-            action = parsed
-        } else { action = .nop }
-        if case .separator = action {
-            diagnostics.append(diagnostic(line, "f.separator is only valid in a menu; skipping binding"))
-            return nil
-        }
-        if case .title = action {
-            diagnostics.append(diagnostic(line, "f.title is only valid in a menu; skipping binding"))
+        guard let action = bindingAction(parts.tokens, at: parts.function, in: line, diagnostics: &diagnostics) else {
             return nil
         }
         if case .postRootMenu = action {

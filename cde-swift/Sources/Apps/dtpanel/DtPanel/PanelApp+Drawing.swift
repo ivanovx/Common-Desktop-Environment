@@ -1,10 +1,12 @@
 import CCairo
+import CDEGeometry
 import CX11
 import DtPanelCore
 import Foundation
 import MotifControls
 import MotifDesktop
 import MotifGraphics
+import MotifTheme
 import MotifX11
 #if canImport(Glibc)
 import Glibc
@@ -27,10 +29,10 @@ extension PanelApp {
         paint(popupScene, damage, on: popup.canvas)
     }
 
-    private func paint(_ scene: PaintedScene<PanelLook>, _ damage: [PixelRect], on canvas: XCanvas) {
+    private func paint(_ scene: PaintedScene<PanelLook>, _ damage: [PixelRect], on canvas: PixmapCanvas) {
         guard !damage.isEmpty else { return }
         scene.forEachPart(in: damage) { part, areas in
-            canvas.clipped(to: areas) { draw(part.look, in: Rect(part.frame), on: canvas) }
+            canvas.clipped(to: areas) { draw(part.look, in: part.frame, on: canvas) }
         }
         canvas.present(damage)
     }
@@ -53,7 +55,7 @@ extension PanelApp {
         return img
     }
 
-    private func drawIcon(named name: String?, in r: Rect, on c: XCanvas, fallbackLabel: String,
+    private func drawIcon(named name: String?, in r: PixelRect, on c: PixmapCanvas, fallbackLabel: String,
                           imageSize: Int? = nil) {
         if let name = name, let img = image(named: name, size: imageSize) {
             c.draw(img, at: r.x + (r.width - img.width) / 2, r.y + (r.height - img.height) / 2)
@@ -66,24 +68,24 @@ extension PanelApp {
     }
 
     /// Panel button, one pixel inside its cell so neighbours stay apart.
-    private func drawButton(_ r: Rect, label: String = "", active: Bool, centered: Bool = true, on canvas: XCanvas) {
+    private func drawButton(_ r: PixelRect, label: String = "", active: Bool, centered: Bool = true, on canvas: PixmapCanvas) {
         canvas.withCairo { context in
-            PanelControls.button(context, PixelRect(r).insetBy(1, 1), label: label, active: active, centered: centered)
+            PanelControls.button(context, r.insetBy(1, 1), label: label, active: active, centered: centered)
         }
     }
 
-    private func drawArrow(in r: Rect, _ direction: PanelControls.ArrowDirection, on canvas: XCanvas) {
+    private func drawArrow(in r: PixelRect, _ direction: PanelControls.ArrowDirection, on canvas: PixmapCanvas) {
         canvas.withCairo { context in
             PanelControls.arrow(context, x: Double(r.x) + Double(r.width) / 2,
                                 y: Double(r.y) + Double(r.height) / 2, direction)
         }
     }
 
-    private func draw(_ look: PanelLook, in r: Rect, on canvas: XCanvas) {
+    private func draw(_ look: PanelLook, in r: PixelRect, on canvas: PixmapCanvas) {
         let bg = Palette.background
         switch look {
         case .bar:
-            canvas.withCairo { PanelControls.bar($0, PixelRect(r)) }
+            canvas.withCairo { PanelControls.bar($0, r) }
 
         case .handle:
             canvas.bevel(r, base: bg, raised: true, thickness: 1)
@@ -94,16 +96,16 @@ extension PanelApp {
             }
 
         case .sideFrame:
-            canvas.fill(r, RGB(0x28313D))
+            canvas.fill(r, PixelColor(0x28313D))
 
-        case .launch(let pressed):
+        case .launch(_, let pressed):
             // Shared with dtwm's front panel: orange button, S-curved right edge.
-            canvas.withCairo { PanelControls.launchButton($0, PixelRect(r), label: "Launch", pressed: pressed) }
+            canvas.withCairo { PanelControls.launchButton($0, r, launchContent, pressed: pressed) }
 
         case .launcher(let icon, let label, let pressed):
             if pressed { drawButton(r, active: true, on: canvas) }
             let iconSize = min(42, min(r.width - 2, r.height - 2))
-            let iconRect = Rect(x: r.x + (r.width - iconSize) / 2,
+            let iconRect = PixelRect(x: r.x + (r.width - iconSize) / 2,
                                 y: r.y + (r.height - iconSize) / 2,
                                 width: iconSize, height: iconSize)
             drawIcon(named: icon, in: iconRect, on: canvas,
@@ -132,15 +134,15 @@ extension PanelApp {
 
         case .subpanelTitle(let title):
             canvas.fill(r, bg.darker)
-            canvas.centeredText(title, in: r, RGB(0xFFFFFF))
+            canvas.centeredText(title, in: r, PixelColor.white)
 
         case .subpanelCell(let icon, let name, let label, let hover):
             canvas.bevel(r, base: bg, raised: !hover, thickness: 1)
-            let iconRect = Rect(x: r.x + (r.width - metrics.iconSize) / 2, y: r.y + metrics.padding,
+            let iconRect = PixelRect(x: r.x + (r.width - metrics.iconSize) / 2, y: r.y + metrics.padding,
                                 width: metrics.iconSize, height: metrics.iconSize)
             drawIcon(named: icon, in: iconRect, on: canvas, fallbackLabel: label ?? name)
             if let label {
-                canvas.centeredText(label, in: Rect(x: r.x, y: r.maxY - 16, width: r.width, height: 14), Palette.text)
+                canvas.centeredText(label, in: PixelRect(x: r.x, y: r.maxY - 16, width: r.width, height: 14), Palette.text)
             }
 
         case .subpanelFrame:
@@ -148,11 +150,11 @@ extension PanelApp {
         }
     }
 
-    private func drawControl(_ face: ControlFace, label: String?, rect r: Rect, pressed: Bool, on canvas: XCanvas) {
+    private func drawControl(_ face: ControlFace, label: String?, rect r: PixelRect, pressed: Bool, on canvas: PixmapCanvas) {
         if pressed { drawButton(r, active: true, on: canvas) }
 
         let off = pressed ? 1 : 0
-        let iconRect = Rect(
+        let iconRect = PixelRect(
             x: r.x + max(0, (r.width - metrics.iconSize) / 2) + off,
             y: r.y + max(0, (r.height - metrics.iconSize) / 2) + off,
             width: min(metrics.iconSize, r.width), height: min(metrics.iconSize, r.height)
@@ -165,26 +167,26 @@ extension PanelApp {
             drawDate(iconRect, lines, on: canvas)
         case .busy(let busy):
             let d = metrics.iconSize / 2
-            let light = Rect(x: iconRect.x + (iconRect.width - d) / 2, y: iconRect.y + (iconRect.height - d) / 2,
+            let light = PixelRect(x: iconRect.x + (iconRect.width - d) / 2, y: iconRect.y + (iconRect.height - d) / 2,
                              width: d, height: d)
             canvas.ellipse(light, fill: true, busy ? Palette.busyActive : Palette.busyIdle)
             canvas.ellipse(light, fill: false, Palette.background.darker)
         case .icon(let name, let fallback, let mail):
             drawIcon(named: name, in: iconRect, on: canvas, fallbackLabel: fallback)
             if mail {
-                let dot = Rect(x: iconRect.maxX - 10, y: iconRect.y, width: 9, height: 9)
+                let dot = PixelRect(x: iconRect.maxX - 10, y: iconRect.y, width: 9, height: 9)
                 canvas.ellipse(dot, fill: true, Palette.mailAlert)
             }
         }
 
         if let label {
-            canvas.centeredText(label, in: Rect(x: r.x, y: r.maxY - metrics.labelHeight - 3,
+            canvas.centeredText(label, in: PixelRect(x: r.x, y: r.maxY - metrics.labelHeight - 3,
                                                 width: r.width, height: metrics.labelHeight), Palette.text)
         }
     }
 
-    private func drawClock(_ r: Rect, hour: Double, minute: Double, on canvas: XCanvas) {
-        let face = Rect(x: r.x + 3, y: r.y + 3, width: r.width - 6, height: r.height - 6)
+    private func drawClock(_ r: PixelRect, hour: Double, minute: Double, on canvas: PixmapCanvas) {
+        let face = PixelRect(x: r.x + 3, y: r.y + 3, width: r.width - 6, height: r.height - 6)
         canvas.ellipse(face, fill: true, Palette.clockFace)
         canvas.ellipse(face, fill: false, Palette.text)
         let cx = Double(face.x) + Double(face.width) / 2, cy = Double(face.y) + Double(face.height) / 2
@@ -204,14 +206,14 @@ extension PanelApp {
         hand(minute, radius * 0.8, width: 1)
     }
 
-    private func drawDate(_ r: Rect, _ lines: [String], on canvas: XCanvas) {
-        let box = Rect(x: r.x + 2, y: r.y + 2, width: r.width - 4, height: r.height - 4)
+    private func drawDate(_ r: PixelRect, _ lines: [String], on canvas: PixmapCanvas) {
+        let box = PixelRect(x: r.x + 2, y: r.y + 2, width: r.width - 4, height: r.height - 4)
         canvas.fill(box, Palette.clockFace)
         canvas.bevel(box, base: Palette.background, raised: false, thickness: 1)
         let lh = canvas.fontHeight + 2
         var y = box.y + (box.height - lh * lines.count) / 2
         for line in lines {
-            canvas.centeredText(line, in: Rect(x: box.x, y: y, width: box.width, height: lh), Palette.text)
+            canvas.centeredText(line, in: PixelRect(x: box.x, y: y, width: box.width, height: lh), Palette.text)
             y += lh
         }
     }

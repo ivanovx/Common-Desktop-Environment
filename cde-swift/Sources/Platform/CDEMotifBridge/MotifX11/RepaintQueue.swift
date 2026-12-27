@@ -1,8 +1,3 @@
-/// Something with damage that can wait for the end of an event batch.
-public protocol Repaintable: AnyObject {
-    func repaintNow()
-}
-
 /// The windows to repaint when the events at hand are handled.
 ///
 /// X11EventLoop empties it once per batch, before it flushes the connection.

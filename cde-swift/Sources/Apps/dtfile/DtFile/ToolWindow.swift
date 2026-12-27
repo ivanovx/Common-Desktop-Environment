@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import DtFileCore
 import Foundation
@@ -83,7 +84,7 @@ class ToolWindow: XEventTarget {
     // For subclasses.
     func paint(_ cairo: OpaquePointer) {}
     func clicked(x: Int, y: Int, button: UInt32) {}
-    func key(_ key: KeyStroke) { if key.symbol == Keys.escape { close() } }
+    func key(_ key: KeyStroke) { if key.symbol == XKey.escape { close() } }
     func resized() {}
 
     func handle(_ event: inout XEvent) -> Bool {

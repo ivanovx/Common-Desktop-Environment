@@ -3,6 +3,7 @@ import DtLoginCore
 import DtPanelCore
 import MotifGraphics
 import MotifTheme
+import MotifX11
 
 extension LoginDialog {
     // MARK: клавиатура
@@ -14,12 +15,12 @@ extension LoginDialog {
         if confirmsShutdown { return confirmationKey(key) }
         if popup != nil { return popupKey(key) }
 
-        if key.alt, let letter = KeySymbol.character(key.symbol)?.lowercased().first { return mnemonic(letter) }
+        if key.alt, let letter = KeySymbolText.character(for: key.symbol)?.lowercased().first { return mnemonic(letter) }
         switch key.symbol {
-        case KeySymbol.tab: return moveFocus(key.shift ? -1 : 1)
-        case KeySymbol.leftTab: return moveFocus(-1)
-        case KeySymbol.escape: return activate(.clear)
-        case KeySymbol.enter, KeySymbol.keypadEnter:
+        case XKey.tab: return moveFocus(key.shift ? -1 : 1)
+        case XKey.leftTab: return moveFocus(-1)
+        case XKey.escape: return activate(.clear)
+        case XKey.enter, XKey.keypadEnter:
             switch focus {
             case .users: focus = .password
             case .login: if !login.text.isEmpty { focus = .password }
@@ -36,14 +37,14 @@ extension LoginDialog {
         case .users: usersKey(key)
         case .session, .language:
             switch key.symbol {
-            case KeySymbol.down, KeySymbol.up, KeySymbol.space: activate(focus)
+            case XKey.down, XKey.up, XKey.space: activate(focus)
             default: break
             }
         case .go, .clear, .restart, .shutdown:
             switch key.symbol {
-            case KeySymbol.space: activate(focus)
-            case KeySymbol.left: moveFocus(-1)
-            case KeySymbol.right: moveFocus(1)
+            case XKey.space: activate(focus)
+            case XKey.left: moveFocus(-1)
+            case XKey.right: moveFocus(1)
             default: break
             }
         default: break
@@ -76,15 +77,15 @@ extension LoginDialog {
         let current = options.users.firstIndex { $0.name == login.text }
         let step: Int
         switch key.symbol {
-        case KeySymbol.right: step = 1
-        case KeySymbol.left: step = -1
-        case KeySymbol.down: step = usersPerRow
-        case KeySymbol.up: step = -usersPerRow
-        case KeySymbol.home: return selectUser(0)
-        case KeySymbol.end: return selectUser(count - 1)
+        case XKey.right: step = 1
+        case XKey.left: step = -1
+        case XKey.down: step = usersPerRow
+        case XKey.up: step = -usersPerRow
+        case XKey.home: return selectUser(0)
+        case XKey.end: return selectUser(count - 1)
         default:
             // Буква: следващият потребител с нея.
-            guard let letter = KeySymbol.character(key.symbol)?.lowercased() else { return }
+            guard let letter = KeySymbolText.character(for: key.symbol)?.lowercased() else { return }
             let start = (current ?? -1) + 1
             if let offset = (0..<count).first(where: { options.users[(start + $0) % count].name.lowercased().hasPrefix(letter) }) {
                 selectUser((start + offset) % count)
@@ -97,14 +98,14 @@ extension LoginDialog {
     private func popupKey(_ key: KeyInput) {
         let count = popupTitles.count
         switch key.symbol {
-        case KeySymbol.up: popupHover = max(0, popupHover - 1)
-        case KeySymbol.down: popupHover = min(count - 1, popupHover + 1)
-        case KeySymbol.pageUp: popupHover = max(0, popupHover - popupVisible)
-        case KeySymbol.pageDown: popupHover = min(count - 1, popupHover + popupVisible)
-        case KeySymbol.home: popupHover = 0
-        case KeySymbol.end: popupHover = count - 1
-        case KeySymbol.enter, KeySymbol.keypadEnter, KeySymbol.space: return choosePopupItem()
-        case KeySymbol.escape, KeySymbol.tab: popup = nil; return
+        case XKey.up: popupHover = max(0, popupHover - 1)
+        case XKey.down: popupHover = min(count - 1, popupHover + 1)
+        case XKey.pageUp: popupHover = max(0, popupHover - popupVisible)
+        case XKey.pageDown: popupHover = min(count - 1, popupHover + popupVisible)
+        case XKey.home: popupHover = 0
+        case XKey.end: popupHover = count - 1
+        case XKey.enter, XKey.keypadEnter, XKey.space: return choosePopupItem()
+        case XKey.escape, XKey.tab: popup = nil; return
         default: return
         }
         revealPopupItem()
@@ -112,13 +113,13 @@ extension LoginDialog {
 
     private func confirmationKey(_ key: KeyInput) {
         switch key.symbol {
-        case KeySymbol.right, KeySymbol.down: confirmFocus = (confirmFocus + 1) % 3
-        case KeySymbol.tab: confirmFocus = (confirmFocus + (key.shift ? 2 : 1)) % 3
-        case KeySymbol.left, KeySymbol.up, KeySymbol.leftTab: confirmFocus = (confirmFocus + 2) % 3
-        case KeySymbol.enter, KeySymbol.keypadEnter, KeySymbol.space: confirm(confirmFocus)
-        case KeySymbol.escape: confirm(2)
+        case XKey.right, XKey.down: confirmFocus = (confirmFocus + 1) % 3
+        case XKey.tab: confirmFocus = (confirmFocus + (key.shift ? 2 : 1)) % 3
+        case XKey.left, XKey.up, XKey.leftTab: confirmFocus = (confirmFocus + 2) % 3
+        case XKey.enter, XKey.keypadEnter, XKey.space: confirm(confirmFocus)
+        case XKey.escape: confirm(2)
         default:
-            let letter = KeySymbol.character(key.symbol)?.lowercased()
+            let letter = KeySymbolText.character(for: key.symbol)?.lowercased()
             if let index = Self.confirmTitles.firstIndex(where: { $0.prefix(1).lowercased() == letter }) { confirm(index) }
         }
     }

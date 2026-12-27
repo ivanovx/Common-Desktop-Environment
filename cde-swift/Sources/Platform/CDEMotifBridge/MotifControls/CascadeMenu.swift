@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import MotifGraphics
 import MotifTheme
@@ -59,14 +60,14 @@ public final class CascadeMenu {
     private weak var router: XEventRouter?
     let style: CascadeMenuStyle
     let entries: [CascadeMenuEntry]
-    let banner: String?
+    let banner: CascadeMenuBanner?
     private let screenWidth: Int
     private let screenHeight: Int
     private var levels: [Level] = []
     private var grabbed = false
 
     public init(blitter: XImageBlitter, root: Window, router: XEventRouter?, entries: [CascadeMenuEntry],
-                banner: String? = nil, screenWidth: Int, screenHeight: Int, style: CascadeMenuStyle = .standard) {
+                banner: CascadeMenuBanner? = nil, screenWidth: Int, screenHeight: Int, style: CascadeMenuStyle = .standard) {
         self.blitter = blitter
         self.root = root
         self.router = router
@@ -260,12 +261,12 @@ public final class CascadeMenu {
         levels.append(level)
     }
 
-    private func makeLevel(_ entries: [CascadeMenuEntry], banner: String?, anchorX: Int, anchorTop: Int?,
+    private func makeLevel(_ entries: [CascadeMenuEntry], banner: CascadeMenuBanner?, anchorX: Int, anchorTop: Int?,
                            anchorBottom: Int?, alternateX: Int?, flipsUp: Bool = false) -> Level? {
         let isTop = banner != nil
         let rowHeight = isTop ? style.topRowHeight : style.rowHeight
         let iconSize = isTop ? style.topIconSize : style.iconSize
-        let bannerWidth = banner == nil ? 0 : style.bannerWidth
+        let bannerWidth = banner.map { $0.logo == nil ? style.bannerWidth : style.logoBannerWidth } ?? 0
         var offsets: [Int] = []
         var y = 3
         for entry in entries {
@@ -280,8 +281,8 @@ public final class CascadeMenu {
         let width = max(150, bannerWidth + 8 + iconSize + 10 + Int(textWidth.rounded(.up)) + shortcutWidth
             + (hasCascade ? 30 : 18))
         var height = contentHeight
-        if let banner {
-            height = max(height, Int(measure([banner], size: style.bannerFontSize, bold: true)) + 24)
+        if let banner, banner.logo == nil {
+            height = max(height, Int(measure([banner.text], size: style.bannerFontSize, bold: true)) + 24)
         }
         // Keep the level on screen: flip a cascade to the left of its
         // parent, slide it up when it would run off the bottom.

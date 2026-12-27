@@ -1,16 +1,8 @@
+import CDEGeometry
 import DtPanelCore
 import Foundation
 import MotifControls
 import MotifGraphics
-
-/// The X keyboard as the applet needs it (XKB, in the window manager).
-struct KeyboardBackend {
-    /// The active group: the index of the layout in use.
-    let group: () -> Int
-    let lockGroup: (Int) -> Void
-    /// The layouts and options the server has now.
-    let setup: () -> KeyboardSetup
-}
 
 /// The language of the keyboard: shows the layout in use, switches on a
 /// click, and lets the user add and remove languages and pick the keys

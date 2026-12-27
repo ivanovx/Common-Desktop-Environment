@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 @testable import MotifGraphics
 @testable import MotifX11
 import XCTest

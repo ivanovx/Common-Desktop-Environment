@@ -16,7 +16,7 @@ extension WindowManager {
             if workspaces.contains(state.currentWorkspace) {
                 if workspaces.select(state.currentWorkspace) {
                     // The root properties were published before the restore.
-                    writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
+                    props.writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
                     cdeBridge?.publishCurrent(workspaces.current)
                 }
             }
@@ -94,9 +94,9 @@ extension WindowManager {
 
     func sessionIdentity(of managed: ManagedWindow) -> (identifier: String, command: [String]) {
         if let cached = managed.cachedSessionIdentity { return cached }
-        let command = readCommand(from: managed.client)
-        let identifier = readStringProperty(known.smClientId, from: managed.client)
-            ?? readStringProperty(known.wmClientId, from: managed.client)
+        let command = props.readStringList(from: managed.client, property: known.wmCommand)
+        let identifier = props.readString(from: managed.client, property: known.smClientId)
+            ?? props.readString(from: managed.client, property: known.wmClientId)
             ?? command.joined(separator: "\0")
         let identity = (identifier, command)
         managed.cachedSessionIdentity = identity

@@ -4,7 +4,7 @@
 // clients save, every top level window that takes WM_SAVE_YOURSELF is asked
 // to update WM_COMMAND; the commands are what the session restarts.
 
-import DtsessionX11
+import CX11
 import Foundation
 
 enum ProxyClients {
@@ -100,11 +100,7 @@ enum ProxyClients {
         guard wmState != 0 else { return nil }
         var attributes = XWindowAttributes()
         guard XGetWindowAttributes(display, window, &attributes) != 0 else { return nil }
-        var type = Atom(0), format: Int32 = 0, items: UInt = 0, after: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        _ = XGetWindowProperty(display, window, wmState, 0, 2, 0, wmState, &type, &format, &items, &after, &data)
-        if let data { XFree(data) }
-        if type == wmState { return window }
+        if WindowProperty.cardinals(display, window, wmState, count: 2) != nil { return window }
         for child in children(display, window) {
             if let found = clientWindow(display, child, wmState) { return found }
         }
@@ -132,17 +128,7 @@ enum ProxyClients {
         guard takesIt else { return }
 
         XSelectInput(display, window, Int(PropertyChangeMask))
-        var event = XEvent()
-        event.xclient.type = ClientMessage
-        event.xclient.window = window
-        event.xclient.message_type = protocolsAtom
-        event.xclient.format = 32
-        withUnsafeMutableBytes(of: &event.xclient.data) { buffer in
-            let longs = buffer.bindMemory(to: Int.self)
-            longs[0] = Int(bitPattern: UInt(saveYourselfAtom))
-            longs[1] = Int(CurrentTime)
-        }
-        guard XSendEvent(display, window, 0, 0, &event) != 0 else {
+        guard WindowProperty.send(display, to: window, type: protocolsAtom, Int(saveYourselfAtom), Int(CurrentTime)) else {
             fputs("dtsession-swift: client message failed; client information will not be saved\n", stderr)
             return
         }

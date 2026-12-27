@@ -9,17 +9,11 @@
 // Предимство при съвпадение (както в документацията на Xlib), ниво по ниво
 // отляво надясно: съвпаднал компонент > пропуснат; име > клас > '?';
 // tight > loose.
+import CDEResources
 
 public struct ResourceDatabase: Equatable {
-    public enum Binding: Equatable { case tight, loose }
-
-    struct Component: Equatable {
-        var binding: Binding
-        var name: String
-    }
-
     struct Entry: Equatable {
-        var components: [Component]
+        var pattern: ResourcePattern
         var value: String
     }
 
@@ -78,23 +72,22 @@ public struct ResourceDatabase: Equatable {
 
     /// XrmPutStringResource: замества запис със същия спецификатор.
     public mutating func put(specifier: String, value: String) {
-        guard let comps = ResourceDatabase.parseSpecifier(specifier) else { return }
-        if let i = entries.firstIndex(where: { $0.components == comps }) {
+        guard let pattern = ResourceDatabase.parseSpecifier(specifier) else { return }
+        if let i = entries.firstIndex(where: { $0.pattern == pattern }) {
             entries[i].value = value
         } else {
-            entries.append(Entry(components: comps, value: value))
+            entries.append(Entry(pattern: pattern, value: value))
         }
     }
 
-    static func parseSpecifier(_ s: String) -> [Component]? {
-        var comps: [Component] = []
-        var binding = Binding.tight
+    static func parseSpecifier(_ s: String) -> ResourcePattern? {
+        var comps: [ResourcePattern.Component] = []
+        var isTight = true
         var name = ""
-        var sawSeparator = false
 
         func flush() -> Bool {
             if name.isEmpty { return false }
-            comps.append(Component(binding: binding, name: name))
+            comps.append(ResourcePattern.Component(name: name, isTight: isTight))
             name = ""
             return true
         }
@@ -103,10 +96,9 @@ public struct ResourceDatabase: Equatable {
             if ch == "." || ch == "*" {
                 if !name.isEmpty {
                     _ = flush()
-                    binding = .tight
+                    isTight = true
                 }
-                if ch == "*" { binding = .loose }
-                sawSeparator = true
+                if ch == "*" { isTight = false }
             } else if ch == " " || ch == "\t" || ch == ":" {
                 return nil
             } else {
@@ -114,8 +106,7 @@ public struct ResourceDatabase: Equatable {
             }
         }
         guard flush(), !comps.isEmpty else { return nil }
-        _ = sawSeparator
-        return comps
+        return ResourcePattern(comps)
     }
 
     static func unescape(_ v: Substring) -> String {
@@ -156,72 +147,13 @@ public struct ResourceDatabase: Equatable {
         var bestScore: [Int]? = nil
         var bestValue: String? = nil
         for entry in entries {
-            guard let score = ResourceDatabase.bestAlignment(entry.components, names, classes)
-            else { continue }
-            if bestScore == nil || ResourceDatabase.greater(score, bestScore!) {
+            guard let score = entry.pattern.score(names: names, classes: classes) else { continue }
+            if bestScore.map({ $0.lexicographicallyPrecedes(score) }) ?? true {
                 bestScore = score
                 bestValue = entry.value
             }
         }
         return bestValue
-    }
-
-    private static func greater(_ a: [Int], _ b: [Int]) -> Bool {
-        for (x, y) in zip(a, b) where x != y { return x > y }
-        return false
-    }
-
-    /// Оценка по ниво: 0 пропуснато, иначе вид*2 + (tight ? 1 : 0),
-    /// вид: 3 име, 2 клас, 1 '?'.
-    private static func bestAlignment(_ comps: [Component], _ names: [String],
-                                      _ classes: [String]) -> [Int]? {
-        let n = names.count
-        var current = [Int](repeating: 0, count: n)
-        var best: [Int]? = nil
-
-        func recurse(_ j: Int, _ level: Int) {
-            if j == comps.count {
-                if best == nil || greater(current, best!) { best = current }
-                return
-            }
-            if level >= n { return }
-            let comp = comps[j]
-            let isLast = j == comps.count - 1
-            let hi = comp.binding == .tight ? level : n - 1
-            for l in level...hi {
-                if isLast && l != n - 1 { continue }
-                let kind: Int
-                if comp.name == names[l] { kind = 3 }
-                else if comp.name == classes[l] { kind = 2 }
-                else if comp.name == "?" { kind = 1 }
-                else { continue }
-                current[l] = kind * 2 + (comp.binding == .tight ? 1 : 0)
-                recurse(j + 1, l + 1)
-                current[l] = 0
-            }
-        }
-        recurse(0, 0)
-        return best
-    }
-}
-
-// MARK: опции на командния ред
-
-public struct ResourceOption {
-    public enum Kind {
-        case sepArg            // -opt значение
-        case noArg(String)     // -opt (стойност по подразбиране)
-        case skipArg           // -opt значение: оставя ги в argv
-        case resArg            // -xrm "ред от ресурс"
-    }
-    public var option: String
-    public var specifier: String?
-    public var kind: Kind
-
-    public init(_ option: String, _ specifier: String?, _ kind: Kind) {
-        self.option = option
-        self.specifier = specifier
-        self.kind = kind
     }
 }
 
@@ -257,17 +189,6 @@ extension ResourceDatabase {
             }
         }
         return rest
-    }
-}
-
-// MARK: помощни
-
-extension Substring {
-    func trimmingWhitespace() -> String {
-        var s = self
-        while let f = s.first, f == " " || f == "\t" { s.removeFirst() }
-        while let l = s.last, l == " " || l == "\t" { s.removeLast() }
-        return String(s)
     }
 }
 

@@ -105,6 +105,5 @@ final class FreedesktopTests: XCTestCase {
         image/png=other.desktop;
         """)
         XCTAssertEqual(names(["image/png"]), ["viewer", "editor"])
-        XCTAssertNil(MimeApplications(directories: directories, path: "/bin").defaultApplication(for: ["a/b"]))
     }
 }

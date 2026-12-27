@@ -73,10 +73,8 @@ public enum DisplayScale {
 
     /// Where the pointer is on the screen, in logical pixels.
     public static func pointer(_ display: OpaquePointer, root: Window) -> (x: Int, y: Int) {
-        var rootWindow: Window = 0, child: Window = 0, state: UInt32 = 0
-        var rootX: Int32 = 0, rootY: Int32 = 0, x: Int32 = 0, y: Int32 = 0
-        XQueryPointer(display, root, &rootWindow, &child, &rootX, &rootY, &x, &y, &state)
-        return (logical(Int(rootX)), logical(Int(rootY)))
+        guard let pointer = XPointer(display: display, root: root) else { return (0, 0) }
+        return (logical(pointer.x), logical(pointer.y))
     }
 
     /// Turns the coordinates and sizes of an event into logical pixels.

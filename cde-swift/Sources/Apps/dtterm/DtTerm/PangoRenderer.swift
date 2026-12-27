@@ -4,11 +4,6 @@ import DtTermSystem
 import MotifTheme
 import MotifX11
 
-enum TerminalOverlay {
-    case menu(x: Int, width: Int, items: [String])
-    case dialog(title: String, lines: [String])
-}
-
 final class PangoRenderer {
     let display: OpaquePointer
     let window: Window

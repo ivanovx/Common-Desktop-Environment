@@ -39,6 +39,10 @@ extension Builder {
             try stage.copy(icons + "/" + name, to: l.data + "/appconfig/icons/C/" + name)
         }
         try stageSVGIcons()
+        // The logos the panel and its menu draw (DesktopLogo).
+        for name in ["emma-emblem-white.svg", "emma-logo-line-white.svg"] {
+            try stage.copy(src("assets/logos/" + name), to: l.data + "/appconfig/icons/C/" + name)
+        }
         let palettes = src("cde/programs/palettes")
         for name in files(in: palettes) where name.hasSuffix(".dp") {
             try stage.copy(palettes + "/" + name, to: l.data + "/palettes/" + name)

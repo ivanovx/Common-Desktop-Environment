@@ -24,8 +24,3 @@ public protocol XConnection: AnyObject {
     /// XCloseDisplay
     func close()
 }
-
-/// XOpenDisplay
-public protocol XConnector {
-    func open(displayName: String) -> XConnection?
-}

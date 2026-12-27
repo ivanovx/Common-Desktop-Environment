@@ -9,14 +9,6 @@ import Glibc
 import Musl
 #endif
 
-/// Стойностите на Family* от X11/X.h и Xauth.
-public enum XFamily {
-    public static let internet = 0
-    public static let internet6 = 6
-    public static let local = 256
-    public static let wild = 65535
-}
-
 /// Адрес на мрежов клиент, разложен на семейство, порт и адрес (в мрежов ред).
 public struct NetAddress: Equatable {
     public let family: Int32

@@ -365,7 +365,6 @@ final class DtSvcCoreTests: XCTestCase {
         XCTAssertEqual(db.dataTypes.type(ofBuffer: [1], name: "b.txt"), "TEXT")
         XCTAssertEqual(db.dataTypes.actions(of: "TEXT"), ["Open", "Print"])
         XCTAssertEqual(db.dataTypes.attribute("LABEL", of: "TEXT", file: "/x/a'$(b).c.txt"), "a'$(b).c-txt-a'$(b).c.txt")
-        XCTAssertTrue(db.dataTypes.isAction("Dtcalc"))
         XCTAssertEqual(db.dataTypes.attribute("LABEL", of: "Dtcalc"), "Calculator")
     }
 

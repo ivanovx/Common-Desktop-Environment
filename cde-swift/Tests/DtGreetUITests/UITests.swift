@@ -1,5 +1,6 @@
 import CCairo
 import DtLoginCore
+import MotifX11
 import XCTest
 @testable import DtGreetUI
 #if canImport(Glibc)
@@ -39,10 +40,10 @@ final class LoginDialogTests: XCTestCase {
     func testTypingAndSubmitting() {
         let dialog = make()
         type("niels", dialog)
-        press(KeySymbol.enter, dialog)
+        press(XKey.enter, dialog)
         XCTAssertEqual(dialog.focus, .password)
         type("s3cret", dialog)
-        press(KeySymbol.enter, dialog)
+        press(XKey.enter, dialog)
         XCTAssertEqual(actions, [.submit(login: "niels", password: "s3cret")])
     }
 
@@ -67,11 +68,11 @@ final class LoginDialogTests: XCTestCase {
 
     func testUserListWithTheKeyboard() {
         let dialog = make()
-        press(KeySymbol.leftTab, dialog)
+        press(XKey.leftTab, dialog)
         XCTAssertEqual(dialog.focus, .users)
-        press(KeySymbol.right, dialog)
+        press(XKey.right, dialog)
         XCTAssertEqual(dialog.login.text, "niels")
-        press(KeySymbol.right, dialog)
+        press(XKey.right, dialog)
         XCTAssertEqual(dialog.login.text, "nora")
         type("r", dialog)
         XCTAssertEqual(dialog.login.text, "root")
@@ -97,12 +98,12 @@ final class LoginDialogTests: XCTestCase {
     func testSessionList() {
         let dialog = make()
         type("t", dialog, alt: true)
-        press(KeySymbol.down, dialog)
-        press(KeySymbol.enter, dialog)
+        press(XKey.down, dialog)
+        press(XKey.enter, dialog)
         XCTAssertEqual(dialog.session.code, 12)
         type("t", dialog, alt: true)
-        press(KeySymbol.end, dialog)
-        press(KeySymbol.escape, dialog)
+        press(XKey.end, dialog)
+        press(XKey.escape, dialog)
         XCTAssertEqual(dialog.session.code, 12)
     }
 
@@ -110,7 +111,7 @@ final class LoginDialogTests: XCTestCase {
         let dialog = make()
         click(dialog.frame(of: .shutdown), dialog)
         XCTAssertTrue(dialog.confirmsShutdown)
-        press(KeySymbol.enter, dialog)      // по подразбиране е Cancel
+        press(XKey.enter, dialog)      // по подразбиране е Cancel
         XCTAssertEqual(actions, [])
         click(dialog.frame(of: .shutdown), dialog)
         click(dialog.confirmButton(1), dialog)
@@ -131,8 +132,8 @@ final class LoginDialogTests: XCTestCase {
     func testLanguage() {
         let dialog = make(languages: ["C", "bg_BG.UTF-8"])
         type("a", dialog, alt: true)
-        press(KeySymbol.up, dialog)
-        press(KeySymbol.enter, dialog)
+        press(XKey.up, dialog)
+        press(XKey.enter, dialog)
         XCTAssertEqual(actions, [.language("C")])
     }
 
@@ -161,7 +162,7 @@ final class LoginDialogTests: XCTestCase {
         XCTAssertEqual(dialog.login.text.count, TextField.limit)
         draw()
         type("t", dialog, alt: true); draw()
-        press(KeySymbol.escape, dialog)
+        press(XKey.escape, dialog)
         type("s", dialog, alt: true); draw()
         cairo_destroy(context)
         cairo_surface_destroy(surface)
@@ -170,35 +171,35 @@ final class LoginDialogTests: XCTestCase {
 
 final class InputTests: XCTestCase {
     func testKeySymbols() {
-        XCTAssertEqual(KeySymbol.character(0x61), "a")
-        XCTAssertEqual(KeySymbol.character(0xE9), "é")
-        XCTAssertEqual(KeySymbol.character(0x6C1), "а")       // Cyrillic_a
-        XCTAssertEqual(KeySymbol.character(0x6E1), "А")
-        XCTAssertEqual(KeySymbol.character(0x6D1), "я")
-        XCTAssertEqual(KeySymbol.character(0x6DF), "ъ")
-        XCTAssertEqual(KeySymbol.character(0x0100_0431), "б")
-        XCTAssertEqual(KeySymbol.character(0xFFB7), "7")
-        XCTAssertNil(KeySymbol.character(0xFFE1))
-        XCTAssertNil(KeySymbol.character(0x0100_D800))
+        XCTAssertEqual(KeySymbolText.character(for: 0x61), "a")
+        XCTAssertEqual(KeySymbolText.character(for: 0xE9), "é")
+        XCTAssertEqual(KeySymbolText.character(for: 0x6C1), "а")       // Cyrillic_a
+        XCTAssertEqual(KeySymbolText.character(for: 0x6E1), "А")
+        XCTAssertEqual(KeySymbolText.character(for: 0x6D1), "я")
+        XCTAssertEqual(KeySymbolText.character(for: 0x6DF), "ъ")
+        XCTAssertEqual(KeySymbolText.character(for: 0x0100_0431), "б")
+        XCTAssertEqual(KeySymbolText.character(for: 0xFFB7), "7")
+        XCTAssertNil(KeySymbolText.character(for: 0xFFE1))
+        XCTAssertNil(KeySymbolText.character(for: 0x0100_D800))
         // Никой keysym от таблиците не излиза извън тях.
-        for symbol in UInt(0x6A0)...0x6FF { _ = KeySymbol.character(symbol) }
+        for symbol in UInt(0x6A0)...0x6FF { _ = KeySymbolText.character(for: symbol) }
     }
 
     func testEditing() {
         var field = TextField()
         field.text = "abcd"
         func key(_ symbol: UInt, control: Bool = false) { _ = field.handle(KeyInput(symbol: symbol, control: control)) }
-        key(KeySymbol.left); key(KeySymbol.backSpace)
+        key(XKey.left); key(XKey.backSpace)
         XCTAssertEqual(field.text, "abd")
         key(0x78)
         XCTAssertEqual(field.text, "abxd")
-        key(KeySymbol.home); key(KeySymbol.delete); key(KeySymbol.backSpace)
+        key(XKey.home); key(XKey.delete); key(XKey.backSpace)
         XCTAssertEqual(field.text, "bxd")
-        key(KeySymbol.right); key(0x6B, control: true)
+        key(XKey.right); key(0x6B, control: true)
         XCTAssertEqual(field.text, "b")
         key(0x75, control: true)
         XCTAssertEqual(field.text, "")
-        XCTAssertFalse(field.handle(KeyInput(symbol: KeySymbol.tab)))
+        XCTAssertFalse(field.handle(KeyInput(symbol: XKey.tab)))
     }
 }
 

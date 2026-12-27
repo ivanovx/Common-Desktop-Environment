@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import MotifGraphics
 import MotifTheme
@@ -14,7 +15,7 @@ extension CascadeMenuEntry {
 extension CascadeMenu {
     // MARK: Painting
 
-    func paint(_ level: Level, banner: String?, context: OpaquePointer) {
+    func paint(_ level: Level, banner: CascadeMenuBanner?, context: OpaquePointer) {
         let width = Double(level.width)
         let height = Double(level.height)
         CairoDrawing.fill(context, PixelRect(x: 0, y: 0, width: level.width, height: level.height),
@@ -37,7 +38,7 @@ extension CascadeMenu {
         }
     }
 
-    private func paintBanner(_ text: String, width: Int, height: Int, context: OpaquePointer) {
+    private func paintBanner(_ banner: CascadeMenuBanner, width: Int, height: Int, context: OpaquePointer) {
         if let gradient = ThemeCache.shared.linearGradient(
             x0: 0, y0: 0, x1: Double(width), y1: 0,
             stops: [GradientStop(0, style.bannerLeft), GradientStop(1, style.bannerRight)]) {
@@ -46,14 +47,24 @@ extension CascadeMenu {
             cairo_fill(context)
         }
         // Reads bottom to top, anchored at the bottom like the JDS banner.
+        if let logo = banner.logo {
+            let across = min(Double(width) - 2 * style.logoMargin,
+                             (Double(height) - 2 * style.logoMargin) / logo.aspectRatio)
+            cairo_save(context)
+            cairo_translate(context, (Double(width) - across) / 2, Double(height) - style.logoMargin)
+            cairo_rotate(context, -Double.pi / 2)
+            logo.draw(context, x: 0, y: 0, height: across, color: style.bannerText)
+            cairo_restore(context)
+            return
+        }
         CairoDrawing.font(context, style.fontFamily, size: style.bannerFontSize, bold: true)
         cairo_save(context)
         cairo_translate(context, Double(width) / 2 + style.bannerFontSize * 0.36, Double(height) - 10)
         cairo_rotate(context, -Double.pi / 2)
         CairoDrawing.setSource(context, RGBColor(hex: 0x0F1089))
-        CairoDrawing.showText(context, text, x: 1, y: 1)
+        CairoDrawing.showText(context, banner.text, x: 1, y: 1)
         CairoDrawing.setSource(context, style.bannerText)
-        CairoDrawing.showText(context, text, x: 0, y: 0)
+        CairoDrawing.showText(context, banner.text, x: 0, y: 0)
         cairo_restore(context)
     }
 

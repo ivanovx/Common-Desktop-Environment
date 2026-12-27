@@ -10,7 +10,7 @@ import Glibc
 // ICCCM colormap focus and WM_COLORMAP_WINDOWS tracking.
 extension WindowManager {
     func loadColormapWindows(for managed: ManagedWindow) {
-        let values = readLongs(
+        let values = props.readLongs(
             from: managed.client,
             property: known.wmColormapWindows,
             type: Atom(33),

@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import DtPanelCore
 import Foundation
@@ -15,17 +16,17 @@ extension PanelApp {
 
     func handle(_ ev: inout XEvent) {
         // The router converts by itself; everything else here is logical.
-        if ev.type == XConst.expose, router.route(&ev) { return }
+        if ev.type == XEventKind.expose, router.route(&ev) { return }
         DisplayScale.toLogical(&ev)
         if launchMenu != nil, handleLaunchMenuEvent(&ev) { return }
         switch ev.type {
-        case XConst.expose:
+        case XEventKind.expose:
             // The back buffer still has the pixels.
             let exposed = PixelRect(x: Int(ev.xexpose.x), y: Int(ev.xexpose.y), width: Int(ev.xexpose.width), height: Int(ev.xexpose.height))
             if ev.xexpose.window == canvas.window { canvas.present([exposed]) }
             else if let p = popup, ev.xexpose.window == p.canvas.window { p.canvas.present([exposed]) }
 
-        case XConst.configureNotify:
+        case XEventKind.configureNotify:
             if ev.xconfigure.window == canvas.root {
                 if canvas.screenResized(width: Int(ev.xconfigure.width), height: Int(ev.xconfigure.height)) {
                     relayoutIfNeeded(force: true)
@@ -40,14 +41,14 @@ extension PanelApp {
                 }
             }
 
-        case XConst.mapNotify:
+        case XEventKind.mapNotify:
             if ev.xmap.window == canvas.window {
                 XRaiseWindow(canvas.display, canvas.window)
             } else if !isMenuWindow(ev.xmap.window) {
                 scheduleWindowRefresh()
             }
 
-        case XConst.unmapNotify:
+        case XEventKind.unmapNotify:
             if ev.xunmap.window == canvas.window {
                 // Ignore minimize/hide requests: the panel is a persistent dock.
                 XMoveWindow(canvas.display, canvas.window, 0,
@@ -57,13 +58,13 @@ extension PanelApp {
                 scheduleWindowRefresh()
             }
 
-        case XConst.destroyNotify:
+        case XEventKind.destroyNotify:
             if !isMenuWindow(ev.xdestroywindow.window) {
                 observedClientWindows.remove(ev.xdestroywindow.window)
                 scheduleWindowRefresh()
             }
 
-        case XConst.propertyNotify:
+        case XEventKind.propertyNotify:
             if ev.xproperty.window == canvas.root {
                 if workspaceRootAtoms.contains(ev.xproperty.atom) {
                     scheduleWindowRefresh(workspaces: true)
@@ -79,15 +80,15 @@ extension PanelApp {
                 scheduleWindowRefresh()
             }
 
-        case XConst.buttonPress:
+        case XEventKind.buttonPress:
             onButtonPress(ev.xbutton)
 
-        case XConst.buttonRelease:
+        case XEventKind.buttonRelease:
             onButtonRelease(ev.xbutton)
 
-        case XConst.motionNotify:
+        case XEventKind.motionNotify:
             if let p = popup, ev.xmotion.window == p.canvas.window {
-                let idx = p.cells.firstIndex(where: { $0.contains(Int(ev.xmotion.x), Int(ev.xmotion.y)) })
+                let idx = p.cells.firstIndex(where: { $0.contains(x: Int(ev.xmotion.x), y: Int(ev.xmotion.y)) })
                 if idx != p.hover { popup?.hover = idx; drawPopup() }
             }
 
@@ -100,7 +101,7 @@ extension PanelApp {
         // Подпанелът държи грабване на показалеца: затваря се при клик извън него.
         if let p = popup {
             if e.window == p.canvas.window,
-               let idx = p.cells.firstIndex(where: { $0.contains(Int(e.x), Int(e.y)) }) {
+               let idx = p.cells.firstIndex(where: { $0.contains(x: Int(e.x), y: Int(e.y)) }) {
                 runSubpanelItem(p.node.controls[idx])
                 if config.panel.subpanelUnpost { closePopup() }
                 return
@@ -141,7 +142,7 @@ extension PanelApp {
                     _ = XIconifyWindow(canvas.display, clients[i].window, canvas.screen)
                     XFlush(canvas.display)
                 } else {
-                    canvas.activateWindow(clients[i].window)
+                    desktop.activate(clients[i].window)
                 }
             }
         case .taskPage(let backward):
@@ -160,11 +161,11 @@ extension PanelApp {
         case .textEditor:
             if was == item.kind { launchTextEditor() }
         case .workspace(let i):
-            if let wm = cdeWmWindow, i < cdeWorkspaces.count,
-               let name = canvas.atomName(Atom(cdeWorkspaces[i])) {
-                canvas.sendCdeWorkspaceRequest(to: wm, name: name)
+            if cdeWmWindow != nil, i < cdeWorkspaces.count,
+               let name = desktop.name(of: Atom(cdeWorkspaces[i])) {
+                workspaces.goTo(name)
             } else {
-                canvas.sendRootMessage("_NET_CURRENT_DESKTOP", data: [i, 0])
+                desktop.goToDesktop(i)
             }
         case .subpanelArrow(let b, let i):
             if was == item.kind { openPopup(box: b, index: i, from: item) }

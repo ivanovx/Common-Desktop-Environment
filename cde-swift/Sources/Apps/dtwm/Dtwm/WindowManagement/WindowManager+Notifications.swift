@@ -1,3 +1,4 @@
+import CDEGeometry
 import MotifX11
 import CDEBus
 import CX11

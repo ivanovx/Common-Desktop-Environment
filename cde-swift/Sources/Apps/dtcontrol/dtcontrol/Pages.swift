@@ -1,3 +1,4 @@
+import CDEGeometry
 import CDEText
 import DtControlCore
 import DtPanelCore
@@ -273,6 +274,12 @@ extension ControlPanelWindow {
 
     func buildPanel() {
         let settings = app.settings
+        section("Launch button")
+        option("Show", LaunchButtonFace.allCases.map(\.title),
+               selected: LaunchButtonFace.allCases.firstIndex(of: LaunchButtonFace(settings)) ?? 0) {
+            settings.set(LaunchButtonFace.settingsKey, LaunchButtonFace.allCases[$0].rawValue)
+        }
+        y += 4
         section("Applets")
         paragraph("What the panel shows next to the clock. The right mouse button on an applet has its own settings.")
         var hidden = Set(settings.list("applets.hidden") ?? [])

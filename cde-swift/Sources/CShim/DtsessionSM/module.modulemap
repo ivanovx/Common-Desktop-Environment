@@ -1,5 +1,0 @@
-module DtsessionSM [system] {
-    header "shim.h"
-    link "SM"
-    export *
-}

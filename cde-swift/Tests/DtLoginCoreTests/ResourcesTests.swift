@@ -76,7 +76,6 @@ final class ResourcesTests: XCTestCase {
         XCTAssertEqual(c.timeZone, "UTC")
         XCTAssertEqual(c.authDir, "\(root)/var")
         XCTAssertEqual(c.keyFile, "\(root)/etc/Xkeys")
-        XCTAssertTrue(c.sessionSet)
         XCTAssertEqual(c.logConfig.errorLogSize, 20)
 
         let text = String(decoding: readFileBytes(log) ?? [], as: UTF8.self)

@@ -1,3 +1,5 @@
+import CDEGeometry
+import CDEImages
 import XCTest
 @testable import DtPanelCore
 
@@ -241,14 +243,14 @@ final class FpResolverTests: XCTestCase {
                                       displayWidth: 1000, activeWindowCount: 5)
 
         XCTAssertEqual(layout.width, 1000)
-        let workspaces = layout.items.compactMap { item -> Rect? in
+        let workspaces = layout.items.compactMap { item -> PixelRect? in
             if case .workspace = item.kind { return item.rect }
             return nil
         }
         XCTAssertEqual(Set(workspaces.map(\.x)).count, 2, "four workspaces make two columns")
         XCTAssertEqual(Set(workspaces.map(\.y)).count, 2, "and two rows")
 
-        let windows = layout.items.compactMap { item -> (Int, Rect)? in
+        let windows = layout.items.compactMap { item -> (Int, PixelRect)? in
             if case .activeWindow(let index) = item.kind { return (index, item.rect) }
             return nil
         }

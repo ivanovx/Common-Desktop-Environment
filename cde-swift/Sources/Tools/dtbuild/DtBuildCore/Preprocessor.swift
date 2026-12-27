@@ -111,10 +111,6 @@ public final class Preprocessor {
         macros[Array(name.utf8)] = nil
     }
 
-    public func isDefined(_ name: String) -> Bool {
-        macros[Array(name.utf8)] != nil
-    }
-
     func install(_ m: Macro, line: Int) {
         if let old = macros[m.name] {
             if !old.same(as: m) {

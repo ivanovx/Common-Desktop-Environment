@@ -8,30 +8,8 @@
 //   <config>/<LANG>/sys.session      first login (no saved session)
 
 import DtSvcCore
-import DtsessionX11
+import CX11
 import Foundation
-
-enum SessionType {
-    case current, home, defaultSession
-}
-
-enum SessionFiles {
-    static let clientDatabase = "dtsession.db"
-    static let clientFile = "dt.session"
-    static let resources = "dt.resources"
-    static let settings = "dt.settings"
-    static let systemClients = "sys.session"
-    static let systemResources = "sys.resources"
-    static let current = "current"
-    static let home = "home"
-    static let old = "old"
-    static let system = "system"
-    static let sessionsDirectory = "sessions"
-    static let displayDirectory = "display"
-    static let etc = "sessionetc"
-    static let exit = "sessionexit"
-    static let runningLock = "dtsession_running"
-}
 
 private func makeDirectory(_ path: String) -> Bool { SessionDirectories.make(path) }
 
@@ -111,8 +89,7 @@ struct SessionPaths {
         default: return false
         }
         let atom = XInternAtom(display, "_DT_RESTORE_DIR", 0)
-        var bytes = Array(directory.utf8)
-        XChangeProperty(display, XRootWindow(display, 0), atom, Atom(31), 8, PropModeReplace, &bytes, Int32(bytes.count))
+        WindowProperty.setString(display, XRootWindow(display, 0), atom, directory)
         XFlush(display)
 
         restoreSession = name
@@ -228,13 +205,8 @@ struct SessionPaths {
 
     private static func restoreDirectoryProperty(_ display: OpaquePointer) -> String? {
         let atom = XInternAtom(display, "_DT_RESTORE_DIR", 0)
-        var type = Atom(0), format: Int32 = 0, count: UInt = 0, after: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        guard XGetWindowProperty(display, XRootWindow(display, 0), atom, 0, 1_000_000, 0, 0, &type, &format,
-                                 &count, &after, &data) == Success, let data else { return nil }
-        defer { XFree(data) }
-        guard type != 0, format == 8, count > 0 else { return nil }
-        return String(decoding: UnsafeBufferPointer(start: data, count: Int(count)), as: UTF8.self)
+        let directory = WindowProperty.string(display, XRootWindow(display, 0), atom)
+        return directory?.isEmpty == false ? directory : nil
     }
 
     // MARK: - saving (`SetSavePath`, `UndoSetSavePath`)

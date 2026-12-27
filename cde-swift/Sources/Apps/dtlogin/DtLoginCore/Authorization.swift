@@ -23,26 +23,6 @@ import Glibc
 import Musl
 #endif
 
-public struct AuthProtocolEntry {
-    public var name: [UInt8]
-    public var getAuth: () throws -> XAuth
-    /// Само за протоколи, които имат отделен XDMCP вариант (XDM-AUTHORIZATION-1).
-    public var getXdmcpAuth: ((ProtoDisplay) -> Void)?
-
-    public init(name: [UInt8], getAuth: @escaping () throws -> XAuth,
-                getXdmcpAuth: ((ProtoDisplay) -> Void)? = nil) {
-        self.name = name
-        self.getAuth = getAuth
-        self.getXdmcpAuth = getXdmcpAuth
-    }
-
-    public static let mitMagicCookieName = Array("MIT-MAGIC-COOKIE-1".utf8)
-
-    public static var mitMagicCookie: AuthProtocolEntry {
-        AuthProtocolEntry(name: mitMagicCookieName) { try MitAuth.makeAuth(name: mitMagicCookieName) }
-    }
-}
-
 public final class Authorization {
     public var protocols: [AuthProtocolEntry]
     /// authDir от ресурсите (подразбиране /var/dt)

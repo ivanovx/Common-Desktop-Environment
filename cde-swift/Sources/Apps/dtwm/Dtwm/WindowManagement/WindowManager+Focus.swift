@@ -21,69 +21,44 @@ extension WindowManager {
             selectWorkspace(workspace, activateVisible: false)
         }
         _ = deiconify(leader)
-        if let activeClient, let previous = windows[activeClient], previous !== managed {
-            previous.active = false
-            draw(previous)
-        }
-        activeClient = managed.client
-        managed.active = true
+        markActive(managed)
         focusPriority &+= 1
         managed.focusPriority = focusPriority
-        managed.icon?.hide()
         if raise { raiseTransientFamily(managed) }
-        let focusTime = timestamp == 0 ? lastUserTime : timestamp
-        if clientAcceptsInput(managed.client) {
-            // Without an event of its own (a newly mapped window) the time
-            // must be "now": the desktop and other clients take the focus
-            // without the WM seeing it, and the server ignores older times.
-            XSetInputFocus(display, managed.client, 1, timestamp)
-        }
-        if supportsProtocol(known.wmTakeFocus, client: managed.client) {
-            sendProtocol(known.wmTakeFocus, to: managed.client, timestamp: focusTime)
-        }
+        giveFocus(to: managed, timestamp: timestamp)
         installModalGrab()
         if focusConfiguration.colormap == .keyboard {
             installActiveColormap()
         }
         draw(managed)
-        var active = managed.client
-        withUnsafePointer(to: &active) { pointer in
-            _ = XChangeProperty(
-                display,
-                root,
-                known.netActiveWindow,
-                Atom(33),
-                32,
-                0,
-                UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self),
-                1
-            )
-        }
+        props.writeWindows([managed.client], to: root, property: known.netActiveWindow)
         invalidateFrontPanel()
     }
 
     func activateModal(_ managed: ManagedWindow, timestamp: Time) {
         guard canReceiveFocus(managed) else { return }
         if managed.minimized {
-            for member in transientTree(of: transientLeader(of: managed)) {
-                member.minimized = false
-                removeFromIconBox(member)
-                if isVisible(member) {
-                    XMapWindow(display, member.client)
-                    XMapWindow(display, member.frame)
-                }
-                setWMState(member.client, state: 1)
-                publishWindowState(member)
-            }
+            showMembers(ofTree: transientLeader(of: managed))
         }
+        markActive(managed)
+        raiseTransientFamily(managed)
+        giveFocus(to: managed, timestamp: timestamp)
+        installModalGrab()
+        draw(managed)
+        props.writeWindows([managed.client], to: root, property: known.netActiveWindow)
+    }
+
+    /// `managed` is the active window and the one before is not.
+    private func markActive(_ managed: ManagedWindow) {
         if let activeClient, let previous = windows[activeClient], previous !== managed {
             previous.active = false
             draw(previous)
         }
         activeClient = managed.client
         managed.active = true
-        raiseTransientFamily(managed)
-        let focusTime = timestamp == 0 ? lastUserTime : timestamp
+    }
+
+    private func giveFocus(to managed: ManagedWindow, timestamp: Time) {
         if clientAcceptsInput(managed.client) {
             // Without an event of its own (a newly mapped window) the time
             // must be "now": the desktop and other clients take the focus
@@ -91,22 +66,7 @@ extension WindowManager {
             XSetInputFocus(display, managed.client, 1, timestamp)
         }
         if supportsProtocol(known.wmTakeFocus, client: managed.client) {
-            sendProtocol(known.wmTakeFocus, to: managed.client, timestamp: focusTime)
-        }
-        installModalGrab()
-        draw(managed)
-        var active = managed.client
-        withUnsafePointer(to: &active) { pointer in
-            _ = XChangeProperty(
-                display,
-                root,
-                known.netActiveWindow,
-                Atom(33),
-                32,
-                0,
-                UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self),
-                1
-            )
+            sendProtocol(known.wmTakeFocus, to: managed.client, timestamp: timestamp == 0 ? lastUserTime : timestamp)
         }
     }
 
@@ -262,17 +222,8 @@ extension WindowManager {
         guard focusConfiguration.keyboard == .pointer || focusConfiguration.colormap == .pointer else {
             return
         }
-        var rootReturn: Window = 0
-        var child: Window = 0
-        var rootX: Int32 = 0
-        var rootY: Int32 = 0
-        var childX: Int32 = 0
-        var childY: Int32 = 0
-        var mask: UInt32 = 0
-        guard XQueryPointer(
-            display, root, &rootReturn, &child, &rootX, &rootY, &childX, &childY, &mask
-        ) != 0 else { return }
-        let client = clientForFrame[child] ?? clientForIcon[child] ?? child
+        guard let pointer = XPointer(display: display, root: root) else { return }
+        let client = clientForFrame[pointer.child] ?? pointer.child
         let managed = windows[client]
         if focusConfiguration.colormap == .pointer {
             pointerColormapClient = managed?.client
@@ -362,18 +313,12 @@ extension WindowManager {
 
     func adoptFocus(_ managed: ManagedWindow) {
         guard activeClient != managed.client else { return }
-        if let activeClient, let previous = windows[activeClient], previous !== managed {
-            previous.active = false
-            draw(previous)
-        }
-        activeClient = managed.client
-        managed.active = true
+        markActive(managed)
         focusPriority &+= 1
         managed.focusPriority = focusPriority
-        managed.icon?.hide()
         if focusConfiguration.colormap == .keyboard { installActiveColormap() }
         draw(managed)
-        writeWindowList([managed.client], property: known.netActiveWindow)
+        props.writeWindows([managed.client], to: root, property: known.netActiveWindow)
         invalidateFrontPanel()
     }
 

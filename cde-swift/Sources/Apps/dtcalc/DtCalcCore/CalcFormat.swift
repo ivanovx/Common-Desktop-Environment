@@ -1,19 +1,5 @@
 import Foundation
 
-public enum NumberBase: Int, CaseIterable, Sendable {
-    case binary, octal, decimal, hexadecimal
-    public var value: Int { [2, 8, 10, 16][rawValue] }
-    /// As resources and session files have them.
-    public var name: String { ["binary", "octal", "decimal", "hexadecimal"][rawValue] }
-    public var label: String { ["Bin", "Oct", "Dec", "Hex"][rawValue] }
-}
-
-public enum Notation: Int, CaseIterable, Sendable {
-    case engineering, fixed, scientific
-    public var name: String { ["engineering", "fixed", "scientific"][rawValue] }
-    public var label: String { ["Eng", "Fix", "Sci"][rawValue] }
-}
-
 /// Numbers as text: `make_number`, `make_fixed`, `make_eng_sci` and
 /// `MPstr_to_num` of calctool.c.
 public enum CalcFormat {

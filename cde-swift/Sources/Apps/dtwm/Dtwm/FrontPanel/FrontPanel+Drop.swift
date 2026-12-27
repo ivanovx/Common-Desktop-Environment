@@ -70,42 +70,16 @@ extension FrontPanel {
 
     private func offeredTypes(in event: XClientMessageEvent) -> [Atom] {
         if event.data.l.1 & 1 != 0 {
-            return readAtoms(window: Window(event.data.l.0), property: xdndTypeList)
+            return props.readAtoms(from: Window(event.data.l.0), property: xdndTypeList, limit: 4096)
         }
         return [event.data.l.2, event.data.l.3, event.data.l.4].map { Atom($0) }
     }
 
-    private func readAtoms(window source: Window, property: Atom) -> [Atom] {
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(
-            display, source, property, 0, 4096, 0, Atom(4),
-            &type, &format, &count, &remaining, &data
-        )
-        defer { if let data { XFree(data) } }
-        guard status == 0, format == 32, let data else { return [] }
-        return data.withMemoryRebound(to: Int.self, capacity: Int(count)) { values in
-            (0..<Int(count)).map { Atom(values[$0]) }
-        }
-    }
-
     private func readDroppedFiles(property: Atom) -> [String]? {
-        var type: Atom = 0
-        var format: Int32 = 0
-        var count: UInt = 0
-        var remaining: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        let status = XGetWindowProperty(
-            display, window, property, 0, 1 << 20, 1, Atom(0),
-            &type, &format, &count, &remaining, &data
-        )
-        defer { if let data { XFree(data) } }
+        let value = props.read(from: window, property: property, limit: 1 << 20)
         XDeleteProperty(display, window, property)
-        guard status == 0, type == uriList, format == 8, let data else { return nil }
-        let text = String(decoding: UnsafeBufferPointer(start: data, count: Int(count)), as: UTF8.self)
+        guard let value, value.type == uriList, let bytes = value.bytes else { return nil }
+        let text = String(decoding: bytes, as: UTF8.self)
         let files = text.split(whereSeparator: \.isNewline).compactMap { raw -> String? in
             let line = String(raw).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty, !line.hasPrefix("#"),
@@ -116,33 +90,15 @@ extension FrontPanel {
     }
 
     private func sendXdndStatus(to source: Window, accepted: Bool) {
-        var message = XEvent()
-        message.xclient.type = 33
-        message.xclient.display = display
-        message.xclient.window = source
-        message.xclient.message_type = xdndStatus
-        message.xclient.format = 32
-        message.xclient.data.l.0 = Int(window)
-        message.xclient.data.l.1 = accepted ? 1 : 0
-        message.xclient.data.l.2 = 0
-        message.xclient.data.l.3 = 0
-        message.xclient.data.l.4 = accepted ? Int(actionCopy) : 0
-        XSendEvent(display, source, 0, 0, &message)
+        props.sendClientMessage(to: source, window: source, type: xdndStatus,
+                                data: (Int(window), accepted ? 1 : 0, 0, 0, accepted ? Int(actionCopy) : 0))
         XFlush(display)
     }
 
     private func sendXdndFinished(to source: Window, success: Bool) {
         guard source != 0 else { return }
-        var message = XEvent()
-        message.xclient.type = 33
-        message.xclient.display = display
-        message.xclient.window = source
-        message.xclient.message_type = xdndFinished
-        message.xclient.format = 32
-        message.xclient.data.l.0 = Int(window)
-        message.xclient.data.l.1 = success ? 1 : 0
-        message.xclient.data.l.2 = success ? Int(actionCopy) : 0
-        XSendEvent(display, source, 0, 0, &message)
+        props.sendClientMessage(to: source, window: source, type: xdndFinished,
+                                data: (Int(window), success ? 1 : 0, success ? Int(actionCopy) : 0, 0, 0))
         XFlush(display)
     }
 

@@ -1,39 +1,27 @@
+import CDEGeometry
 import CDEText
 import CCairo
+import CDEBus
 import CX11
 import DtPanelCore
 import Foundation
 import MotifControls
 import MotifDesktop
+import MotifDtSvc
 import MotifGraphics
 import MotifX11
 #if canImport(Glibc)
 import Glibc
 #endif
 
-/// Изскачащ подпанел (override-redirect прозорец над контрола).
-struct Popup {
-    var canvas: XCanvas
-    var node: SubpanelNode
-    var cells: [Rect]
-    var titleHeight: Int
-    var owner: LayoutItem.Kind
-    var hover: Int?
-}
-
-struct DesktopClient {
-    var window: Window
-    var title: String
-    var isActive: Bool
-    var isMinimized: Bool
-}
-
 final class PanelApp {
     let options: Options
     let config: FpConfiguration
     let actions: ActionRegistry
     let locator: IconLocator
-    let canvas: XCanvas
+    let canvas: PixmapCanvas
+    let desktop: DesktopProperties
+    let workspaces: WorkspaceClient
     let applicationGroups: [DesktopApplicationGroup]
     var state = PanelState()
 
@@ -73,6 +61,11 @@ final class PanelApp {
     lazy var blitter = XImageBlitter(display: canvas.display, root: canvas.root,
                                              visual: canvas.visual, depth: canvas.depth)
     lazy var menuIcons = DesktopIconCache(cdeIconDirectories: locator.directories)
+    /// What the Launch button shows, and the width that takes.
+    var launchFace = LaunchButtonFace.both
+    var launchContent = LaunchButtonContent(label: "Launch", logo: nil)
+    var launchWidth = PanelLayout.launchTextWidth
+    var settingsBus: DesktopBus?
     var animations: [String: (start: Date, animation: Animation)] = [:]
     /// When the busy light goes off; nil while it is off.
     var busyEnd: Date?
@@ -97,24 +90,27 @@ final class PanelApp {
         }
         panelXErrorApplication = "dtpanel"
         installPanelXErrorHandlers()
-        guard let c = XCanvas(display: display) else {
+        guard let c = PixmapCanvas(display: display) else {
             XCloseDisplay(display)
             return nil
         }
         canvas = c
+        let desktop = DesktopProperties(display: display, root: c.root)
+        self.desktop = desktop
+        workspaces = WorkspaceClient(display: display, root: c.root)
         workspaceRootAtoms = Set([
             "_MOTIF_WM_INFO", "_NET_NUMBER_OF_DESKTOPS", "_NET_CURRENT_DESKTOP", "_NET_DESKTOP_NAMES",
-        ].map { c.atom($0) })
+        ].map { desktop.atom($0) })
         clientListRootAtoms = Set([
             "_NET_CLIENT_LIST", "_NET_CLIENT_LIST_STACKING", "_NET_ACTIVE_WINDOW",
-        ].map { c.atom($0) })
+        ].map { desktop.atom($0) })
         cdeWorkspaceAtoms = Set([
             "_DT_WORKSPACE_LIST", "_DT_WORKSPACE_CURRENT",
-        ].map { c.atom($0) })
+        ].map { desktop.atom($0) })
         clientStateAtoms = Set([
             "_NET_WM_VISIBLE_NAME", "_NET_WM_NAME", "WM_NAME", "_NET_WM_STATE",
             "_NET_WM_DESKTOP", "_NET_WM_WINDOW_TYPE",
-        ].map { c.atom($0) })
+        ].map { desktop.atom($0) })
         let wsCount = options.workspaces ?? 4   // Dtwm.defs: workspaceCount 4 на екран 0
         workspaceCount = wsCount
         // The JDS panel is a compact taskbar. CDE controls remain data-driven,
@@ -130,7 +126,8 @@ final class PanelApp {
         setupWindow()
         readWorkspaces()
         readClients()
-        relayoutIfNeeded(force: true)
+        readPanelSettings()
+        observePanelSettings()
         startClock()
         startMonitors()
 
@@ -147,6 +144,7 @@ final class PanelApp {
         })
         closePopup()
         closeStartMenu()
+        settingsBus?.close()
         if canvas.window != 0 {
             XDestroyWindow(canvas.display, canvas.window)
             XFlush(canvas.display)
@@ -170,14 +168,15 @@ final class PanelApp {
     }
 
     private func setupWindow() {
-        let mask = XConst.buttonPressMask | XConst.buttonReleaseMask | XConst.pointerMotionMask
-            | XConst.exposureMask | XConst.structureNotifyMask
+        let mask = XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.pointerMotion
+            | XEventMask.exposure | XEventMask.structureNotify
         windowWidth = layout.width
         windowHeight = layout.height
         let x = 0
         let y = canvas.screenHeight - windowHeight
         let win = canvas.makeWindow(x: x, y: y, width: windowWidth, height: windowHeight,
-                                    overrideRedirect: false, eventMask: mask)
+                                    overrideRedirect: false,
+                                background: Palette.background, eventMask: mask)
         canvas.attach(window: win, width: windowWidth, height: windowHeight)
 
         XStoreName(canvas.display, win, config.panel.name)
@@ -187,13 +186,13 @@ final class PanelApp {
         free(hint.res_class)
 
         // EWMH: панелът е „док“ на всички работни пространства
-        canvas.setAtoms(win, "_NET_WM_WINDOW_TYPE", ["_NET_WM_WINDOW_TYPE_DOCK"])
-        canvas.setAtoms(win, "_NET_WM_STATE", ["_NET_WM_STATE_STICKY", "_NET_WM_STATE_ABOVE"])
-        canvas.setCardinals(win, "_NET_WM_DESKTOP", [0xFFFF_FFFF])
-        canvas.setCdeWorkspaceHints(win)
+        desktop.setAtoms(win, "_NET_WM_WINDOW_TYPE", ["_NET_WM_WINDOW_TYPE_DOCK"])
+        desktop.setAtoms(win, "_NET_WM_STATE", ["_NET_WM_STATE_STICKY", "_NET_WM_STATE_ABOVE"])
+        desktop.setCardinals(win, "_NET_WM_DESKTOP", [0xFFFF_FFFF])
+        workspaces.setWorkspaces(nil, of: win)
 
         XSelectInput(canvas.display, canvas.root,
-                     XConst.propertyChangeMask | XConst.substructureNotifyMask | XConst.structureNotifyMask)
+                     XEventMask.propertyChange | XEventMask.substructureNotify | XEventMask.structureNotify)
         XMapRaised(canvas.display, win)
         publishStrut(x: x)
         XFlush(canvas.display)
@@ -203,8 +202,8 @@ final class PanelApp {
     func publishStrut(x: Int) {
         guard !options.noWM else { return }
         let bottom = DisplayScale.physical(windowHeight)
-        canvas.setCardinals(canvas.window, "_NET_WM_STRUT_PARTIAL",
+        desktop.setCardinals(canvas.window, "_NET_WM_STRUT_PARTIAL",
                             [0, 0, 0, bottom, 0, 0, 0, 0, 0, 0, DisplayScale.physical(x), DisplayScale.physical(x + windowWidth) - 1])
-        canvas.setCardinals(canvas.window, "_NET_WM_STRUT", [0, 0, 0, bottom])
+        desktop.setCardinals(canvas.window, "_NET_WM_STRUT", [0, 0, 0, bottom])
     }
 }

@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import MotifGraphics
 import MotifTheme
 

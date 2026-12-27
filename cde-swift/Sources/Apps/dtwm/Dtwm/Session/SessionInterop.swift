@@ -1,44 +1,7 @@
 import CSM
+import CDEICE
 import CICE
 import Foundation
-
-private final class SessionCallbacks {
-    let save: () -> Bool
-    let die: () -> Void
-    let saveComplete: () -> Void
-    let shutdownCancelled: () -> Void
-
-    init(save: @escaping () -> Bool, die: @escaping () -> Void,
-         saveComplete: @escaping () -> Void, shutdownCancelled: @escaping () -> Void) {
-        self.save = save
-        self.die = die
-        self.saveComplete = saveComplete
-        self.shutdownCancelled = shutdownCancelled
-    }
-
-    static func from(_ data: SmPointer?) -> SessionCallbacks? {
-        data.map { Unmanaged<SessionCallbacks>.fromOpaque($0).takeUnretainedValue() }
-    }
-}
-
-// libICE's default IO error handler calls exit(): dtwm would stop together
-// with a session manager that exits or drops the connection. As in C dtsession
-// (InstallIOErrorHandler), chain only to a previous non-default handler; the
-// broken connection is closed when processMessages() reports the failure.
-private var previousIOErrorHandler: IceIOErrorHandler?
-private var ioErrorHandlerInstalled = false
-
-private func installIOErrorHandler() {
-    guard !ioErrorHandlerInstalled else { return }
-    ioErrorHandlerInstalled = true
-    previousIOErrorHandler = IceSetIOErrorHandler(nil)
-    let defaultHandler = IceSetIOErrorHandler { ice in previousIOErrorHandler?(ice) }
-    if let previous = previousIOErrorHandler, let defaultHandler,
-       unsafeBitCast(previous, to: UnsafeRawPointer.self) ==
-        unsafeBitCast(defaultHandler, to: UnsafeRawPointer.self) {
-        previousIOErrorHandler = nil
-    }
-}
 
 /// Owns the XSMP connection. libSM/libICE are only the transport boundary;
 /// the window manager's save and shutdown policy remains in Swift.
@@ -63,7 +26,7 @@ final class SessionInterop {
                         onDie: @escaping () -> Void,
                         onSaveComplete: @escaping () -> Void = {},
                         onShutdownCancelled: @escaping () -> Void = {}) -> SessionInterop? {
-        installIOErrorHandler()
+        ICEErrorHandler.install()
         let callbacks = SessionCallbacks(save: onSave, die: onDie,
                                         saveComplete: onSaveComplete,
                                         shutdownCancelled: onShutdownCancelled)
@@ -123,10 +86,6 @@ final class SessionInterop {
     func processMessages() -> Bool {
         guard let connection, let ice = SmcGetIceConnection(connection) else { return false }
         return cde_ice_process_messages_ok(ice) != 0
-    }
-
-    func saveYourselfDone(success: Bool) {
-        if let connection { SmcSaveYourselfDone(connection, success ? 1 : 0) }
     }
 
     func close() {

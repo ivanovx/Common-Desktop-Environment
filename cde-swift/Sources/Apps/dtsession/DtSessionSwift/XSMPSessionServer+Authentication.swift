@@ -1,7 +1,7 @@
 import CDEVersion
 import Dispatch
-import DtsessionICE
-import DtsessionSM
+import CICE
+import CSM
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -57,7 +57,7 @@ extension XSMPSessionServer {
     func writeAuthFile(restore: Bool) -> Bool {
         guard let name = IceAuthFileName() else { return false }
         let path = String(cString: name)
-        guard dtsession_ice_lock_auth_file(path) != 0 else { return false }
+        guard cde_ice_lock_auth_file(path) != 0 else { return false }
         defer { IceUnlockAuthFile(path) }
 
         var preserved: [UnsafeMutablePointer<IceAuthFileEntry>] = []

@@ -14,35 +14,35 @@ extension PanelApp {
     // MARK: - Работни пространства (EWMH)
 
     func readWorkspaces() {
-        if let info = canvas.longs(of: canvas.root, "_MOTIF_WM_INFO"), info.count >= 2, info[1] != 0,
-           let list = canvas.longs(of: Window(info[1]), "_DT_WORKSPACE_LIST"), !list.isEmpty {
+        if let info = desktop.longs(of: canvas.root, "_MOTIF_WM_INFO"), info.count >= 2, info[1] != 0,
+           let list = desktop.longs(of: Window(info[1]), "_DT_WORKSPACE_LIST"), !list.isEmpty {
             let wm = Window(info[1])
             if cdeWmWindow != wm {
                 cdeWmWindow = wm
-                XSelectInput(canvas.display, wm, XConst.propertyChangeMask)
+                XSelectInput(canvas.display, wm, XEventMask.propertyChange)
             }
             cdeWorkspaces = list
             cdeWorkspaceInfoAtoms = Set(list.compactMap { id in
-                guard let name = canvas.atomName(Atom(id)) else { return nil }
-                return canvas.atom("_DT_WORKSPACE_INFO_\(name)")
+                guard let name = desktop.name(of: Atom(id)) else { return nil }
+                return desktop.atom("_DT_WORKSPACE_INFO_\(name)")
             })
             workspaceCount = list.count
-            let current = canvas.longs(of: wm, "_DT_WORKSPACE_CURRENT")?.first
+            let current = desktop.longs(of: wm, "_DT_WORKSPACE_CURRENT")?.first
             currentWorkspace = current.flatMap { list.firstIndex(of: $0) } ?? 0
             workspaceNames = list.map { id in
-                guard let name = canvas.atomName(Atom(id)) else { return "" }
-                return canvas.stringList(of: wm, "_DT_WORKSPACE_INFO_\(name)")?.first ?? name
+                guard let name = desktop.name(of: Atom(id)) else { return "" }
+                return desktop.strings(of: wm, "_DT_WORKSPACE_INFO_\(name)").first ?? name
             }
             return
         }
         cdeWmWindow = nil
         cdeWorkspaces = []
         cdeWorkspaceInfoAtoms.removeAll()
-        if options.workspaces == nil, let n = canvas.longs(of: canvas.root, "_NET_NUMBER_OF_DESKTOPS")?.first, n > 0 {
+        if options.workspaces == nil, let n = desktop.longs(of: canvas.root, "_NET_NUMBER_OF_DESKTOPS")?.first, n > 0 {
             workspaceCount = n
         }
-        currentWorkspace = canvas.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? 0
-        workspaceNames = canvas.stringList(of: canvas.root, "_NET_DESKTOP_NAMES") ?? []
+        currentWorkspace = desktop.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? 0
+        workspaceNames = desktop.strings(of: canvas.root, "_NET_DESKTOP_NAMES")
     }
 
     func relayoutIfNeeded(force: Bool = false) {
@@ -50,7 +50,8 @@ extension PanelApp {
             PanelLayout.dock(config, metrics: metrics, workspaceCount: workspaceCount,
                              displayWidth: canvas.screenWidth,
                              activeWindowCount: clients.count,
-                             activeWindowOffset: taskWindowOffset)
+                             activeWindowOffset: taskWindowOffset,
+                             startWidth: launchWidth)
         }
         var newLayout = makeLayout()
         let visibleTasks = newLayout.items.reduce(into: 0) { count, item in
@@ -79,14 +80,14 @@ extension PanelApp {
     func readClients() {
         // Client list order is stable as windows are raised. Use stacking order
         // only for WMs that do not publish the EWMH client list.
-        let ids = canvas.longs(of: canvas.root, "_NET_CLIENT_LIST")
-            ?? canvas.longs(of: canvas.root, "_NET_CLIENT_LIST_STACKING") ?? []
-        let desktop = canvas.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? currentWorkspace
-        let dockTypes = [Int(canvas.atom("_NET_WM_WINDOW_TYPE_DOCK")),
-                         Int(canvas.atom("_NET_WM_WINDOW_TYPE_DESKTOP"))]
-        let skipTaskbar = Int(canvas.atom("_NET_WM_STATE_SKIP_TASKBAR"))
-        let hidden = Int(canvas.atom("_NET_WM_STATE_HIDDEN"))
-        let activeWindow = canvas.longs(of: canvas.root, "_NET_ACTIVE_WINDOW")?.first
+        let ids = desktop.longs(of: canvas.root, "_NET_CLIENT_LIST")
+            ?? desktop.longs(of: canvas.root, "_NET_CLIENT_LIST_STACKING") ?? []
+        let shownDesktop = desktop.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? currentWorkspace
+        let dockTypes = [Int(desktop.atom("_NET_WM_WINDOW_TYPE_DOCK")),
+                         Int(desktop.atom("_NET_WM_WINDOW_TYPE_DESKTOP"))]
+        let skipTaskbar = Int(desktop.atom("_NET_WM_STATE_SKIP_TASKBAR"))
+        let hidden = Int(desktop.atom("_NET_WM_STATE_HIDDEN"))
+        let activeWindow = desktop.longs(of: canvas.root, "_NET_ACTIVE_WINDOW")?.first
         let activeChanged = activeWindow != lastActiveWindow
         lastActiveWindow = activeWindow
         var found: [DesktopClient] = []
@@ -103,17 +104,17 @@ extension PanelApp {
                 // Subscribe before reading the title/state so a newly mapped
                 // client with a late-arriving WM_NAME is observed as soon as
                 // that property is set.
-                XSelectInput(canvas.display, window, XConst.propertyChangeMask)
+                XSelectInput(canvas.display, window, XEventMask.propertyChange)
             }
-            let types = canvas.longs(of: window, "_NET_WM_WINDOW_TYPE") ?? []
-            let states = canvas.longs(of: window, "_NET_WM_STATE") ?? []
+            let types = desktop.longs(of: window, "_NET_WM_WINDOW_TYPE") ?? []
+            let states = desktop.longs(of: window, "_NET_WM_STATE") ?? []
             if types.contains(where: { dockTypes.contains($0) }) || states.contains(skipTaskbar) { continue }
-            if let windowDesktop = canvas.longs(of: window, "_NET_WM_DESKTOP")?.first,
-               windowDesktop != 0xFFFF_FFFF, windowDesktop != desktop { continue }
+            if let windowDesktop = desktop.longs(of: window, "_NET_WM_DESKTOP")?.first,
+               windowDesktop != 0xFFFF_FFFF, windowDesktop != shownDesktop { continue }
 
-            let title = canvas.stringList(of: window, "_NET_WM_VISIBLE_NAME")?.first
-                ?? canvas.stringList(of: window, "_NET_WM_NAME")?.first
-                ?? canvas.stringList(of: window, "WM_NAME")?.first
+            let title = desktop.strings(of: window, "_NET_WM_VISIBLE_NAME").first
+                ?? desktop.strings(of: window, "_NET_WM_NAME").first
+                ?? desktop.strings(of: window, "WM_NAME").first
                 ?? ""
             guard !title.isEmpty else { continue }
             found.append(DesktopClient(window: window, title: title,

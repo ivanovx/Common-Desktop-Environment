@@ -1,12 +1,11 @@
+import CDEResources
 import Foundation
 
 /// X resource database with Xrm matching semantics: tight (`.`) and loose
 /// (`*`) bindings, `?` wildcards, and name > class > wildcard precedence.
 public struct ResourceDatabase: Sendable {
     struct Entry: Sendable {
-        let components: [String]
-        // tight[i] is true when component i is bound with `.` to the previous level.
-        let tight: [Bool]
+        let pattern: ResourcePattern
         let value: String
     }
 
@@ -45,74 +44,23 @@ public struct ResourceDatabase: Sendable {
         guard names.count == classes.count, !names.isEmpty else { return nil }
         var best: (score: [Int], value: String)?
         for entry in entries {
-            guard let score = Self.bestScore(
-                entry,
-                names: names,
-                classes: classes
-            ) else { continue }
-            if best == nil || !Self.lessThan(score, best!.score) {
+            guard let score = entry.pattern.score(names: names, classes: classes) else { continue }
+            if best == nil || !score.lexicographicallyPrecedes(best!.score) {
                 best = (score, entry.value)
             }
         }
         return best?.value
     }
 
-    private static func lessThan(_ left: [Int], _ right: [Int]) -> Bool {
-        left.lexicographicallyPrecedes(right)
-    }
-
-    private static func bestScore(_ entry: Entry, names: [String], classes: [String]) -> [Int]? {
-        let count = names.count
-        var memo: [Int: [Int]?] = [:]
-
-        // Best score vector for levels [level, count) with components [index...] still to match.
-        func search(_ index: Int, _ level: Int) -> [Int]? {
-            if index == entry.components.count {
-                return level == count ? [] : nil
-            }
-            if level >= count { return nil }
-            let key = index * (count + 1) + level
-            if let cached = memo[key] { return cached }
-            var best: [Int]?
-            let isLast = index == entry.components.count - 1
-            let component = entry.components[index]
-            let tight = entry.tight[index]
-            // A loose binding may skip levels; a tight one must match the next level.
-            let candidates = tight ? [level] : Array(level..<count)
-            for target in candidates {
-                if isLast && target != count - 1 { continue }
-                var kind = -1
-                if component == "?" {
-                    kind = 1
-                } else if component == classes[target] {
-                    kind = 2
-                } else if component == names[target] {
-                    kind = 3
-                }
-                if component == names[target] { kind = 3 }
-                guard kind >= 0, let rest = search(index + 1, target + 1) else { continue }
-                var vector = [Int](repeating: 0, count: target - level)
-                vector.append(kind * 2 + (tight ? 1 : 0))
-                vector.append(contentsOf: rest)
-                if best == nil || best!.lexicographicallyPrecedes(vector) { best = vector }
-            }
-            memo[key] = .some(best)
-            return best
-        }
-        return search(0, 0)
-    }
-
     private static func parseEntry(_ specification: String, _ value: String) -> Entry? {
-        var components: [String] = []
-        var tight: [Bool] = []
+        var components: [ResourcePattern.Component] = []
         var current = ""
         var nextTight = true
         var sawBinding = false
         var malformedBinding = false
         func flush() {
             guard !current.isEmpty else { return }
-            components.append(current)
-            tight.append(nextTight)
+            components.append(ResourcePattern.Component(name: current, isTight: nextTight))
             current = ""
             nextTight = true
             sawBinding = false
@@ -156,7 +104,7 @@ public struct ResourceDatabase: Sendable {
         if escaping { current.append("\\") }
         flush()
         guard !malformedBinding, !components.isEmpty else { return nil }
-        return Entry(components: components, tight: tight, value: value)
+        return Entry(pattern: ResourcePattern(components), value: value)
     }
 
     /// Splits text into (specification, value) pairs, handling comments, continuations and escapes.

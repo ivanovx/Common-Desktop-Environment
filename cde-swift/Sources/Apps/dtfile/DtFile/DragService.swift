@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import DtFileCore
 import Foundation
@@ -6,15 +7,6 @@ import MotifControls
 import MotifGraphics
 import MotifTheme
 import MotifX11
-
-/// A window that files can be dropped on.
-protocol FileDropTarget: AnyObject {
-    /// The pointer moved during a drag; the mode that a drop here would
-    /// use, or nil when nothing can be dropped here.
-    func dragMoved(rootX: Int, rootY: Int, mode: FileTransfer.Mode, isLocal: Bool) -> FileTransfer.Mode?
-    func dragLeft()
-    func dropped(_ paths: [String], mode: FileTransfer.Mode, rootX: Int, rootY: Int, isLocal: Bool)
-}
 
 /// XDND version 5, both sides. Drops within one window use the same
 /// messages as drops between programs, so there is a single code path.
@@ -105,8 +97,8 @@ final class DragService {
     }
 
     private func mode(for state: UInt32) -> FileTransfer.Mode {
-        guard state & Keys.controlMask != 0 else { return .move }
-        return state & Keys.shiftMask != 0 ? .link : .copy
+        guard state & XModifierMask.control != 0 else { return .move }
+        return state & XModifierMask.shift != 0 ? .link : .copy
     }
 
     private func update(rootX: Int, rootY: Int, state: UInt32, time: Time) {
@@ -260,7 +252,7 @@ final class DragService {
                    time: event.xbutton.time)
             release(time: event.xbutton.time)
         case XEventKind.keyPress:
-            if XLookupKeysym(&event.xkey, 0) == Keys.escape { cancel() }
+            if XLookupKeysym(&event.xkey, 0) == XKey.escape { cancel() }
         case XEventKind.buttonPress, XEventKind.buttonRelease, XEventKind.keyRelease:
             break
         default:

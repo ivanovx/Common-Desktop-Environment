@@ -167,7 +167,8 @@ final class ViewTests: XCTestCase {
     func testPrintManager() {
         let printers = PrintOutput.printers(Fixture.devices)
         var view = PrintView(printers: printers, jobs: ["HP_LaserJet": jobs], showsAll: true, user: "ivan")
-        XCTAssertEqual(view.rows.map(\.printerName), ["HP_LaserJet", "Office", "PDF"])
+        XCTAssertEqual(view.rows.map { row in if case .printer(let printer, _) = row { printer.name } else { "" } },
+                       ["HP_LaserJet", "Office", "PDF"])
         view.settings.open = ["HP_LaserJet"]
         view.settings.hidden = ["PDF"]
         XCTAssertEqual(view.rows.count, 4)

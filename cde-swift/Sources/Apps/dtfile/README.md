@@ -16,7 +16,6 @@
 | `IconicPath.c`                        | `IconicPath`                                           |
 | `Trash.c` (`~/.dt/Trash`, `.trashinfo`)| `TrashCan` (същият формат на файла и именуване `име_N.ext`) |
 | `dtcopy/dosync.c`, `main_dtcopy.c`, `generate_NewPath` | `SyncEngine`, `SyncOptions`, `OverwritePolicy` |
-| `Find.c`                              | `FindEngine`                                           |
 | `ModAttr.c`, `MkDir.c`, преименуване  | `Permissions`, `FileOps`                               |
 | ls -l изглед „attributes“             | `AttributeFormatter`                                   |
 

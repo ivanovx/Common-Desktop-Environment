@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import CXext
 import MotifTheme
@@ -153,7 +154,6 @@ public final class XImageBlitter {
     }
 
     public var visualPointer: UnsafeMutablePointer<Visual> { visual }
-    public var isDirect: Bool { direct }
 
     /// Pixel value for an RGBColor.
     public func pixel(_ color: RGBColor, colormap: Colormap) -> UInt {

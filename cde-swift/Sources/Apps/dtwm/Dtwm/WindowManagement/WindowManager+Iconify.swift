@@ -7,7 +7,7 @@ import Foundation
 import Glibc
 #endif
 
-// Minimize, restore and icon placement.
+// Minimize and restore.
 extension WindowManager {
     func minimize(_ managed: ManagedWindow) {
         let leader = transientLeader(of: managed)
@@ -23,17 +23,6 @@ extension WindowManager {
             XUnmapWindow(display, member.frame)
             member.decoration.release()
             if member.active { member.active = false }
-            member.icon?.hide()
-            iconBoxes[member.workspace ?? workspaces.current]?.add(
-                client: member.client,
-                title: member.title,
-                pixmap: member.iconPixmap,
-                mask: member.iconMask,
-                minimumSize: resources.iconImageMinimum ?? (16, 16),
-                maximumSize: resources.iconImageMaximum ?? (50, 50),
-                foreground: member.clientResources.iconImageForeground,
-                background: member.clientResources.iconImageBackground
-            )
         }
         if let pointerColormapClient, tree.contains(where: { $0.client == pointerColormapClient }) {
             self.pointerColormapClient = nil
@@ -42,7 +31,6 @@ extension WindowManager {
         installModalGrab()
         invalidateFrontPanel()
         if resources.lowerOnIconify { lowerWindow(leader.frame) }
-        showIcon(for: leader)
         guard containsActiveWindow else { return }
 
         activeClient = nil
@@ -57,13 +45,10 @@ extension WindowManager {
         }
     }
 
-    @discardableResult
-    func deiconify(_ managed: ManagedWindow) -> Bool {
-        let leader = transientLeader(of: managed)
-        guard leader.minimized else { return false }
+    /// Every window of the tree is no longer an icon.
+    func showMembers(ofTree leader: ManagedWindow) {
         for member in transientTree(of: leader) {
             member.minimized = false
-            removeFromIconBox(member)
             if isVisible(member) {
                 XMapWindow(display, member.client)
                 XMapWindow(display, member.frame)
@@ -71,6 +56,13 @@ extension WindowManager {
             setWMState(member.client, state: 1)
             publishWindowState(member)
         }
+    }
+
+    @discardableResult
+    func deiconify(_ managed: ManagedWindow) -> Bool {
+        let leader = transientLeader(of: managed)
+        guard leader.minimized else { return false }
+        showMembers(ofTree: leader)
         _ = tileFourWindowsIfReady()
         invalidateFrontPanel()
         return true
@@ -82,48 +74,5 @@ extension WindowManager {
             return
         }
         restoreGeometry(managed)
-    }
-
-    func removeFromIconBox(_ managed: ManagedWindow) {
-        for box in iconBoxes.values {
-            box.remove(client: managed.client)
-        }
-        iconPlaces.removeValue(forKey: managed.client)
-    }
-
-    func showIcon(for managed: ManagedWindow) {
-        // This desktop uses the bottom task list as the single place to find
-        // minimized windows. Do not create legacy desktop icons or a separate
-        // CDE Icon Box; the task button remains available to restore the client.
-        managed.icon?.hide()
-    }
-
-    func packIcons() {
-        let width = Int(XDisplayWidth(display, screen))
-        let height = Int(XDisplayHeight(display, screen))
-        if resources.iconAutoPlace {
-            let grid = IconPlacementGrid(
-                resource: resources.iconPlacement,
-                width: width,
-                height: height,
-                margin: resources.iconPlacementMargin
-            )
-            let icons = windows.values.filter { $0.minimized && $0.icon != nil }.sorted {
-                let left = iconPlaces[$0.client] ?? Int.max
-                let right = iconPlaces[$1.client] ?? Int.max
-                return left == right ? $0.client < $1.client : left < right
-            }
-            for (place, managed) in icons.prefix(grid.totalPlaces).enumerated() {
-                let position = grid.position(for: place)
-                iconPlaces[managed.client] = place
-                if let icon = managed.icon {
-                    XMoveWindow(display, icon.window, Int32(position.x), Int32(position.y))
-                }
-            }
-        }
-        for box in iconBoxes.values {
-            box.render()
-            XRaiseWindow(display, box.window)
-        }
     }
 }

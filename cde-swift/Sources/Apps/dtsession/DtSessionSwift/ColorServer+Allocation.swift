@@ -1,6 +1,6 @@
 import Dispatch
 import DtSvcCore
-import DtsessionX11
+import CX11
 import Foundation
 
 extension ColorServer {

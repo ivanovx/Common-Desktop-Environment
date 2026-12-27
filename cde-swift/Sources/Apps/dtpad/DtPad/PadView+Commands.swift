@@ -20,14 +20,14 @@ extension PadView {
     func inputKey(_ sym: KeySym, _ n: Int, _ buf: [CChar]) {
         guard case .input(let label, var text, var cur, let onEnter) = mode else { return }
         switch sym {
-        case KS.escape: mode = .edit; return
-        case KS.returnKey, KS.kpEnter: mode = .edit; onEnter(String(text)); return
-        case KS.backSpace: if cur > 0 { text.remove(at: cur - 1); cur -= 1 }
-        case KS.delete: if cur < text.count { text.remove(at: cur) }
-        case KS.left: cur = max(0, cur - 1)
-        case KS.right: cur = min(text.count, cur + 1)
-        case KS.home: cur = 0
-        case KS.end: cur = text.count
+        case XKey.escape: mode = .edit; return
+        case XKey.enter, XKey.keypadEnter: mode = .edit; onEnter(String(text)); return
+        case XKey.backSpace: if cur > 0 { text.remove(at: cur - 1); cur -= 1 }
+        case XKey.delete: if cur < text.count { text.remove(at: cur) }
+        case XKey.left: cur = max(0, cur - 1)
+        case XKey.right: cur = min(text.count, cur + 1)
+        case XKey.home: cur = 0
+        case XKey.end: cur = text.count
         default:
             if n > 0 {
                 for i in 0..<n {

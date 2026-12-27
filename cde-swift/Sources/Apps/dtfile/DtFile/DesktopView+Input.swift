@@ -65,7 +65,7 @@ extension DesktopView {
         commitRename()
         arrival = nil
         XSetInputFocus(context.display, surface.window, 1, button.time)
-        let control = button.state & Keys.controlMask != 0
+        let control = button.state & XModifierMask.control != 0
         let hit = item(x: x, y: y)
         switch button.button {
         case 1:
@@ -76,7 +76,7 @@ extension DesktopView {
                 press = .band(x: x, y: y, base: base)
                 return
             }
-            if control || button.state & Keys.shiftMask != 0 {
+            if control || button.state & XModifierMask.shift != 0 {
                 let was = selected.contains(hit.id)
                 select(selected.union([hit.id]))
                 press = .item(id: hit.id, x: x, y: y, wasSelected: was)
@@ -158,7 +158,7 @@ extension DesktopView {
         pointer = (Int(event.x), Int(event.y))
         switch press {
         case .item(let id, _, _, let wasSelected):
-            if event.state & (Keys.controlMask | Keys.shiftMask) != 0 {
+            if event.state & (XModifierMask.control | XModifierMask.shift) != 0 {
                 if wasSelected { select(selected.subtracting([id])) }
             } else {
                 select([id]) // a plain click on one of several icons
@@ -187,18 +187,18 @@ extension DesktopView {
         if rename != nil { return editName(key) }
         arrival = nil
         switch key.symbol {
-        case Keys.returnKey where key.alt: showProperties()
-        case Keys.returnKey: open(items.filter { selected.contains($0.id) })
-        case Keys.left: step(-1, 0, key)
-        case Keys.right: step(1, 0, key)
-        case Keys.up: step(0, -1, key)
-        case Keys.down: step(0, 1, key)
-        case Keys.delete where key.shift: actions.deleteForever(selectedPaths)
-        case Keys.delete: actions.moveToTrash(selectedPaths)
-        case Keys.f2: if let entry = selectedEntries.first { startRename(entry.path) }
-        case Keys.f5: refresh()
-        case Keys.escape: select([])
-        case Keys.menu, Keys.f10 where key.shift: openKeyboardMenu(key.time)
+        case XKey.enter where key.alt: showProperties()
+        case XKey.enter: open(items.filter { selected.contains($0.id) })
+        case XKey.left: step(-1, 0, key)
+        case XKey.right: step(1, 0, key)
+        case XKey.up: step(0, -1, key)
+        case XKey.down: step(0, 1, key)
+        case XKey.delete where key.shift: actions.deleteForever(selectedPaths)
+        case XKey.delete: actions.moveToTrash(selectedPaths)
+        case XKey.f2: if let entry = selectedEntries.first { startRename(entry.path) }
+        case XKey.f5: refresh()
+        case XKey.escape: select([])
+        case XKey.menu, XKey.f10 where key.shift: openKeyboardMenu(key.time)
         case 0x61 where key.control: select(Set(items.map(\.id)))
         case 0x63 where key.control: actions.copy(selectedPaths, cut: false, time: key.time)
         case 0x78 where key.control: actions.copy(selectedPaths, cut: true, time: key.time)

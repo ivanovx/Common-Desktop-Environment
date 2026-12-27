@@ -1,38 +1,5 @@
+import CDEGeometry
 import MotifGraphics
-
-/// Index of a widget in a WidgetTree. A plain integer: holding one costs no
-/// reference counting and cannot form a retain cycle.
-public struct WidgetID: Hashable, Sendable {
-    public let index: UInt32
-
-    public init(_ index: UInt32) { self.index = index }
-
-    /// "No widget" in the parent and sibling links.
-    public static let none = WidgetID(.max)
-    public var isNone: Bool { index == .max }
-}
-
-/// Geometry, state and links of one widget, stored by value.
-public struct WidgetNode: Sendable {
-    public struct Flags: OptionSet, Sendable {
-        public let rawValue: UInt8
-        public init(rawValue: UInt8) { self.rawValue = rawValue }
-        public static let alive = Flags(rawValue: 1 << 0)
-        public static let hidden = Flags(rawValue: 1 << 1)
-        public static let disabled = Flags(rawValue: 1 << 2)
-    }
-
-    public var frame: PixelRect
-    public var flags: Flags
-    public internal(set) var parent: WidgetID
-    public internal(set) var firstChild: WidgetID
-    public internal(set) var lastChild: WidgetID
-    public internal(set) var nextSibling: WidgetID
-    public internal(set) var previousSibling: WidgetID
-
-    public var isHidden: Bool { flags.contains(.hidden) }
-    public var isEnabled: Bool { !flags.contains(.disabled) }
-}
 
 /// The widgets of one window in one contiguous array (arena).
 ///

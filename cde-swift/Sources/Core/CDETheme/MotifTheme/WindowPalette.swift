@@ -1,36 +1,3 @@
-public struct RGBColor: Hashable, Sendable {
-    public let red: Double
-    public let green: Double
-    public let blue: Double
-
-    public init(hex: UInt32) {
-        red = Double((hex >> 16) & 0xFF) / 255
-        green = Double((hex >> 8) & 0xFF) / 255
-        blue = Double(hex & 0xFF) / 255
-    }
-
-    public init(red: Double, green: Double, blue: Double) {
-        self.red = min(max(red, 0), 1)
-        self.green = min(max(green, 0), 1)
-        self.blue = min(max(blue, 0), 1)
-    }
-}
-
-/// One color of a multi-stop gradient; `offset` runs from 0 to 1.
-public struct GradientStop: Hashable, Sendable {
-    public let offset: Double
-    public let color: RGBColor
-
-    public init(_ offset: Double, _ color: RGBColor) {
-        self.offset = offset
-        self.color = color
-    }
-
-    public init(_ offset: Double, _ hex: UInt32) {
-        self.init(offset, RGBColor(hex: hex))
-    }
-}
-
 /// Colors of one window frame in one state (active or inactive). The edge
 /// colors are one pixel lines from the outside in: light on the left side,
 /// dark on the right and bottom, `border` between them.

@@ -15,7 +15,7 @@ extension PanelApp {
 
     func openPopup(box: Int, index: Int, from item: LayoutItem) {
         guard let node = config.boxes[box].controls[index].subpanel, !node.controls.isEmpty,
-              let pc = XCanvas(display: canvas.display) else { return }
+              let pc = PixmapCanvas(display: canvas.display) else { return }
         let geo = PanelLayout.subpanel(node, metrics: metrics)
 
         let origin = DisplayScale.translate(canvas.display, from: canvas.window, to: canvas.root, x: 0, y: 0)
@@ -25,15 +25,16 @@ extension PanelApp {
         x = max(0, min(x, canvas.screenWidth - geo.width))
         if y < 0 { y = ry + windowHeight }
 
-        let mask = XConst.buttonPressMask | XConst.buttonReleaseMask | XConst.pointerMotionMask
-            | XConst.exposureMask | XConst.leaveWindowMask
+        let mask = XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.pointerMotion
+            | XEventMask.exposure | XEventMask.leaveWindow
         let win = pc.makeWindow(x: x, y: y, width: geo.width, height: geo.height,
-                                overrideRedirect: true, eventMask: mask)
+                                overrideRedirect: true,
+                                background: Palette.background, eventMask: mask)
         pc.attach(window: win, width: geo.width, height: geo.height)
         XMapRaised(canvas.display, win)
         XGrabPointer(canvas.display, win, 1,
-                     UInt32(XConst.buttonPressMask | XConst.buttonReleaseMask | XConst.pointerMotionMask),
-                     XConst.grabModeAsync, XConst.grabModeAsync, 0, 0, 0)
+                     UInt32(XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.pointerMotion),
+                     GrabModeAsync, GrabModeAsync, 0, 0, 0)
         popup = Popup(canvas: pc, node: node, cells: geo.cells, titleHeight: geo.titleHeight,
                       owner: item.kind, hover: nil)
         popupScene.invalidate()
@@ -64,7 +65,7 @@ extension PanelApp {
             logOut: .custom(1)
         )
         let menu = CascadeMenu(blitter: blitter, root: canvas.root, router: router, entries: entries,
-                               banner: LaunchMenuModel.bannerTitle,
+                               banner: LaunchMenuModel.banner(directories: locator.directories),
                                screenWidth: canvas.screenWidth, screenHeight: canvas.screenHeight)
         let icons = menuIcons
         menu.iconProvider = { key, size in icons.surface(for: key, size: size) }
@@ -120,32 +121,7 @@ extension PanelApp {
 
     /// Input while the Launch menu holds the grab; false lets the event through.
     func handleLaunchMenuEvent(_ ev: inout XEvent) -> Bool {
-        guard let menu = launchMenu else { return false }
-        let outcome: CascadeMenu.Outcome
-        switch ev.type {
-        case XConst.motionNotify:
-            menu.pointerMoved(rootX: Int(ev.xmotion.x_root), rootY: Int(ev.xmotion.y_root))
-            return true
-        case XConst.buttonPress:
-            outcome = menu.buttonPressed(rootX: Int(ev.xbutton.x_root), rootY: Int(ev.xbutton.y_root))
-        case XConst.buttonRelease:
-            outcome = menu.buttonReleased(rootX: Int(ev.xbutton.x_root), rootY: Int(ev.xbutton.y_root))
-        case XConst.keyPress:
-            let keysym = XKeycodeToKeysym(canvas.display, KeyCode(truncatingIfNeeded: ev.xkey.keycode), 0)
-            let key: CascadeMenu.Key
-            switch keysym {
-            case XStringToKeysym("Up"): key = .up
-            case XStringToKeysym("Down"): key = .down
-            case XStringToKeysym("Left"): key = .left
-            case XStringToKeysym("Right"): key = .right
-            case XStringToKeysym("Return"), XStringToKeysym("KP_Enter"), XStringToKeysym("space"): key = .activate
-            case XStringToKeysym("Escape"): key = .escape
-            default: return true
-            }
-            outcome = menu.key(key)
-        default:
-            return false
-        }
+        guard let (outcome, _) = launchMenu?.handle(&ev) else { return false }
         switch outcome {
         case .none:
             break
@@ -160,7 +136,7 @@ extension PanelApp {
             case .command(let command):
                 start(command)
             case .custom(let index):
-                requestSession(index == 0 ? SessionRequest.lock : SessionRequest.exit)
+                requestSession(index == 0 ? .lock : .exit)
             case .none:
                 break
             }

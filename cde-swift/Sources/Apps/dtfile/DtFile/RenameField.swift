@@ -1,3 +1,4 @@
+import CDEGeometry
 import DesktopModel
 import CCairo
 import CX11

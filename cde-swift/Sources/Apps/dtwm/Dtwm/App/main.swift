@@ -10,16 +10,11 @@ import Foundation
 import Glibc
 #endif
 
-private func displayScreenCount(_ name: String?) -> Int32? {
-    let display: OpaquePointer?
-    if let name {
-        display = name.withCString { XOpenDisplay($0) }
-    } else {
-        display = XOpenDisplay(nil)
-    }
-    guard let display else { return nil }
+/// Nil when the display does not open.
+private func askDisplay<Answer>(_ name: String?, _ question: (OpaquePointer) -> Answer) -> Answer? {
+    guard let display = XOpenDisplay(name) else { return nil }
     defer { XCloseDisplay(display) }
-    return XScreenCount(display)
+    return question(display)
 }
 
 do {
@@ -49,7 +44,7 @@ do {
         guard XInitThreads() != 0 else {
             throw WMCommandLineError("cannot initialize Xlib thread support")
         }
-        guard let count = displayScreenCount(options.displayName) else {
+        guard let count = askDisplay(options.displayName, { XScreenCount($0) }) else {
             let displayText = options.displayName ?? ProcessInfo.processInfo.environment["DISPLAY"] ?? "(unset)"
             throw WMCommandLineError("cannot open X display \(displayText)")
         }
@@ -65,15 +60,16 @@ do {
         } else if options.multiScreen {
             screens = Array(0..<count)
         } else {
-            screens = [nil].compactMap { _ in XDefaultScreenOfDisplayName(options.displayName) }
+            screens = [askDisplay(options.displayName) { XDefaultScreen($0) } ?? 0]
         }
-        if screens.count == 1 {
+        func preparedManager(of screen: Int32) throws -> WindowManager {
             let manager = try WindowManager(
                 displayName: options.displayName,
-                screenNumber: screens[0],
+                screenNumber: screen,
                 screenName: options.screenNames.flatMap {
-                    $0.indices.contains(Int(screens[0])) ? $0[Int(screens[0])] : $0.first
+                    $0.indices.contains(Int(screen)) ? $0[Int(screen)] : $0.first
                 },
+                multiScreen: screens.count > 1,
                 commandLineResources: options.commandLineResources.joined(separator: "\n"),
                 applicationName: options.instanceName,
                 applicationIdentity: applicationIdentity,
@@ -81,6 +77,11 @@ do {
                 language: options.language
             )
             try manager.prepare()
+            return manager
+        }
+
+        if screens.count == 1 {
+            let manager = try preparedManager(of: screens[0])
             let signalCoordinator = SignalCoordinator(managers: [manager])
             let processControl = ProcessControl(managers: [manager])
             manager.onQuitRequested = { processControl.requestQuit() }
@@ -90,23 +91,7 @@ do {
             }
             if processControl.restartRequested { try processControl.restartProcess() }
         } else {
-            let managers = try screens.map { screen in
-                let manager = try WindowManager(
-                    displayName: options.displayName,
-                    screenNumber: screen,
-                    screenName: options.screenNames.flatMap {
-                        $0.indices.contains(Int(screen)) ? $0[Int(screen)] : $0.first
-                    },
-                    multiScreen: true,
-                    commandLineResources: options.commandLineResources.joined(separator: "\n"),
-                    applicationName: options.instanceName,
-                    applicationIdentity: applicationIdentity,
-                    synchronous: options.synchronous,
-                    language: options.language
-                )
-                try manager.prepare()
-                return (screen, manager)
-            }
+            let managers = try screens.map { ($0, try preparedManager(of: $0)) }
             let group = DispatchGroup()
             let failures = Locked<[String]>([])
             let signalCoordinator = SignalCoordinator(managers: managers.map { $0.1 })
@@ -134,7 +119,7 @@ do {
             withExtendedLifetime(signalCoordinator) {}
             withExtendedLifetime(processControl) {}
             if let failure = failures.value.first {
-            throw WMCommandLineError(failure)
+                throw WMCommandLineError(failure)
             }
             if processControl.restartRequested { try processControl.restartProcess() }
         }
@@ -143,118 +128,4 @@ do {
     let executableName = URL(fileURLWithPath: CommandLine.arguments.first ?? "dtwm").lastPathComponent
     FileHandle.standardError.write(Data("\(executableName): \(error)\n".utf8))
     exit(1)
-}
-
-private enum StartupLocale {
-    static func configure(language: String? = nil) {
-        // Equivalent to setlocale(LC_ALL, ""). Force the environment lookup before any CDE resources
-        // or translated menu strings are loaded.
-        if let language {
-            _ = language.withCString { setlocale(LC_ALL, $0) }
-            _ = language.withCString { setlocale(LC_MESSAGES, $0) }
-        } else {
-            _ = "".withCString { setlocale(LC_ALL, $0) }
-            _ = "".withCString { setlocale(LC_MESSAGES, $0) }
-        }
-    }
-}
-
-/// The signals that end the window manager, and SIGCHLD to collect the
-/// children, without blocking the event loop.
-private final class SignalCoordinator {
-    private let sources: [DispatchSourceSignal]
-
-    init(managers: [WindowManager]) {
-        // Not a global queue: see BackgroundWork.
-        let queue = DispatchQueue(label: "dtwm.signals", qos: .userInitiated)
-        func source(_ number: Int32, _ handler: @escaping () -> Void) -> DispatchSourceSignal {
-            let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
-            source.setEventHandler(handler: handler)
-            source.resume()
-            return source
-        }
-        sources = [SIGINT, SIGTERM, SIGHUP, SIGQUIT].map { number in
-            _ = signal(number, SIG_IGN)
-            return source(number) { managers.forEach { $0.requestSignalShutdown() } }
-        } + [source(SIGCHLD) {
-            var status: Int32 = 0
-            while waitpid(-1, &status, WNOHANG) > 0 {}
-        }]
-    }
-}
-
-private final class ProcessControl {
-    private let shutdownRequests: [() -> Void]
-    private let lock = NSLock()
-    private var restart = false
-
-    init(managers: [WindowManager]) {
-        shutdownRequests = managers.map { manager in
-            { [weak manager] in manager?.requestSignalShutdown() }
-        }
-    }
-
-    var restartRequested: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return restart
-    }
-
-    func requestQuit() {
-        shutdownRequests.forEach { $0() }
-    }
-
-    func requestRestart() {
-        lock.lock()
-        restart = true
-        lock.unlock()
-        requestQuit()
-    }
-
-    func restartProcess() throws {
-        guard let executable = CommandLine.arguments.first else {
-            throw WMCommandLineError("cannot determine executable for restart")
-        }
-        let arguments = [executable] + Array(CommandLine.arguments.dropFirst())
-        var argv = arguments.map { strdup($0) }
-        argv.append(nil)
-        let status = argv.withUnsafeMutableBufferPointer { buffer -> Int32 in
-            guard let base = buffer.baseAddress, let program = base[0] else { return -1 }
-            return execvp(program, base)
-        }
-        let message = String(cString: strerror(errno))
-        for argument in argv { if let argument { free(argument) } }
-        throw WMCommandLineError("cannot restart \(executable): \(message) (exec status \(status))")
-    }
-}
-
-private func XDefaultScreenOfDisplayName(_ name: String?) -> Int32 {
-    let display: OpaquePointer?
-    if let name {
-        display = name.withCString { XOpenDisplay($0) }
-    } else {
-        display = XOpenDisplay(nil)
-    }
-    guard let display else { return 0 }
-    defer { XCloseDisplay(display) }
-    return XDefaultScreen(display)
-}
-
-private final class Locked<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: Value
-
-    init(_ value: Value) { storage = value }
-
-    var value: Value {
-        lock.lock()
-        defer { lock.unlock() }
-        return storage
-    }
-
-    func withLock(_ body: (inout Value) -> Void) {
-        lock.lock()
-        body(&storage)
-        lock.unlock()
-    }
 }

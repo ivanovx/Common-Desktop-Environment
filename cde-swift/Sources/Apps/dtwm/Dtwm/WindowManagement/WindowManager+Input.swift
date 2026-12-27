@@ -50,16 +50,6 @@ extension WindowManager {
             XAllowEvents(display, 2, event.time)
             return
         }
-        if let client = clientForIcon[event.window], let managed = windows[client] {
-            activate(managed, timestamp: event.time)
-            if let binding = configuredButtonBinding(for: event, context: .icon) {
-                execute(binding.action, for: managed, timestamp: event.time)
-                return
-            }
-            if beginConfiguredButtonAction(event, context: .icon, managed: managed) { return }
-            if event.button == 1 { restore(managed) }
-            return
-        }
         guard let client = clientForFrame[event.window], let managed = windows[client] else { return }
         activate(managed, timestamp: event.time)
         // The frame's close control is a window-scoped action. Give it

@@ -18,7 +18,7 @@ public final class XlibConnection: XConnection, FontPathServer, DisplayDecorator
     /// би прекратила процеса, преди сесията да бъде затворена.
     private let lost = UnsafeMutablePointer<Bool>.allocate(capacity: 1)
 
-    fileprivate init(_ display: OpaquePointer) {
+    init(_ display: OpaquePointer) {
         self.display = display
         lost.initialize(to: false)
         XSetIOErrorExitHandler(display, { _, flag in
@@ -85,21 +85,5 @@ public final class XlibConnection: XConnection, FontPathServer, DisplayDecorator
             XClearWindow(display, root)
         }
         XSync(display, 0)
-    }
-}
-
-public struct XlibConnector: XConnector {
-    /// Вика се преди всичко друго от Xlib: проверката на сървъра е в друга нишка.
-    public init() { XInitThreads() }
-
-    public func open(displayName: String) -> XConnection? {
-        XOpenDisplay(displayName).map { XlibConnection($0) }
-    }
-
-    /// Ключовете за следващите XOpenDisplay.
-    public static func setAuthorization(name: [UInt8], data: [UInt8]) {
-        var name = name.map { CChar(bitPattern: $0) }
-        var data = data.map { CChar(bitPattern: $0) }
-        XSetAuthorization(&name, Int32(name.count), &data, Int32(data.count))
     }
 }

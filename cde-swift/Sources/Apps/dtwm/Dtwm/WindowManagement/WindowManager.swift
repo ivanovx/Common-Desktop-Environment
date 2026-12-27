@@ -11,26 +11,6 @@ import Foundation
 import Glibc
 #endif
 
-enum WMError: Error, CustomStringConvertible {
-    case displayUnavailable(String?)
-    case anotherWindowManager
-    case visualUnavailable
-    case rootSelectionFailed(UInt8)
-
-    var description: String {
-        switch self {
-        case .displayUnavailable(let name):
-            return "cannot open X display \(name ?? ProcessInfo.processInfo.environment["DISPLAY"] ?? "(unset)")"
-        case .anotherWindowManager:
-            return "another window manager already owns the X11 root window"
-        case .visualUnavailable:
-            return "cannot obtain the default X11 visual"
-        case .rootSelectionFailed(let code):
-            return "X11 rejected root-window event selection (error code \(code))"
-        }
-    }
-}
-
 var startupXError: UInt8 = 0
 
 final class WindowManager {
@@ -81,7 +61,6 @@ final class WindowManager {
     let configuration: MwmConfiguration
     let feedback: FeedbackWindow
     var iconBitmapCache: IconBitmapCache?
-    var iconPlaces: [Window: Int] = [:]
     var windows: [Window: ManagedWindow] = [:]
     /// The clients from the bottom of the stack to the top, as the X server has them.
     var windowOrder: [Window] {
@@ -104,7 +83,6 @@ final class WindowManager {
     var externalDocks: Set<Window> = []
     var wsmBackgroundWindow: Window = 0
     var clientForFrame: [Window: Window] = [:]
-    var clientForIcon: [Window: Window] = [:]
     var activeClient: Window?
     var pendingCloseDeadlines: [Window: Date] = [:]
     var pointerColormapClient: Window?
@@ -152,8 +130,6 @@ final class WindowManager {
     var colormapSubscriptions: [Window: (count: Int, addedMask: Bool)] = [:]
     var focusPriority: UInt64 = 0
     var pendingPointerFocus: (client: Window, deadline: Date)?
-    var iconBoxes: [Int: IconBox] = [:]
-    var workspaceForIconBox: [Window: Int] = [:]
     let sessionStore: SessionStore
     var sessionInterop: SessionInterop?
     let applicationName: String?
@@ -170,7 +146,6 @@ final class WindowManager {
     var shouldQuit = false
     var isShuttingDown = false
     var sessionSavePending = false
-    var onWsmRequest: ((WSMProtocol.Request) -> WSMProtocol.Reply?)?
 
     init(
         displayName: String?,
@@ -262,7 +237,7 @@ final class WindowManager {
         colors = ColorResolver(display: display, colormap: XDefaultColormap(display, screen))
         renderer = DecorationRenderer(display: display, screen: screen, blitter: blitter, colors: colors)
         feedback = FeedbackWindow(display: display, root: root, visual: visual, blitter: blitter)
-        wsmTransport = WsmSelectionTransport(display: display, screen: screen, root: root)
+        wsmTransport = WsmSelectionTransport(display: display, screen: screen, root: root, props: props)
         resourceDatabase = preliminaryDatabaseText
         var effectiveResourceDatabase = ResourceDatabase(resourceDatabase)
         effectiveResourceDatabase.merge(commandLineResourceDatabase)
@@ -332,40 +307,17 @@ final class WindowManager {
     }
 
     /// Releases CDE dtsession's WaitForWM() loop once initialization is complete.
-    func notifySessionManagerReady() {
-        let sessionInfo = readLongs(
-            from: root, property: known.dtSmWindowInfo, type: known.dtSmWindowInfo, limit: 2
-        )
-        guard sessionInfo.count >= 2, sessionInfo[1] > 0 else { return }
+    func notifySessionManagerReady() { sendSessionManagerRequest(known.dtWmReady) }
 
-        var event = XEvent()
-        event.xclient.type = XEventKind.clientMessage
-        event.xclient.display = display
-        event.xclient.window = Window(sessionInfo[1])
-        event.xclient.message_type = known.dtSmWmProtocol
-        event.xclient.format = 32
-        event.xclient.data.l.0 = Int(known.dtWmReady)
-        XSendEvent(display, event.xclient.window, 0, 0, &event)
-        XFlush(display)
-    }
-
+    /// False without a session manager.
     @discardableResult
     func sendSessionManagerRequest(_ request: Atom) -> Bool {
-        let sessionInfo = readLongs(
-            from: root, property: known.dtSmWindowInfo, type: known.dtSmWindowInfo, limit: 2
-        )
-        guard sessionInfo.count >= 2, sessionInfo[1] > 0 else { return false }
-
-        var event = XEvent()
-        event.xclient.type = XEventKind.clientMessage
-        event.xclient.display = display
-        event.xclient.window = Window(sessionInfo[1])
-        event.xclient.message_type = known.dtSmWmProtocol
-        event.xclient.format = 32
-        event.xclient.data.l.0 = Int(request)
-        let sent = XSendEvent(display, event.xclient.window, 0, 0, &event)
+        let info = props.readLongs(from: root, property: known.dtSmWindowInfo, type: known.dtSmWindowInfo, limit: 2)
+        guard info.count >= 2, info[1] > 0 else { return false }
+        let manager = Window(info[1])
+        props.sendClientMessage(to: manager, window: manager, type: known.dtSmWmProtocol, data: (Int(request), 0, 0, 0, 0))
         XFlush(display)
-        return sent != 0
+        return true
     }
 
     func run() throws {
@@ -412,9 +364,8 @@ final class WindowManager {
     /// but only while one of them is pending: an idle WM has no timer but
     /// the clock.
     private func scheduleHousekeepingIfNeeded() {
-        guard sessionSavePending || !pendingCloseDeadlines.isEmpty || wsmTransport.hasPendingRequests else { return }
+        guard sessionSavePending || !pendingCloseDeadlines.isEmpty else { return }
         scheduler.scheduleIfIdle("housekeeping", after: 1) { [unowned self] in
-            wsmTransport.expireRequests()
             expireSaveYourselfCloses()
             if sessionSavePending { saveSessionInBackground() }
             scheduleHousekeepingIfNeeded()
@@ -446,27 +397,9 @@ final class WindowManager {
     }
 
     func requestSignalShutdown() {
-        var event = XEvent()
-        event.xclient.type = XEventKind.clientMessage
-        event.xclient.display = display
-        event.xclient.window = root
-        event.xclient.message_type = known.signalShutdown
-        event.xclient.format = 32
-        event.xclient.data.l.0 = 1
-        XSendEvent(display, root, 0, XEventMask.substructureNotify, &event)
+        props.sendClientMessage(to: root, window: root, type: known.signalShutdown, data: (1, 0, 0, 0, 0),
+                                mask: XEventMask.substructureNotify)
         XFlush(display)
-    }
-
-    func sendWsmRequest(
-        _ request: WSMProtocol.Request,
-        to client: WSMProtocol.ClientType,
-        completion: @escaping (Result<WSMProtocol.Reply, WsmSelectionTransport.Failure>) -> Void
-    ) {
-        do {
-            try wsmTransport.request(request, to: client, time: lastUserTime, completion: completion)
-        } catch {
-            report("WSM request failed: \(error)")
-        }
     }
 
     func shutdown() {

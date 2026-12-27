@@ -40,7 +40,7 @@ extension WindowManager {
         stackOrder = stackedClients + stackOrder.filter { !stackedSet.contains($0) && windows[$0] != nil }
         guard stacking != publishedStacking else { return }
         publishedStacking = stacking
-        writeWindowList(stacking, property: known.netClientListStacking)
+        props.writeWindows(stacking, to: root, property: known.netClientListStacking)
     }
 
     func restack(
@@ -157,30 +157,16 @@ extension WindowManager {
         invalidateStacking()
     }
 
-    func raiseTransientWindows(of client: Window) {
-        guard let managed = windows[client] else { return }
-        restack(transientTree(of: managed).dropFirst().map { $0 }, relativeTo: managed, below: false)
-    }
-
     func circleWindows(down: Bool, group: MwmWindowGroup) {
-        var stack: [(managed: ManagedWindow, window: Window, geometry: FrameRect, isFrame: Bool)] = []
+        var stack: [(managed: ManagedWindow, geometry: FrameRect)] = []
         for candidate in windowOrder.compactMap({ windows[$0] }) {
             guard isVisible(candidate) else { continue }
             let hasTransient = candidate.transientFor != nil || windows.values.contains {
                 $0.transientFor == candidate.client
             }
-            let target: Window
-            let isFrame: Bool
-            if candidate.minimized {
-                guard group.contains(.icon), let icon = candidate.icon else { continue }
-                target = icon.window
-                isFrame = false
-            } else {
-                guard group.contains(.window) || (group.contains(.transient) && hasTransient) else { continue }
-                target = candidate.frame
-                isFrame = true
-            }
-            var geometry = FrameRect(x: 0, y: 0, width: 0, height: 0)
+            guard !candidate.minimized,
+                  group.contains(.window) || (group.contains(.transient) && hasTransient) else { continue }
+            let target = candidate.frame
             var geometryRoot: Window = 0
             var x: Int32 = 0
             var y: Int32 = 0
@@ -195,8 +181,8 @@ extension WindowManager {
             var rootY: Int32 = 0
             var child: Window = 0
             _ = XTranslateCoordinates(display, target, root, 0, 0, &rootX, &rootY, &child)
-            geometry = FrameRect(x: Int(rootX), y: Int(rootY), width: Int(width), height: Int(height))
-            stack.append((candidate, target, geometry, isFrame))
+            let geometry = FrameRect(x: Int(rootX), y: Int(rootY), width: Int(width), height: Int(height))
+            stack.append((candidate, geometry))
         }
         guard stack.count > 1 else { return }
         func overlaps(_ lhs: FrameRect, _ rhs: FrameRect) -> Bool {
@@ -209,8 +195,7 @@ extension WindowManager {
             for index in stack.indices.reversed() {
                 let candidate = stack[index]
                 if stack[..<index].contains(where: { overlaps(candidate.geometry, $0.geometry) }) {
-                    if candidate.isFrame { lowerTransientFamily(candidate.managed) }
-                    else { lowerWindow(candidate.window); invalidateStacking() }
+                    lowerTransientFamily(candidate.managed)
                     return
                 }
             }
@@ -218,8 +203,7 @@ extension WindowManager {
             for index in stack.indices {
                 let candidate = stack[index]
                 if stack.dropFirst(index + 1).contains(where: { overlaps(candidate.geometry, $0.geometry) }) {
-                    if candidate.isFrame { raiseTransientFamily(candidate.managed) }
-                    else { XRaiseWindow(display, candidate.window); invalidateStacking() }
+                    raiseTransientFamily(candidate.managed)
                     return
                 }
             }

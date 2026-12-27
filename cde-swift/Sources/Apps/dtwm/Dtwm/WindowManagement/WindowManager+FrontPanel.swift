@@ -21,30 +21,16 @@ extension WindowManager {
 
     func setupFrontPanel() {
         guard applicationIdentity == "dtwm", resources.useFrontPanel else { return }
-        let panel = FrontPanel(display: display, root: root, visual: visual, screen: screen, blitter: blitter)
+        let panel = FrontPanel(display: display, root: root, visual: visual, screen: screen, blitter: blitter,
+                               props: props)
         frontPanel = panel
-        let windowTypes = [Int(known.netWmWindowTypeDock)]
-        windowTypes.withUnsafeBufferPointer { buffer in
-            _ = XChangeProperty(
-                display, panel.window, known.netWmWindowType, Atom(4), 32, 0,
-                buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                Int32(buffer.count)
-            )
-        }
+        props.writeAtoms([known.netWmWindowTypeDock], to: panel.window, property: known.netWmWindowType)
         let screenWidth = Int(XDisplayWidth(display, screen))
         let height = DisplayScale.physical(panel.height)
         let strut = [0, 0, 0, height]
         let partial = [0, 0, 0, height, 0, 0, 0, 0, 0, 0, 0, screenWidth - 1]
-        for (propertyName, values) in [("_NET_WM_STRUT", strut), ("_NET_WM_STRUT_PARTIAL", partial)] {
-            let property = XInternAtom(display, propertyName, 0)
-            values.withUnsafeBufferPointer { buffer in
-                _ = XChangeProperty(
-                    display, panel.window, property, Atom(6), 32, 0,
-                    buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                    Int32(buffer.count)
-                )
-            }
-        }
+        props.writeCardinals(strut, to: panel.window, property: known.netWmStrut)
+        props.writeCardinals(partial, to: panel.window, property: known.netWmStrutPartial)
         loadApplicationCatalog()
         setupAppletTray(for: panel)
         setupSystemTray(in: panel)

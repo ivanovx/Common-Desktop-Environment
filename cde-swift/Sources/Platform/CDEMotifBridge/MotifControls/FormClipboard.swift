@@ -55,11 +55,12 @@ public final class FormClipboard: XEventTarget {
         return true
     }
 
+    private var properties: XProperties { XProperties(display: display, utf8String: atoms["UTF8_STRING"]) }
+
     private func answer(_ request: XSelectionRequestEvent) {
         let property = request.property == 0 ? request.target : request.property
         var isDone = false
         if let text = owned[request.selection == 1 ? .primary : .clipboard] {
-            let properties = XProperties(display: display, utf8String: atoms["UTF8_STRING"])
             if request.target == atoms["TARGETS"] {
                 properties.writeAtoms([atoms["TARGETS"], atoms["UTF8_STRING"], XPredefinedAtom.string], to: request.requestor, property: property)
                 isDone = true
@@ -68,19 +69,12 @@ public final class FormClipboard: XEventTarget {
                     : text.unicodeScalars.map { $0.value < 256 ? UInt8($0.value) : UInt8(ascii: "?") }
                 // More than one request can carry is refused.
                 if bytes.count < XMaxRequestSize(display) * 4 - 64 {
-                    XChangeProperty(display, request.requestor, property, request.target, 8, 0, bytes, Int32(bytes.count))
+                    properties.writeBytes(bytes, to: request.requestor, property: property, type: request.target)
                     isDone = true
                 }
             }
         }
-        var reply = XEvent()
-        reply.xselection.type = XEventKind.selectionNotify
-        reply.xselection.requestor = request.requestor
-        reply.xselection.selection = request.selection
-        reply.xselection.target = request.target
-        reply.xselection.property = isDone ? property : 0
-        reply.xselection.time = request.time
-        XSendEvent(display, request.requestor, 0, 0, &reply)
+        properties.sendSelectionNotify(to: request, property: isDone ? property : 0)
     }
 
     private func received(_ event: XSelectionEvent) {
@@ -97,13 +91,9 @@ public final class FormClipboard: XEventTarget {
 
     /// Reads and deletes the property.
     private func read() -> ([UInt8], Atom)? {
-        var type: Atom = 0, format: Int32 = 0, count: UInt = 0, rest: UInt = 0
-        var data: UnsafeMutablePointer<UInt8>?
-        guard XGetWindowProperty(display, window, atoms["_DT_FORM_PASTE"], 0, Self.limit / 4, 1, 0, &type, &format, &count, &rest, &data) == 0,
-              type != 0 else { return nil }
-        defer { if let data { XFree(data) } }
-        guard format == 8, let data else { return ([], type) }
-        return (Array(UnsafeBufferPointer(start: data, count: Int(count))), type)
+        guard let value = properties.read(from: window, property: atoms["_DT_FORM_PASTE"], limit: Self.limit / 4, deleting: true),
+              value.type != 0 else { return nil }
+        return (value.bytes ?? [], value.type)
     }
 
     private func finish(_ bytes: [UInt8], isLatin1: Bool) {

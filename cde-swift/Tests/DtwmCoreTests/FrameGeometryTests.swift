@@ -142,8 +142,8 @@ final class WindowLifecycleTests: XCTestCase {
         var lifecycle = WindowLifecycle(state: .withdrawn)
         XCTAssertFalse(lifecycle.minimize())
         XCTAssertFalse(lifecycle.restore())
-        XCTAssertTrue(lifecycle.mapRequested())
-        XCTAssertFalse(lifecycle.mapRequested())
+        XCTAssertTrue(lifecycle.manage())
+        XCTAssertFalse(lifecycle.manage())
         XCTAssertTrue(lifecycle.destroy())
         XCTAssertFalse(lifecycle.restore())
         XCTAssertFalse(lifecycle.withdraw())
@@ -153,7 +153,7 @@ final class WindowLifecycleTests: XCTestCase {
     func testDestroyIsTerminalFromIconicState() {
         var lifecycle = WindowLifecycle(state: .iconic)
         XCTAssertTrue(lifecycle.destroy())
-        XCTAssertTrue(lifecycle.isTerminal)
+        XCTAssertTrue(lifecycle.state == .destroyed)
         XCTAssertFalse(lifecycle.isManaged)
         XCTAssertFalse(lifecycle.minimize())
     }

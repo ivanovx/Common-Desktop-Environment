@@ -15,21 +15,12 @@ public struct WindowLifecycle: Equatable, Sendable {
 
     public var isManaged: Bool { state == .normal || state == .iconic }
     public var isIconic: Bool { state == .iconic }
-    public var isTerminal: Bool { state == .destroyed }
 
     /// Begin managing/adopting a client using its initial ICCCM state.
     @discardableResult
     public mutating func manage(initialState: State = .normal) -> Bool {
         guard state == .withdrawn, initialState == .normal || initialState == .iconic else { return false }
         state = initialState
-        return true
-    }
-
-    /// A MapRequest on a withdrawn client makes it a normal managed client.
-    @discardableResult
-    public mutating func mapRequested() -> Bool {
-        guard state == .withdrawn else { return false }
-        state = .normal
         return true
     }
 
