@@ -65,9 +65,19 @@ final class SessionTests: XCTestCase {
         readFileBytes("\(root)/\(name)").map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
+    /// Пакетите на FreeBSD дават `python3.11`, а `python3` е отделен пакет.
+    private static let python: String? = {
+        let names = ["python3"] + (8...20).reversed().map { "python3.\($0)" }
+        for folder in ["/usr/bin/", "/usr/local/bin/"] {
+            for name in names where access(folder + name, X_OK) == 0 { return folder + name }
+        }
+        return nil
+    }()
+
     /// Екран, който изпълнява `body`; `ask()` връща (код, номер, текст).
-    private func greeter(_ body: String) -> String {
-        script("greeter", """
+    private func greeter(_ body: String) throws -> String {
+        guard let python = Self.python else { throw XCTSkip("няма Python 3") }
+        return script("greeter", """
         import os, struct, sys
         if '-export-background' in sys.argv:
             os.write(1, b'tile #102030\\nPICTURE'); sys.exit(0)
@@ -86,7 +96,7 @@ final class SessionTests: XCTestCase {
             body = b'' if text is None else struct.pack('=H', 6) + text.encode() + b'\\0'
             os.write(1, struct.pack('=BBH', op, 0, 4 + len(body)) + body)
         \(body)
-        """, shell: "/usr/bin/python3")
+        """, shell: python)
     }
 
     private func controller(greeter: String, session: String = "", startup: String? = nil, reset: String? = nil,
@@ -103,7 +113,7 @@ final class SessionTests: XCTestCase {
         r.session = session
         r.startup = startup
         r.reset = reset
-        r.failsafeClient = "/bin/false"
+        r.failsafeClient = "/usr/bin/false"
         r.resetSignal = 0
         r.language = "C"
         d.resources = r
@@ -118,9 +128,9 @@ final class SessionTests: XCTestCase {
         return (controller, d)
     }
 
-    func testWrongThenRightPasswordRunsTheSession() {
+    func testWrongThenRightPasswordRunsTheSession() throws {
         var events: [String] = []
-        let program = greeter("""
+        let program = try greeter("""
         assert ask() == (5, 1, 'Login:'); reply(5, 'niels')
         assert ask() == (5, 2, 'Password: '); reply(5, 'wrong')
         assert ask() == (3, 0, 'Login incorrect'); reply(3)
@@ -144,9 +154,9 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(text("var/greeter/background.conf"), "tile #102030\n")
     }
 
-    func testClearStartsOverWithoutAMessage() {
+    func testClearStartsOverWithoutAMessage() throws {
         var events: [String] = []
-        let program = greeter("""
+        let program = try greeter("""
         ask(); reply(5, 'niels'); ask(); reply(9)
         assert ask() == (5, 1, 'Login:')
         sys.exit(2)
@@ -157,26 +167,26 @@ final class SessionTests: XCTestCase {
     }
 
     /// Изходният код на екрана сам по себе си не пуска никого.
-    func testSessionCodeWithoutAuthenticationIsRefused() {
+    func testSessionCodeWithoutAuthenticationIsRefused() throws {
         var events: [String] = []
         let session = script("session", "touch \(root)/ran")
-        let (controller, d) = controller(greeter: greeter("ask(); sys.exit(9)"), session: session) { events.append($0) }
+        let (controller, d) = controller(greeter: try greeter("ask(); sys.exit(9)"), session: session) { events.append($0) }
         XCTAssertEqual(controller.manageSession(d), DisplayExit.remanage)
         XCTAssertEqual(events, [])
         XCTAssertNotEqual(access("\(root)/ran", F_OK), 0)
     }
 
-    func testGreeterThatDiesAfterAuthenticationClosesTheSession() {
+    func testGreeterThatDiesAfterAuthenticationClosesTheSession() throws {
         var events: [String] = []
-        let program = greeter("ask(); reply(5, 'niels'); ask(); reply(5, 'secret'); ask(); os.abort()")
+        let program = try greeter("ask(); reply(5, 'niels'); ask(); reply(5, 'secret'); ask(); os.abort()")
         let (controller, d) = controller(greeter: program) { events.append($0) }
         XCTAssertEqual(controller.manageSession(d), DisplayExit.remanage)
         XCTAssertEqual(events, ["niels/secret", "open", "close"])
     }
 
-    func testStartupScriptCanRefuseTheSession() {
+    func testStartupScriptCanRefuseTheSession() throws {
         var events: [String] = []
-        let program = greeter("ask(); reply(5, 'niels'); ask(); reply(5, 'secret'); ask(); reply(2); sys.exit(0)")
+        let program = try greeter("ask(); reply(5, 'niels'); ask(); reply(5, 'secret'); ask(); reply(2); sys.exit(0)")
         let (controller, d) = controller(greeter: program, session: script("session", "touch \(root)/ran"),
                                          startup: script("startup", "exit 1")) { events.append($0) }
         XCTAssertEqual(controller.manageSession(d), DisplayExit.obeySession)
@@ -184,9 +194,9 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(events.last, "close")
     }
 
-    func testTerminationStopsTheWholeSession() {
+    func testTerminationStopsTheWholeSession() throws {
         var events: [String] = []
-        let program = greeter("ask(); reply(5, 'niels'); ask(); reply(5, 'secret'); ask(); reply(2); sys.exit(0)")
+        let program = try greeter("ask(); reply(5, 'niels'); ask(); reply(5, 'secret'); ask(); reply(2); sys.exit(0)")
         // Сесията праща SIGTERM на процеса на дисплея, докато още работи.
         let session = script("session", "trap '' TERM\nkill -TERM \(getpid())\nsleep 60")
         let (controller, d) = controller(greeter: program, session: session,
@@ -198,10 +208,10 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(access("\(root)/reset-ran", F_OK), 0)
     }
 
-    func testGreeterExitCodes() {
+    func testGreeterExitCodes() throws {
         for (code, expected) in [(1, DisplayExit.openFailed), (3, DisplayExit.unmanage), (4, DisplayExit.suspend),
                                  (13, DisplayExit.shutdown), (14, DisplayExit.reboot), (77, DisplayExit.remanage)] {
-            let (controller, d) = controller(greeter: greeter("sys.exit(\(code))")) { _ in }
+            let (controller, d) = controller(greeter: try greeter("sys.exit(\(code))")) { _ in }
             XCTAssertEqual(controller.manageSession(d), expected, "code \(code)")
         }
     }

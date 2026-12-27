@@ -181,8 +181,8 @@ final class TaskTests: XCTestCase {
     func testRootNeedsPassword() throws {
         try XCTSkipIf(geteuid() == 0)
         guard case .failed = ProcessEnder.end(process(4242, user: 0), .force) else { return XCTFail("ended without a password") }
-        XCTAssertEqual(ProcessEnder.end(process(4242, user: 0), .end, sudo: "/bin/true", password: ""), .wrongPassword)
-        guard case .failed = ProcessEnder.end(process(1, user: 0), .end, sudo: "/bin/true", password: "x") else {
+        XCTAssertEqual(ProcessEnder.end(process(4242, user: 0), .end, sudo: "/usr/bin/true", password: ""), .wrongPassword)
+        guard case .failed = ProcessEnder.end(process(1, user: 0), .end, sudo: "/usr/bin/true", password: "x") else {
             return XCTFail("process 1 must stay")
         }
     }

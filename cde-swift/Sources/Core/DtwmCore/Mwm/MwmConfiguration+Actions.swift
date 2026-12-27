@@ -55,7 +55,7 @@ extension MwmConfiguration {
         case "f.cci": return parseCCI(argument) ?? .unknown(name, argument)
         case "f.exec": return .exec(argument ?? "")
         case "f.action": return .desktopAction(argument ?? "")
-        case "f.help", "f.help_mode", "f.marquee_selection", "f.set_context", "f.zz_debug":
+        case "f.help", "f.help_mode", "f.set_context", "f.zz_debug":
             return .unknown(name, argument)
         case "f.focus_color": return .focusColor
         case "f.focus_key": return .focusKey
