@@ -1,5 +1,6 @@
 import CX11
 import Foundation
+import MotifGraphics
 
 // Числените стойности са от <X11/X.h> (протоколни константи). Дефинирани са тук,
 // защото Swift не импортира всички C макроси надеждно.
@@ -71,9 +72,8 @@ enum Palette {
     static let mailAlert = RGB(0xD04040)
 }
 
-struct Rect: Equatable {
-    var x: Int, y: Int, width: Int, height: Int
-    func contains(_ px: Int, _ py: Int) -> Bool { px >= x && px < x + width && py >= y && py < y + height }
-    var maxX: Int { x + width }
-    var maxY: Int { y + height }
+typealias Rect = PixelRect
+
+extension PixelRect {
+    func contains(_ px: Int, _ py: Int) -> Bool { contains(x: px, y: py) }
 }

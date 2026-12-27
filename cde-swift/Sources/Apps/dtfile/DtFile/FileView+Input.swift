@@ -20,6 +20,7 @@ extension FileView {
                 width = w; height = h
                 surface.sizeChanged(width: w, height: h)
                 canvas.resizeBuffer(width: w, height: h)
+                scene.invalidate()
                 clampScroll(); needsRedraw = true
             }
         case XEventKind.clientMessage where context.isDeleteRequest(ev):
@@ -138,8 +139,7 @@ extension FileView {
         case .band(let startX, let startY, let base):
             pointer = (x, y)
             let band = bandRect(startX, startY)
-            selected = base.union(entries.indices.filter { itemRect($0).intersects(band) && entries[$0].name != ".." }
-                .map { entries[$0].name })
+            selected = base.union(items(in: band).map { entries[$0].name }.filter { $0 != ".." })
             needsRedraw = true
         case nil:
             break

@@ -69,6 +69,7 @@ extension PanelApp {
             windowHeight = h
             XResizeWindow(canvas.display, canvas.window, UInt32(DisplayScale.physical(w)), UInt32(DisplayScale.physical(h)))
             canvas.resizeBuffer(width: w, height: h)
+            scene.invalidate()
         }
         XMoveWindow(canvas.display, canvas.window, 0, Int32(DisplayScale.physical(canvas.screenHeight - h)))
         publishStrut(x: 0)

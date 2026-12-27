@@ -2,6 +2,7 @@ import CCairo
 import CX11
 import Foundation
 import Glibc
+import MotifGraphics
 import MotifX11
 import SVGRendering
 
@@ -29,142 +30,115 @@ extension IconEditor {
 
     /// The window is painted once, after the events at hand.
     func draw() { needsPaint = true }
+
+    /// Paints the parts of the window that do not look as they did.
     func paint() {
-        rect(0, 0, Double(width), Double(height), RGBA(r: 224, g: 225, b: 227, a: 255))
-        rect(0, 0, Double(width), 36, RGBA(r: 198, g: 199, b: 202, a: 255))
-        text("File     Edit     View     Image     Help", 12, 23, size: 14)
-        rect(0, 36, Double(width), 48, RGBA(r: 210, g: 211, b: 213, a: 255))
-        paintToolbar()
-        paintTools()
-        paintColors()
-        paintCanvas()
-        if let prompt {
-            rect(0, Double(height - 64), Double(width - 180), 64, RGBA(r: 242, g: 239, b: 220, a: 255))
-            text(prompt + promptValue, 12, Double(height - 38), size: 13)
+        let damage = scene.update(to: iconParts(), in: PixelRect(x: 0, y: 0, width: width, height: height))
+        guard !damage.isEmpty else { return }
+        cairo_save(c)
+        CairoDrawing.clip(c, to: damage)
+        // Nothing is seen on the screen before it is finished.
+        cairo_push_group_with_content(c, CAIRO_CONTENT_COLOR)
+        scene.forEachPart(in: damage) { part, areas in
+            cairo_save(c)
+            CairoDrawing.clip(c, to: areas)
+            draw(part.look, in: part.frame)
+            cairo_restore(c)
         }
-        paintStatusLine()
+        cairo_pop_group_to_source(c)
+        cairo_paint(c)
+        cairo_restore(c)
         if let surface { cairo_surface_flush(surface) }
     }
 
-    private func paintToolbar() {
-        let actions = [
-            ("document-new-symbolic.svg", "New"), ("document-open-symbolic.svg", "Open"),
-            ("document-save-symbolic.svg", "Save"), ("document-save-as-symbolic.svg", "Save As"),
-            ("edit-undo-symbolic.svg", "Undo"), ("edit-cut-symbolic.svg", "Cut"), ("edit-copy-symbolic.svg", "Copy"),
-            ("edit-paste-symbolic.svg", "Paste"), ("object-rotate-right-symbolic.svg", "Rotate"),
-            ("object-flip-horizontal-symbolic.svg", "Flip H"), ("object-flip-vertical-symbolic.svg", "Flip V"),
-            ("zoom-fit-best-symbolic.svg", "Resize"), ("view-grid-symbolic.svg", "Grid"),
-            ("view-grid-symbolic.svg", "Fill"),
-        ]
-        for (i, item) in actions.enumerated() {
-            let x = 6 + i * 66
-            rect(Double(x), 42, 63, 36, RGBA(r: 226, g: 227, b: 229, a: 255))
-            drawSVG(item.0, x + 2, 47, 21)
-            text(item.1, Double(x + 25), 64, size: 9)
-        }
-    }
-
-    private func paintTools() {
-        let left = Double(width - 180)
-        rect(left, 84, 180, Double(height - 120), RGBA(r: 206, g: 207, b: 209, a: 255))
-        text("Tools", left + 12, 105, size: 13)
-        for (i, t) in Tool.allCases.enumerated() {
-            let y = 110 + i * 27
-            rect(
-                left + 8, Double(y), 164, 23,
-                t == tool ? RGBA(r: 178, g: 203, b: 233, a: 255) : RGBA(r: 222, g: 223, b: 225, a: 255))
-            text(t.rawValue, left + 18, Double(y + 16), size: 10)
-        }
-    }
-
-    private func paintColors() {
-        let left = Double(width - 180)
-        text("Color", left + 12, 465, size: 13)
-        for i in 0..<8 {
-            let p = palette(i)
-            rect(left + 12 + Double((i % 4) * 36), Double(475 + (i / 4) * 30), 28, 24, p)
-            if color == p {
-                rgba(RGBA(r: 20, g: 20, b: 20, a: 255))
-                cairo_set_line_width(c, 2)
-                cairo_rectangle(c, left + 12 + Double((i % 4) * 36), Double(475 + (i / 4) * 30), 28, 24)
-                cairo_stroke(c)
-            }
-        }
-        rect(left + 12, 540, 146, 26, RGBA(r: 222, g: 223, b: 225, a: 255))
-        text("Custom color…", left + 22, 558, size: 11)
-    }
-
-    /// The icon, its grid and what is being drawn on it.
-    private func paintCanvas() {
-        let (scale, ox, oy) = canvasGeometry
-        let canvasW = doc.width * scale
-        let canvasH = doc.height * scale
-        rect(
-            Double(ox - 1), Double(oy - 1), Double(canvasW + 2), Double(canvasH + 2), RGBA(r: 90, g: 91, b: 94, a: 255))
-        for y in 0..<doc.height {
-            for x in 0..<doc.width {
-                let p = doc[x, y]
-                if p.a == 0 {
-                    let shade = ((x / 8 + y / 8) % 2) == 0 ? 240.0 : 218.0
-                    rect(
-                        Double(ox + x * scale), Double(oy + y * scale), Double(scale), Double(scale),
-                        RGBA(r: UInt8(shade), g: UInt8(shade), b: UInt8(shade), a: 255))
-                } else {
-                    rect(Double(ox + x * scale), Double(oy + y * scale), Double(scale), Double(scale), p)
-                }
-            }
-        }
-        if gridEnabled && scale >= 6 {
-            rgba(RGBA(r: 130, g: 132, b: 135, a: 130))
-            cairo_set_line_width(c, 0.5)
-            for x in 0...doc.width {
-                cairo_move_to(c, Double(ox + x * scale), Double(oy))
-                cairo_line_to(c, Double(ox + x * scale), Double(oy + canvasH))
-            }
-            for y in 0...doc.height {
-                cairo_move_to(c, Double(ox), Double(oy + y * scale))
-                cairo_line_to(c, Double(ox + canvasW), Double(oy + y * scale))
-            }
-            cairo_stroke(c)
-        }
-        if let (sx, sy, sw, sh) = selection {
-            rgba(RGBA(r: 30, g: 75, b: 130, a: 255))
-            cairo_set_line_width(c, 2)
-            cairo_rectangle(c, Double(ox + sx * scale), Double(oy + sy * scale), Double(sw * scale), Double(sh * scale))
-            cairo_stroke(c)
-        }
-        if !pathPoints.isEmpty {
+    private func draw(_ look: IconLook, in frame: PixelRect) {
+        let x = Double(frame.x), y = Double(frame.y), width = Double(frame.width), height = Double(frame.height)
+        func fill(_ color: RGBA) { rect(x, y, width, height, color) }
+        switch look {
+        case .background: fill(RGBA(r: 224, g: 225, b: 227, a: 255))
+        case .menuBar:
+            fill(RGBA(r: 198, g: 199, b: 202, a: 255))
+            text("File     Edit     View     Image     Help", 12, 23, size: 14)
+        case .toolbar: fill(RGBA(r: 210, g: 211, b: 213, a: 255))
+        case .action(let icon, let label):
+            fill(RGBA(r: 226, g: 227, b: 229, a: 255))
+            drawSVG(icon, frame.x + 2, 47, 21)
+            text(label, x + 25, 64, size: 9)
+        case .toolPanel: fill(RGBA(r: 206, g: 207, b: 209, a: 255))
+        case .label(let string, let size): text(string, x, y + 15, size: size)
+        case .tool(let name, let isActive):
+            fill(isActive ? RGBA(r: 178, g: 203, b: 233, a: 255) : RGBA(r: 222, g: 223, b: 225, a: 255))
+            text(name, x + 10, y + 16, size: 10)
+        case .swatch(let color, let isActive):
+            fill(color)
+            if isActive { outline(frame, RGBA(r: 20, g: 20, b: 20, a: 255)) }
+        case .customColor:
+            fill(RGBA(r: 222, g: 223, b: 225, a: 255))
+            text("Custom color…", x + 10, y + 18, size: 11)
+        case .canvas: fill(RGBA(r: 90, g: 91, b: 94, a: 255))
+        case .tile(let tile): draw(tile, in: frame)
+        case .grid(let scale): drawGrid(frame, scale: scale)
+        case .selection: outline(frame, RGBA(r: 30, g: 75, b: 130, a: 255))
+        case .path(let points, let color, let width):
             rgba(color)
-            cairo_set_line_width(c, Double(max(1, scale)))
+            cairo_set_line_width(c, Double(width))
             cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND)
-            cairo_move_to(
-                c, Double(ox + pathPoints[0].0 * scale + scale / 2), Double(oy + pathPoints[0].1 * scale + scale / 2))
-            for p in pathPoints.dropFirst() {
-                cairo_line_to(c, Double(ox + p.0 * scale + scale / 2), Double(oy + p.1 * scale + scale / 2))
-            }
-            if let cursor {
-                cairo_line_to(c, Double(ox + cursor.0 * scale + scale / 2), Double(oy + cursor.1 * scale + scale / 2))
-            }
+            for point in points { cairo_line_to(c, Double(point.x), Double(point.y)) }
             cairo_stroke(c)
-        }
-        if let hotspot = doc.hotSpot {
+        case .hotSpot:
             rgba(RGBA(r: 220, g: 30, b: 30, a: 255))
             cairo_set_line_width(c, 1)
-            let hx = Double(ox + hotspot.0 * scale)
-            let hy = Double(oy + hotspot.1 * scale)
-            cairo_move_to(c, hx - 5, hy)
-            cairo_line_to(c, hx + 5, hy)
-            cairo_move_to(c, hx, hy - 5)
-            cairo_line_to(c, hx, hy + 5)
+            cairo_move_to(c, x, y + 5)
+            cairo_line_to(c, x + 10, y + 5)
+            cairo_move_to(c, x + 5, y)
+            cairo_line_to(c, x + 5, y + 10)
             cairo_stroke(c)
+        case .prompt(let string):
+            fill(RGBA(r: 242, g: 239, b: 220, a: 255))
+            text(string, 12, y + 26, size: 13)
+        case .status(let string):
+            fill(RGBA(r: 190, g: 191, b: 194, a: 255))
+            text(string, 12, y + 23, size: 11)
         }
     }
 
-    private func paintStatusLine() {
-        rect(0, Double(height - 36), Double(width), 36, RGBA(r: 190, g: 191, b: 194, a: 255))
-        text(
-            "\(doc.width) × \(doc.height) px     \(currentURL?.lastPathComponent ?? "Untitled")     \(message)", 12,
-            Double(height - 13), size: 11)
+    private func outline(_ frame: PixelRect, _ color: RGBA) {
+        rgba(color)
+        cairo_set_line_width(c, 2)
+        cairo_rectangle(c, Double(frame.x), Double(frame.y), Double(frame.width), Double(frame.height))
+        cairo_stroke(c)
+    }
+
+    /// Neighbours of one colour are one rectangle.
+    private func draw(_ tile: PixelTile, in frame: PixelRect) {
+        let shade: UInt8 = tile.isLight ? 240 : 218
+        let empty = RGBA(r: shade, g: shade, b: shade, a: 255)
+        func color(_ index: Int) -> RGBA { tile.pixels[index].a == 0 ? empty : tile.pixels[index] }
+        for row in 0..<tile.pixels.count / tile.width {
+            var start = 0
+            while start < tile.width {
+                let current = color(row * tile.width + start)
+                var end = start + 1
+                while end < tile.width, color(row * tile.width + end) == current { end += 1 }
+                rect(Double(frame.x + start * tile.scale), Double(frame.y + row * tile.scale),
+                     Double((end - start) * tile.scale), Double(tile.scale), current)
+                start = end
+            }
+        }
+    }
+
+    private func drawGrid(_ frame: PixelRect, scale: Int) {
+        rgba(RGBA(r: 130, g: 132, b: 135, a: 130))
+        cairo_set_line_width(c, 0.5)
+        for x in stride(from: frame.x, through: frame.maxX, by: scale) {
+            cairo_move_to(c, Double(x), Double(frame.y))
+            cairo_line_to(c, Double(x), Double(frame.maxY))
+        }
+        for y in stride(from: frame.y, through: frame.maxY, by: scale) {
+            cairo_move_to(c, Double(frame.x), Double(y))
+            cairo_line_to(c, Double(frame.maxX), Double(y))
+        }
+        cairo_stroke(c)
     }
 
     func drawSVG(_ name: String, _ x: Int, _ y: Int, _ size: Int) {

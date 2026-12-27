@@ -20,8 +20,10 @@ extension PanelApp {
         if launchMenu != nil, handleLaunchMenuEvent(&ev) { return }
         switch ev.type {
         case XConst.expose:
-            if ev.xexpose.window == canvas.window { if ev.xexpose.count == 0 { canvas.present() } }
-            else if let p = popup, ev.xexpose.window == p.canvas.window { drawPopup(); }
+            // The back buffer still has the pixels.
+            let exposed = PixelRect(x: Int(ev.xexpose.x), y: Int(ev.xexpose.y), width: Int(ev.xexpose.width), height: Int(ev.xexpose.height))
+            if ev.xexpose.window == canvas.window { canvas.present([exposed]) }
+            else if let p = popup, ev.xexpose.window == p.canvas.window { p.canvas.present([exposed]) }
 
         case XConst.configureNotify:
             if ev.xconfigure.window == canvas.root {

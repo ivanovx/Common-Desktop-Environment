@@ -9,12 +9,16 @@ extension PadView {
     func handle(_ ev: inout XEvent) {
         DisplayScale.toLogical(&ev)
         switch ev.type {
-        case XConst.expose: if ev.xexpose.count == 0 { needsRedraw = true }
+        case XConst.expose:
+            // The back buffer still has the pixels.
+            let e = ev.xexpose
+            if !needsRedraw { canvas.present([Rect(x: Int(e.x), y: Int(e.y), width: Int(e.width), height: Int(e.height))]) }
         case XConst.configureNotify:
             let w = Int(ev.xconfigure.width), h = Int(ev.xconfigure.height)
             if w != width || h != height {
                 width = w; height = h
                 canvas.resizeBuffer(width: w, height: h)
+                scene.invalidate()
                 session.wrapColumns = textColumns
                 ensureCursorVisible()
             }

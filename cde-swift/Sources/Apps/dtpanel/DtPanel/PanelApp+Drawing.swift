@@ -1,4 +1,3 @@
-import CDEText
 import CCairo
 import CX11
 import DtPanelCore
@@ -12,30 +11,31 @@ import Glibc
 #endif
 
 extension PanelApp {
-    func drawPopup() {
-        guard let p = popup else { return }
-        let c = p.canvas
-        let bg = Palette.background
-        c.fill(Rect(x: 0, y: 0, width: c.width, height: c.height), bg)
-        if let title = p.node.spec.title, p.titleHeight > 0 {
-            c.fill(Rect(x: 0, y: 0, width: c.width, height: p.titleHeight), bg.darker)
-            c.centeredText(title, in: Rect(x: 0, y: 0, width: c.width, height: p.titleHeight), RGB(0xFFFFFF))
-        }
-        for (i, cell) in p.cells.enumerated() {
-            let ctrl = p.node.controls[i]
-            c.bevel(cell, base: bg, raised: p.hover != i, thickness: 1)
-            let iconRect = Rect(x: cell.x + (cell.width - metrics.iconSize) / 2, y: cell.y + metrics.padding,
-                                width: metrics.iconSize, height: metrics.iconSize)
-            drawIcon(named: ctrl.icon, in: iconRect, on: c, fallbackLabel: ctrl.label ?? ctrl.name)
-            if let label = ctrl.label {
-                c.centeredText(label, in: Rect(x: cell.x, y: cell.maxY - 16, width: cell.width, height: 14), Palette.text)
-            }
-        }
-        c.bevel(Rect(x: 0, y: 0, width: c.width, height: c.height), base: bg, raised: true)
-        c.present()
+    // MARK: - Repainting
+
+    /// Paints the parts of the panel that do not look as they did.
+    func redraw() {
+        needsRedraw = false
+        let damage = scene.update(to: panelParts(), in: PixelRect(x: 0, y: 0, width: windowWidth, height: windowHeight))
+        paint(scene, damage, on: canvas)
     }
 
-    // MARK: - Рисуване
+    func drawPopup() {
+        guard let popup else { return }
+        let window = PixelRect(x: 0, y: 0, width: popup.canvas.width, height: popup.canvas.height)
+        let damage = popupScene.update(to: parts(of: popup), in: window)
+        paint(popupScene, damage, on: popup.canvas)
+    }
+
+    private func paint(_ scene: PaintedScene<PanelLook>, _ damage: [PixelRect], on canvas: XCanvas) {
+        guard !damage.isEmpty else { return }
+        scene.forEachPart(in: damage) { part, areas in
+            canvas.clipped(to: areas) { draw(part.look, in: Rect(part.frame), on: canvas) }
+        }
+        canvas.present(damage)
+    }
+
+    // MARK: - Parts
 
     private func image(named name: String, size: Int? = nil) -> IconSurface? {
         let targetSize = size ?? metrics.iconSize
@@ -65,35 +65,26 @@ extension PanelApp {
         }
     }
 
-    func redraw() {
-        needsRedraw = false
-        canvas.withCairo { context in
-            PanelControls.bar(context, PixelRect(x: 0, y: 0, width: windowWidth, height: windowHeight))
-        }
-        for item in layout.items { draw(item, state) }
-
-        canvas.present()
-    }
-
     /// Panel button, one pixel inside its cell so neighbours stay apart.
-    private func drawButton(_ r: Rect, label: String = "", active: Bool, centered: Bool = true) {
+    private func drawButton(_ r: Rect, label: String = "", active: Bool, centered: Bool = true, on canvas: XCanvas) {
         canvas.withCairo { context in
-            PanelControls.button(context, PixelRect(x: r.x + 1, y: r.y + 1, width: r.width - 2, height: r.height - 2),
-                                 label: label, active: active, centered: centered)
+            PanelControls.button(context, PixelRect(r).insetBy(1, 1), label: label, active: active, centered: centered)
         }
     }
 
-    private func drawArrow(in r: Rect, _ direction: PanelControls.ArrowDirection) {
+    private func drawArrow(in r: Rect, _ direction: PanelControls.ArrowDirection, on canvas: XCanvas) {
         canvas.withCairo { context in
             PanelControls.arrow(context, x: Double(r.x) + Double(r.width) / 2,
                                 y: Double(r.y) + Double(r.height) / 2, direction)
         }
     }
 
-    private func draw(_ item: LayoutItem, _ snap: PanelState) {
+    private func draw(_ look: PanelLook, in r: Rect, on canvas: XCanvas) {
         let bg = Palette.background
-        let r = item.rect
-        switch item.kind {
+        switch look {
+        case .bar:
+            canvas.withCairo { PanelControls.bar($0, PixelRect(r)) }
+
         case .handle:
             canvas.bevel(r, base: bg, raised: true, thickness: 1)
             let cx = r.x + r.width / 2
@@ -105,113 +96,94 @@ extension PanelApp {
         case .sideFrame:
             canvas.fill(r, RGB(0x28313D))
 
-        case .startButton:
+        case .launch(let pressed):
             // Shared with dtwm's front panel: orange button, S-curved right edge.
-            let isPressed = pressed == item.kind || (launchMenu != nil && !isPanelMenu)
-            canvas.withCairo { context in
-                PanelControls.launchButton(context, PixelRect(x: r.x, y: r.y, width: r.width, height: r.height),
-                                           label: "Launch", pressed: isPressed)
-            }
+            canvas.withCairo { PanelControls.launchButton($0, PixelRect(r), label: "Launch", pressed: pressed) }
 
-        case .fileManager, .textEditor:
-            if pressed == item.kind { drawButton(r, active: true) }
-            let iconName = item.kind == .fileManager ? "Fphome" : "Dtpenpd"
-            let label = item.kind == .fileManager ? "File Manager" : "Text Editor"
+        case .launcher(let icon, let label, let pressed):
+            if pressed { drawButton(r, active: true, on: canvas) }
             let iconSize = min(42, min(r.width - 2, r.height - 2))
             let iconRect = Rect(x: r.x + (r.width - iconSize) / 2,
                                 y: r.y + (r.height - iconSize) / 2,
                                 width: iconSize, height: iconSize)
-            drawIcon(named: iconName, in: iconRect, on: canvas,
+            drawIcon(named: icon, in: iconRect, on: canvas,
                      fallbackLabel: label, imageSize: iconSize)
 
-        case .activeWindow(let index):
-            guard clients.indices.contains(index) else { return }
-            let client = clients[index]
-            drawButton(r, label: client.isMinimized ? "· \(client.title)" : client.title,
-                       active: client.isActive || pressed == item.kind, centered: false)
+        case .button(let label, let active, let centered):
+            drawButton(r, label: label, active: active, centered: centered, on: canvas)
 
-        case .taskPage(let backward):
-            drawButton(r, active: pressed == item.kind)
-            drawArrow(in: r, backward ? .left : .right)
+        case .taskPage(let backward, let active):
+            drawButton(r, active: active, on: canvas)
+            drawArrow(in: r, backward ? .left : .right, on: canvas)
 
-        case .clock:
-            drawLCDClock(r, snap.now)
+        case .upArrow:
+            drawArrow(in: r, .up, on: canvas)
 
-        case .subpanelArrow:
-            drawArrow(in: r, .up)
+        case .lcdClock(let time, let date):
+            // Two-line clock shared with dtwm: LCD time above weekday, date, year.
+            let face = PixelRect(x: r.x + 3, y: 3, width: max(1, r.width - 6), height: r.height - 6)
+            canvas.withCairo { PanelControls.lcdClock($0, face, time: time, date: date) }
 
-        case .workspace(let i):
-            let active = i == currentWorkspace
-            let name = i < workspaceNames.count ? workspaceNames[i] : "\(i + 1)"
-            drawButton(r, label: r.width < 60 ? "\(i + 1)" : name, active: active)
+        case .control(let face, let label, let pressed):
+            drawControl(face, label: label, rect: r, pressed: pressed, on: canvas)
 
-        case .control(let b, let i):
-            drawControl(config.boxes[b].controls[i].control, rect: r, pressed: pressed == item.kind,
-                        key: animationKey(item.kind), snap)
+        case .subpanel:
+            canvas.fill(r, bg)
 
-        case .switchControl(let i):
-            if let sw = config.workspaceSwitch {
-                drawControl(sw.controls[i], rect: r, pressed: pressed == item.kind,
-                            key: animationKey(item.kind), snap)
+        case .subpanelTitle(let title):
+            canvas.fill(r, bg.darker)
+            canvas.centeredText(title, in: r, RGB(0xFFFFFF))
+
+        case .subpanelCell(let icon, let name, let label, let hover):
+            canvas.bevel(r, base: bg, raised: !hover, thickness: 1)
+            let iconRect = Rect(x: r.x + (r.width - metrics.iconSize) / 2, y: r.y + metrics.padding,
+                                width: metrics.iconSize, height: metrics.iconSize)
+            drawIcon(named: icon, in: iconRect, on: canvas, fallbackLabel: label ?? name)
+            if let label {
+                canvas.centeredText(label, in: Rect(x: r.x, y: r.maxY - 16, width: r.width, height: 14), Palette.text)
             }
+
+        case .subpanelFrame:
+            canvas.bevel(r, base: bg, raised: true)
         }
     }
 
-    private func drawControl(_ c: ControlSpec, rect r: Rect, pressed isPressed: Bool, key: String,
-                             _ snap: PanelState) {
-        let bg = Palette.background
-        if c.type == .blank { return }
-        if isPressed { drawButton(r, active: true) }
+    private func drawControl(_ face: ControlFace, label: String?, rect r: Rect, pressed: Bool, on canvas: XCanvas) {
+        if pressed { drawButton(r, active: true, on: canvas) }
 
-        let off = isPressed ? 1 : 0
+        let off = pressed ? 1 : 0
         let iconRect = Rect(
             x: r.x + max(0, (r.width - metrics.iconSize) / 2) + off,
             y: r.y + max(0, (r.height - metrics.iconSize) / 2) + off,
             width: min(metrics.iconSize, r.width), height: min(metrics.iconSize, r.height)
         )
 
-        switch c.type {
-        case .clock:
-            drawClock(iconRect, snap.now)
-        case .date:
-            drawDate(iconRect, snap.now, format: c.dateFormat)
-        case .busy:
-            let busy = busyEnd.map { Date() < $0 } ?? false
+        switch face {
+        case .clock(let hour, let minute):
+            drawClock(iconRect, hour: hour, minute: minute, on: canvas)
+        case .date(let lines):
+            drawDate(iconRect, lines, on: canvas)
+        case .busy(let busy):
             let d = metrics.iconSize / 2
             let light = Rect(x: iconRect.x + (iconRect.width - d) / 2, y: iconRect.y + (iconRect.height - d) / 2,
                              width: d, height: d)
             canvas.ellipse(light, fill: true, busy ? Palette.busyActive : Palette.busyIdle)
-            canvas.ellipse(light, fill: false, bg.darker)
-        case .icon, .file, .client, .blank:
-            var name = c.icon
-            if c.monitorType != .none, snap.monitors[monitorKey(c)]?.hasContent == true,
-               let alt = c.alternateIcon {
-                name = alt
-            }
-            if let a = animations[key] {
-                let elapsed = Int(Date().timeIntervalSince(a.start) * 1000)
-                var t = 0
-                var frame: String?
-                for f in a.animation.frames {
-                    t += max(f.delayMs, 40)
-                    if elapsed < t { frame = f.image; break }
-                }
-                if let frame = frame { name = frame } else { animations[key] = nil }
-            }
-            drawIcon(named: name, in: iconRect, on: canvas, fallbackLabel: c.label ?? c.name)
-            if c.monitorType == .mail, snap.monitors[monitorKey(c)]?.hasContent == true, c.alternateIcon == nil {
+            canvas.ellipse(light, fill: false, Palette.background.darker)
+        case .icon(let name, let fallback, let mail):
+            drawIcon(named: name, in: iconRect, on: canvas, fallbackLabel: fallback)
+            if mail {
                 let dot = Rect(x: iconRect.maxX - 10, y: iconRect.y, width: 9, height: 9)
                 canvas.ellipse(dot, fill: true, Palette.mailAlert)
             }
         }
 
-        if metrics.labelHeight > 0, let label = c.label {
+        if let label {
             canvas.centeredText(label, in: Rect(x: r.x, y: r.maxY - metrics.labelHeight - 3,
                                                 width: r.width, height: metrics.labelHeight), Palette.text)
         }
     }
 
-    private func drawClock(_ r: Rect, _ now: Date) {
+    private func drawClock(_ r: Rect, hour: Double, minute: Double, on canvas: XCanvas) {
         let face = Rect(x: r.x + 3, y: r.y + 3, width: r.width - 6, height: r.height - 6)
         canvas.ellipse(face, fill: true, Palette.clockFace)
         canvas.ellipse(face, fill: false, Palette.text)
@@ -223,32 +195,19 @@ extension PanelApp {
             canvas.line(Int(cx + inner * sin(a)), Int(cy - inner * cos(a)),
                         Int(cx + radius * sin(a)), Int(cy - radius * cos(a)), Palette.text)
         }
-        let angles = DateFormatting.clockAngles(now)
         func hand(_ deg: Double, _ len: Double, width: Int) {
             let a = deg * Double.pi / 180
             let x2 = Int(cx + len * sin(a)), y2 = Int(cy - len * cos(a))
             for d in 0..<width { canvas.line(Int(cx) + d, Int(cy), x2 + d, y2, Palette.text) }
         }
-        hand(angles.hour, radius * 0.5, width: 2)
-        hand(angles.minute, radius * 0.8, width: 1)
+        hand(hour, radius * 0.5, width: 2)
+        hand(minute, radius * 0.8, width: 1)
     }
 
-    /// Two-line clock shared with dtwm: LCD time above weekday, date, year.
-    private func drawLCDClock(_ r: Rect, _ now: Date) {
-        let face = Rect(x: r.x + 3, y: 3, width: max(1, r.width - 6), height: r.height - 6)
-        let time = TimeText.string(now.timeIntervalSince1970, "%H:%M")
-        let date = TimeText.string(now.timeIntervalSince1970, "%a %-d %b %Y", .user)
-        canvas.withCairo { context in
-            PanelControls.lcdClock(context, PixelRect(x: face.x, y: face.y, width: face.width,
-                                                      height: face.height), time: time, date: date)
-        }
-    }
-
-    private func drawDate(_ r: Rect, _ now: Date, format: String?) {
+    private func drawDate(_ r: Rect, _ lines: [String], on canvas: XCanvas) {
         let box = Rect(x: r.x + 2, y: r.y + 2, width: r.width - 4, height: r.height - 4)
         canvas.fill(box, Palette.clockFace)
         canvas.bevel(box, base: Palette.background, raised: false, thickness: 1)
-        let lines = DateFormatting.format(now, format).components(separatedBy: "\n")
         let lh = canvas.fontHeight + 2
         var y = box.y + (box.height - lh * lines.count) / 2
         for line in lines {

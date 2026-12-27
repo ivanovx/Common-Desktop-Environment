@@ -77,6 +77,9 @@ final class PanelApp {
     /// When the busy light goes off; nil while it is off.
     var busyEnd: Date?
     var iconCache: [String: IconSurface?] = [:]
+    /// What the panel and the open subpanel show.
+    var scene = PaintedScene<PanelLook>()
+    var popupScene = PaintedScene<PanelLook>()
     private var running = true
     var needsRedraw = true
 
@@ -155,8 +158,8 @@ final class PanelApp {
     /// The redraws nobody else asks for: running animations and the end of
     /// the busy light.
     private func scheduleRedraws() {
-        if !animations.isEmpty {
-            scheduler.scheduleIfIdle("animation", after: 0.04) { [unowned self] in needsRedraw = true }
+        if let frame = nextAnimationFrame() {
+            scheduler.schedule("animation", after: max(0.001, frame.timeIntervalSinceNow)) { [unowned self] in needsRedraw = true }
         }
         if let busyEnd {
             scheduler.schedule("busy", after: busyEnd.timeIntervalSinceNow) { [unowned self] in

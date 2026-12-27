@@ -114,7 +114,7 @@ let package = Package(
         .executableTarget(name: "dthello", dependencies: ["DtHelloCore", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "DtwmCore"], path: "Sources/Apps/dthello/dthello"),
         .testTarget(name: "DtHelloCoreTests", dependencies: ["DtHelloCore"], path: "Tests/DtHelloCoreTests"),
         // programs/dticon-swift
-        .executableTarget(name: "DTIcon", dependencies: ["CDESystemPaths", "CX11", "CCairo", "MotifX11", "SVGRendering"], path: "Sources/Apps/dticon/DTIcon", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
+        .executableTarget(name: "DTIcon", dependencies: ["CDESystemPaths", "CX11", "CCairo", "MotifGraphics", "MotifX11", "SVGRendering"], path: "Sources/Apps/dticon/DTIcon", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
         // programs/dtlogin-swift
         .target(name: "DtLoginCore", dependencies: ["CDESystemPaths", "CLogin", "PAMCore"], path: "Sources/Apps/dtlogin/DtLoginCore"),
         .target(name: "DtLoginX11", dependencies: ["DtLoginCore", "CX11"], path: "Sources/Apps/dtlogin/DtLoginX11"),
@@ -126,7 +126,7 @@ let package = Package(
         .testTarget(name: "DtGreetUITests", dependencies: ["DtGreetUI"], path: "Tests/DtGreetUITests"),
         // programs/dtpad-swift
         .target(name: "DtPadCore", path: "Sources/Apps/dtpad/DtPadCore"),
-        .executableTarget(name: "DtPad", dependencies: ["DtPadCore", "CX11", "MotifX11"], path: "Sources/Apps/dtpad/DtPad"),
+        .executableTarget(name: "DtPad", dependencies: ["DtPadCore", "CX11", "MotifGraphics", "MotifX11"], path: "Sources/Apps/dtpad/DtPad"),
         .testTarget(name: "DtPadCoreTests", dependencies: ["DtPadCore"], path: "Tests/DtPadCoreTests"),
         // libs/dtpanel-core-swift
         // SVG pictures through librsvg, opened at run time.

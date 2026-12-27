@@ -40,7 +40,15 @@ final class FileView: XEventTarget, FileDropTarget {
     var filter = FileFilter()
     var sort: SortSpec
     var view: ViewMode
-    var entries: [FileEntry] = []
+    var entries: [FileEntry] = [] {
+        didSet {
+            folders = entries.filter { $0.isDirectory && $0.name != ".." }
+            shownCount = entries.reduce(0) { $0 + ($1.name == ".." ? 0 : 1) }
+        }
+    }
+    /// Those of `entries` that are in the tree.
+    private(set) var folders: [FileEntry] = []
+    private(set) var shownCount = 0
     var selected: Set<String> = []
     var anchor: Int?
     var scroll = 0
@@ -50,6 +58,8 @@ final class FileView: XEventTarget, FileDropTarget {
     var forwardHistory: [String] = []
     var lastClick: (index: Int, time: Time)?
     var needsRedraw = true
+    /// What the window shows.
+    var scene = PaintedScene<FileLook>()
     var press: Press?
     var pointer = (x: 0, y: 0)
     var dropHighlight: String?

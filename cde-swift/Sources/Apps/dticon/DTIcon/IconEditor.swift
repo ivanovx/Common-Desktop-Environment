@@ -2,6 +2,7 @@ import CCairo
 import CX11
 import Foundation
 import Glibc
+import MotifGraphics
 import MotifX11
 import SVGRendering
 
@@ -50,6 +51,9 @@ final class IconEditor {
     var iconCache = [String: [UInt32]?]()
     var running = true
     var needsPaint = false
+    /// What the window shows.
+    var scene = PaintedScene<IconLook>()
+    var tiles = TileCache()
     let iconsPath: String
 
     init?() {
@@ -109,7 +113,10 @@ final class IconEditor {
             [unowned self] e in
             DisplayScale.toLogical(&e)
             switch e.type {
-            case Expose: draw()
+            case Expose:
+                // There is no back buffer: the exposed pixels are lost.
+                scene.invalidate(PixelRect(x: Int(e.xexpose.x), y: Int(e.xexpose.y), width: Int(e.xexpose.width), height: Int(e.xexpose.height)))
+                draw()
             case ConfigureNotify:
                 width = max(500, Int(e.xconfigure.width))
                 height = max(400, Int(e.xconfigure.height))

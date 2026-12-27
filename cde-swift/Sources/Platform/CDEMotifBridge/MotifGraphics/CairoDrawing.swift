@@ -15,6 +15,13 @@ public enum CairoDrawing {
         return (Double(cairo_image_surface_get_width(surface)) / x, Double(cairo_image_surface_get_height(surface)) / y)
     }
 
+    /// Keeps the drawing inside `rects` until the context is restored.
+    public static func clip(_ context: OpaquePointer, to rects: [PixelRect]) {
+        cairo_new_path(context)
+        for rect in rects { cairo_rectangle(context, Double(rect.x), Double(rect.y), Double(rect.width), Double(rect.height)) }
+        cairo_clip(context)
+    }
+
     @inline(__always)
     public static func setSource(_ context: OpaquePointer, _ color: RGBColor) {
         cairo_set_source_rgb(context, color.red, color.green, color.blue)

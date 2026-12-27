@@ -1,3 +1,5 @@
+import MotifGraphics
+
 /// Малък помощник за 0xRRGGBB цветове.
 struct RGB: Hashable {
     var value: UInt32
@@ -18,13 +20,12 @@ enum Palette {
     static let text = RGB(0x000000)
 }
 
-struct Rect: Equatable {
-    var x: Int, y: Int, width: Int, height: Int
-    func contains(_ px: Int, _ py: Int) -> Bool { px >= x && px < x + width && py >= y && py < y + height }
-    var maxX: Int { x + width }
-    var maxY: Int { y + height }
+typealias Rect = PixelRect
 
-    func intersects(_ other: Rect) -> Bool {
+extension PixelRect {
+    func contains(_ px: Int, _ py: Int) -> Bool { contains(x: px, y: py) }
+
+    func intersects(_ other: PixelRect) -> Bool {
         x < other.maxX && other.x < maxX && y < other.maxY && other.y < maxY
     }
 }

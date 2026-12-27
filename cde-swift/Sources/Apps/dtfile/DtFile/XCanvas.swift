@@ -7,7 +7,7 @@ import MotifTheme
 
 /// Рисуване за файловия изглед: правоъгълници, 3D рамки, текст и икони.
 /// Картината се прави с Cairo в паметта (UTF-8 имена, гладък текст) и се
-/// качва в прозореца наведнъж от `present()`.
+/// качва в прозореца от `present(_:)`.
 final class XCanvas {
     private let context: AppContext
     let window: Window
@@ -35,10 +35,11 @@ final class XCanvas {
     /// Преди рисуване: сървърът може още да чете предишната картина.
     func begin() { context.blitter.finishUploads() }
 
-    func present() {
+    /// Качва само нарисуваните правоъгълници.
+    func present(_ rects: [PixelRect]) {
         guard let surface = raster.surface else { return }
         cairo_surface_flush(surface)
-        context.blitter.put(raster, to: window)
+        for rect in rects { context.blitter.put(raster, rect: rect, to: window) }
     }
 
     /// Част от прозореца се е открила: картината е готова, само се качва.
@@ -101,12 +102,11 @@ final class XCanvas {
         cairo_stroke(cairo)
     }
 
-    /// Ограничава рисуването в `r`, докато трае `body`.
-    func clipped(_ r: Rect, _ body: () -> Void) {
+    /// Ограничава рисуването в `rects`, докато трае `body`.
+    func clipped(to rects: [PixelRect], _ body: () -> Void) {
         guard let cairo else { return }
         cairo_save(cairo)
-        cairo_rectangle(cairo, Double(r.x), Double(r.y), Double(r.width), Double(r.height))
-        cairo_clip(cairo)
+        CairoDrawing.clip(cairo, to: rects)
         body()
         cairo_restore(cairo)
     }

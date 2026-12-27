@@ -17,7 +17,7 @@ public enum LogicalType: String, Sendable, CaseIterable {
     case dotFile = "DOT_FILE"
 }
 
-public struct FileEntry: Equatable, Sendable {
+public struct FileEntry: Hashable, Sendable {
     public var name: String
     public var path: String
     public var type: LogicalType

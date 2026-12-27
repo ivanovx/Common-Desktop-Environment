@@ -3,6 +3,7 @@ import CX11
 import MotifX11
 import DtPanelCore
 import Foundation
+import MotifGraphics
 
 /// Тънка обвивка около Xlib: цветове, 3D рамки, текст, изображения.
 /// Рисува в Pixmap (двоен буфер) и го копира в прозореца при Expose.
@@ -28,6 +29,8 @@ final class XCanvas {
     private(set) var height = 1
     /// Cairo surface over `backing`, recreated when the buffer is replaced.
     private var cairoSurface: OpaquePointer?
+    /// Drawing is limited to these rectangles.
+    private var clip: [PixelRect]?
 
     init?(display: OpaquePointer) {
         self.display = display
@@ -148,6 +151,7 @@ final class XCanvas {
             }
         }
         guard let surface = cairoSurface, let context = cairo_create(surface) else { return }
+        if let clip { CairoDrawing.clip(context, to: clip) }
         body(context)
         cairo_destroy(context)
         cairo_surface_flush(surface)
@@ -161,9 +165,26 @@ final class XCanvas {
         cairoSurface = nil
     }
 
-    func present() {
+    /// Runs `body` with all drawing, by Xlib and by Cairo, kept inside `rects`.
+    func clipped(to rects: [PixelRect], _ body: () -> Void) {
+        guard let gc else { return }
+        var area = rects.map {
+            XRectangle(x: Int16(clamping: px($0.x)), y: Int16(clamping: px($0.y)),
+                       width: UInt16(clamping: size($0.width)), height: UInt16(clamping: size($0.height)))
+        }
+        XSetClipRectangles(display, gc, 0, 0, &area, Int32(area.count), 0 /* Unsorted */)
+        clip = rects
+        body()
+        clip = nil
+        XSetClipMask(display, gc, 0)
+    }
+
+    /// Copies `rects` of the back buffer to the window.
+    func present(_ rects: [PixelRect]) {
         guard let gc = gc, backing != 0 else { return }
-        XCopyArea(display, backing, window, gc, 0, 0, size(width), size(height), 0, 0)
+        for rect in rects {
+            XCopyArea(display, backing, window, gc, px(rect.x), px(rect.y), size(rect.width), size(rect.height), px(rect.x), px(rect.y))
+        }
         XFlush(display)
     }
 

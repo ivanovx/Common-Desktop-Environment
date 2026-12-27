@@ -36,6 +36,7 @@ extension PanelApp {
                      XConst.grabModeAsync, XConst.grabModeAsync, 0, 0, 0)
         popup = Popup(canvas: pc, node: node, cells: geo.cells, titleHeight: geo.titleHeight,
                       owner: item.kind, hover: nil)
+        popupScene.invalidate()
         drawPopup()
         needsRedraw = true
     }

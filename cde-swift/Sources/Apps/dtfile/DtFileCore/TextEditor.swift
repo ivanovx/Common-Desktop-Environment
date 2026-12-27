@@ -1,5 +1,5 @@
 /// A one-line text field without drawing: the text, a caret and a selection.
-public struct TextEditor: Equatable, Sendable {
+public struct TextEditor: Hashable, Sendable {
     public private(set) var characters: [Character]
     public private(set) var caret: Int
     /// The other end of the selection; equal to `caret` when nothing is selected.

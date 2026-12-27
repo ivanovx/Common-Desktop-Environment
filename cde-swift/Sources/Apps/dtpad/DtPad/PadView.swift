@@ -2,6 +2,7 @@ import CX11
 import MotifX11
 import DtPadCore
 import Foundation
+import MotifGraphics
 
 enum KS {
     static let backSpace: UInt = 0xff08, tab: UInt = 0xff09, returnKey: UInt = 0xff0d, kpEnter: UInt = 0xff8d
@@ -43,7 +44,7 @@ final class PadView {
     var doc: TextDocument { session.doc }
 
     var width = 0, height = 0
-    let menuH = 22, barH = 20, sbW = 12, pad = 4
+    let menuH = 22, barH = 20, sbW = 12, pad = 4, menuRowH = 20
     var charW = 7, lineH = 14
     var topLine = 0, leftCol = 0
     var desiredCol = 0
@@ -57,6 +58,8 @@ final class PadView {
     var running = true
     private let scheduler = TimerScheduler()
     var needsRedraw = true
+    /// What the window shows.
+    var scene = PaintedScene<PadLook>()
     var caretOn = true
     var lastBlink = Date()
     /// The caret stops blinking (and the editor stops waking up) this long

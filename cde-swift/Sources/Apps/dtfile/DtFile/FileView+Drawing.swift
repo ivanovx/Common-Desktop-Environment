@@ -31,7 +31,7 @@ extension FileView {
     }
 
     var columns: Int { max(1, (filePaneRect.width - 16) / cell.w) }
-    private var contentHeight: Int { ((entries.count + columns - 1) / columns) * cell.h + 8 }
+    var contentHeight: Int { ((entries.count + columns - 1) / columns) * cell.h + 8 }
 
     func clampScroll() {
         scroll = max(0, min(scroll, max(0, contentHeight - contentRect.height)))
@@ -42,38 +42,81 @@ extension FileView {
         return Rect(x: filePaneRect.x + 5 + col * c.w, y: contentRect.y + 4 + row * c.h - scroll, width: c.w, height: c.h)
     }
 
+    /// The entries whose cells may have pixels in `rect`.
+    func items(in rect: Rect) -> [Int] {
+        guard !entries.isEmpty, !rect.isEmpty else { return [] }
+        let c = cell, columns = columns, origin = itemRect(0)
+        let rows = max(0, (rect.y - origin.y) / c.h)...max(0, (rect.maxY - 1 - origin.y) / c.h)
+        let across = max(0, (rect.x - origin.x) / c.w)...max(0, (rect.maxX - 1 - origin.x) / c.w)
+        return rows.flatMap { row in
+            across.compactMap { column in
+                let index = row * columns + column
+                return column < columns && index < entries.count && itemRect(index).intersects(rect) ? index : nil
+            }
+        }
+    }
+
     func itemIndex(atX x: Int, y: Int) -> Int? {
         guard filePaneRect.contains(x, y) else { return nil }
-        for i in entries.indices { let r = itemRect(i); if r.contains(x, y) { return i } }
-        return nil
+        return items(in: Rect(x: x, y: y, width: 1, height: 1)).first
     }
 
     // MARK: - Рисуване
 
+    /// Paints the parts of the window that do not look as they did.
     func redraw() {
         needsRedraw = false
+        let damage = scene.update(to: fileParts(), in: Rect(x: 0, y: 0, width: width, height: height))
+        guard !damage.isEmpty else { return }
         canvas.begin()
-        canvas.fill(Rect(x: 0, y: 0, width: width, height: height), area)
-
-        // The file pane is kept white while the surrounding controls use classic gray chrome.
-        canvas.clipped(filePaneRect) {
-            for i in entries.indices {
-                let r = itemRect(i)
-                if r.maxY < contentRect.y || r.y > contentRect.maxY { continue }
-                drawItem(entries[i], r)
-            }
-            if case .band(let x, let y, _) = press { canvas.band(bandRect(x, y), selection) }
-            if let rename, let r = renameRect(rename.name, rename.editor), let cairo = canvas.cairo {
-                RenameField.paint(cairo, rename.editor, in: PixelRect(x: r.x, y: r.y, width: r.width, height: r.height))
-            }
+        scene.forEachPart(in: damage) { part, areas in
+            canvas.clipped(to: areas) { draw(part.look, in: part.frame) }
         }
-        drawTree()
-        drawScrollbar()
-        drawMenuBar()
-        drawToolbar()
-        drawPathBar()
-        drawStatus()
-        canvas.present()
+        canvas.present(damage)
+    }
+
+    private func draw(_ look: FileLook, in r: Rect) {
+        switch look {
+        case .background: canvas.fill(r, area)
+        case .item(let item): drawItem(item, r)
+        case .band: canvas.band(r, selection)
+        case .renameField(let editor), .locationField(let editor):
+            if case .locationField = look { drawField(r) }
+            if let cairo = canvas.cairo { RenameField.paint(cairo, editor, in: r) }
+        case .tree: canvas.fill(r, treeBackground)
+        case .treeRow(let label, let depth, let current, let expanded):
+            drawTreeRow(label, depth: depth, current: current, expanded: expanded, in: r)
+        case .treeEdge:
+            canvas.line(r.x, r.y, r.x, r.maxY, chrome.darker)
+            canvas.line(r.x + 1, r.y, r.x + 1, r.maxY, chrome.lighter)
+        case .scrollTrack: canvas.fill(r, chrome.darker.scaled(1.3))
+        case .scrollThumb:
+            canvas.fill(r, chrome)
+            canvas.bevel(r, base: chrome, raised: true, thickness: 1)
+        case .menuBar, .toolbar:
+            canvas.fill(r, chrome)
+            canvas.line(0, r.maxY - 1, r.width, r.maxY - 1, chrome.darker)
+        case .menuButton(let label, let open):
+            if open { canvas.bevel(r, base: chrome, raised: false, thickness: 1) }
+            canvas.centeredText(label, in: r, Palette.text)
+        case .toolButton(let id, let label, let active):
+            canvas.bevel(r, base: chrome, raised: !active, thickness: 1)
+            drawToolbarIcon(id, centerX: r.x + r.width / 2, y: r.y + 3)
+            canvas.centeredText(label, in: Rect(x: r.x, y: r.maxY - 16, width: r.width, height: 13), Palette.text)
+        case .pathBar:
+            canvas.fill(r, chrome)
+            canvas.text("Location:", x: 7, baseline: r.y + 18, Palette.text)
+            canvas.line(0, r.maxY - 1, r.width, r.maxY - 1, chrome.darker)
+        case .location(let path):
+            drawField(r)
+            canvas.text(fit(path, r.width - 10), x: r.x + 5, baseline: r.y + 14, Palette.text)
+        case .statusBar:
+            canvas.fill(r, chrome)
+            canvas.line(0, r.y, r.width, r.y, chrome.lighter)
+        case .statusText(let text):
+            canvas.text(fit(text, r.width - 12), x: 6, baseline: r.maxY - 6, Palette.text)
+        case .showAll(let on): drawShowAll(on, in: r)
+        }
     }
 
     private func fit(_ s: String, _ maxW: Int) -> String { TextLayout.fit(s, width: maxW, size: XCanvas.fontSize) }
@@ -91,39 +134,36 @@ extension FileView {
         return Rect(x: x, y: r.y - 1, width: min(max(filePaneRect.maxX - x - 12, 40), max(150, wanted)), height: r.height)
     }
 
-    private func drawItem(_ e: FileEntry, _ r: Rect) {
-        let isSel = selected.contains(e.name)
-        let opacity = context.clipboard.isCut(e.path) && e.name != ".." ? 0.45 : 1
-        let white = RGB(0xFFFFFF)
-        let key = e.name == ".." ? "go-up|folder" : FileIcon.key(for: e, home: actions.home)
-        switch view {
+    private func drawItem(_ item: ItemLook, _ r: Rect) {
+        let opacity = item.isFaded ? 0.45 : 1
+        let color = item.isSelected ? RGB(0xFFFFFF) : Palette.text
+        switch item.view {
         case .largeIcon:
-            if dropHighlight == e.name { canvas.band(Rect(x: r.x + 2, y: r.y + 1, width: r.width - 4, height: r.height - 2), selection) }
-            canvas.icon(key, x: r.x + (r.width - 48) / 2, y: r.y + 4, size: 48, opacity: opacity)
-            if e.isSymlink { linkMark(x: r.x + (r.width - 48) / 2, y: r.y + 40) }
-            if rename?.name == e.name { return }
-            let lines = TextLayout.wrap(e.name, width: r.width - 8, size: XCanvas.fontSize, lines: 2)
-            if isSel {
+            if item.isDropTarget { canvas.band(Rect(x: r.x + 2, y: r.y + 1, width: r.width - 4, height: r.height - 2), selection) }
+            canvas.icon(item.icon, x: r.x + (r.width - 48) / 2, y: r.y + 4, size: item.view.iconSize, opacity: opacity)
+            if item.isLink { linkMark(x: r.x + (r.width - 48) / 2, y: r.y + 40) }
+            if item.isRenamed { return }
+            let lines = TextLayout.wrap(item.name, width: r.width - 8, size: XCanvas.fontSize, lines: 2)
+            if item.isSelected {
                 let w = (lines.map(canvas.textWidth).max() ?? 0) + 8
                 canvas.fill(Rect(x: r.x + (r.width - w) / 2, y: r.y + 55, width: w, height: lines.count * 14 + 3), selection)
             }
             for (i, line) in lines.enumerated() {
-                canvas.centeredText(line, in: Rect(x: r.x, y: r.y + 56 + i * 14, width: r.width, height: 14),
-                                    isSel ? white : Palette.text)
+                canvas.centeredText(line, in: Rect(x: r.x, y: r.y + 56 + i * 14, width: r.width, height: 14), color)
             }
         case .smallIcon, .noIcon, .attributes:
-            if isSel { canvas.fill(Rect(x: r.x, y: r.y, width: r.width - 2, height: r.height - 1), selection) }
-            if dropHighlight == e.name { canvas.band(Rect(x: r.x, y: r.y, width: r.width - 2, height: r.height - 1), selection) }
+            let bar = Rect(x: r.x, y: r.y, width: r.width - 2, height: r.height - 1)
+            if item.isSelected { canvas.fill(bar, selection) }
+            if item.isDropTarget { canvas.band(bar, selection) }
             var tx = r.x + 4
-            if view != .noIcon {
-                canvas.icon(key, x: r.x + 3, y: r.y + (r.height - 16) / 2, size: 16, opacity: opacity)
-                if e.isSymlink { linkMark(x: r.x + 3, y: r.y + r.height - 9) }
+            if item.view != .noIcon {
+                canvas.icon(item.icon, x: r.x + 3, y: r.y + (r.height - 16) / 2, size: item.view.iconSize, opacity: opacity)
+                if item.isLink { linkMark(x: r.x + 3, y: r.y + r.height - 9) }
                 tx = r.x + 24
             }
-            if rename?.name == e.name { return }
-            let text = view == .attributes ? AttributeFormatter.line(e) : e.name
-            canvas.text(fit(text, r.width - (tx - r.x) - 6), x: tx, baseline: r.y + r.height / 2 + 4,
-                        isSel ? white : Palette.text)
+            if item.isRenamed { return }
+            let text = item.details.map { AttributeFormatter.line($0) } ?? item.name
+            canvas.text(fit(text, r.width - (tx - r.x) - 6), x: tx, baseline: r.y + r.height / 2 + 4, color)
         }
     }
 
@@ -131,57 +171,10 @@ extension FileView {
         canvas.triangle([(x, y + 8), (x + 8, y + 8), (x, y)], RGB(0x2040A0))
     }
 
-    private func drawScrollbar() {
-        let total = contentHeight, vis = contentRect.height
-        guard total > vis else { return }
-        let track = Rect(x: width - 10, y: contentRect.y, width: 10, height: vis)
-        canvas.fill(track, chrome.darker.scaled(1.3))
-        let th = max(16, vis * vis / total)
-        let ty = track.y + (vis - th) * scroll / max(1, total - vis)
-        canvas.fill(Rect(x: track.x, y: ty, width: 10, height: th), chrome)
-        canvas.bevel(Rect(x: track.x, y: ty, width: 10, height: th), base: chrome, raised: true, thickness: 1)
-    }
-
-    private func drawMenuBar() {
-        canvas.fill(Rect(x: 0, y: 0, width: width, height: menuH), chrome)
-        menuButtons = []
-        var x = 4
-        for (id, label) in [("file", "File"), ("edit", "Edit"), ("layout", "Layout"),
-                            ("commands", "Commands"), ("help", "Help")] {
-            let rect = Rect(x: x, y: 1, width: canvas.textWidth(label) + 18, height: menuH - 2)
-            if activeMenu == id {
-                canvas.fill(rect, chrome)
-                canvas.bevel(rect, base: chrome, raised: false, thickness: 1)
-            }
-            canvas.centeredText(label, in: rect, Palette.text)
-            menuButtons.append(Button(id: id, label: label, rect: rect))
-            x = rect.maxX + 2
-        }
-        canvas.line(0, menuH - 1, width, menuH - 1, chrome.darker)
-    }
-
-    private func drawToolbar() {
-        let barY = menuH
-        canvas.fill(Rect(x: 0, y: barY, width: width, height: toolbarH), chrome)
-        let items = [("back", "Back"), ("up", "Up"), ("forward", "Forward"),
-                     ("reread", "Rescan"), ("home", "Home"), ("view-icon", "Icon"),
-                     ("view-brief", "Brief"), ("view-detailed", "Detailed"), ("view-custom", "Custom")]
-        buttons = []
-        var x = 3
-        for (id, label) in items where x < width {
-            let r = Rect(x: x, y: barY + 2, width: min(58, width - x), height: toolbarH - 4)
-            let isSelectedView = (id == "view-icon" && view == .largeIcon)
-                || (id == "view-brief" && view == .smallIcon)
-                || (id == "view-detailed" && view == .attributes)
-                || (id == "view-custom" && view == .noIcon)
-            canvas.fill(r, chrome)
-            canvas.bevel(r, base: chrome, raised: !isSelectedView, thickness: 1)
-            drawToolbarIcon(id, centerX: r.x + r.width / 2, y: r.y + 3)
-            canvas.centeredText(label, in: Rect(x: r.x, y: r.maxY - 16, width: r.width, height: 13), Palette.text)
-            buttons.append(Button(id: id, label: label, rect: r))
-            x += r.width + 2
-        }
-        canvas.line(0, barY + toolbarH - 1, width, barY + toolbarH - 1, chrome.darker)
+    /// The white box of the location.
+    private func drawField(_ r: Rect) {
+        canvas.fill(r, RGB(0xFFFFFF))
+        canvas.bevel(r, base: RGB(0xFFFFFF), raised: false, thickness: 1)
     }
 
     private func drawToolbarIcon(_ id: String, centerX cx: Int, y: Int) {
@@ -228,79 +221,28 @@ extension FileView {
         }
     }
 
-    private func drawTree() {
-        let pane = Rect(x: 0, y: contentRect.y, width: treeWidth, height: contentRect.height)
-        canvas.fill(pane, treeBackground)
-        treeButtons = []
-        let components = IconicPath.components(of: currentPath, restrictedRoot: restrictedRoot)
-        var rows = components.enumerated().map { index, component in
-            TreeRow(path: component.path, label: component.label, depth: index,
-                    current: index == components.count - 1,
-                    expanded: index < components.count - 1 || treeExpanded)
-        }
-        if treeExpanded {
-            rows += entries.filter { $0.isDirectory && $0.name != ".." }.map {
-                TreeRow(path: $0.path, label: $0.name, depth: components.count, current: false, expanded: false)
-            }
-        }
-        treeScroll = max(0, min(treeScroll, max(0, rows.count * treeRowH - pane.height)))
-        for (index, row) in rows.enumerated() {
-            let rect = Rect(x: 0, y: pane.y + index * treeRowH - treeScroll, width: pane.width, height: treeRowH)
-            guard rect.maxY > pane.y, rect.y < pane.maxY else { continue }
-            if row.current { canvas.fill(rect, selection) }
-            let twisty = Rect(x: 3 + row.depth * 12, y: rect.y + 4, width: 12, height: 12)
-            if row.expanded {
-                canvas.triangle([(twisty.x + 2, twisty.y + 3), (twisty.x + 10, twisty.y + 3), (twisty.x + 6, twisty.y + 9)],
-                               row.current ? RGB(0xFFFFFF) : RGB(0x303030))
-            } else {
-                canvas.triangle([(twisty.x + 3, twisty.y + 2), (twisty.x + 3, twisty.y + 10), (twisty.x + 9, twisty.y + 6)],
-                               row.current ? RGB(0xFFFFFF) : RGB(0x303030))
-            }
-            let labelX = twisty.maxX + 2
-            canvas.text(fit(row.label, max(0, pane.width - labelX - 4)), x: labelX, baseline: rect.y + 14,
-                        row.current ? RGB(0xFFFFFF) : Palette.text)
-            treeButtons.append((rect, row.path, twisty, row.current))
-        }
-        canvas.line(pane.maxX, pane.y, pane.maxX, pane.maxY, chrome.darker)
-        canvas.line(pane.maxX + 1, pane.y, pane.maxX + 1, pane.maxY, chrome.lighter)
-    }
-
-    private func drawPathBar() {
-        let barY = menuH + toolbarH
-        let bar = Rect(x: 0, y: barY, width: width, height: pathH)
-        canvas.fill(bar, chrome)
-        canvas.text("Location:", x: 7, baseline: barY + 18, Palette.text)
-        locationRect = Rect(x: 70, y: barY + 3, width: max(1, width - 76), height: pathH - 6)
-        canvas.fill(locationRect, RGB(0xFFFFFF))
-        canvas.bevel(locationRect, base: RGB(0xFFFFFF), raised: false, thickness: 1)
-        if locationEditing, let cairo = canvas.cairo {
-            RenameField.paint(cairo, location, in: PixelRect(x: locationRect.x, y: locationRect.y,
-                                                             width: locationRect.width, height: locationRect.height))
+    private func drawTreeRow(_ label: String, depth: Int, current: Bool, expanded: Bool, in rect: Rect) {
+        if current { canvas.fill(rect, selection) }
+        let twisty = treeTwisty(rect, depth: depth)
+        let ink = current ? RGB(0xFFFFFF) : RGB(0x303030)
+        if expanded {
+            canvas.triangle([(twisty.x + 2, twisty.y + 3), (twisty.x + 10, twisty.y + 3), (twisty.x + 6, twisty.y + 9)], ink)
         } else {
-            canvas.text(fit(currentPath, locationRect.width - 10), x: locationRect.x + 5, baseline: locationRect.y + 14,
-                        Palette.text)
+            canvas.triangle([(twisty.x + 3, twisty.y + 2), (twisty.x + 3, twisty.y + 10), (twisty.x + 9, twisty.y + 6)], ink)
         }
-        canvas.line(0, bar.maxY - 1, width, bar.maxY - 1, chrome.darker)
+        let labelX = twisty.maxX + 2
+        canvas.text(fit(label, max(0, rect.width - labelX - 4)), x: labelX, baseline: rect.y + 14,
+                    current ? RGB(0xFFFFFF) : Palette.text)
     }
 
-    private func drawStatus() {
-        let bar = Rect(x: 0, y: height - statusH, width: width, height: statusH)
-        canvas.fill(bar, chrome)
-        canvas.line(0, bar.y, width, bar.y, chrome.lighter)
-        let count = entries.filter { $0.name != ".." }.count
-        let base = "\(count) items" + (selected.isEmpty ? "" : ", \(selected.count) selected")
-        let label = "Show all files"
-        let checkboxWidth = canvas.textWidth(label) + 28
-        showAllRect = Rect(x: max(0, width - checkboxWidth - 8), y: bar.y + 2, width: checkboxWidth, height: statusH - 4)
-        let check = Rect(x: showAllRect.x + 4, y: showAllRect.y + 3, width: 13, height: 13)
+    private func drawShowAll(_ on: Bool, in r: Rect) {
+        let check = Rect(x: r.x + 4, y: r.y + 3, width: 13, height: 13)
         canvas.fill(check, RGB(0xFFFFFF))
         canvas.bevel(check, base: RGB(0xFFFFFF), raised: false, thickness: 1)
-        if filter.showHidden {
+        if on {
             canvas.line(check.x + 2, check.y + 7, check.x + 5, check.y + 10, Palette.text)
             canvas.line(check.x + 5, check.y + 10, check.x + 11, check.y + 3, Palette.text)
         }
-        canvas.text(label, x: check.maxX + 5, baseline: bar.y + statusH - 6, Palette.text)
-        canvas.text(fit(status.isEmpty ? base : status, showAllRect.x - 12), x: 6,
-                    baseline: bar.y + statusH - 6, Palette.text)
+        canvas.text(Self.showAllLabel, x: check.maxX + 5, baseline: r.maxY - 4, Palette.text)
     }
 }
