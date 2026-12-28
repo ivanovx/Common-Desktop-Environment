@@ -44,6 +44,18 @@ extension WindowManager {
 
     func manage(_ client: Window, attributes: XWindowAttributes, activateAfterManagement: Bool) {
         guard windows[client] == nil else { return }
+        XSelectInput(
+            display,
+            client,
+            XEventMask.structureNotify | XEventMask.propertyChange | XEventMask.colormapChange
+            | XEventMask.enterWindow | XEventMask.leaveWindow | XEventMask.focusChange
+        )
+        props.listing(client) {
+            frame(client, attributes: attributes, activateAfterManagement: activateAfterManagement)
+        }
+    }
+
+    private func frame(_ client: Window, attributes: XWindowAttributes, activateAfterManagement: Bool) {
         let clientWidth = max(Int(attributes.width), 1)
         let clientHeight = max(Int(attributes.height), 1)
         let transient = readTransientFor(client)
@@ -94,12 +106,6 @@ extension WindowManager {
             XDestroyWindow(display, frame)
             return
         }
-        XSelectInput(
-            display,
-            client,
-            XEventMask.structureNotify | XEventMask.propertyChange | XEventMask.colormapChange
-            | XEventMask.enterWindow | XEventMask.leaveWindow | XEventMask.focusChange
-        )
         installClientButtonGrabs(client)
         XAddToSaveSet(display, client)
         XSetWindowBorderWidth(display, client, 0)
@@ -115,6 +121,7 @@ extension WindowManager {
             originalBorderWidth: Int(attributes.border_width)
         )
         managed.clientResources = clientResources
+        managed.transientHint = transient
         managed.windowType = readWindowType(client, isTransient: transient.isTransient)
         if managed.windowType.staysOnTop { managed.alwaysOnTop = true }
         let requestedWorkspace = readWorkspace(client)
@@ -249,13 +256,15 @@ extension WindowManager {
     }
 
     func registerDesktopWindow(_ window: Window) {
-        guard desktopWindows.insert(window).inserted else { return }
+        guard !desktopWindows.contains(window) else { return }
         let types = props.readLongs(from: window, property: known.netWmWindowType, type: Atom(4), limit: 32)
         if types.contains(Int(known.netWmWindowTypeDock)) {
-            externalDocks.insert(window)
+            desktopWindows.insert(window, as: .dock)
         } else if types.contains(Int(known.netWmWindowTypeDesktop)) {
-            backgroundWindows.insert(window)
+            desktopWindows.insert(window, as: .background)
             lowerBackground()
+        } else {
+            desktopWindows.insert(window, as: .other)
         }
         // Add to our selection, never replace it: the built-in front panel
         // is registered too, and replacing its mask dropped its ButtonPress
@@ -269,8 +278,8 @@ extension WindowManager {
 
     func unmanage(_ managed: ManagedWindow, destroyed: Bool) {
         guard managed.lifecycle.isManaged else { return }
-        if instantTitleTarget == managed.client { closeInstantTitleDialog() }
-        if workspacePresenceTarget == managed.client { closeWorkspacePresence() }
+        if instantTitle?.client == managed.client { closeInstantTitleDialog() }
+        if workspacePresence?.client == managed.client { closeWorkspacePresence() }
         if drag?.client == managed.client {
             let wasInteractivePlacement = drag?.interactivePlacement == true
             drag = nil
@@ -281,7 +290,7 @@ extension WindowManager {
         let children = windows.values
             .filter { $0.transientFor == managed.client }
             .sorted { $0.client < $1.client }
-        updateColormapSubscriptions(for: managed, new: [])
+        colormaps.observe([], for: managed, isManaged: { windows[$0] != nil })
         let wasActive = activeClient == managed.client
         let hadPointerColormap = pointerColormapClient == managed.client
         if hadPointerColormap { pointerColormapClient = nil }
@@ -306,8 +315,7 @@ extension WindowManager {
         if activeClient == managed.client { activeClient = nil }
         managed.decoration.invalidate()
         teardownSync(managed)
-        colormapCache.removeValue(forKey: managed.client)
-        for window in managed.colormapWindows { colormapCache.removeValue(forKey: window) }
+        colormaps.forget([managed.client] + managed.colormapWindows)
         XFreeGC(display, managed.gc)
         if !destroyed {
             setWMState(managed.client, state: 0)

@@ -52,12 +52,10 @@ final class WirelessApplet: PanelApplet {
             isReading = false
             let new = BSDWireless(output: output)
             let isConnected = status?.connected == true
-            guard new != details || (isConnected && (network != new.network || status?.signal != new.signal)) else { return }
-            details = new
-            if isConnected {
-                network = new.network
-                status?.signal = new.signal
-            }
+            details = new // For the menu; the panel shows only this:
+            guard isConnected, network != new.network || status?.signal != new.signal else { return }
+            network = new.network
+            status?.signal = new.signal
             host.changed()
         }
     }

@@ -124,7 +124,7 @@ final class BackdropDialog: StyleDialog {
         guard loading != path else { return }
         loading = path
         let mailbox = app.mailbox
-        BackgroundWork.run(qos: .userInitiated) { [weak self] in
+        BackgroundWork.run { [weak self] in
             let surface = DesktopImage.thumbnail(path, width: 480, height: 360)
             mailbox.post {
                 // A later click may have asked for another one.

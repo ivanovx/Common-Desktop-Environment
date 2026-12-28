@@ -1,6 +1,6 @@
-import CDEVersion
-import Dispatch
 import CDEICE
+import CDEVersion
+import CDEWork
 import CICE
 import CSM
 import Foundation
@@ -21,8 +21,7 @@ func text(_ pointer: UnsafePointer<CChar>?) -> String {
 /// authentication, the libSM callback table and the save/shutdown protocol.
 /// Swift owns all of it; libSM and libICE are only the wire protocol.
 final class XSMPSessionServer {
-    private let queue = DispatchQueue(label: "dtsession-swift.xsmp")
-    private let queueKey = DispatchSpecificKey<UInt8>()
+    private let loop = SerialLoop()
     let onEvent: (Int32, UnsafeMutableRawPointer?, String?, Int32, Int32, Int32, Int32) -> Void
     var listeners: UnsafeMutablePointer<IceListenObj?>?
     var listenerCount: Int32 = 0
@@ -30,8 +29,8 @@ final class XSMPSessionServer {
     var authCount = 0
     var clients: [XSMPClient] = []
     private var iceConnections: [Int32: IceConn?] = [:]
-    private var listenerSources: [DispatchSourceRead] = []
-    private var connectionSources: [Int32: DispatchSourceRead] = [:]
+    private var listenerSources: [SerialLoop.Token] = []
+    private var connectionSources: [Int32: SerialLoop.Token] = [:]
     private(set) var networkIDs = ""
     private var isOpen = false
     private var isClosed = false
@@ -43,7 +42,6 @@ final class XSMPSessionServer {
 
     init(onEvent: @escaping (Int32, UnsafeMutableRawPointer?, String?, Int32, Int32, Int32, Int32) -> Void) throws {
         self.onEvent = onEvent
-        queue.setSpecific(key: queueKey, value: 1)
         ICEErrorHandler.install()
 
         var error = [CChar](repeating: 0, count: 256)
@@ -81,10 +79,7 @@ final class XSMPSessionServer {
             guard let listener = listeners?[index] else { continue }
             let fd = IceGetListenConnectionNumber(listener)
             guard fd >= 0 else { continue }
-            let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-            source.setEventHandler { [weak self] in self?.acceptConnection(on: fd) }
-            source.resume()
-            listenerSources.append(source)
+            listenerSources.append(loop.onRead(fd) { [weak self] in self?.acceptConnection(on: fd) })
         }
     }
 
@@ -92,7 +87,7 @@ final class XSMPSessionServer {
 
     func startSave(saveType: Int32 = 1, shutdown: Bool = false,
                    interactStyle: Int32 = 2, fast: Bool = false) -> Bool {
-        onQueue {
+        loop.sync {
             guard isOpen, !isClosed else { return false }
             return beginSave(saveType: saveType, shutdown: shutdown,
                              interactStyle: interactStyle, fast: fast)
@@ -100,18 +95,18 @@ final class XSMPSessionServer {
     }
 
     func tellClientsToExit() {
-        onQueue {
+        loop.sync {
             guard isOpen, !isClosed else { return }
             for client in clients where client.active { if let sms = client.sms { SmsDie(sms) } }
         }
     }
 
     var connectedClientCount: Int {
-        onQueue { isClosed ? 0 : clients.filter(\.active).count }
+        loop.sync { isClosed ? 0 : clients.filter(\.active).count }
     }
 
     func clientSnapshots() -> [XSMPClientSnapshot] {
-        onQueue {
+        loop.sync {
             guard !isClosed else { return [] }
             return clients.filter(\.active).map { client in
                 // libSM returns a copy of the host name for the caller to keep.
@@ -127,11 +122,11 @@ final class XSMPSessionServer {
     }
 
     func close() {
-        onQueue {
+        loop.sync {
             guard !isClosed else { return }
             isClosed = true
-            for source in listenerSources { source.cancel() }
-            for source in connectionSources.values { source.cancel() }
+            listenerSources.forEach(loop.cancel)
+            connectionSources.values.forEach(loop.cancel)
             listenerSources.removeAll()
             connectionSources.removeAll()
             for client in clients {
@@ -167,11 +162,6 @@ final class XSMPSessionServer {
 
     // MARK: Connections
 
-    private func onQueue<T>(_ body: () -> T) -> T {
-        if DispatchQueue.getSpecific(key: queueKey) != nil { return body() }
-        return queue.sync(execute: body)
-    }
-
     private func failure(_ error: [CChar]) -> String {
         let message = String(cString: error)
         return message.isEmpty ? "XSMP initialization failed" : message
@@ -195,15 +185,12 @@ final class XSMPSessionServer {
 
     private func watchConnection(_ fd: Int32) {
         guard fd >= 0, !isClosed, connectionSources[fd] == nil else { return }
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        source.setEventHandler { [weak self] in self?.processConnection(fd) }
-        connectionSources[fd] = source
-        source.resume()
+        connectionSources[fd] = loop.onRead(fd) { [weak self] in self?.processConnection(fd) }
     }
 
     private func connectionClosed(_ fd: Int32) {
         guard fd >= 0 else { return }
-        connectionSources.removeValue(forKey: fd)?.cancel()
+        connectionSources.removeValue(forKey: fd).map(loop.cancel)
     }
 
     /// The connection no longer belongs to the server's list.
@@ -214,7 +201,7 @@ final class XSMPSessionServer {
     private func processConnection(_ fd: Int32) {
         guard isOpen, !isClosed else { return }
         if process(fd) { return }
-        connectionSources.removeValue(forKey: fd)?.cancel()
+        connectionSources.removeValue(forKey: fd).map(loop.cancel)
         fputs("dtsession-swift: XSMP client connection closed or failed\n", stderr)
     }
 

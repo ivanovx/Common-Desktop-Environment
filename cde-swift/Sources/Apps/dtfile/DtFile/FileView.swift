@@ -41,6 +41,8 @@ final class FileView: XEventTarget, FileDropTarget {
     var anchor: Int?
     var scroll = 0
     var treeScroll = 0
+    /// The scroll positions in the picture that the window shows.
+    var painted = (scroll: 0, treeScroll: 0)
     var status = ""
     var backHistory: [String] = []
     var forwardHistory: [String] = []

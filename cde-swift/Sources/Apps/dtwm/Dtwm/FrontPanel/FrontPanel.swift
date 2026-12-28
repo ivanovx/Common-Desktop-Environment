@@ -135,7 +135,7 @@ final class FrontPanel {
     var dropAccepted = false
 
     init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, screen: Int32,
-         blitter: XImageBlitter, props: XProperties) {
+         blitter: XImageBlitter, props: XProperties, controller: FrontPanelController) {
         self.display = display
         self.props = props
         self.blitter = blitter
@@ -144,9 +144,8 @@ final class FrontPanel {
         self.root = root
         self.visual = visual
         self.screen = screen
-        let loader = FpLoader()
-        controller = FrontPanelController(loader: loader)
-        iconLocator = IconLocator(directories: loader.iconDirectories())
+        self.controller = controller
+        iconLocator = IconLocator(directories: controller.loader.iconDirectories())
         let width = DisplayScale.screenWidth(display, screen)
         let y = max(0, DisplayScale.screenHeight(display, screen) - Self.height)
         var attributes = XSetWindowAttributes()
@@ -197,7 +196,7 @@ final class FrontPanel {
         workspaceNames = workspaces
         currentWorkspace = current
         windowTasks = windows
-        render()
+        render(applets: .none)
     }
 
     private func measureLaunchButton() -> Int {
@@ -212,7 +211,7 @@ final class FrontPanel {
 
     /// The clock's timer.
     func tick() {
-        if tray?.clock.refresh() == true { render() }
+        if tray?.clock.refresh() == true { render(applets: .clock) }
     }
 
     /// Where applet `id` is on the screen, for its menu.
@@ -310,7 +309,10 @@ final class FrontPanel {
         window = 0
     }
 
-    func render() {
+    /// The applets that can look different although their buttons are the same.
+    enum ChangedApplets { case none, clock, all }
+
+    func render(applets: ChangedApplets = .all) {
         guard window != 0 else { return }
         let width = DisplayScale.screenWidth(display, screen)
         let isRetained = panelRaster.width == width && panelRaster.height == height
@@ -327,13 +329,21 @@ final class FrontPanel {
             return
         }
         var damage = DamageRegion(limit: 8)
-        for (before, now) in zip(old, faces) where before != now || now.identity.hasPrefix("applet:") {
+        for (before, now) in zip(old, faces) where before != now || hasChanged(now, applets) {
             damage.add(now.rect.insetBy(-1, -1))
         }
         for rect in damage.rects {
             panelRaster.draw(clip: rect) { context in drawPanel(context, width: width, in: rect) }
         }
         for rect in damage.rects { blitter.put(panelRaster, rect: rect, to: window) }
+    }
+
+    private func hasChanged(_ face: Face, _ applets: ChangedApplets) -> Bool {
+        switch applets {
+        case .none: false
+        case .clock: face.identity == "applet:clock"
+        case .all: face.identity.hasPrefix("applet:")
+        }
     }
 
 }

@@ -26,7 +26,7 @@ extension WindowManager {
     }
 
     /// Synchronous save, for XSMP SaveYourself and shutdown where the caller
-    /// must know the result. Runs on the I/O queue so it is ordered after
+    /// must know the result. Runs on the file loop so it is ordered after
     /// any background save still in flight.
     @discardableResult
     func saveSession() -> Bool {
@@ -34,7 +34,7 @@ extension WindowManager {
         scheduler.cancel("session-save")
         let state = sessionSnapshot()
         let store = sessionStore
-        let failure: Error? = ioQueue.sync {
+        let failure: Error? = fileLoop.sync {
             do {
                 try store.save(state)
                 return nil
@@ -50,13 +50,13 @@ extension WindowManager {
     }
 
     /// Batched save (window closed, geometry changed): snapshot on the X
-    /// thread, encode and write the JSON on the I/O queue so the WM never
+    /// thread, encode and write the JSON on the file loop so the WM never
     /// blocks on the disk.
     func saveSessionInBackground() {
         sessionSavePending = false
         let state = sessionSnapshot()
         let store = sessionStore
-        ioQueue.async { [mailbox] in
+        fileLoop.async { [mailbox] in
             do {
                 try store.save(state)
             } catch {
@@ -133,5 +133,21 @@ extension WindowManager {
         if state.maximized && !state.minimized {
             maximize(managed)
         }
+    }
+
+    // MARK: The session manager
+
+    /// Releases CDE dtsession's WaitForWM() loop once initialization is complete.
+    func notifySessionManagerReady() { sendSessionManagerRequest(known.dtWmReady) }
+
+    /// False without a session manager.
+    @discardableResult
+    func sendSessionManagerRequest(_ request: Atom) -> Bool {
+        let info = props.readLongs(from: root, property: known.dtSmWindowInfo, type: known.dtSmWindowInfo, limit: 2)
+        guard info.count >= 2, info[1] > 0 else { return false }
+        let manager = Window(info[1])
+        props.sendClientMessage(to: manager, window: manager, type: known.dtSmWmProtocol, data: (Int(request), 0, 0, 0, 0))
+        XFlush(display)
+        return true
     }
 }

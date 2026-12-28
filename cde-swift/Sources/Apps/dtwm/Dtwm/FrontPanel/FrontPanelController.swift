@@ -3,14 +3,14 @@ import Foundation
 
 /// Owns CDE Front Panel control policy and action resolution, independent of X11 drawing.
 final class FrontPanelController {
-    let configuration: FpConfiguration?
-    private let actions: ActionRegistry
+    private(set) lazy var configuration = try? loader.loadConfiguration()
+    /// Many files, needed for the first click and not to show the panel.
+    private lazy var actions = ActionRegistry(loader: loader)
+    let loader: FpLoader
     private var lastActivation: (identity: String, time: Date)?
 
     init(loader: FpLoader = FpLoader()) {
-        configuration = try? loader.loadConfiguration()
-        var diagnostics: [FpDiagnostic] = []
-        actions = ActionRegistry.load(using: loader, diagnostics: &diagnostics)
+        self.loader = loader
     }
 
     func label(for action: PanelAction) -> String? {

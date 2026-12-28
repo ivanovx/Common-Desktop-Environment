@@ -153,8 +153,14 @@ Load distribution:
   client's SYNC counter before sending the next size, and otherwise applies
   at most 60 steps per second. Slow clients get fewer, larger steps instead
   of a growing queue.
+- **Moves and titles**: a drag applies the newest pointer position at most
+  60 times per second, however often the mouse reports. A new title is
+  painted at once and then at most ten times per second.
+- **Threads**: work off the X thread uses `CDEWork`: `BackgroundWork` for jobs
+  with an end, `SerialLoop` for work in order, timers and descriptors, and
+  `SignalWatcher` for signals. Their threads exist only while there is work.
 - **Session persistence**: the snapshot is built on the X thread from cached
-  values; JSON encoding and file writes run on the serial `ioQueue`.
+  values; JSON encoding and file writes run on the `fileLoop`, a `SerialLoop`.
 - **Round trips removed from hot paths**: atoms are interned in one batch at
   startup, frame geometry comes from `lastAppliedGeometry` (drags used to
   query the server twice per motion event), colormaps, protocols, input hints

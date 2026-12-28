@@ -178,8 +178,7 @@ extension WindowManager {
             blitter: blitter, root: root, router: router, entries: entries(items),
             screenWidth: DisplayScale.screenWidth(display, screen), screenHeight: DisplayScale.screenHeight(display, screen)
         )
-        appletMenu = menu
-        appletMenuActions = actions
+        appletMenu = (menu, actions)
         let bottom = DisplayScale.screenHeight(display, screen) - frontPanel.height
         if !menu.open(x: x, bottom: bottom, time: time) {
             report("cannot grab the pointer for the applet menu")
@@ -188,21 +187,20 @@ extension WindowManager {
     }
 
     func closeAppletMenu() {
-        appletMenu?.close()
+        appletMenu?.menu.close()
         appletMenu = nil
-        appletMenuActions = []
     }
 
     /// Input while the applet menu holds the grab.
     func handleAppletMenuEvent(_ event: inout XEvent) -> Bool {
-        guard let menu = appletMenu, let (outcome, _) = menu.handle(&event) else { return false }
+        guard let (menu, actions) = appletMenu, let (outcome, _) = menu.handle(&event) else { return false }
         switch outcome {
         case .none:
             break
         case .close:
             closeAppletMenu()
         case .activate(let entry):
-            let action = appletMenuActions.indices.contains(entry.tag) ? appletMenuActions[entry.tag] : nil
+            let action = actions.indices.contains(entry.tag) ? actions[entry.tag] : nil
             closeAppletMenu()
             action?()
             frontPanel?.render()

@@ -8,8 +8,8 @@ public enum CommandFinder {
             return access(file, X_OK) == 0 && stat(file, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
         }
         if name.hasPrefix("/") { return runnable(name) ? name : nil }
-        let directories = path.components(separatedBy: ":") + ["/usr/sbin", "/sbin", "/usr/local/bin"]
-        for directory in directories where !directory.isEmpty {
+        let directories = path.split(separator: ":").map(String.init) + ["/usr/sbin", "/sbin", "/usr/local/bin"]
+        for directory in directories {
             let candidate = directory + "/" + name
             if runnable(candidate) { return candidate }
         }

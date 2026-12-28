@@ -17,8 +17,12 @@ public enum DirectoryListing {
         catch { throw ListError.cannotRead(path, error.localizedDescription) }
 
         var entries: [FileEntry] = []
+        entries.reserveCapacity(names.count + 1)
+        var accounts = AccountNames()
+        let folder = (path as NSString).appendingPathComponent("")
+        let prefix = folder.hasSuffix("/") ? folder : folder + "/"
         for n in names {
-            if let e = FileClassifier.entry(atPath: (path as NSString).appendingPathComponent(n), name: n) {
+            if let e = FileClassifier.entry(atPath: prefix + n, name: n, accounts: &accounts) {
                 entries.append(e)
             }
         }

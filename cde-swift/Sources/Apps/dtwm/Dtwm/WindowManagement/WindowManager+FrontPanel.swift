@@ -22,7 +22,7 @@ extension WindowManager {
     func setupFrontPanel() {
         guard applicationIdentity == "dtwm", resources.useFrontPanel else { return }
         let panel = FrontPanel(display: display, root: root, visual: visual, screen: screen, blitter: blitter,
-                               props: props)
+                               props: props, controller: desktopActionController)
         frontPanel = panel
         props.writeAtoms([known.netWmWindowTypeDock], to: panel.window, property: known.netWmWindowType)
         let screenWidth = Int(XDisplayWidth(display, screen))
@@ -31,11 +31,11 @@ extension WindowManager {
         let partial = [0, 0, 0, height, 0, 0, 0, 0, 0, 0, 0, screenWidth - 1]
         props.writeCardinals(strut, to: panel.window, property: known.netWmStrut)
         props.writeCardinals(partial, to: panel.window, property: known.netWmStrutPartial)
-        loadApplicationCatalog()
+        watchApplications()
         setupAppletTray(for: panel)
         setupSystemTray(in: panel)
         panel.show(
-            workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
+            workspaces: workspaces.names,
             current: workspaces.current
         )
         registerDesktopWindow(panel.window)

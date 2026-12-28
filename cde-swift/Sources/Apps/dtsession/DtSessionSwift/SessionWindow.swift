@@ -10,7 +10,7 @@
 // same name), puts its _DT_SM_*_INFO properties on it, and sends
 // _DT_SM_STM_PROTOCOL (_DT_SM_SAVE_TO_HOME, _DT_SM_RESTORE_DEFAULT).
 
-import Dispatch
+import CDEWork
 import DtSvcCore
 import CX11
 import Foundation
@@ -19,8 +19,8 @@ final class SessionWindow {
     let display: OpaquePointer
     let window: Window
     private let root: Window
-    private let queue = DispatchQueue(label: "dtsession-swift.session-window")
-    private var source: DispatchSourceRead?
+    private let loop = SerialLoop()
+    private var source: SerialLoop.Token?
     private var handler: ((SessionWindowEvent) -> Void)?
     private var sessionManagerValue: String?
     private var closed = false
@@ -80,7 +80,7 @@ final class SessionWindow {
 
     /// `SESSION_MANAGER` on the root, for clients started outside dtsession.
     func setSessionManager(_ networkIDs: String) {
-        queue.sync {
+        loop.sync {
             WindowProperty.setString(display, root, sessionManager, networkIDs)
             sessionManagerValue = networkIDs
             XFlush(display)
@@ -89,7 +89,7 @@ final class SessionWindow {
 
     /// `_DtSetSmState` with all fields, then the notice C sends with it.
     func setState(_ state: SessionStateInfo) {
-        queue.sync {
+        loop.sync {
             WindowProperty.setCardinals(display, window, stateInfo, state.cardinals)
             XFlush(display)
         }
@@ -97,7 +97,7 @@ final class SessionWindow {
 
     /// `_DtSetSmSaver`.
     func setSaverList(_ list: String) {
-        queue.sync {
+        loop.sync {
             WindowProperty.setString(display, window, saverInfo, list)
             XFlush(display)
         }
@@ -105,14 +105,11 @@ final class SessionWindow {
 
     // MARK: - events
 
-    /// Delivers every event to `handler` on the window's queue.
+    /// Delivers every event to `handler` in the window's loop.
     func startMonitoring(_ handler: @escaping (SessionWindowEvent) -> Void) {
-        queue.sync {
+        loop.sync {
             self.handler = handler
-            let source = DispatchSource.makeReadSource(fileDescriptor: XConnectionNumber(display), queue: queue)
-            source.setEventHandler { [weak self] in self?.drain() }
-            self.source = source
-            source.resume()
+            source = loop.onRead(XConnectionNumber(display)) { [weak self] in self?.drain() }
             drain()
         }
     }
@@ -187,10 +184,10 @@ final class SessionWindow {
 
     /// Takes back what was announced on the root, if it is still ours.
     func close() {
-        queue.sync {
+        loop.sync {
             guard !closed else { return }
             closed = true
-            source?.cancel()
+            if let source { loop.cancel(source) }
             source = nil
             if let values = WindowProperty.cardinals(display, root, windowInfo, count: 2),
                values.count >= 2, values[1] == UInt(window) {

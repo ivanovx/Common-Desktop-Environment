@@ -12,6 +12,7 @@ import Glibc
 #elseif canImport(Musl)
 import Musl
 #endif
+import CDEWork
 import Dispatch
 
 public enum LanguageList {
@@ -50,7 +51,7 @@ public enum LanguageList {
         if timeout > 0 {
             let box = Box()
             let done = DispatchSemaphore(value: 0)
-            startDetachedThread {
+            WorkerThread.start {
                 box.names = LanguageList.localeNames(in: nlsDir)
                 done.signal()
             }

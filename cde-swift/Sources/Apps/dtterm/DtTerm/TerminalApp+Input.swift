@@ -5,17 +5,10 @@ import MotifX11
 
 /// The events of the window.
 extension TerminalApp {
-    func handleEvents() {
-        var event = XEvent()
-        while XPending(display) > 0 {
-            XNextEvent(display, &event)
-            if XFilterEvent(&event, window.window) != 0 { continue }
-            DisplayScale.toLogical(&event)
-            handle(&event)
-        }
-    }
-
-    private func handle(_ event: inout XEvent) {
+    func handle(_ event: inout XEvent) {
+        // The input method takes some for itself.
+        if XFilterEvent(&event, window.window) != 0 { return }
+        DisplayScale.toLogical(&event)
         switch event.type {
         case XEventKind.focusIn:
             inputMethod.setFocus()

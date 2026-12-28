@@ -193,7 +193,7 @@ extension TerminalBuffer {
               cells[position.row].indices.contains(position.column),
               cells[position.row][position.column].width != 0 else { return false }
         let old = cells[position.row][position.column]
-        if Self.neverJoins(scalar.value), Self.neverJoins(old.glyph) { return false }
+        if TerminalCell.standsAlone(scalar.value), TerminalCell.standsAlone(old.glyph) { return false }
         let joined = clusters.text(old.glyph) + String(scalar)
         guard joined.count == 1 else { return false }
         guard let glyph = clusters.glyph(for: joined) else { return true }
@@ -212,15 +212,6 @@ extension TerminalBuffer {
             else { cursorColumn = columns - 1; wrapPending = autoWrap }
         }
         return true
-    }
-
-    /// Letters of scripts without combining marks: two of these in a row are
-    /// always two characters. The others ask Swift's segmentation.
-    private static func neverJoins(_ value: UInt32) -> Bool {
-        switch value {
-        case 0x20..<0x300, 0x370..<0x483, 0x48A..<0x530, 0x2500..<0x25A0, 0x4E00..<0xA000: return true
-        default: return false
-        }
     }
 
     private func displayWidth(of grapheme: String) -> Int {

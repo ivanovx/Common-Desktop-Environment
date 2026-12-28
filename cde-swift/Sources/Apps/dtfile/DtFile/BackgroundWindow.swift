@@ -1,6 +1,7 @@
 import CDEGeometry
 import DesktopModel
 import CDEText
+import CDEWork
 import CCairo
 import CX11
 import DtFileCore
@@ -25,12 +26,6 @@ final class BackgroundWindow: ToolWindow {
     private var thumbnails: [String: Thumbnail] = [:]
     private var scroll = 0
     private let cellWidth = 176, cellHeight = 128, headerHeight = 44, footerHeight = 30
-    private static let queue: OperationQueue = {
-        let queue = OperationQueue()
-        queue.maxConcurrentOperationCount = max(2, ProcessInfo.processInfo.activeProcessorCount / 2)
-        queue.qualityOfService = .utility
-        return queue
-    }()
 
     init(context: AppContext, home: String) {
         file = DesktopSettings.defaultPath(home: home)
@@ -49,11 +44,6 @@ final class BackgroundWindow: ToolWindow {
 
     deinit {
         for case .ready(let image) in thumbnails.values { cairo_surface_destroy(image) }
-    }
-
-    override func close() {
-        Self.queue.cancelAllOperations()
-        super.close()
     }
 
     private func layoutButtons() {
@@ -143,7 +133,9 @@ final class BackgroundWindow: ToolWindow {
     private func load(_ path: String) {
         thumbnails[path] = .loading
         let mailbox = context.mailbox
-        Self.queue.addOperation { [weak self] in
+        BackgroundWork.run { [weak self] in
+            // Closed while this waited for its turn.
+            guard self != nil else { return }
             let image = DesktopImage.thumbnail(path, width: 160, height: 90)
             mailbox.post {
                 guard let self, self.surface.isAlive else {

@@ -126,6 +126,24 @@ final class FpReaderTests: XCTestCase {
         XCTAssertEqual(d.count, 1)
     }
 
+    func testLineEndsAndContinuations() {
+        var d: [FpDiagnostic] = []
+        let recs = reader.parse("# a \\\r\nstill a comment\r\nACTION One {\r\n EXEC a \\ \r\n\t b\\\r\n c\r}\rACTION Two\n{\n}",
+                                source: "x.dt", diagnostics: &d)
+        XCTAssertTrue(d.isEmpty, "\(d)")
+        XCTAssertEqual(recs.map(\.name), ["One", "Two"])
+        XCTAssertEqual(recs.map(\.line), [3, 8])
+        XCTAssertEqual(recs[0].fields, [FpField(keyword: "EXEC", value: "a bc", line: 4)])
+    }
+
+    func testReportsWhatDoesNotBelong() {
+        var d: [FpDiagnostic] = []
+        let recs = reader.parse("}\nALONE  {\nset NAME\nACTION A\nACTION B {\n}\n", source: "x", diagnostics: &d)
+        XCTAssertEqual(recs.map(\.name), ["B"])
+        XCTAssertEqual(d.map(\.line), [1, 2, 3, 5])
+        XCTAssertEqual(d.map(\.severity), [.error, .error, .warning, .error])
+    }
+
     func testUnknownVariableStaysLiteral() {
         XCTAssertEqual(reader.expand("a $NOPE b", vars: [:]), "a $NOPE b")
     }

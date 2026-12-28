@@ -5,7 +5,9 @@ extension TerminalBuffer {
     /// A row counted from the oldest line of the history.
     private func absoluteLine(_ row: Int) -> [TerminalCell]? {
         guard row >= 0, row < scrollback.count + cells.count else { return nil }
-        return row < scrollback.count ? scrollback[row].cells : cells[row - scrollback.count]
+        guard row < scrollback.count else { return cells[row - scrollback.count] }
+        let line = scrollback[row].cells
+        return line.count < columns ? line + repeatElement(blank, count: columns - line.count) : line
     }
 
     public func visibleLine(_ row: Int, scrollbackOffset: Int = 0) -> [TerminalCell] {

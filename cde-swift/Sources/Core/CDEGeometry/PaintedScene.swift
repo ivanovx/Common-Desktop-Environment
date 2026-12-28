@@ -41,6 +41,42 @@ public struct PaintedScene<Look: Hashable> {
         return damage.rects
     }
 
+    /// Like `update(to:in:)` when the description differs mostly by `move`:
+    /// what moved along keeps its pixels. A wrong `move` costs time only.
+    ///
+    /// `isUniform` tells the looks that are the same at every pixel, such as
+    /// a plain background: they stay where they are.
+    public mutating func update(to new: [Part], in bounds: PixelRect, moving move: SceneShift,
+                                isUniform: (Look) -> Bool) -> SceneDamage {
+        let shift = SceneShift(move.area.intersection(bounds), by: move.dy)
+        guard !isStale, shift.isUseful else { return SceneDamage(shift: nil, rects: update(to: new, in: bounds)) }
+        let old = parts, area = shift.area, kept = shift.kept
+        parts = new
+        defer { stale.removeAll(keepingCapacity: true) }
+
+        // Apart from each other: a strip and a scroll bar next to it would
+        // become one large box.
+        var inside = DamageRegion(limit: limit), outside = DamageRegion(limit: limit)
+        for strip in area.subtracting(kept) { inside.add(strip) }
+        for rect in stale {
+            inside.add(rect.intersection(area))
+            inside.add(rect.intersection(area).movedDown(by: shift.dy).intersection(area))
+            outside.add(rect.intersection(bounds))
+        }
+        func remaining(_ part: Part, movedBy dy: Int) -> Part? {
+            let dy = part.rect.contains(area) && isUniform(part.look) ? 0 : dy
+            let rect = part.rect.movedDown(by: dy).intersection(kept)
+            return rect.isEmpty ? nil : Part(part.frame.movedDown(by: dy), part.look, visible: rect)
+        }
+        Self.compare(old.compactMap { remaining($0, movedBy: shift.dy) }, new.compactMap { remaining($0, movedBy: 0) }) {
+            inside.add($0.rect)
+        }
+        Self.compare(old.filter { !area.contains($0.rect) }, new.filter { !area.contains($0.rect) }) {
+            outside.add($0.rect.intersection(bounds))
+        }
+        return SceneDamage(shift: shift, rects: inside.rects + outside.rects.flatMap { $0.subtracting(area) })
+    }
+
     /// Calls `paint` for the parts that have pixels in `damage`, from the
     /// back to the front, with the areas to paint. Painting must be clipped
     /// to them: then no part can leave pixels that the others do not know of.

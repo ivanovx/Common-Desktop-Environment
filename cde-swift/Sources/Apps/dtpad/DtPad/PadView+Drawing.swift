@@ -8,12 +8,16 @@ extension PadView {
     /// Paints the parts of the window that do not look as they did.
     func redraw() {
         needsRedraw = false
-        let damage = scene.update(to: padParts(), in: PixelRect(x: 0, y: 0, width: width, height: height))
+        let shift = SceneShift(textRect, by: (paintedTopLine - topLine) * lineH)
+        paintedTopLine = topLine
+        let damage = scene.update(to: padParts(), in: PixelRect(x: 0, y: 0, width: width, height: height), moving: shift,
+                                  isUniform: { $0 == .paper })
         guard !damage.isEmpty else { return }
-        scene.forEachPart(in: damage) { part, areas in
+        if let shift = damage.shift { canvas.move(shift) }
+        scene.forEachPart(in: damage.rects) { part, areas in
             canvas.clipped(to: areas) { draw(part.look, in: part.frame) }
         }
-        canvas.present(damage)
+        canvas.present(damage.presented)
     }
 
     private func draw(_ look: PadLook, in r: PixelRect) {

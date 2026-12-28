@@ -1,3 +1,5 @@
+import CDEWork
+
 /// One-shot and repeating timers owned by the X thread.
 ///
 /// The event loop sleeps in poll() until `nextDeadline`, so timers cost no

@@ -10,6 +10,7 @@
 import DtSvcCore
 import Foundation
 import CDEBus
+import CDEWork
 
 let log = MessageLog(program: "dtdbcache")
 
@@ -40,18 +41,16 @@ func fail(_ text: String, _ error: Error) -> Never {
 
 // Started by the session bus for a request (D-Bus activation through
 // org.cde.Handler.DtDtsCache.service); ends when idle for a while.
-let queue = DispatchQueue.main
+let loop = SerialLoop(forThisThread: ())
 let bus: DesktopBus
-do { bus = try DesktopBus(queue: queue) } catch { fail("Could not connect to the session bus", error) }
+do { bus = try DesktopBus(loop: loop) } catch { fail("Could not connect to the session bus", error) }
 bus.onLost = { exit(0) }
 
 let idleTime = 30.0
-var idle: DispatchWorkItem?
+var idle: SerialLoop.Token?
 func rest() {
-    idle?.cancel()
-    let item = DispatchWorkItem { bus.close(); exit(0) }
-    idle = item
-    queue.asyncAfter(deadline: .now() + idleTime, execute: item)
+    idle.map(loop.cancel)
+    idle = loop.after(idleTime) { bus.close(); exit(0) }
 }
 
 do {
@@ -62,4 +61,4 @@ do {
     }
 } catch { fail("Could not handle DtDtsCache", error) }
 rest()
-dispatchMain()
+loop.run()

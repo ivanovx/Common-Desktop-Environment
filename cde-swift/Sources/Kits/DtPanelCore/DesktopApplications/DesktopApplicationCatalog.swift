@@ -42,12 +42,8 @@ public struct DesktopApplicationCatalog {
     public func load(diagnostics: inout [String]) -> [DesktopApplicationGroup] {
         var seenIDs = Set<String>()
         var files: [(id: String, path: String)] = []
-        for dataDirectory in dataDirectories {
-            let appDirectory = dataDirectory.appendingPathComponent("applications", isDirectory: true)
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: appDirectory.path, isDirectory: &isDirectory),
-                  isDirectory.boolValue else { continue }
-            for file in desktopFiles(in: appDirectory, diagnostics: &diagnostics) {
+        for appDirectory in applicationDirectories where Self.isFolder(appDirectory) {
+            for file in contents(of: appDirectory, diagnostics: &diagnostics).files {
                 let relativePath = String(file.path.dropFirst(appDirectory.path.count + 1))
                 let id = relativePath.replacingOccurrences(of: "/", with: "-")
                 if seenIDs.insert(id).inserted { files.append((id, file.path)) }
@@ -75,14 +71,51 @@ public struct DesktopApplicationCatalog {
         }
     }
 
-    private func desktopFiles(in directory: URL, diagnostics: inout [String]) -> [URL] {
+    /// What `load` would read, without reading it.
+    public func folders() -> DesktopApplicationFolders {
+        var result = DesktopApplicationFolders()
+        var diagnostics: [String] = []
+        for directory in applicationDirectories {
+            guard Self.isFolder(directory) else {
+                var parent = directory
+                repeat { parent.deleteLastPathComponent() } while !Self.isFolder(parent) && parent.path.count > 1
+                result.watched.append(parent.path)
+                continue
+            }
+            let (files, folders) = contents(of: directory, diagnostics: &diagnostics)
+            result.watched += folders.map(\.path)
+            for url in files + folders { result.stamps[url.path] = Self.stamp(of: url.path) }
+        }
+        return result
+    }
+
+    private var applicationDirectories: [URL] {
+        dataDirectories.map { $0.appendingPathComponent("applications", isDirectory: true) }
+    }
+
+    private static func isFolder(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private static func stamp(of path: String) -> DesktopApplicationFolders.Stamp? {
+        var status = stat()
+        guard stat(path, &status) == 0 else { return nil }
+        return .init(seconds: Int(status.st_mtim.tv_sec), nanoseconds: Int(status.st_mtim.tv_nsec),
+                     size: Int(status.st_size), file: UInt64(status.st_ino))
+    }
+
+    /// The .desktop files in `directory` and all folders, itself included.
+    private func contents(of directory: URL, diagnostics: inout [String]) -> (files: [URL], folders: [URL]) {
         let fileManager = FileManager.default
         var files: [URL] = []
+        var folders: [URL] = []
         var visited = Set<String>()
 
         func visit(_ current: URL) {
             let path = current.resolvingSymlinksInPath().standardizedFileURL.path
             guard visited.insert(path).inserted else { return }
+            folders.append(current)
 
             let children: [URL]
             do {
@@ -108,7 +141,7 @@ public struct DesktopApplicationCatalog {
         }
 
         visit(directory)
-        return files
+        return (files, folders)
     }
 
     private struct ReadFailure: Error { let description: String }

@@ -4,8 +4,9 @@ import Foundation
 extension TerminalBuffer {
     /// The numbers of a control sequence; a missing one is 0. Of "4:3" only
     /// the 4 counts. Larger ones than any screen would only overflow.
-    private static func parameters(_ body: ArraySlice<UInt8>) -> [Int] {
-        var result: [Int] = [], value = 0, isNumber = true, inSubparameter = false
+    private static func read(_ body: ArraySlice<UInt8>, into result: inout [Int]) {
+        result.removeAll(keepingCapacity: true)
+        var value = 0, isNumber = true, inSubparameter = false
         for byte in body {
             switch byte {
             case 0x3b:
@@ -17,7 +18,6 @@ extension TerminalBuffer {
             }
         }
         result.append(isNumber ? value : 0)
-        return result
     }
 
     mutating func executeCSI(final: UInt8) {
@@ -26,7 +26,11 @@ extension TerminalBuffer {
         // "<", "=" and ">" mark sequences of other terminals (xterm's key
         // modes, for one); without the mark they mean something else.
         if (0x3c...0x3e).contains(prefix), final != UInt8(ascii: "c") { return }
-        let params = Self.parameters(csi.dropFirst(privateMode || prefix == UInt8(ascii: "!") ? 1 : 0))
+        // Out of the buffer while they are used, and back for their memory.
+        var params: [Int] = []
+        swap(&params, &parameters)
+        defer { swap(&params, &parameters) }
+        Self.read(csi.dropFirst(privateMode || prefix == UInt8(ascii: "!") ? 1 : 0), into: &params)
         func p(_ index: Int, _ fallback: Int = 1) -> Int { index < params.count && params[index] != 0 ? params[index] : fallback }
         let rowOrigin = originMode ? scrollTop : 0
         switch final {
@@ -88,8 +92,7 @@ extension TerminalBuffer {
         }
     }
 
-    private mutating func setGraphics(_ params: [Int]) {
-        let values = params.isEmpty ? [0] : params
+    private mutating func setGraphics(_ values: [Int]) {
         var i = 0
         while i < values.count {
             let value = values[i]

@@ -16,8 +16,10 @@ public struct ActionRegistry: Sendable {
         }
     }
 
-    public static func load(using loader: FpLoader, diagnostics: inout [FpDiagnostic]) -> ActionRegistry {
-        ActionRegistry(records: loader.loadRecords(fileExtension: "dt", diagnostics: &diagnostics))
+    /// The actions of all `.dt` files; the diagnostics concern their authors.
+    public init(loader: FpLoader) {
+        var diagnostics: [FpDiagnostic] = []
+        self.init(records: loader.loadRecords(fileExtension: "dt", diagnostics: &diagnostics))
     }
 
     public func label(for action: PanelAction) -> String? { definitions[action.name]?.label }

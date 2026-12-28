@@ -5,6 +5,7 @@ import CX11
 public struct XProperties {
     public let display: OpaquePointer
     public let utf8String: Atom
+    private let listed = ListedProperties()
 
     public init(display: OpaquePointer, utf8String: Atom) {
         self.display = display
@@ -15,7 +16,22 @@ public struct XProperties {
     /// `type` 0 (AnyPropertyType) accepts any type.
     public func read(from window: Window, property: Atom, type: Atom = 0, limit: Int,
                      deleting: Bool = false) -> XPropertyValue? {
-        XPropertyValue(display, window, property, type: type, limit: limit, deleting: deleting)
+        guard mayHave(property, on: window) else { return nil }
+        return XPropertyValue(display, window, property, type: type, limit: limit, deleting: deleting)
+    }
+
+    /// Runs `body`, which reads many properties of `window`, with one question
+    /// to the server for all that the window does not have. PropertyNotify
+    /// must have been selected on the window.
+    public func listing<Result>(_ window: Window, _ body: () -> Result) -> Result {
+        listed.hold(display, window)
+        defer { listed.release() }
+        return body()
+    }
+
+    /// False when it is known, inside `listing`, that the property is absent.
+    public func mayHave(_ property: Atom, on window: Window) -> Bool {
+        !listed.lacks(property, of: window)
     }
 
     // MARK: Format 32
@@ -25,7 +41,8 @@ public struct XProperties {
     /// False when the server cannot take it (`XChangeProperty`).
     @discardableResult
     public func writeLongs(_ values: [Int], to window: Window, property: Atom, type: Atom) -> Bool {
-        values.withUnsafeBufferPointer { buffer in
+        listed.add(property, of: window)
+        return values.withUnsafeBufferPointer { buffer in
             XChangeProperty(
                 display, window, property, type, 32, 0,
                 buffer.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
@@ -82,7 +99,8 @@ public struct XProperties {
     @discardableResult
     public func writeBytes(_ bytes: [UInt8], to window: Window, property: Atom, type: Atom,
                            appending: Bool = false) -> Bool {
-        bytes.withUnsafeBufferPointer { buffer in
+        listed.add(property, of: window)
+        return bytes.withUnsafeBufferPointer { buffer in
             XChangeProperty(display, window, property, type, 8, appending ? PropModeAppend : PropModeReplace,
                             buffer.baseAddress, Int32(buffer.count)) != 0
         }

@@ -12,7 +12,7 @@ extension WindowManager {
     func publishWorkspaceProperties() {
         props.writeCardinal(workspaces.count, to: root, property: known.netNumberOfDesktops)
         props.writeCardinal(workspaces.current, to: root, property: known.netCurrentDesktop)
-        let names = (0..<workspaces.count).compactMap { workspaces.name(for: $0) }
+        let names = workspaces.names
         props.writeUtf8List(names, to: root, property: known.netDesktopNames)
         invalidateFrontPanel()
     }

@@ -39,6 +39,9 @@ final class ManagedWindow {
     var workspace: Int?
     var hasExplicitWorkspace = false
     var occupiedWorkspaces: Set<Int>?
+    /// WM_TRANSIENT_FOR as the client set it; read again on PropertyNotify.
+    var transientHint: (isTransient: Bool, parent: Window?) = (false, nil)
+    /// The parent that counts: a window that exists, without cycles.
     var transientFor: Window?
     var restoreGeometry: FrameRect?
     var colormapWindows: [Window] = []

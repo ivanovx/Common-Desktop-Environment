@@ -18,6 +18,8 @@ final class PangoRenderer {
     private let context: OpaquePointer
     private let layout: OpaquePointer
     private var fontDescription: OpaquePointer
+    /// The style that the layout has now; nil after a change of the font.
+    private var layoutAttributes: TerminalCell.Attributes?
     private let map: UnsafeMutablePointer<PangoFontMap>
 
     init(display: OpaquePointer, window: Window, visual: UnsafeMutablePointer<Visual>,
@@ -73,6 +75,8 @@ final class PangoRenderer {
         invalidate()
         guard let next = fontName.withCString({ pango_font_description_from_string($0) }) else { return }
         pango_font_description_free(fontDescription); fontDescription = next
+        layoutAttributes = nil
+        glyphTables.removeAll()
         pango_layout_set_font_description(layout, fontDescription)
         "M".withCString { pango_layout_set_text(layout, $0, 1) }
         var glyphWidth: Int32 = 0, glyphHeight: Int32 = 0
@@ -135,6 +139,57 @@ final class PangoRenderer {
 
     /// The text of the run being painted, as UTF-8; kept for its memory.
     private var runText: [UInt8] = []
+    /// Its glyphs, when all of them are in the table of its style.
+    private var runGlyphs: [cairo_glyph_t] = []
+    /// By weight and slant; nil when that style has to be laid out.
+    private var glyphTables: [UInt8: GlyphTable?] = [:]
+
+    /// Gives the layout the weight and slant of `attributes`.
+    private func selectFont(_ attributes: TerminalCell.Attributes) {
+        guard layoutAttributes != attributes else { return }
+        layoutAttributes = attributes
+        pango_font_description_set_weight(fontDescription, attributes.contains(.bold) ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL)
+        pango_font_description_set_style(fontDescription, attributes.contains(.italic) ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL)
+        pango_layout_set_font_description(layout, fontDescription)
+        pango_cairo_update_layout(context, layout)
+    }
+
+    private func glyphTable(_ attributes: TerminalCell.Attributes) -> GlyphTable? {
+        if let table = glyphTables[attributes.rawValue] { return table }
+        selectFont(attributes)
+        let table = GlyphTable(layout: layout, cellWidth: cellWidth)
+        glyphTables[attributes.rawValue] = .some(table)
+        return table
+    }
+
+    /// Paints the cells `columns` of `row`, which look alike.
+    private func drawText(_ row: [TerminalCell], _ columns: Range<Int>, y: Double,
+                          attributes: TerminalCell.Attributes, terminal: TerminalBuffer) {
+        let font = attributes.intersection([.bold, .italic])
+        if let table = glyphTable(font) {
+            runGlyphs.removeAll(keepingCapacity: true)
+            // An unknown character is looked up with the layout.
+            selectFont(font)
+            var isKnown = true
+            for column in columns where row[column].glyph != 0x20 {
+                guard let glyph = table.glyph(for: row[column]) else { isKnown = false; break }
+                runGlyphs.append(cairo_glyph_t(index: glyph, x: Double(column * cellWidth), y: y + table.baseline))
+            }
+            if isKnown {
+                cairo_set_scaled_font(context, table.font)
+                return cairo_show_glyphs(context, runGlyphs, Int32(runGlyphs.count))
+            }
+        }
+        runText.removeAll(keepingCapacity: true)
+        for column in columns { terminal.appendText(of: row[column], to: &runText) }
+        selectFont(font)
+        runText.withUnsafeBytes {
+            pango_layout_set_text(layout, $0.bindMemory(to: CChar.self).baseAddress, Int32($0.count))
+        }
+        pango_cairo_update_layout(context, layout)
+        cairo_move_to(context, Double(columns.lowerBound * cellWidth), y)
+        pango_cairo_show_layout(context, layout)
+    }
 
     private func drawRow(_ content: RowContent, y rowTop: Int, terminal: TerminalBuffer) {
         let row = content.cells
@@ -151,14 +206,12 @@ final class PangoRenderer {
             if cell.width == 0 { column += 1; continue }
             let style = RunStyle(cell, isSelected: content.selection?.contains(column) == true)
             let runStart = column
-            runText.removeAll(keepingCapacity: true)
             var isBlank = true
             while column < row.count {
                 let next = row[column]
                 if next.width != 0 {
                     guard RunStyle(next, isSelected: content.selection?.contains(column) == true) == style else { break }
                     if next.glyph != 0x20 { isBlank = false }
-                    terminal.appendText(of: next, to: &runText)
                 }
                 column += max(1, Int(next.width))
             }
@@ -170,15 +223,7 @@ final class PangoRenderer {
             let fg = rgb(Int(style.foreground), faint: style.attributes.contains(.faint))
             cairo_set_source_rgb(context, fg.0, fg.1, fg.2)
             if !isBlank {
-                pango_font_description_set_weight(fontDescription, style.attributes.contains(.bold) ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL)
-                pango_font_description_set_style(fontDescription, style.attributes.contains(.italic) ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL)
-                pango_layout_set_font_description(layout, fontDescription)
-                runText.withUnsafeBytes {
-                    pango_layout_set_text(layout, $0.bindMemory(to: CChar.self).baseAddress, Int32($0.count))
-                }
-                pango_cairo_update_layout(context, layout)
-                cairo_move_to(context, x, y)
-                pango_cairo_show_layout(context, layout)
+                drawText(row, runStart..<min(column, row.count), y: y, attributes: style.attributes, terminal: terminal)
             }
             if style.underline > 0 {
                 cairo_set_line_width(context, style.underline > 1 ? 2 : 1)
@@ -249,9 +294,7 @@ final class PangoRenderer {
         setRGB(Int(MotifTheme.text))
         for (label, x) in labels {
             label.withCString { pango_layout_set_text(layout, $0, -1) }
-            pango_font_description_set_weight(fontDescription, PANGO_WEIGHT_NORMAL)
-            pango_font_description_set_style(fontDescription, PANGO_STYLE_NORMAL)
-            pango_layout_set_font_description(layout, fontDescription)
+            selectFont([])
             pango_cairo_update_layout(context, layout)
             cairo_move_to(context, x, 5)
             pango_cairo_show_layout(context, layout)

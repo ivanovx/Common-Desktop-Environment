@@ -33,6 +33,8 @@ final class PadView {
     let menuH = 22, barH = 20, sbW = 12, pad = 4, menuRowH = 20
     var charW = 7, lineH = 14
     var topLine = 0, leftCol = 0
+    /// `topLine` in the picture that the window shows.
+    var paintedTopLine = 0
     var desiredCol = 0
     var layoutCache: (version: Int, columns: Int?, layout: LineLayout)?
     var mode = Mode.edit

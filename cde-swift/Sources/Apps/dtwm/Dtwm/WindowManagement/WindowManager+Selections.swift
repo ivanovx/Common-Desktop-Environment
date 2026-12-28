@@ -118,7 +118,7 @@ extension WindowManager {
             guard Int32(requestedScreen) == screen else { return nil }
             let candidate = wsmBackgroundWindow != 0
                 ? wsmBackgroundWindow
-                : (desktopWindows.sorted().first ?? root)
+                : (desktopWindows.all.sorted().first ?? root)
             return .getBackgroundWindow(UInt32(truncatingIfNeeded: candidate))
         case .setBackgroundWindow(let rawWindow):
             let window = Window(truncatingIfNeeded: rawWindow & WSMProtocol.windowMask)

@@ -52,6 +52,13 @@ extension PanelApp {
         needsRedraw = true
     }
 
+    /// The programs for the Launch menu, now and whenever one is installed.
+    func watchApplications() {
+        applications.report = { [unowned self] in report("applications: \($0)") }
+        applications.changed = { [unowned self] in menuIcons.forgetMissing() }
+        applications.refresh()
+    }
+
     func toggleStartMenu(from item: LayoutItem) {
         if launchMenu != nil {
             closeStartMenu()
@@ -60,7 +67,7 @@ extension PanelApp {
         closePopup()
         let model = LaunchMenuModel()
         let entries = model.standardEntries(
-            applications: applicationGroups, workspace: nil, about: nil,
+            applications: applications.groups, workspace: nil, about: nil,
             lockScreen: .custom(0),
             logOut: .custom(1)
         )

@@ -16,7 +16,7 @@
 //    never advanced past the first blank);
 //  - messages go to stderr (the session log) instead of ~/.dt/errorlog.
 
-import Dispatch
+import CDEWork
 import DtSvcCore
 import CX11
 import Foundation
@@ -48,8 +48,8 @@ final class ColorServer {
     private var typeOfMonitorAtom = Atom(0)
     private var pixelSetPropertyAtom = Atom(0)
     var writeXrdbColors = true
-    private let queue = DispatchQueue(label: "dtsession-swift.colorserver")
-    private var source: DispatchSourceRead?
+    private let loop = SerialLoop()
+    private var source: SerialLoop.Token?
 
     private init(display: OpaquePointer) { self.display = display }
 
@@ -78,8 +78,8 @@ final class ColorServer {
     }
 
     func close() {
-        queue.sync {
-            source?.cancel()
+        loop.sync {
+            if let source { loop.cancel(source) }
             source = nil
             XCloseDisplay(display)
         }
@@ -239,11 +239,8 @@ final class ColorServer {
     // MARK: - events
 
     private func listen() {
-        let source = DispatchSource.makeReadSource(fileDescriptor: XConnectionNumber(display), queue: queue)
-        source.setEventHandler { [weak self] in self?.drainEvents() }
-        self.source = source
-        source.resume()
-        queue.async { [weak self] in self?.drainEvents() }
+        source = loop.onRead(XConnectionNumber(display)) { [weak self] in self?.drainEvents() }
+        loop.async { [weak self] in self?.drainEvents() }
     }
 
     private func drainEvents() {

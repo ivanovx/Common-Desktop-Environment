@@ -192,6 +192,8 @@ final class AppContext {
         })
     }
 
+    func unwatch(_ descriptor: Int32) { loop.remove(fileDescriptor: descriptor) }
+
     @discardableResult
     func after(_ seconds: Double, _ action: @escaping () -> Void) -> Int {
         nextTimer += 1

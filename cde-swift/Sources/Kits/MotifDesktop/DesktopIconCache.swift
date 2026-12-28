@@ -18,7 +18,7 @@ public final class DesktopIconCache {
     /// Found nowhere: looking again at every repaint would never end.
     private var missing = Set<String>()
     private let resolver: IconThemeResolver
-    private let queue = DispatchQueue(label: "cde.icons", qos: .utility)
+    private let queue = SerialLoop()
 
     public init(cdeIconDirectories: [String]) {
         resolver = IconThemeResolver(cdeIconDirectories: cdeIconDirectories)
@@ -41,6 +41,9 @@ public final class DesktopIconCache {
         budget.touch(key, now: MonotonicClock.now())
         return surface
     }
+
+    /// Looks again for the icons that were not found: a program was installed.
+    public func forgetMissing() { missing.removeAll() }
 
     /// Decodes the missing icons off the main thread. `deliver` must run its
     /// closure on the main thread (e.g. MainThreadMailbox.post); `completion`

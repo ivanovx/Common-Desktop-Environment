@@ -1,4 +1,3 @@
-import CDEWork
 import CX11
 import DtPanelCore
 import DtwmCore
@@ -10,23 +9,19 @@ import MotifX11
 // Launch menu of the built-in front panel: favourites, Applications by
 // category, the .dtwmrc root menu, session commands.
 extension WindowManager {
-    /// Reads the .desktop catalog on a worker thread, then pre-decodes the
-    /// menu icons in parallel, so the first click opens a complete menu.
-    func loadApplicationCatalog() {
-        let mailbox = mailbox
-        BackgroundWork.run { [weak self] in
-            var diagnostics: [String] = []
-            let groups = DesktopApplicationCatalog().load(diagnostics: &diagnostics)
-            mailbox.post {
-                guard let self else { return }
-                self.applicationGroups = groups
-                // An open menu's tags index the current model; the next open
-                // rebuilds it with the catalog.
-                guard self.launchMenu == nil else { return }
-                let (_, entries) = self.buildLaunchMenu()
-                self.preloadLaunchIcons(entries)
-            }
+    /// Reads the .desktop catalog on a worker thread, now and whenever a
+    /// program is installed, then pre-decodes the menu icons in parallel, so
+    /// the first click opens a complete menu.
+    func watchApplications() {
+        applications.changed = { [unowned self] in
+            desktopIcons.forgetMissing()
+            // An open menu's tags index the current model; the next open
+            // rebuilds it with the catalog.
+            guard launchMenu == nil else { return }
+            let (_, entries) = buildLaunchMenu()
+            preloadLaunchIcons(entries)
         }
+        applications.refresh()
     }
 
     func toggleLaunchMenu(time: Time) {
@@ -108,7 +103,7 @@ extension WindowManager {
             cascade(from: $0, label: "Workspace", icon: "Dtadskt|user-desktop", depth: 0, model: model, wm: wm)
         }
         let entries = model.standardEntries(
-            applications: applicationGroups, workspace: workspace, about: wm(.version),
+            applications: applications.groups, workspace: workspace, about: wm(.version),
             lockScreen: wm(.lockDisplay), logOut: wm(.exitSession)
         )
         launchMenuModel = model

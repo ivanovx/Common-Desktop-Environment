@@ -6,7 +6,7 @@ final class PTYProcess {
     let master: Int32
     let pid: pid_t
     private var pendingInput: [UInt8] = []
-    var pendingWriteEvents: Int16 { pendingInput.isEmpty ? 0 : Int16(POLLOUT) }
+    var hasPendingInput: Bool { !pendingInput.isEmpty }
 
     init(command: [String], columns: Int, rows: Int, loginShell: Bool = false) throws {
         var masterFD: Int32 = -1
@@ -72,6 +72,8 @@ final class PTYProcess {
     private var chunk = [UInt8](repeating: 0, count: 65_536)
     /// The last read stopped at the limit; there can be more at once.
     private(set) var hasMoreOutput = false
+    /// Nobody has the terminal open any more: there is nothing to wait for.
+    private(set) var isAtEnd = false
 
     /// What the command wrote, up to `readLimit` bytes.
     func readAvailable() -> [UInt8] {
@@ -85,6 +87,7 @@ final class PTYProcess {
                 continue
             }
             if count < 0 && errno == EINTR { continue }
+            isAtEnd = count == 0 || errno != EAGAIN
             break
         }
         return result
@@ -94,10 +97,13 @@ final class PTYProcess {
     /// still have the terminal open.
     private(set) var hasEnded = false
 
+    /// Collects the children that ended, other terminals among them.
     func checkForEnd() {
-        guard !hasEnded else { return }
-        var status: Int32 = 0
-        hasEnded = waitpid(pid, &status, WNOHANG) == pid
+        while true {
+            let child = waitpid(-1, nil, WNOHANG)
+            guard child > 0 else { return }
+            if child == pid { hasEnded = true }
+        }
     }
 
     func terminate() {

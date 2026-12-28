@@ -13,7 +13,8 @@ extension WindowManager {
            !name.isEmpty { return String(decoding: name, as: UTF8.self) }
 
         var legacyName: UnsafeMutablePointer<CChar>?
-        guard XFetchName(display, client, &legacyName) != 0, let legacyName else { return "" }
+        guard props.mayHave(XPredefinedAtom.wmName, on: client),
+              XFetchName(display, client, &legacyName) != 0, let legacyName else { return "" }
         defer { XFree(legacyName) }
         return String(cString: legacyName)
     }
@@ -21,7 +22,8 @@ extension WindowManager {
     func loadSizeHints(for managed: ManagedWindow) {
         var hints = XSizeHints()
         var supplied: Int = 0
-        guard XGetWMNormalHints(display, managed.client, &hints, &supplied) != 0 else {
+        guard props.mayHave(XPredefinedAtom.wmNormalHints, on: managed.client),
+              XGetWMNormalHints(display, managed.client, &hints, &supplied) != 0 else {
             managed.sizeConstraints = ClientSizeConstraints()
             managed.windowGravity = 1
             return
@@ -59,7 +61,7 @@ extension WindowManager {
     }
 
     func loadWMHints(for managed: ManagedWindow, applyInitialState: Bool = false) {
-        if let hints = XGetWMHints(display, managed.client) {
+        if props.mayHave(XPredefinedAtom.wmHints, on: managed.client), let hints = XGetWMHints(display, managed.client) {
             defer { XFree(hints) }
             let flags = Int(hints.pointee.flags)
             if applyInitialState, flags & (1 << 1) != 0 {
@@ -107,7 +109,7 @@ extension WindowManager {
     func updateMotifPolicy(_ managed: ManagedWindow) {
         let frame = currentFrameRect(managed)
         let oldLayout = managed.layout
-        let transient = readTransientFor(managed.client)
+        let transient = managed.transientHint
         managed.clientResources = readClientResources(managed.client)
         managed.policy = readMotifPolicy(
             managed.client,
@@ -137,24 +139,12 @@ extension WindowManager {
         var hints = XClassHint()
         var instance = "defaults"
         var className = "defaults"
-        if XGetClassHint(display, client, &hints) != 0 {
+        if props.mayHave(XPredefinedAtom.wmClass, on: client), XGetClassHint(display, client, &hints) != 0 {
             if let resName = hints.res_name { instance = String(cString: resName) }
             if let resClass = hints.res_class { className = String(cString: resClass) }
             if let resName = hints.res_name { XFree(resName) }
             if let resClass = hints.res_class { XFree(resClass) }
         }
-        var effectiveDatabase = ResourceDatabase(resourceDatabase)
-        effectiveDatabase.merge(commandLineResourceDatabase)
-        var clientResources = MwmResources()
-        clientResources.merge(environment: ProcessInfo.processInfo.environment)
-        clientResources.merge(
-            effectiveDatabase,
-            screen: Int(screen),
-            screenName: resources.screenNames[Int(screen)],
-            client: (instance, className),
-            applicationName: applicationName,
-            applicationIdentity: applicationIdentity
-        )
-        return clientResources
+        return settings.resources(instance: instance, className: className, screen: screen)
     }
 }

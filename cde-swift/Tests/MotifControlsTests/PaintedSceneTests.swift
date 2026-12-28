@@ -108,4 +108,82 @@ final class PaintedSceneTests: XCTestCase {
             }
         }
     }
+
+    private func list(_ rows: [Character], from top: Int, in area: PixelRect, height: Int = 4) -> [Part] {
+        [Part(PixelRect(x: 0, y: 0, width: 40, height: 30), ".")] + rows.enumerated().compactMap { index, look in
+            let frame = PixelRect(x: area.x, y: area.y + index * height - top, width: area.width, height: height)
+            return frame.intersects(area) ? Part(frame, look, visible: frame.intersection(area)) : nil
+        }
+    }
+
+    func testScrollingPaintsOnlyTheNewStrip() {
+        var scene = PaintedScene<Character>()
+        let bounds = PixelRect(x: 0, y: 0, width: 40, height: 30), area = PixelRect(x: 5, y: 5, width: 30, height: 20)
+        let rows = Array("abcdefghijklmnop"), thumb = Character("T")
+        func parts(_ top: Int) -> [Part] {
+            list(rows, from: top, in: area) + [Part(PixelRect(x: 35, y: 5 + top / 4, width: 5, height: 5), thumb)]
+        }
+        _ = scene.update(to: parts(0), in: bounds)
+        let damage = scene.update(to: parts(8), in: bounds, moving: SceneShift(area, by: -8), isUniform: { $0 == "." })
+        XCTAssertEqual(damage.shift, SceneShift(area, by: -8))
+        XCTAssertEqual(damage.rects, [PixelRect(x: 5, y: 17, width: 30, height: 8), PixelRect(x: 35, y: 5, width: 5, height: 7)])
+        XCTAssertEqual(damage.presented, [area, PixelRect(x: 35, y: 5, width: 5, height: 7)])
+        XCTAssertTrue(scene.update(to: parts(8), in: bounds, moving: SceneShift(area, by: 0), isUniform: { $0 == "." }).isEmpty)
+    }
+
+    /// Moving the pixels and painting the rest must end in the same pixels
+    /// as painting everything, also when the hint is wrong.
+    func testScrolledPaintingMatchesFullPainting() {
+        var random = SystemRandomNumberGenerator()
+        let size = PixelRect(x: 0, y: 0, width: 40, height: 30), area = PixelRect(x: 4, y: 5, width: 28, height: 19)
+        func paint(_ scene: PaintedScene<Character>, in damage: [PixelRect], on pixels: inout [UInt32]) {
+            scene.forEachPart(in: damage) { part, areas in
+                for y in 0..<size.height {
+                    for x in 0..<size.width where areas.contains(where: { $0.contains(x: x, y: y) }) {
+                        // Depends on the place in the frame and on what is below.
+                        let below = part.look == "." ? 0 : pixels[y * size.width + x]
+                        let place = part.look == "." ? 0 : (y - part.frame.y) * 100 + x - part.frame.x
+                        pixels[y * size.width + x] = below &* 31 &+ part.look.unicodeScalars.first!.value &+ UInt32(truncatingIfNeeded: place)
+                    }
+                }
+            }
+        }
+        for _ in 0..<60 {
+            var scene = PaintedScene<Character>(limit: Int.random(in: 1...6, using: &random))
+            var partial = [UInt32](repeating: 0, count: size.width * size.height)
+            var rows = Array("abcdefghijklmnopqrst"), top = 0, extra: [Part] = []
+            for _ in 0..<12 {
+                let old = top
+                top = max(0, top + Int.random(in: -12...12, using: &random))
+                if Bool.random(using: &random) { rows[Int.random(in: 0..<rows.count, using: &random)] = "X" }
+                if Bool.random(using: &random) {
+                    extra = [Part(PixelRect(x: Int.random(in: 0..<35, using: &random), y: Int.random(in: 0..<28, using: &random),
+                                            width: Int.random(in: 1...20, using: &random), height: Int.random(in: 1...15, using: &random)), "Z")]
+                }
+                if Int.random(in: 0..<4, using: &random) == 0 {
+                    let lost = PixelRect(x: 2, y: Int.random(in: 0..<25, using: &random), width: 9, height: 4)
+                    for y in lost.y..<lost.maxY { for x in lost.x..<lost.maxX { partial[y * size.width + x] = 7 } }
+                    scene.invalidate(lost)
+                }
+                let isWrong = Int.random(in: 0..<5, using: &random) == 0
+                let shift = SceneShift(area, by: isWrong ? Int.random(in: -25...25, using: &random) : old - top)
+                let damage = scene.update(to: list(rows, from: top, in: area) + extra, in: size, moving: shift, isUniform: { $0 == "." })
+                let before = partial
+                if let shift = damage.shift {
+                    for y in area.y..<area.maxY where (area.y..<area.maxY).contains(y - shift.dy) {
+                        for x in area.x..<area.maxX { partial[y * size.width + x] = before[(y - shift.dy) * size.width + x] }
+                    }
+                }
+                paint(scene, in: damage.rects, on: &partial)
+                var full = [UInt32](repeating: 0, count: partial.count)
+                paint(scene, in: [size], on: &full)
+                XCTAssertEqual(partial, full)
+                for y in 0..<size.height {
+                    for x in 0..<size.width where partial[y * size.width + x] != before[y * size.width + x] {
+                        XCTAssertTrue(damage.presented.contains { $0.contains(x: x, y: y) })
+                    }
+                }
+            }
+        }
+    }
 }

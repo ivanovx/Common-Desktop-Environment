@@ -15,9 +15,10 @@
 // one that is not running from a .service file, if there is one.
 
 import CDBus
+import CDEWork
 import Foundation
 
-/// A connection to the session bus. All callbacks run on `queue`; the
+/// A connection to the session bus. All callbacks run on `loop`; the
 /// methods may be called from any thread.
 public final class DesktopBus: @unchecked Sendable {
     public static let handlerPath = "/org/cde/Handler"
@@ -38,20 +39,19 @@ public final class DesktopBus: @unchecked Sendable {
         return name
     }
 
-    public let queue: DispatchQueue
-    /// The connection broke; runs once on `queue`.
+    public let loop: SerialLoop
+    /// The connection broke; runs once on `loop`.
     public var onLost: (() -> Void)?
 
     private var connection: OpaquePointer?
-    private var source: DispatchSourceRead?
+    private var source: SerialLoop.Token?
     private var methods: [String: (BusRequest) -> Void] = [:]   // "interface member"
     private var notices: [String: (String, [BusArgument]) -> Void] = [:]  // member
     private var allNotices: ((String, [BusArgument]) -> Void)?
-    private let queueKey = DispatchSpecificKey<ObjectIdentifier>()
 
     /// Connects to the session bus. Throws `.unavailable` when there is none.
-    public init(queue: DispatchQueue = DispatchQueue(label: "cde.bus")) throws {
-        self.queue = queue
+    public init(loop: SerialLoop = SerialLoop()) throws {
+        self.loop = loop
         var error = DBusError()
         dbus_error_init(&error)
         defer { dbus_error_free(&error) }
@@ -79,35 +79,24 @@ public final class DesktopBus: @unchecked Sendable {
         }, context, nil)
         var descriptor: Int32 = -1
         if dbus_connection_get_unix_fd(connection, &descriptor) != 0 {
-            let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
-            source.setEventHandler { [weak self] in self?.pump(read: true) }
-            self.source = source
-            source.resume()
+            source = loop.onRead(descriptor) { [weak self] in self?.pump(read: true) }
         }
-        queue.setSpecific(key: queueKey, value: ObjectIdentifier(self))
     }
 
     deinit { closeConnection() }
 
-    /// Runs `body` on `queue`, directly when already there (handlers may
-    /// call back into the bus).
-    private func onQueue<T>(_ body: () throws -> T) rethrows -> T {
-        if DispatchQueue.getSpecific(key: queueKey) == ObjectIdentifier(self) { return try body() }
-        return try queue.sync(execute: body)
-    }
-
     /// The unique name of this connection (":1.42").
     public var uniqueName: String? {
-        onQueue { connection.flatMap { dbus_bus_get_unique_name($0) }.map { String(cString: $0) } }
+        loop.sync { connection.flatMap { dbus_bus_get_unique_name($0) }.map { String(cString: $0) } }
     }
 
     // MARK: sending
 
     /// Sends request `operation` to its handler. `completion` runs once on
-    /// `queue` with the output arguments or the error.
+    /// `loop` with the output arguments or the error.
     public func request(_ operation: String, file: String? = nil, _ arguments: [BusArgument],
                         completion: @escaping (Result<[BusArgument], BusError>) -> Void) {
-        queue.async { [self] in
+        loop.async { [self] in
             guard let connection else { return completion(.failure(.unavailable("not connected"))) }
             guard let message = dbus_message_new_method_call(
                 Self.handlerName(operation), Self.handlerPath, Self.handlerInterface, Self.memberName(operation)) else {
@@ -136,7 +125,7 @@ public final class DesktopBus: @unchecked Sendable {
 
     /// Broadcasts notice `operation`.
     public func notify(_ operation: String, file: String? = nil, _ arguments: [BusArgument] = []) {
-        queue.async { [self] in
+        loop.async { [self] in
             guard let connection,
                   let message = dbus_message_new_signal(Self.noticePath, Self.noticeInterface,
                                                         Self.memberName(operation)) else { return }
@@ -147,7 +136,7 @@ public final class DesktopBus: @unchecked Sendable {
         }
     }
 
-    /// Sends a finished message; on `queue`.
+    /// Sends a finished message; on `loop`.
     func transmit(_ message: OpaquePointer) {
         guard let connection else { return }
         _ = dbus_connection_send(connection, message, nil)
@@ -169,7 +158,7 @@ public final class DesktopBus: @unchecked Sendable {
     /// e.g. org.freedesktop.ScreenSaver.
     public func serve(name: String, interface: String, members: [String],
                       _ handler: @escaping (BusRequest) -> Void) throws {
-        try onQueue {
+        try loop.sync {
             guard let connection else { throw BusError.unavailable("not connected") }
             for member in members { methods[interface + " " + member] = handler }
             var error = DBusError()
@@ -186,7 +175,7 @@ public final class DesktopBus: @unchecked Sendable {
     /// Calls `handler` for the notices `operations`, or for every notice
     /// when `operations` is empty.
     public func observe(_ operations: [String] = [], _ handler: @escaping (String, [BusArgument]) -> Void) throws {
-        try onQueue {
+        try loop.sync {
             guard let connection else { throw BusError.unavailable("not connected") }
             if operations.isEmpty { allNotices = handler }
             for operation in operations { notices[Self.memberName(operation)] = handler }
@@ -199,13 +188,13 @@ public final class DesktopBus: @unchecked Sendable {
     }
 
     public func close() {
-        onQueue { closeConnection() }
+        loop.sync { closeConnection() }
     }
 
-    // MARK: internals (on `queue`)
+    // MARK: internals (on `loop`)
 
     private func closeConnection() {
-        source?.cancel()
+        if let source { loop.cancel(source) }
         source = nil
         if let connection {
             dbus_connection_close(connection)
@@ -264,11 +253,11 @@ public final class DesktopBus: @unchecked Sendable {
             dbus_message_unref(reply)
             dbus_connection_flush(connection)
         }
-        if DispatchQueue.getSpecific(key: queueKey) == ObjectIdentifier(self) {
+        if loop.isCurrent {
             send()
         } else {
             dbus_message_ref(request)
-            queue.async { send(); dbus_message_unref(request) }
+            loop.async { send(); dbus_message_unref(request) }
         }
     }
 

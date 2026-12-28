@@ -68,13 +68,29 @@ extension FileView {
     /// Paints the parts of the window that do not look as they did.
     func redraw() {
         needsRedraw = false
-        let damage = scene.update(to: fileParts(), in: PixelRect(x: 0, y: 0, width: width, height: height))
+        // Corrects the scroll positions too.
+        let parts = fileParts()
+        let damage = scene.update(to: parts, in: PixelRect(x: 0, y: 0, width: width, height: height), moving: scrolledPane(),
+                                  isUniform: { $0 == .background || $0 == .tree })
         guard !damage.isEmpty else { return }
         canvas.begin()
-        scene.forEachPart(in: damage) { part, areas in
+        if let shift = damage.shift { canvas.move(shift) }
+        scene.forEachPart(in: damage.rects) { part, areas in
             canvas.clipped(to: areas) { draw(part.look, in: part.frame) }
         }
-        canvas.present(damage)
+        canvas.present(damage.presented)
+    }
+
+    /// How far the files, or else the tree, went since the last picture.
+    private func scrolledPane() -> SceneShift {
+        defer { painted = (scroll, treeScroll) }
+        if scroll != painted.scroll {
+            var pane = filePaneRect
+            pane.width = max(0, pane.width - 10) // without the scroll bar
+            return SceneShift(pane, by: painted.scroll - scroll)
+        }
+        let tree = PixelRect(x: 0, y: contentRect.y, width: treeWidth, height: contentRect.height)
+        return SceneShift(tree, by: painted.treeScroll - treeScroll)
     }
 
     private func draw(_ look: FileLook, in r: PixelRect) {

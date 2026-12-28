@@ -10,43 +10,8 @@
 // Правилното дългосрочно решение е libxcb с poll() върху дескриптора,
 // което не се нуждае нито от сигнали, нито от изоставени нишки.
 
-// Нишката е pthread, а не libdispatch: процесът за дисплея е fork() без exec, а
-// опашките на libdispatch не работят в такова дете, ако родителят вече ги е ползвал.
-
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
+import CDEWork
 import Dispatch
-
-/// Пуска `body` в отделна самостоятелна нишка; ако нишка не може да се създаде,
-/// го изпълнява на място.
-func startDetachedThread(_ body: @escaping () -> Void) {
-    let box = Unmanaged.passRetained(ThreadBody(body))
-    #if os(Linux)
-    var thread = pthread_t()
-    #else
-    var thread: pthread_t?   // a pointer on the BSDs
-    #endif
-    let rc = pthread_create(&thread, nil, { argument in
-        // Сигналите остават за главната нишка, за да прекъсват нейния poll().
-        var all = sigset_t()
-        sigfillset(&all)
-        pthread_sigmask(SIG_BLOCK, &all, nil)
-        Unmanaged<ThreadBody>.fromOpaque(argument!).takeRetainedValue().run()
-        return nil
-    }, box.toOpaque())
-    if rc == 0 {
-        #if os(Linux)
-        pthread_detach(thread)
-        #else
-        if let thread { pthread_detach(thread) }
-        #endif
-    } else {
-        box.takeRetainedValue().run()
-    }
-}
 
 /// seconds <= 0 значи без ограничение (като alarm(0)): body се изпълнява директно.
 public func runWithTimeout<T>(
@@ -57,7 +22,7 @@ public func runWithTimeout<T>(
     guard seconds > 0 else { return .completed(body()) }
 
     let box = TimeoutBox<T>()
-    startDetachedThread {
+    WorkerThread.start {
         box.finish(body(), late: onLateResult)
     }
     let wait = DispatchTime.now() + .milliseconds(Int(seconds * 1000))

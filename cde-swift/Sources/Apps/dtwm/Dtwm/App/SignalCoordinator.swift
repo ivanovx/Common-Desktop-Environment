@@ -1,6 +1,6 @@
 import MotifGraphics
 import DtwmCore
-import Dispatch
+import CDEWork
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -9,23 +9,15 @@ import Glibc
 /// The signals that end the window manager, and SIGCHLD to collect the
 /// children, without blocking the event loop.
 final class SignalCoordinator {
-    private let sources: [DispatchSourceSignal]
+    private let signals: SignalWatcher
 
     init(managers: [WindowManager]) {
-        // Not a global queue: see BackgroundWork.
-        let queue = DispatchQueue(label: "dtwm.signals", qos: .userInitiated)
-        func source(_ number: Int32, _ handler: @escaping () -> Void) -> DispatchSourceSignal {
-            let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
-            source.setEventHandler(handler: handler)
-            source.resume()
-            return source
+        signals = SignalWatcher([SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGCHLD], on: SerialLoop()) { number in
+            if number == SIGCHLD {
+                while waitpid(-1, nil, WNOHANG) > 0 {}
+            } else {
+                managers.forEach { $0.requestSignalShutdown() }
+            }
         }
-        sources = [SIGINT, SIGTERM, SIGHUP, SIGQUIT].map { number in
-            _ = signal(number, SIG_IGN)
-            return source(number) { managers.forEach { $0.requestSignalShutdown() } }
-        } + [source(SIGCHLD) {
-            var status: Int32 = 0
-            while waitpid(-1, &status, WNOHANG) > 0 {}
-        }]
     }
 }

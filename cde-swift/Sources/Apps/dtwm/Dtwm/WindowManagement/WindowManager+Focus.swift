@@ -84,7 +84,8 @@ extension WindowManager {
     private func fetchProtocols(_ client: Window) -> [Atom] {
         var protocols: UnsafeMutablePointer<Atom>?
         var count: Int32 = 0
-        guard XGetWMProtocols(display, client, &protocols, &count) != 0 else { return [] }
+        guard props.mayHave(known.wmProtocols, on: client),
+              XGetWMProtocols(display, client, &protocols, &count) != 0 else { return [] }
         defer { if let protocols { XFree(protocols) } }
         guard let protocols else { return [] }
         return (0..<Int(count)).map { protocols[$0] }
@@ -101,7 +102,8 @@ extension WindowManager {
     }
 
     private func fetchAcceptsInput(_ client: Window) -> Bool {
-        guard let hints = XGetWMHints(display, client) else { return true }
+        guard props.mayHave(XPredefinedAtom.wmHints, on: client),
+              let hints = XGetWMHints(display, client) else { return true }
         defer { XFree(hints) }
         return Int(hints.pointee.flags) & 1 == 0 || hints.pointee.input != 0
     }
@@ -138,6 +140,7 @@ extension WindowManager {
     }
 
     func focusTarget(allowing requested: ManagedWindow) -> ManagedWindow {
+        guard hasModalWindow else { return requested }
         if let systemModal = windowOrder.reversed().compactMap({ windows[$0] }).first(where: {
             $0.policy.inputMode == .systemModal && !$0.minimized && isVisible($0) && canReceiveFocus($0)
         }) {
@@ -199,6 +202,11 @@ extension WindowManager {
         }
     }
 
+    /// Without one, which is nearly always, every window may have the focus.
+    private var hasModalWindow: Bool {
+        windows.values.contains { $0.policy.inputMode != .modeless }
+    }
+
     func installModalGrab() {
         let anyModifier = UInt32(1 << 15)
         for window in modalGrabWindows {
@@ -206,6 +214,7 @@ extension WindowManager {
             if windows[window] != nil { installClientButtonGrabs(window) }
         }
         modalGrabWindows.removeAll()
+        guard hasModalWindow else { return }
         for candidate in windows.values where isVisible(candidate) && !candidate.minimized
             && focusTarget(allowing: candidate) !== candidate {
             for window in [candidate.frame, candidate.client] {
@@ -277,7 +286,7 @@ extension WindowManager {
         var focusedWindow: Window = 0
         var revertTo: Int32 = 0
         XGetInputFocus(display, &focusedWindow, &revertTo)
-        if backgroundWindows.contains(focusedWindow) {
+        if desktopWindows.backgrounds.contains(focusedWindow) {
             // A click on the desktop: no window is active, and the focus
             // must stay there for icon keyboard navigation and renaming.
             managed.active = false

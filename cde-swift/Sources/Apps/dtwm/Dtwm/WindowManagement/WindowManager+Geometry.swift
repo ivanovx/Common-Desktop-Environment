@@ -55,7 +55,19 @@ extension WindowManager {
             clientHeight: layout.clientHeight
         )
         guard managed.lastAppliedGeometry != application else { return false }
+        let old = managed.lastAppliedGeometry
+        let isMove = old.map {
+            $0.frame.width == application.frame.width && $0.frame.height == application.frame.height
+                && $0.clientX == application.clientX && $0.clientY == application.clientY
+                && $0.clientWidth == application.clientWidth && $0.clientHeight == application.clientHeight
+        } ?? false
         managed.lastAppliedGeometry = application
+        if isMove {
+            // The client goes along with its frame.
+            XMoveWindow(display, managed.frame, Int32(constrainedFrame.x), Int32(constrainedFrame.y))
+            sendConfigureNotify(managed, frame: constrainedFrame)
+            return true
+        }
         XMoveResizeWindow(
             display,
             managed.frame,
@@ -173,7 +185,7 @@ extension WindowManager {
         var top = 0
         var bottom = 0
 
-        for window in desktopWindows {
+        for window in desktopWindows.all {
             var strut = props.readLongs(from: window, property: known.netWmStrutPartial, type: Atom(6), limit: 12)
             let partial = strut.count == 12
             if !partial {
@@ -315,7 +327,8 @@ extension WindowManager {
     ) -> (x: Int32, y: Int32, interactive: Bool) {
         var hints = XSizeHints()
         var supplied: Int = 0
-        let hasHints = XGetWMNormalHints(display, client, &hints, &supplied) != 0
+        let hasHints = props.mayHave(XPredefinedAtom.wmNormalHints, on: client)
+            && XGetWMNormalHints(display, client, &hints, &supplied) != 0
         let userPositioned = hasHints && Int(hints.flags) & (1 << 0 | 1 << 2) != 0
         if userPositioned || !resources.clientAutoPlace {
             let gravity = hasHints && Int(hints.flags) & (1 << 9) != 0 ? Int(hints.win_gravity) : 1

@@ -1,3 +1,4 @@
+import CDEWork
 import DesktopModel
 import CDEFreedesktop
 import CX11
@@ -21,7 +22,8 @@ final class FileActions {
     /// How a folder opens: in place (file view) or in a new window (desktop).
     var openFolder: (String) -> Void
 
-    private let queue = DispatchQueue(label: "dtfile.operations", qos: .userInitiated)
+    /// One after the other: the next can need what the last one made.
+    private let queue = SerialLoop()
     private var windows: [ToolWindow] = []
 
     init(context: AppContext) {

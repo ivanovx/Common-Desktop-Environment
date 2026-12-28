@@ -1,3 +1,4 @@
+import CDEWork
 import DtTermCore
 import DtTermSystem
 import Foundation
@@ -6,8 +7,7 @@ import MotifX11
 
 /// One terminal: the shell, its screen and the window that shows it.
 ///
-/// Everything runs on the X thread; `run` sleeps until one of them has
-/// something to say.
+/// Everything runs on the X thread, in `run`.
 final class TerminalApp {
     typealias Position = (column: Int, row: Int)
 
@@ -32,6 +32,8 @@ final class TerminalApp {
     let inputMethod: XIMController
     let process: PTYProcess
     let selection: X11Selection
+    private let scheduler = TimerScheduler()
+    private let childSignals = SignalWatcher([SIGCHLD])
     var terminal: TerminalBuffer
     var isRunning = true
 
@@ -49,6 +51,10 @@ final class TerminalApp {
     /// Output can change the screen thousands of times a second; it is
     /// shown at most this often (nanoseconds).
     private static let frameInterval: UInt64 = 16_000_000
+    /// On a slow machine a whole screen takes long. While output streams in,
+    /// painting gets at most a quarter of the time, but a tenth of a second
+    /// is the longest that anyone waits.
+    private static let longestFrameInterval: UInt64 = 100_000_000
     private var nextFrame: UInt64 = 0
 
     // The mouse.
@@ -60,13 +66,11 @@ final class TerminalApp {
     // The cursor and the bell.
     var blinksCursor: Bool
     private var isCursorPhaseOn = true
-    private var nextBlink: Date
     /// The cursor stops blinking (and dtterm stops waking up) 10 s after
     /// the last key press, click or output.
     var lastActivity = Date()
     private var isBlinking: Bool { blinksCursor && Date().timeIntervalSince(lastActivity) < 10 }
     private var seenBells: Int
-    private var bellEnd = Date.distantPast
     private var isBellShown = false
 
     init(display: OpaquePointer, settings: TerminalSettings) throws {
@@ -101,59 +105,47 @@ final class TerminalApp {
         fontName = settings.fontName
         showsScrollbar = settings.showsScrollbar
         blinksCursor = settings.blinksCursor
-        nextBlink = Date().addingTimeInterval(settings.blinkInterval)
         seenBells = terminal.bellCount
     }
 
     // MARK: The loop
 
     func run() {
-        while isRunning {
-            wait()
-            // First the question, so that the last output is still read.
-            process.checkForEnd()
+        let shell = X11EventLoop.Source(fileDescriptor: process.master, wantsOutput: { [process] in process.hasPendingInput }) {
+            [unowned self] in
+            process.flushPendingInput()
             readOutput()
-            updateBlinking()
-            handleEvents()
-            if isDirty || textChanged, MonotonicClock.now() >= nextFrame { render() }
-            if process.hasEnded, !process.hasMoreOutput { isRunning = false }
+            // At its end the descriptor is ready for ever; SIGCHLD tells the rest.
+            return !process.isAtEnd
         }
+        let ends = X11EventLoop.Source(fileDescriptor: childSignals.fileDescriptor) { [unowned self] in
+            while childSignals.next() != nil {}
+            process.checkForEnd()
+            // The last words of the shell can still be there.
+            readOutput()
+            return true
+        }
+        let loop = X11EventLoop(display: display, sources: [shell, ends], scheduler: scheduler,
+                                mailbox: MainThreadMailbox()) { [unowned self] in handle(&$0) }
+        loop.run(while: { isRunning }, onBatchEnd: showChanges)
         process.terminate()
     }
 
-    /// Sleeps until the shell writes, the X server sends something, or the
-    /// next blink or bell deadline: an idle terminal does not wake up.
-    private func wait() {
-        let timeout = pollTimeout()
-        var descriptors = (
-            pollfd(fd: process.master, events: Int16(POLLIN | POLLHUP) | process.pendingWriteEvents, revents: 0),
-            pollfd(fd: XConnectionNumber(display), events: Int16(POLLIN), revents: 0)
-        )
-        withUnsafeMutableBytes(of: &descriptors) {
-            _ = poll($0.baseAddress!.assumingMemoryBound(to: pollfd.self), 2, timeout)
-        }
-        if descriptors.0.revents & Int16(POLLOUT) != 0 { process.flushPendingInput() }
-    }
-
-    /// Milliseconds; -1 without a deadline.
-    private func pollTimeout() -> Int32 {
-        // XEventsQueued(QueuedAfterFlush) also sends what is still buffered.
-        if process.hasMoreOutput || XEventsQueued(display, 2) > 0 { return 0 }
-        if isDirty || textChanged {
-            let now = MonotonicClock.now()
-            return nextFrame > now ? Int32(min(60_000, (nextFrame - now + 999_999) / 1_000_000)) : 0
-        }
-        if !isBlinking, !isCursorPhaseOn {
-            isCursorPhaseOn = true
-            textChanged = true
-            return 0
-        }
-        let deadlines = [isBlinking ? nextBlink : nil, isBellShown ? bellEnd : nil].compactMap { $0 }
-        guard let wake = deadlines.min() else { return -1 }
-        return Int32(max(0, min(60_000, (wake.timeIntervalSinceNow * 1000).rounded(.up))))
+    /// Paints what changed, now or when the next frame is due.
+    private func showChanges() {
+        updateBlinking()
+        guard isDirty || textChanged else { return }
+        let now = MonotonicClock.now()
+        guard now < nextFrame else { return render() }
+        scheduler.scheduleIfIdle("frame", after: Double(nextFrame - now) / 1_000_000_000) {}
     }
 
     private func readOutput() {
+        defer { if process.hasEnded, !process.hasMoreOutput { isRunning = false } }
+        showOutput()
+    }
+
+    private func showOutput() {
         let output = process.readAvailable()
         guard !output.isEmpty else { return }
         lastActivity = Date()
@@ -161,7 +153,7 @@ final class TerminalApp {
         terminal.feed(bytes: output)
         if terminal.bellCount != seenBells {
             seenBells = terminal.bellCount
-            if settings.hasVisualBell { bellEnd = Date().addingTimeInterval(0.12) } else { _ = XBell(display, 0) }
+            if settings.hasVisualBell { showBell() } else { _ = XBell(display, 0) }
         }
         let replies = terminal.takeResponses()
         if !replies.isEmpty { process.write(replies) }
@@ -170,15 +162,26 @@ final class TerminalApp {
         if terminal.title != title { window.setTitle(terminal.title) }
     }
 
+    /// An idle terminal has no timer and does not wake up.
     private func updateBlinking() {
-        let now = Date()
-        if isBlinking, now >= nextBlink {
-            isCursorPhaseOn.toggle()
+        if isBlinking {
+            scheduler.scheduleIfIdle("blink", after: settings.blinkInterval) { [unowned self] in
+                isCursorPhaseOn.toggle()
+                textChanged = true
+            }
+        } else {
+            scheduler.cancel("blink")
+            guard !isCursorPhaseOn else { return }
+            isCursorPhaseOn = true
             textChanged = true
-            nextBlink = now.addingTimeInterval(settings.blinkInterval)
         }
-        if isBellShown != (now < bellEnd) {
-            isBellShown.toggle()
+    }
+
+    private func showBell() {
+        isBellShown = true
+        isDirty = true
+        scheduler.schedule("bell", after: 0.12) { [unowned self] in
+            isBellShown = false
             isDirty = true
         }
     }
@@ -186,6 +189,7 @@ final class TerminalApp {
     // MARK: The screen
 
     private func render() {
+        let start = MonotonicClock.now()
         if isDirty { renderer.invalidate() }
         renderer.draw(terminal, width: width, height: height, scrollbackOffset: scrollbackOffset,
                       selectedRange: selected.map { ($0.start, $0.end) },
@@ -198,7 +202,8 @@ final class TerminalApp {
         }
         textChanged = false
         isDirty = false
-        nextFrame = MonotonicClock.now() + Self.frameInterval
+        let end = MonotonicClock.now()
+        nextFrame = end + min(Self.longestFrameInterval, max(Self.frameInterval, (end - start) * 3))
     }
 
     func scroll(by lines: Int) {

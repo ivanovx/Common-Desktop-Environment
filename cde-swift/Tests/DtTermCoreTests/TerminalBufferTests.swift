@@ -46,6 +46,16 @@ final class TerminalBufferTests: XCTestCase {
         XCTAssertEqual(row(t, 0, offset: 3), "6")
     }
 
+    func testShortLinesOfTheHistoryAreStillWholeRows() {
+        var t = terminal(5, 2)
+        // The third row goes on after its spaces; the first one ends there.
+        t.feed(bytes: Array("a  \r\n\r\nb    c\r\nx\r\n".utf8))
+        XCTAssertEqual((0..<2).map { t.visibleLine($0, scrollbackOffset: 4).count }, [5, 5])
+        XCTAssertEqual(t.text(from: (0, 0), to: (4, 3)), "a    \n     \nb    \nc    ")
+        t.resize(columns: 8, rows: 2)
+        XCTAssertEqual(row(t, 0, offset: 1), "b    c")
+    }
+
     func testNoHistory() {
         var t = terminal(5, 2, scrollback: 0)
         t.feed(bytes: Array("1\r\n2\r\n3".utf8))

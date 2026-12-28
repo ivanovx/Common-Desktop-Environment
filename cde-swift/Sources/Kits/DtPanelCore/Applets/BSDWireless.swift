@@ -46,14 +46,17 @@ public struct BSDWireless: Equatable, Sendable {
     static func networks(scan: String) -> [WirelessNetwork] {
         var found: [String: WirelessNetwork] = [:]
         for line in scan.split(whereSeparator: \.isNewline) {
-            guard let match = line.firstMatch(of: #/^(.*?)\s+((?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2})\s+\d+\s+\S+\s+(-?\d+):(-?\d+)\s+\d+\s*(.*)$/#),
-                  let strength = Double(match.3), let noise = Double(match.4) else { continue }
-            let name = name(shown: match.1.trimmingCharacters(in: .whitespaces))
+            // Without a regular expression: this runs every few seconds.
+            let words = line.split(whereSeparator: \.isWhitespace)
+            guard let address = words.firstIndex(where: isAddress), words.count > address + 4 else { continue }
+            let levels = words[address + 3].split(separator: ":")
+            guard levels.count == 2, let strength = Double(levels[0]), let noise = Double(levels[1]) else { continue }
+            let name = name(shown: line[..<words[address].startIndex].trimmingCharacters(in: .whitespaces))
             // A hidden network has no name to choose it by.
             guard !name.isEmpty else { continue }
-            let details = String(match.5)
-            let hasKeys = details.contains("RSN") || details.contains("WPA")
-            let isPrivate = (details.split(separator: " ").first ?? "").contains("P")
+            let details = words[(address + 5)...]
+            let hasKeys = details.contains { $0.contains("RSN") || $0.contains("WPA") }
+            let isPrivate = details.first?.contains("P") ?? false
             // WEP protects nothing and wpa_supplicant has left it.
             guard hasKeys || !isPrivate else { continue }
             let network = WirelessNetwork(name: name, signal: percent(strength - noise), isSecured: hasKeys)
@@ -73,7 +76,10 @@ public struct BSDWireless: Equatable, Sendable {
         return result
     }
 
-    private static func isAddress(_ text: Substring) -> Bool { text.wholeMatch(of: #/(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/#) != nil }
+    private static func isAddress(_ text: Substring) -> Bool {
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+        return parts.count == 6 && parts.allSatisfy { $0.count == 2 && $0.allSatisfy { $0.isASCII && $0.isHexDigit } }
+    }
 
     /// ifconfig shows a name with anything but ASCII as "0x" and its bytes.
     static func name(shown text: String) -> String {

@@ -17,7 +17,9 @@ extension WindowManager {
             limit: 256
         ).map(Window.init(truncatingIfNeeded:))
         let updated = values.isEmpty ? [managed.client] : values
-        updateColormapSubscriptions(for: managed, new: updated)
+        for window in colormaps.observe(updated, for: managed, isManaged: { windows[$0] != nil }) {
+            report("cannot subscribe to colormap changes for window \(window)")
+        }
         managed.colormapWindows = updated
         managed.colormapIndex = min(managed.colormapIndex, managed.colormapWindows.count - 1)
         if colormapFocusClient == managed.client {
@@ -25,49 +27,8 @@ extension WindowManager {
         }
     }
 
-    func updateColormapSubscriptions(
-        for managed: ManagedWindow,
-        new: [Window]
-    ) {
-        let previous = managed.observedColormapWindows
-        let current = Set(new).subtracting([managed.client])
-        var observed = previous.intersection(current)
-        for window in previous.subtracting(current) {
-            guard let subscription = colormapSubscriptions[window] else { continue }
-            if subscription.count > 1 {
-                colormapSubscriptions[window] = (subscription.count - 1, subscription.addedMask)
-            } else {
-                colormapSubscriptions.removeValue(forKey: window)
-                guard subscription.addedMask, windows[window] == nil else { continue }
-                var attributes = XWindowAttributes()
-                if XGetWindowAttributes(display, window, &attributes) != 0 {
-                    XSelectInput(display, window, attributes.your_event_mask & ~XEventMask.colormapChange)
-                }
-            }
-        }
-        for window in current.subtracting(previous) {
-            if let subscription = colormapSubscriptions[window] {
-                colormapSubscriptions[window] = (subscription.count + 1, subscription.addedMask)
-                observed.insert(window)
-                continue
-            }
-            var attributes = XWindowAttributes()
-            guard XGetWindowAttributes(display, window, &attributes) != 0 else {
-                report("cannot subscribe to colormap changes for window \(window)")
-                continue
-            }
-            let addedMask = attributes.your_event_mask & XEventMask.colormapChange == 0
-            if addedMask {
-                XSelectInput(display, window, attributes.your_event_mask | XEventMask.colormapChange)
-            }
-            colormapSubscriptions[window] = (1, addedMask)
-            observed.insert(window)
-        }
-        managed.observedColormapWindows = observed
-    }
-
     func handleColormapNotify(_ event: XColormapEvent) {
-        if event.new != 0 { colormapCache[event.window] = event.colormap }
+        if event.new != 0 { colormaps.changed(event.window, to: event.colormap) }
         guard let colormapFocusClient, let managed = windows[colormapFocusClient],
               managed.colormapWindows.contains(event.window) || event.window == managed.client else {
             return
@@ -82,7 +43,7 @@ extension WindowManager {
     func installActiveColormap() {
         guard let colormapFocusClient, let managed = windows[colormapFocusClient],
               !managed.minimized, isVisible(managed) else {
-            XInstallColormap(display, XDefaultColormap(display, screen))
+            colormaps.install([])
             return
         }
         let windowsInPriorityOrder: [Window]
@@ -95,28 +56,7 @@ extension WindowManager {
             windowsInPriorityOrder = Array(managed.colormapWindows[..<start].reversed())
                 + Array(managed.colormapWindows[start...].reversed())
         }
-        var installed: Set<Colormap> = []
-        for window in windowsInPriorityOrder {
-            // Colormaps change only with a ColormapNotify, so each window is
-            // queried once instead of on every focus change (a round trip
-            // that also raced with windows being destroyed).
-            let colormap: Colormap
-            if let cached = colormapCache[window] {
-                colormap = cached
-            } else {
-                var attributes = XWindowAttributes()
-                guard XGetWindowAttributes(display, window, &attributes) != 0 else { continue }
-                colormap = attributes.colormap
-                colormapCache[window] = colormap
-            }
-            guard colormap != 0 else { continue }
-            if installed.insert(colormap).inserted {
-                XInstallColormap(display, colormap)
-            }
-        }
-        if installed.isEmpty {
-            XInstallColormap(display, XDefaultColormap(display, screen))
-        }
+        colormaps.install(windowsInPriorityOrder)
     }
 
     func cycleColormap(for managed: ManagedWindow, backward: Bool) {

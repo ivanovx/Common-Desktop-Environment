@@ -83,45 +83,27 @@ extension PanelApp {
         let ids = desktop.longs(of: canvas.root, "_NET_CLIENT_LIST")
             ?? desktop.longs(of: canvas.root, "_NET_CLIENT_LIST_STACKING") ?? []
         let shownDesktop = desktop.longs(of: canvas.root, "_NET_CURRENT_DESKTOP")?.first ?? currentWorkspace
-        let dockTypes = [Int(desktop.atom("_NET_WM_WINDOW_TYPE_DOCK")),
-                         Int(desktop.atom("_NET_WM_WINDOW_TYPE_DESKTOP"))]
-        let skipTaskbar = Int(desktop.atom("_NET_WM_STATE_SKIP_TASKBAR"))
-        let hidden = Int(desktop.atom("_NET_WM_STATE_HIDDEN"))
         let activeWindow = desktop.longs(of: canvas.root, "_NET_ACTIVE_WINDOW")?.first
         let activeChanged = activeWindow != lastActiveWindow
         lastActiveWindow = activeWindow
         var found: [DesktopClient] = []
 
         var seen: Set<Int> = []
-        var listedWindows: Set<Window> = []
+        var listed: [Window: ClientProperties] = [:]
         for id in ids where seen.insert(id).inserted {
             let window = Window(id)
             // dtwm lists docks too. Selecting PropertyNotify on our own
             // window would replace its event mask and end all mouse input.
             guard !isMenuWindow(window), window != cdeWmWindow else { continue }
-            listedWindows.insert(window)
-            if observedClientWindows.insert(window).inserted {
-                // Subscribe before reading the title/state so a newly mapped
-                // client with a late-arriving WM_NAME is observed as soon as
-                // that property is set.
-                XSelectInput(canvas.display, window, XEventMask.propertyChange)
-            }
-            let types = desktop.longs(of: window, "_NET_WM_WINDOW_TYPE") ?? []
-            let states = desktop.longs(of: window, "_NET_WM_STATE") ?? []
-            if types.contains(where: { dockTypes.contains($0) }) || states.contains(skipTaskbar) { continue }
-            if let windowDesktop = desktop.longs(of: window, "_NET_WM_DESKTOP")?.first,
-               windowDesktop != 0xFFFF_FFFF, windowDesktop != shownDesktop { continue }
-
-            let title = desktop.strings(of: window, "_NET_WM_VISIBLE_NAME").first
-                ?? desktop.strings(of: window, "_NET_WM_NAME").first
-                ?? desktop.strings(of: window, "WM_NAME").first
-                ?? ""
-            guard !title.isEmpty else { continue }
-            found.append(DesktopClient(window: window, title: title,
-                                       isActive: activeWindow == id, isMinimized: states.contains(hidden)))
+            let properties = properties(of: window)
+            listed[window] = properties
+            guard properties.showsInTaskbar, (properties.desktop ?? shownDesktop) == shownDesktop,
+                  let title = properties.title, !title.isEmpty else { continue }
+            found.append(DesktopClient(window: window, title: title, isActive: activeWindow == id,
+                                       isMinimized: properties.isMinimized))
         }
         clients = found
-        observedClientWindows.formIntersection(listedWindows)
+        clientProperties = listed
         if clients.isEmpty { taskWindowOffset = 0 }
         else { taskWindowOffset = min(taskWindowOffset, clients.count - 1) }
         if activeChanged, let activeWindow,
@@ -138,6 +120,50 @@ extension PanelApp {
         }
     }
 
+    /// The properties of a listed window; asks only for what is not known.
+    private func properties(of window: Window) -> ClientProperties {
+        var properties: ClientProperties
+        if let known = clientProperties[window] {
+            properties = known
+        } else {
+            // Subscribe before reading, so that a WM_NAME that arrives late is
+            // noticed as soon as it is set.
+            XSelectInput(canvas.display, window, XEventMask.propertyChange)
+            let types = desktop.longs(of: window, "_NET_WM_WINDOW_TYPE") ?? []
+            let states = desktop.longs(of: window, "_NET_WM_STATE") ?? []
+            let place = desktop.longs(of: window, "_NET_WM_DESKTOP")?.first
+            func has(_ values: [Int], _ name: String) -> Bool { values.contains(Int(desktop.atom(name))) }
+            properties = ClientProperties(
+                showsInTaskbar: !has(types, "_NET_WM_WINDOW_TYPE_DOCK") && !has(types, "_NET_WM_WINDOW_TYPE_DESKTOP")
+                    && !has(states, "_NET_WM_STATE_SKIP_TASKBAR"),
+                isMinimized: has(states, "_NET_WM_STATE_HIDDEN"),
+                desktop: place == 0xFFFF_FFFF ? nil : place
+            )
+        }
+        if properties.showsInTaskbar, properties.title == nil {
+            properties.title = desktop.strings(of: window, "_NET_WM_VISIBLE_NAME").first
+                ?? desktop.strings(of: window, "_NET_WM_NAME").first
+                ?? desktop.strings(of: window, "WM_NAME").first
+                ?? ""
+        }
+        return properties
+    }
+
+    /// Some programs change their title many times a second; it is shown at
+    /// most ten times.
+    func scheduleTitleRefresh() {
+        guard !scheduler.isScheduled("titles") else {
+            titleRefreshPending = true
+            return
+        }
+        clientRefreshPending = true
+        scheduler.schedule("titles", after: 0.1) { [unowned self] in
+            guard titleRefreshPending else { return }
+            titleRefreshPending = false
+            scheduleTitleRefresh()
+        }
+    }
+
     func scheduleWindowRefresh(workspaces: Bool = false) {
         workspaceRefreshPending = workspaceRefreshPending || workspaces
         clientRefreshPending = true
@@ -148,6 +174,8 @@ extension PanelApp {
     /// after draining the current event batch instead of rescanning every
     /// client for each individual notification.
     func flushPendingWindowRefresh() {
+        let shown = (clients, taskWindowOffset)
+        let workspacesChanged = workspaceRefreshPending
         if workspaceRefreshPending {
             workspaceRefreshPending = false
             readWorkspaces()
@@ -156,6 +184,7 @@ extension PanelApp {
         guard clientRefreshPending else { return }
         clientRefreshPending = false
         readClients()
+        guard workspacesChanged || shown != (clients, taskWindowOffset) else { return }
         relayoutIfNeeded()
         needsRedraw = true
     }

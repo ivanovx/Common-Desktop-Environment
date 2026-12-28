@@ -1,3 +1,4 @@
+import CDEWork
 import CDEBus
 import CX11
 import DtPanelCore
@@ -34,23 +35,18 @@ final class WindowManager {
     let router = XEventRouter()
     /// EWMH _NET_SUPPORTING_WM_CHECK child window.
     var supportingWindow: Window = 0
-    /// _NET_SHOWING_DESKTOP state and the windows it hid.
-    var showingDesktop = false
-    var hiddenForDesktop: [Window] = []
-    /// First event codes of the SHAPE and SYNC extensions (-1 = absent).
-    var shapeEventBase: Int32 = -1
-    var syncEventBase: Int32 = -1
-    /// XSync alarm → client, for _NET_WM_SYNC_REQUEST completion.
-    var syncAlarms: [UInt: Window] = [:]
-    /// Window → colormap, maintained from ColormapNotify.
-    var colormapCache: [Window: Colormap] = [:]
+    /// The windows that _NET_SHOWING_DESKTOP hid; nil while it is off.
+    var hiddenForDesktop: [Window]?
+    /// Nil when the X server does not have the extension.
+    let shapes: ShapeExtension?
+    let resizeSync: SyncExtension?
     /// Timers of the X thread (panel clock, throttled resize, pointer focus,
     /// batched session save). Idle WM = no wakeups.
     let scheduler = TimerScheduler()
     /// Results of background work are delivered to the X thread here.
     let mailbox = MainThreadMailbox()
     /// Serial queue for blocking file I/O (session persistence).
-    let ioQueue = DispatchQueue(label: "dtwm.io", qos: .utility)
+    let fileLoop = SerialLoop()
     /// Frames whose decoration must be repainted when the batch commits.
     var decorationQueue: [Window] = []
     /// Coalesces task-list/workspace refreshes of the built-in front panel.
@@ -58,7 +54,17 @@ final class WindowManager {
     /// Throttled opaque resize: newest target not yet applied.
     var pendingResize: (client: Window, frame: FrameRect, width: Int, height: Int)?
     var lastResizeApplied = Date.distantPast
+    /// The newest position of the pointer in a drag, not applied yet.
+    var pendingMotion: XMotionEvent?
+    /// When the last one was applied (MonotonicClock).
+    var lastMotionApplied: UInt64 = 0
+    /// Windows whose new title is not painted yet.
+    var retitledWindows: Set<Window> = []
+    let settings: WMSettings
+    /// From `settings`, which are asked for all the time.
+    let resources: MwmResources
     let configuration: MwmConfiguration
+    var applicationIdentity: String { settings.applicationIdentity }
     let feedback: FeedbackWindow
     var iconBitmapCache: IconBitmapCache?
     var windows: [Window: ManagedWindow] = [:]
@@ -75,18 +81,15 @@ final class WindowManager {
     /// The last _NET_CLIENT_LIST_STACKING written.
     var publishedStacking: [Window]?
     var clientListOrder: [Window] = []
-    var desktopWindows: Set<Window> = []
-    /// The members of `desktopWindows` that are the desktop itself
-    /// (_NET_WM_WINDOW_TYPE_DESKTOP, kept below every window).
-    var backgroundWindows: Set<Window> = []
-    /// The members of `desktopWindows` that are docks (kept above windows).
-    var externalDocks: Set<Window> = []
+    var desktopWindows = DesktopWindows()
     var wsmBackgroundWindow: Window = 0
     var clientForFrame: [Window: Window] = [:]
     var activeClient: Window?
     var pendingCloseDeadlines: [Window: Date] = [:]
     var pointerColormapClient: Window?
-    var drag: DragOperation?
+    var drag: DragOperation? {
+        didSet { if drag == nil { pendingMotion = nil } }
+    }
     var pendingButtonAction: PendingButtonAction?
     var lastButtonClick: ButtonClickRecord?
     var lastButtonEvent: XButtonEvent?
@@ -99,42 +102,37 @@ final class WindowManager {
     var launchMenu: CascadeMenu?
     var launchMenuModel: LaunchMenuModel?
     var launchMenuWmActions: [MwmAction] = []
-    var applicationGroups: [DesktopApplicationGroup] = []
-    lazy var desktopIcons = DesktopIconCache(cdeIconDirectories: FpLoader().iconDirectories())
+    lazy var applications = InstalledApplications(scheduler: scheduler, mailbox: mailbox)
+    lazy var desktopIcons = DesktopIconCache(cdeIconDirectories: desktopActionController.loader.iconDirectories())
     var popupTarget: ManagedWindow?
-    var workspacePresenceDialog: WorkspacePresenceDialog?
-    var workspacePresenceTarget: Window?
-    var instantTitleDialog: InstantTitleDialog?
-    var instantTitleTarget: Window?
+    /// The open dialogs, each with the window it is about.
+    var workspacePresence: (dialog: WorkspacePresenceDialog, client: Window)?
+    var instantTitle: (dialog: InstantTitleDialog, client: Window)?
     var versionDialog: VersionDialog?
     var frontPanel: FrontPanel?
     /// The panel applets (clock, keyboard, network, ...) and the menu of one.
     var appletTray: AppletTray?
-    var appletMenu: CascadeMenu?
+    var appletMenu: (menu: CascadeMenu, actions: [() -> Void])?
     /// Icons of other programs in the panel.
     var systemTray: SystemTray?
     /// The notifications on the screen; made with the first one.
     var notifications: NotificationPresenter?
-    var appletMenuActions: [() -> Void] = []
     /// XKB events (keyboard group changes) arrive with this code; -1 without XKB.
     var xkbEventBase: Int32 = -1
     /// The session bus: the Control Panel and the panel talk on it.
     var desktopBus: DesktopBus?
     var desktopBusTried = false
+    /// Shared by the front panel and `f.action`, so the files are read once.
     let desktopActionController = FrontPanelController()
+    /// The submenus of client commands in the open menu.
     var clientCommandMenus: [String: MwmMenu] = [:]
     var focusConfiguration = FocusConfiguration()
-    var resources = MwmResources()
-    var resourceDatabase = ""
     var modalGrabWindows: Set<Window> = []
-    var colormapSubscriptions: [Window: (count: Int, addedMask: Bool)] = [:]
+    let colormaps: ColormapTracker
     var focusPriority: UInt64 = 0
     var pendingPointerFocus: (client: Window, deadline: Date)?
     let sessionStore: SessionStore
     var sessionInterop: SessionInterop?
-    let applicationName: String?
-    let applicationIdentity: String
-    var commandLineResourceDatabase = ResourceDatabase()
     var restoredSessionWindows: [WindowSessionState] = []
     var selectionOwners: Set<Atom> = []
 
@@ -147,76 +145,29 @@ final class WindowManager {
     var isShuttingDown = false
     var sessionSavePending = false
 
-    init(
-        displayName: String?,
-        screenNumber: Int32? = nil,
-        screenName: String? = nil,
-        multiScreen: Bool = false,
-        commandLineResources: String = "",
-        applicationName: String? = nil,
-        applicationIdentity: String? = nil,
-        synchronous: Bool = false,
-        language: String? = nil
-    ) throws {
-        self.applicationName = applicationName
-        let inferredIdentity = URL(fileURLWithPath: CommandLine.arguments.first ?? "dtwm").lastPathComponent
-        self.applicationIdentity = applicationIdentity ?? (inferredIdentity == "mwm" ? "mwm" : "dtwm")
-        commandLineResourceDatabase = ResourceDatabase(commandLineResources, source: "-xrm")
-        let environment = ProcessInfo.processInfo.environment
-        var preliminaryResources = MwmResources()
-        let preliminaryDatabaseText = Self.openedResourceDatabase(
-            displayName: displayName,
-            applicationIdentity: self.applicationIdentity,
-            applicationName: applicationName,
-            screenNumber: screenNumber,
-            language: language
-        )
-        var preliminaryDatabase = ResourceDatabase(preliminaryDatabaseText)
-        preliminaryDatabase.merge(commandLineResourceDatabase)
-        preliminaryResources.merge(environment: environment)
-        preliminaryResources.merge(
-            preliminaryDatabase,
-            screen: Int(screenNumber ?? 0),
-            screenName: screenName,
-            applicationName: applicationName,
-            applicationIdentity: self.applicationIdentity
-        )
-        let userFile = (preliminaryResources.configFile
-            ?? environment["MWMRC"]
-            ?? environment["HOME"].map { "\($0)/.mwmrc" })
-            .map { URL(fileURLWithPath: $0) }
-        let systemFiles = Self.systemConfigurationFiles(
-            environment: environment,
-            applicationIdentity: self.applicationIdentity
-        )
-        configuration = try MwmConfiguration.load(
-            userFile: userFile,
-            systemFiles: systemFiles,
-            implementation: self.applicationIdentity == "mwm" ? .mwm : .dtwm
-        )
-            .selecting(
-                keyBindings: preliminaryResources.keyBindings,
-                buttonBindings: preliminaryResources.buttonBindings,
-                windowMenu: preliminaryResources.windowMenu
-            )
-        let opened: OpaquePointer?
-        if let displayName {
-            opened = displayName.withCString { XOpenDisplay($0) }
-        } else {
-            opened = XOpenDisplay(nil)
+    /// One screen of the display; with `multiScreen` others have their own.
+    init(screen: Int32, options: WMCommandLineOptions, applicationIdentity: String, multiScreen: Bool) throws {
+        guard let display = XOpenDisplay(options.displayName) else {
+            throw WMError.displayUnavailable(options.displayName)
         }
-        guard let display = opened else { throw WMError.displayUnavailable(displayName) }
         // Install a non-terminating X error handler before constructing X
-        // resources. The old placement in prepare() left this initialization
-        // window exposed to Xlib's process-exiting default handler.
-        installWindowManagerXErrorHandler(applicationIdentity: self.applicationIdentity)
-        if synchronous { _ = XSynchronize(display, 1) }
+        // resources, or Xlib's own handler would end the process.
+        installWindowManagerXErrorHandler(applicationIdentity: applicationIdentity)
+        if options.synchronous { _ = XSynchronize(display, 1) }
         self.display = display
-        screen = screenNumber ?? XDefaultScreen(display)
-        guard screen >= 0, screen < XScreenCount(display) else {
+        self.screen = screen
+        do {
+            guard screen >= 0, screen < XScreenCount(display) else {
+                throw WMError.displayUnavailable(options.displayName)
+            }
+            settings = try WMSettings(display: display, screen: screen, options: options,
+                                      applicationIdentity: applicationIdentity)
+        } catch {
             XCloseDisplay(display)
-            throw WMError.displayUnavailable(displayName)
+            throw error
         }
+        resources = settings.resources
+        configuration = settings.configuration
         let sessionURL: URL? = multiScreen
             ? UserHome.url
                 .appendingPathComponent(".dtwm-swift", isDirectory: true)
@@ -233,23 +184,14 @@ final class WindowManager {
         atoms = AtomTable(display: display, names: KnownAtoms.names(screen: screen))
         known = KnownAtoms(atoms, screen: screen)
         props = XProperties(display: display, utf8String: atoms["UTF8_STRING"])
+        colormaps = ColormapTracker(display: display, screen: screen)
+        shapes = ShapeExtension(display: display)
+        resizeSync = SyncExtension(display: display)
         blitter = XImageBlitter(display: display, root: root, visual: visual, depth: depth)
         colors = ColorResolver(display: display, colormap: XDefaultColormap(display, screen))
         renderer = DecorationRenderer(display: display, screen: screen, blitter: blitter, colors: colors)
         feedback = FeedbackWindow(display: display, root: root, visual: visual, blitter: blitter)
         wsmTransport = WsmSelectionTransport(display: display, screen: screen, root: root, props: props)
-        resourceDatabase = preliminaryDatabaseText
-        var effectiveResourceDatabase = ResourceDatabase(resourceDatabase)
-        effectiveResourceDatabase.merge(commandLineResourceDatabase)
-        resources = MwmResources()
-        resources.merge(environment: ProcessInfo.processInfo.environment)
-        resources.merge(
-            effectiveResourceDatabase,
-            screen: Int(screen),
-            screenName: screenName ?? preliminaryResources.screenNames[Int(screen)],
-            applicationName: applicationName,
-            applicationIdentity: self.applicationIdentity
-        )
         let configuredWorkspaceNames = resources.workspaceList
         workspaces = WorkspaceState(
             count: resources.effectiveWorkspaceCount,
@@ -259,15 +201,7 @@ final class WindowManager {
            let initialIndex = workspaces.index(named: initialWorkspace) {
             _ = workspaces.select(initialIndex)
         }
-        if resources.dtLite {
-            let binDirectory = ProcessInfo.processInfo.environment["DT_BIN"] ?? "/usr/dt/bin"
-            if FileManager.default.fileExists(atPath: binDirectory) {
-                let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-                let updatedPath = ([binDirectory] + path.split(separator: ":").map(String.init))
-                    .joined(separator: ":")
-                _ = updatedPath.withCString { setenv("PATH", $0, 1) }
-            }
-        }
+        if resources.dtLite { settings.prependDesktopPrograms() }
         iconBitmapCache = IconBitmapCache(
             display: display,
             root: root,
@@ -285,10 +219,10 @@ final class WindowManager {
 
     deinit {
         cdeBridge = nil
-        workspacePresenceDialog?.close()
-        workspacePresenceDialog = nil
-        instantTitleDialog?.close()
-        instantTitleDialog = nil
+        workspacePresence?.dialog.close()
+        workspacePresence = nil
+        instantTitle?.dialog.close()
+        instantTitle = nil
         versionDialog?.close()
         versionDialog = nil
         notifications = nil
@@ -306,132 +240,7 @@ final class WindowManager {
         XCloseDisplay(display)
     }
 
-    /// Releases CDE dtsession's WaitForWM() loop once initialization is complete.
-    func notifySessionManagerReady() { sendSessionManagerRequest(known.dtWmReady) }
-
-    /// False without a session manager.
-    @discardableResult
-    func sendSessionManagerRequest(_ request: Atom) -> Bool {
-        let info = props.readLongs(from: root, property: known.dtSmWindowInfo, type: known.dtSmWindowInfo, limit: 2)
-        guard info.count >= 2, info[1] > 0 else { return false }
-        let manager = Window(info[1])
-        props.sendClientMessage(to: manager, window: manager, type: known.dtSmWmProtocol, data: (Int(request), 0, 0, 0, 0))
-        XFlush(display)
-        return true
-    }
-
-    func run() throws {
-        scheduleClock()
-        var sources: [X11EventLoop.Source] = []
-        if let descriptor = sessionInterop?.fileDescriptor {
-            sources.append(X11EventLoop.Source(fileDescriptor: descriptor) { [weak self] in
-                guard let self, let interop = self.sessionInterop else { return false }
-                guard interop.processMessages() else {
-                    interop.close()
-                    self.sessionInterop = nil
-                    return false
-                }
-                return true
-            })
-        }
-        X11EventLoop(
-            display: display, sources: sources, scheduler: scheduler, mailbox: mailbox,
-            dispatch: { [unowned self] event in process(&event) }
-        )
-        .run(while: { !self.shouldQuit }, onBatchEnd: { self.commitBatch() })
-        shutdown()
-    }
-
-    /// End of an event batch: everything invalidated while handling the
-    /// batch is painted and published once, then the connection is flushed
-    /// with a single write.
-    /// The panel clock shows minutes: wake once at the start of each minute
-    /// instead of every second.
-    /// With seconds shown it wakes every second, still on the second.
-    func scheduleClock() {
-        var now = timespec()
-        clock_gettime(CLOCK_REALTIME, &now)
-        let fraction = Double(now.tv_nsec) / 1_000_000_000
-        let seconds = appletTray?.clock.showsSeconds ?? false
-        let delay = seconds ? 1 - fraction : 60 - Double(now.tv_sec % 60) - fraction
-        scheduler.schedule("clock", after: delay + 0.05) { [unowned self] in
-            frontPanel?.tick()
-            scheduleClock()
-        }
-    }
-
-    /// Timeouts and the throttled session save are checked once a second,
-    /// but only while one of them is pending: an idle WM has no timer but
-    /// the clock.
-    private func scheduleHousekeepingIfNeeded() {
-        guard sessionSavePending || !pendingCloseDeadlines.isEmpty else { return }
-        scheduler.scheduleIfIdle("housekeeping", after: 1) { [unowned self] in
-            expireSaveYourselfCloses()
-            if sessionSavePending { saveSessionInBackground() }
-            scheduleHousekeepingIfNeeded()
-        }
-    }
-
-    func commitBatch() {
-        scheduleHousekeepingIfNeeded()
-        if let pending = pendingPointerFocus {
-            if !scheduler.isScheduled("pointer-focus") {
-                scheduler.schedule("pointer-focus", after: pending.deadline.timeIntervalSinceNow) { [unowned self] in
-                    firePendingPointerFocusIfDue()
-                }
-            }
-        } else {
-            scheduler.cancel("pointer-focus")
-        }
-        commitDecorations()
-        if stackingChanged { publishClientStackingList() }
-        if frontPanelDirty {
-            frontPanelDirty = false
-            frontPanel?.update(
-                workspaces: (0..<workspaces.count).compactMap { workspaces.name(for: $0) },
-                current: workspaces.current,
-                windows: frontPanelTasks()
-            )
-        }
-        XFlush(display)
-    }
-
-    func requestSignalShutdown() {
-        props.sendClientMessage(to: root, window: root, type: known.signalShutdown, data: (1, 0, 0, 0, 0),
-                                mask: XEventMask.substructureNotify)
-        XFlush(display)
-    }
-
-    func shutdown() {
-        guard !isShuttingDown else { return }
-        isShuttingDown = true
-        saveSession()
-        sessionInterop?.close()
-        sessionInterop = nil
-        notifications?.closeAll()
-        systemTray?.changed = {}
-        systemTray?.close()
-        for managed in windows.values.sorted(by: { $0.client < $1.client }) {
-            if windows[managed.client] != nil { unmanage(managed, destroyed: false) }
-        }
-        for selection in selectionOwners {
-            XSetSelectionOwner(display, selection, 0, 0)
-        }
-        wsmTransport.releaseAll()
-        selectionOwners.removeAll()
-        XDeleteProperty(display, root, known.netSupported)
-        XDeleteProperty(display, root, known.netClientList)
-        XDeleteProperty(display, root, known.netClientListStacking)
-        XDeleteProperty(display, root, known.netActiveWindow)
-        XDeleteProperty(display, root, known.netSupportingWmCheck)
-        destroySupportingWindow()
-        XSelectInput(display, root, 0)
-        XSync(display, 0)
-        renderer.close()
-    }
-
     func report(_ message: String) {
         FileHandle.standardError.write(Data("\(applicationIdentity): \(message)\n".utf8))
     }
-
 }

@@ -6,7 +6,9 @@ public struct SystemPaths: Equatable, Sendable {
     /// "/usr/local" where the packages have a tree of their own, else nil.
     public var packages: String?
 
-    public init(packages: String?) { self.packages = packages }
+    public init(packages: String?) { 
+        self.packages = packages 
+    }
 
     #if os(FreeBSD)
     public static let current = SystemPaths(packages: "/usr/local")

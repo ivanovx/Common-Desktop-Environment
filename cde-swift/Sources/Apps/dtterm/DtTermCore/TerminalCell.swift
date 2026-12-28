@@ -32,6 +32,17 @@ public struct TerminalCell: Equatable, Sendable {
         self.background = background
     }
 
+    /// A letter of a script without combining marks: two such cells in a row
+    /// are always two characters, and their look does not depend on the others.
+    public var standsAlone: Bool { Self.standsAlone(glyph) }
+
+    static func standsAlone(_ glyph: UInt32) -> Bool {
+        switch glyph {
+        case 0x20..<0x300, 0x370..<0x483, 0x48A..<0x530, 0x2500..<0x25A0, 0x4E00..<0xA000: return true
+        default: return false
+        }
+    }
+
     /// The column after a double-width glyph.
     static func continuation(of cell: TerminalCell) -> TerminalCell {
         var result = cell

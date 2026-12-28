@@ -10,7 +10,8 @@ import Glibc
 extension WindowManager {
     func readTransientFor(_ client: Window) -> (isTransient: Bool, parent: Window?) {
         var parent: Window = 0
-        guard XGetTransientForHint(display, client, &parent) != 0 else { return (false, nil) }
+        guard props.mayHave(XPredefinedAtom.wmTransientFor, on: client),
+              XGetTransientForHint(display, client, &parent) != 0 else { return (false, nil) }
         return (true, parent != 0 && parent != client && parent != root ? parent : nil)
     }
 
@@ -22,8 +23,12 @@ extension WindowManager {
                 report("ignoring cyclic WM_TRANSIENT_FOR relationship for window \(client)")
                 return nil
             }
-            guard windowAttributes(for: window) != nil else { return nil }
-            current = readTransientFor(window).parent
+            if let managed = windows[window] {
+                current = managed.transientHint.parent
+            } else {
+                guard windowAttributes(for: window) != nil else { return nil }
+                current = readTransientFor(window).parent
+            }
         }
         return parent
     }
@@ -34,10 +39,9 @@ extension WindowManager {
     func resolveTransientRelationships() {
         var changed = false
         for managed in stackOrder.compactMap({ windows[$0] }) {
-            let hint = readTransientFor(managed.client)
             let parent = managed.policy.inputMode == .systemModal
                 ? nil
-                : validTransientParent(hint.parent, for: managed.client)
+                : validTransientParent(managed.transientHint.parent, for: managed.client)
             if managed.transientFor != parent {
                 managed.transientFor = parent
                 changed = true

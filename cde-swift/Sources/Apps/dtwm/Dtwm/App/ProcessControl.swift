@@ -1,7 +1,6 @@
 import CX11
 import MotifGraphics
 import DtwmCore
-import Dispatch
 import Foundation
 #if canImport(Glibc)
 import Glibc

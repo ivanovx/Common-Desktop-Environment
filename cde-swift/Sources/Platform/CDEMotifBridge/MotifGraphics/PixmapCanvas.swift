@@ -132,6 +132,8 @@ public final class PixmapCanvas {
         guard !isClosed, win != 0, let createdGC = XCreateGC(display, win, 0, nil) else { return }
         window = win
         gc = createdGC
+        // Without an event for every copy.
+        XSetGraphicsExposures(display, createdGC, 0)
         if let f = font, let gc = gc { XSetFont(display, gc, f.pointee.fid) }
         resizeBuffer(width: w, height: h)
     }
@@ -187,6 +189,16 @@ public final class PixmapCanvas {
         body()
         clip = nil
         XSetClipMask(display, gc, 0)
+    }
+
+    /// Moves the pixels of an area of the back buffer, on the server.
+    public func move(_ shift: SceneShift) {
+        guard let gc, backing != 0 else { return }
+        let area = shift.area
+        clipped(to: [area]) {
+            XCopyArea(display, backing, backing, gc, px(area.x), px(area.y), size(area.width), size(area.height),
+                      px(area.x), px(area.y + shift.dy))
+        }
     }
 
     /// Copies `rects` of the back buffer to the window.

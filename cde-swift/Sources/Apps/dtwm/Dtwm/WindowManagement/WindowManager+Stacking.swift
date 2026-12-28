@@ -88,7 +88,7 @@ extension WindowManager {
 
     /// Notifications, then the panels: the built-in one first, then external _NET_WM_WINDOW_TYPE_DOCK clients.
     func dockWindows() -> [Window] {
-        var docks = externalDocks.sorted()
+        var docks = desktopWindows.docks.sorted()
         if let panel = frontPanel?.window, panel != 0 {
             docks.removeAll { $0 == panel }
             docks.insert(panel, at: 0)
@@ -111,7 +111,7 @@ extension WindowManager {
     /// Keeps the desktop window at the very bottom; call after lowering
     /// anything, or the lowered window would disappear behind it.
     func lowerBackground() {
-        for window in backgroundWindows { XLowerWindow(display, window) }
+        for window in desktopWindows.backgrounds { XLowerWindow(display, window) }
     }
 
     /// Lowers a frame or icon to the bottom, but above the desktop.

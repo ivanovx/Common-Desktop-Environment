@@ -1,5 +1,8 @@
 import CCairo
 import CDEGeometry
+#if canImport(Glibc)
+import Glibc
+#endif
 import MotifX11
 
 /// A reusable Cairo image surface (CAIRO_FORMAT_RGB24, i.e. x8r8g8b8).
@@ -121,6 +124,22 @@ public final class RasterSurface {
         }
         cairo_destroy(context)
         cairo_surface_flush(surface)
+    }
+
+    /// Moves the pixels of an area. Nothing may be reading them.
+    public func move(_ shift: SceneShift) {
+        let area = shift.area.intersection(PixelRect(x: 0, y: 0, width: width, height: height))
+        let target = area.movedDown(by: shift.dy).intersection(area)
+        guard !target.isEmpty, let surface, let data else { return }
+        cairo_surface_flush(surface)
+        let stride = stride, rows = target.height * scale
+        let first = data + target.y * scale * stride + target.x * scale * 4
+        // From the end that is not written over before it is read.
+        for step in 0..<rows {
+            let row = first + (shift.dy > 0 ? rows - 1 - step : step) * stride
+            memmove(row, row - shift.dy * scale * stride, target.width * scale * 4)
+        }
+        cairo_surface_mark_dirty(surface)
     }
 
     public var stride: Int { surface.map { Int(cairo_image_surface_get_stride($0)) } ?? 0 }

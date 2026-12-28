@@ -61,7 +61,7 @@ extension WindowManager {
     }
 
     func publishClientList() {
-        let clients = clientListOrder.filter { windows[$0] != nil } + desktopWindows.sorted()
+        let clients = clientListOrder.filter { windows[$0] != nil } + desktopWindows.all.sorted()
         props.writeWindows(clients, to: root, property: known.netClientList)
         invalidateStacking()
         invalidateFrontPanel()

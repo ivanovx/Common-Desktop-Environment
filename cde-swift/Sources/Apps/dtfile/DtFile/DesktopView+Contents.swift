@@ -129,7 +129,7 @@ extension DesktopView {
         let path = settings.wallpaper ?? DesktopFolder.wallpaperDirectories(home: actions.home, installationTop: top)
             .map { $0 + "/default.jpg" }.first { FileManager.default.fileExists(atPath: $0) }
         let mailbox = context.mailbox
-        BackgroundWork.run(qos: .userInitiated) { [weak self] in
+        BackgroundWork.run { [weak self] in
             let image = WallpaperCache.wallpaper(path.flatMap { $0.isEmpty ? nil : $0 }, mode: mode, color: color,
                                                width: width, height: height)
             mailbox.post {

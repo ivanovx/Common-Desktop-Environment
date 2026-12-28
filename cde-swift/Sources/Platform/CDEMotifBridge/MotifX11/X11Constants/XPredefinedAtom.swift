@@ -10,4 +10,6 @@ public enum XPredefinedAtom {
     public static let wmHints: Atom = 35
     public static let wmName: Atom = 39
     public static let wmNormalHints: Atom = 40
+    public static let wmClass: Atom = 67
+    public static let wmTransientFor: Atom = 68
 }

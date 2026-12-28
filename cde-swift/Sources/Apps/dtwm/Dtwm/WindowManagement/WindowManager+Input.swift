@@ -13,7 +13,7 @@ extension WindowManager {
         lastUserTime = event.time
         if drag?.interactivePlacement == true { return }
         // A button the panel itself ignores propagates to the root window.
-        if event.window == root, externalDocks.contains(event.subwindow) { return }
+        if event.window == root, desktopWindows.docks.contains(event.subwindow) { return }
         if replayedButtonEvent, resources.rootButtonClick, event.window == root,
            let binding = configuredButtonBinding(for: event, context: .root),
            case .postRootMenu = binding.action {
@@ -133,6 +133,7 @@ extension WindowManager {
     }
 
     func handleButtonRelease(_ event: XButtonEvent) {
+        flushPendingMotion()
         if let drag {
             flushPendingResize()
             if let managed = windows[drag.client] { commitDragGeometry(drag, managed: managed) }

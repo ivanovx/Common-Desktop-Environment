@@ -1,5 +1,6 @@
 // dtexec: runs the command of an action for the programs that use libDtSvc.
 
+import CDEWork
 import DtChildMonitor
 import Foundation
 
@@ -8,6 +9,7 @@ guard let options = MonitorOptions(Array(CommandLine.arguments.dropFirst())) els
     FileHandle.standardError.write(Data(MonitorOptions.usage(program).utf8))
     exit(0)
 }
-let monitor = ChildMonitor(options: options, program: program)
+let loop = SerialLoop(forThisThread: ())
+let monitor = ChildMonitor(options: options, program: program, loop: loop)
 monitor.start()
-withExtendedLifetime(monitor) { dispatchMain() }
+withExtendedLifetime(monitor) { loop.run() }

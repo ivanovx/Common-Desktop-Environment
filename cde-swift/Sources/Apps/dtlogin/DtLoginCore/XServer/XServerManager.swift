@@ -7,7 +7,6 @@ import Glibc
 #elseif canImport(Musl)
 import Musl
 #endif
-import Dispatch
 
 private var usr1Count: Int32 = 0
 

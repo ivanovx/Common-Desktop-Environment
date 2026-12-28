@@ -1,13 +1,6 @@
+import CDEWork
 #if canImport(Glibc)
 import Glibc
-#endif
-
-// FreeBSD's pthread_mutex_t is a pointer, and the functions take a
-// pointer to an optional one.
-#if os(FreeBSD) || os(OpenBSD)
-private typealias MutexStorage = pthread_mutex_t?
-#else
-private typealias MutexStorage = pthread_mutex_t
 #endif
 
 /// Hands results from background work back to the X thread.
@@ -17,7 +10,7 @@ private typealias MutexStorage = pthread_mutex_t
 /// which writes one byte to a self-pipe. The event loop polls the pipe next
 /// to the X connection and runs the closures in order on the X thread.
 public final class MainThreadMailbox: @unchecked Sendable {
-    private let mutex = UnsafeMutablePointer<MutexStorage>.allocate(capacity: 1)
+    private let lock = Lock()
     private var pending: [() -> Void] = []
     /// Swapped with `pending` on drain, so neither array reallocates once warm.
     private var running: [() -> Void] = []
@@ -25,7 +18,6 @@ public final class MainThreadMailbox: @unchecked Sendable {
     private var writeDescriptor: Int32 = -1
 
     public init() {
-        pthread_mutex_init(mutex, nil)
         var descriptors: [Int32] = [-1, -1]
         if pipe(&descriptors) == 0 {
             readDescriptor = descriptors[0]
@@ -41,8 +33,6 @@ public final class MainThreadMailbox: @unchecked Sendable {
     deinit {
         if readDescriptor >= 0 { close(readDescriptor) }
         if writeDescriptor >= 0 { close(writeDescriptor) }
-        pthread_mutex_destroy(mutex)
-        mutex.deallocate()
     }
 
     /// Descriptor the event loop polls for POLLIN.
@@ -50,10 +40,10 @@ public final class MainThreadMailbox: @unchecked Sendable {
 
     /// Thread-safe: queue `work` to run on the X thread.
     public func post(_ work: @escaping () -> Void) {
-        pthread_mutex_lock(mutex)
-        let wasEmpty = pending.isEmpty
-        pending.append(work)
-        pthread_mutex_unlock(mutex)
+        let wasEmpty = lock.withLock {
+            defer { pending.append(work) }
+            return pending.isEmpty
+        }
         guard wasEmpty, writeDescriptor >= 0 else { return }
         var byte: UInt8 = 1
         _ = write(writeDescriptor, &byte, 1)
@@ -66,9 +56,7 @@ public final class MainThreadMailbox: @unchecked Sendable {
                 while read(readDescriptor, buffer.baseAddress, buffer.count) > 0 {}
             }
         }
-        pthread_mutex_lock(mutex)
-        swap(&pending, &running)
-        pthread_mutex_unlock(mutex)
+        lock.withLock { swap(&pending, &running) }
         for item in running { item() }
         running.removeAll(keepingCapacity: true)
     }

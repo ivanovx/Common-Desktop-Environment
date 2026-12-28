@@ -60,7 +60,7 @@ extension PanelApp {
 
         case XEventKind.destroyNotify:
             if !isMenuWindow(ev.xdestroywindow.window) {
-                observedClientWindows.remove(ev.xdestroywindow.window)
+                clientProperties[ev.xdestroywindow.window] = nil
                 scheduleWindowRefresh()
             }
 
@@ -75,9 +75,14 @@ extension PanelApp {
                       cdeWorkspaceAtoms.contains(ev.xproperty.atom)
                         || cdeWorkspaceInfoAtoms.contains(ev.xproperty.atom) {
                 scheduleWindowRefresh(workspaces: true)
-            } else if observedClientWindows.contains(ev.xproperty.window),
-                      clientStateAtoms.contains(ev.xproperty.atom) {
-                scheduleWindowRefresh()
+            } else if clientProperties[ev.xproperty.window] != nil {
+                if clientStateAtoms.contains(ev.xproperty.atom) {
+                    clientProperties[ev.xproperty.window] = nil
+                    scheduleWindowRefresh()
+                } else if clientTitleAtoms.contains(ev.xproperty.atom) {
+                    clientProperties[ev.xproperty.window]?.title = nil
+                    scheduleTitleRefresh()
+                }
             }
 
         case XEventKind.buttonPress:

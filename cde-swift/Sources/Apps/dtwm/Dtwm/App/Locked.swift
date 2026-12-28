@@ -1,5 +1,4 @@
 import DtwmCore
-import Dispatch
 import Foundation
 
 final class Locked<Value>: @unchecked Sendable {

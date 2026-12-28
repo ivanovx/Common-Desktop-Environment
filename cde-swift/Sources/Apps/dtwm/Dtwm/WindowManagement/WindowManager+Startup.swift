@@ -18,7 +18,6 @@ extension WindowManager {
         claimSelections()
         publishSupportedAtoms()
         publishWorkspaceProperties()
-        initializeExtensions()
         publishDesktopGeometry()
         setupFrontPanel()
         loadSession()

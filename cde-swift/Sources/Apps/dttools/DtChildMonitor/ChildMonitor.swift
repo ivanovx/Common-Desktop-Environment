@@ -2,6 +2,7 @@
 // (programs/dtexec/Main.c): it tells the desktop when the command ends,
 // writes its errors to the log and keeps its terminal open.
 
+import CDEWork
 import DtSvcCore
 import Foundation
 
@@ -14,51 +15,55 @@ public final class ChildMonitor: @unchecked Sendable {
     private let options: MonitorOptions
     private let environment: Environment
     private let log: MessageLog
-    private let queue = DispatchQueue.main
+    private let loop: SerialLoop
 
     private var phase = Phase.running
     private var lingering: Lingering
     private var started = Date()
-    private var signals: [DispatchSourceSignal] = []
+    private var signals: SignalWatcher?
+    private var child: pid_t?
     private var errorPipe: FileHandle?
-    private var errors: DispatchSourceRead?
+    private var errors: SerialLoop.Token?
     private var pendingErrors: [UInt8] = []
-    private var flush: DispatchWorkItem?
+    private var flush: SerialLoop.Token?
 
-    public init(options: MonitorOptions, program: String, environment: Environment = ProcessInfo.processInfo.environment) {
+    public init(options: MonitorOptions, program: String, loop: SerialLoop, environment: Environment = ProcessInfo.processInfo.environment) {
         self.options = options
+        self.loop = loop
         self.environment = environment
         lingering = options.lingering
         log = MessageLog(program: "(\(program)) \(options.command.first ?? "")", environment: environment)
     }
 
-    /// Everything else happens on the main queue, and ends the program.
+    /// Everything else happens in `loop`, and ends the program.
     public func start() {
         catchSignals()
         started = Date()
-        if options.command.isEmpty { queue.async { self.ended() } } else { launch() }
+        if options.command.isEmpty { loop.async { self.ended() } } else { launch() }
     }
 
     // MARK: - signals
 
-    private func on(_ number: Int32, _ handler: @escaping () -> Void) {
-        signal(number, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
-        source.setEventHandler(handler: handler)
-        source.resume()
-        signals.append(source)
-    }
-
     /// They are for the command, which has them too when it is in our
     /// process group. Here they say that nobody wants the terminal.
     private func catchSignals() {
-        for number in [SIGUSR1, SIGUSR2, SIGHUP] { on(number) { [self] in stopLingering() } }
-        on(SIGTERM) { [self] in
-            stopLingering()
-            guard phase == .running else { return }
-            queue.asyncAfter(deadline: .now() + Self.terminationTime) { [self] in if phase == .running { abandon() } }
+        signals = SignalWatcher([SIGUSR1, SIGUSR2, SIGHUP, SIGTERM, SIGINT, SIGCHLD], on: loop) { [self] number in
+            switch number {
+            case SIGCHLD: collectChild()
+            case SIGINT: abandon()
+            case SIGTERM:
+                stopLingering()
+                guard phase == .running else { return }
+                loop.after(Self.terminationTime) { [self] in if phase == .running { abandon() } }
+            default: stopLingering()
+            }
         }
-        on(SIGINT) { [self] in abandon() }
+    }
+
+    private func collectChild() {
+        guard let child, waitpid(child, nil, WNOHANG) != 0 else { return }
+        self.child = nil
+        ended()
     }
 
     private func stopLingering() {
@@ -109,13 +114,10 @@ public final class ChildMonitor: @unchecked Sendable {
             (ends[1] >= 0 ? FileHandle(fileDescriptor: ends[1]) : .standardError).write(text)
         }
         if ends[1] >= 0 { close(ends[1]) }
-        guard status == 0 else { return queue.async { self.ended() } }
-        let child = pid
-        Thread.detachNewThread { [self] in
-            var status: Int32 = 0
-            while waitpid(child, &status, 0) < 0, errno == EINTR {}
-            queue.async { self.ended() }
-        }
+        guard status == 0 else { return loop.async { self.ended() } }
+        child = pid
+        // It can have ended before its number was known here.
+        loop.async { self.collectChild() }
     }
 
     private func ended() {
@@ -149,10 +151,7 @@ public final class ChildMonitor: @unchecked Sendable {
     private func watchErrors(_ descriptor: Int32) {
         _ = fcntl(descriptor, F_SETFL, O_NONBLOCK)
         errorPipe = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
-        source.setEventHandler { [weak self] in self?.readErrors() }
-        errors = source
-        source.resume()
+        errors = loop.onRead(descriptor) { [weak self] in self?.readErrors() }
     }
 
     private func readErrors() {
@@ -162,7 +161,7 @@ public final class ChildMonitor: @unchecked Sendable {
             let count = read(descriptor, &buffer, buffer.count)
             if count < 0, errno == EINTR { continue }
             if count == 0 {
-                errors?.cancel()
+                errors.map(loop.cancel)
                 errors = nil
             }
             guard count > 0 else { break }
@@ -170,10 +169,8 @@ public final class ChildMonitor: @unchecked Sendable {
             if pendingErrors.count >= 65535 { flushErrors() }
         }
         // What is written together goes into one entry of the log.
-        flush?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.flushErrors() }
-        flush = work
-        queue.asyncAfter(deadline: .now() + 0.1, execute: work)
+        flush.map(loop.cancel)
+        flush = loop.after(0.1) { [weak self] in self?.flushErrors() }
     }
 
     private func flushErrors() {

@@ -13,7 +13,7 @@ public final class MessageSender: @unchecked Sendable {
     private var bus: DesktopBus?
     private let connect: () throws -> DesktopBus
 
-    public init(connect: @escaping () throws -> DesktopBus = { try DesktopBus(queue: DispatchQueue(label: "DtSvc.bus")) }) {
+    public init(connect: @escaping () throws -> DesktopBus = { try DesktopBus() }) {
         self.connect = connect
     }
 

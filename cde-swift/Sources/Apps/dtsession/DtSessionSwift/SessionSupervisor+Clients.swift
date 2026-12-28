@@ -1,6 +1,5 @@
 import CDEFreedesktop
 import CDEWork
-import Dispatch
 import Foundation
 import enum DtSvcCore.ShortCommand
 #if canImport(Glibc)

@@ -43,7 +43,8 @@ final class ActionInvokerTests: XCTestCase {
         let database = DesktopDatabase(reader)
         XCTAssertEqual(database.diagnostics, [])
         let log = MessageLog(program: "test", environment: environment)
-        let invoker = ActionInvoker(database: database, environment: environment, interface: answers, messages: messages, log: log)
+        let invoker = ActionInvoker(database: database, environment: environment, interface: answers, messages: messages, log: log,
+                                    deliver: { DispatchQueue.main.async(execute: $0) })
         var options = ActionInvoker.Options()
         options.directory = home
         let done = expectation(description: name)

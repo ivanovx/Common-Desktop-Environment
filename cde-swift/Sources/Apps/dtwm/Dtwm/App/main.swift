@@ -44,7 +44,7 @@ do {
         guard XInitThreads() != 0 else {
             throw WMCommandLineError("cannot initialize Xlib thread support")
         }
-        guard let count = askDisplay(options.displayName, { XScreenCount($0) }) else {
+        guard let (count, defaultScreen) = askDisplay(options.displayName, { (XScreenCount($0), XDefaultScreen($0)) }) else {
             let displayText = options.displayName ?? ProcessInfo.processInfo.environment["DISPLAY"] ?? "(unset)"
             throw WMCommandLineError("cannot open X display \(displayText)")
         }
@@ -60,22 +60,11 @@ do {
         } else if options.multiScreen {
             screens = Array(0..<count)
         } else {
-            screens = [askDisplay(options.displayName) { XDefaultScreen($0) } ?? 0]
+            screens = [defaultScreen]
         }
         func preparedManager(of screen: Int32) throws -> WindowManager {
-            let manager = try WindowManager(
-                displayName: options.displayName,
-                screenNumber: screen,
-                screenName: options.screenNames.flatMap {
-                    $0.indices.contains(Int(screen)) ? $0[Int(screen)] : $0.first
-                },
-                multiScreen: screens.count > 1,
-                commandLineResources: options.commandLineResources.joined(separator: "\n"),
-                applicationName: options.instanceName,
-                applicationIdentity: applicationIdentity,
-                synchronous: options.synchronous,
-                language: options.language
-            )
+            let manager = try WindowManager(screen: screen, options: options, applicationIdentity: applicationIdentity,
+                                            multiScreen: screens.count > 1)
             try manager.prepare()
             return manager
         }
@@ -86,8 +75,8 @@ do {
             let processControl = ProcessControl(managers: [manager])
             manager.onQuitRequested = { processControl.requestQuit() }
             manager.onRestartRequested = { processControl.requestRestart() }
-            try withExtendedLifetime(signalCoordinator) {
-                try withExtendedLifetime(processControl) { try manager.run() }
+            withExtendedLifetime(signalCoordinator) {
+                withExtendedLifetime(processControl) { manager.run() }
             }
             if processControl.restartRequested { try processControl.restartProcess() }
         } else {
@@ -102,7 +91,7 @@ do {
             }
             for (screen, manager) in managers {
                 group.enter()
-                BackgroundWork.dedicated(qos: .userInteractive) {
+                BackgroundWork.dedicated {
                     defer { group.leave() }
                     do {
                         try manager.run()

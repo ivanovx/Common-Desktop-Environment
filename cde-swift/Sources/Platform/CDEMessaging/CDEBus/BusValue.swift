@@ -155,7 +155,7 @@ extension BusRequest {
 extension DesktopBus {
     /// Broadcasts signal `member` of `interface` from the object `path`.
     public func emit(path: String, interface: String, member: String, _ values: [BusValue]) {
-        queue.async { [self] in
+        loop.async { [self] in
             guard let message = dbus_message_new_signal(path, interface, member) else { return }
             BusValue.append(values, to: message)
             transmit(message)

@@ -25,10 +25,13 @@ public final class X11EventLoop {
     /// false when the descriptor is dead and must no longer be polled.
     public struct Source {
         public let fileDescriptor: Int32
+        /// Something waits to be written: `service` is wanted for that too.
+        public let wantsOutput: () -> Bool
         public let service: () -> Bool
 
-        public init(fileDescriptor: Int32, service: @escaping () -> Bool) {
+        public init(fileDescriptor: Int32, wantsOutput: @escaping () -> Bool = { false }, service: @escaping () -> Bool) {
             self.fileDescriptor = fileDescriptor
+            self.wantsOutput = wantsOutput
             self.service = service
         }
     }
@@ -59,6 +62,10 @@ public final class X11EventLoop {
 
     /// Adds a descriptor, also while the loop runs. X thread only.
     public func add(_ source: Source) { sources.append(source) }
+
+    /// Call before closing the descriptor: its number may come back for
+    /// another file. X thread only.
+    public func remove(fileDescriptor: Int32) { sources.removeAll { $0.fileDescriptor == fileDescriptor } }
 
     public func run(while shouldContinue: () -> Bool, onBatchEnd: () -> Void = {}) {
         RepaintQueue.begin()
@@ -128,8 +135,10 @@ public final class X11EventLoop {
             mailboxIndex = nil
         }
         let firstSource = descriptors.count
-        for source in sources {
-            descriptors.append(pollfd(fd: source.fileDescriptor, events: Int16(POLLIN), revents: 0))
+        let polled = sources
+        for source in polled {
+            let events = source.wantsOutput() ? POLLIN | POLLOUT : POLLIN
+            descriptors.append(pollfd(fd: source.fileDescriptor, events: Int16(events), revents: 0))
         }
         let timeout = scheduler.pollTimeout()
         let ready = descriptors.withUnsafeMutableBufferPointer {
@@ -139,11 +148,11 @@ public final class X11EventLoop {
         if let mailboxIndex, descriptors[mailboxIndex].revents != 0 {
             mailbox.drain()
         }
-        let readyMask = Int16(POLLIN | POLLERR | POLLHUP | POLLNVAL)
+        let readyMask = Int16(POLLIN | POLLOUT | POLLERR | POLLHUP | POLLNVAL)
         var dead: [Int32] = []
-        // Closures of the mailbox and of the sources may have added some.
-        for (offset, source) in sources.prefix(descriptors.count - firstSource).enumerated()
-        where descriptors[firstSource + offset].revents & readyMask != 0 {
+        for (offset, source) in polled.enumerated() where descriptors[firstSource + offset].revents & readyMask != 0 {
+            // A closure of the mailbox or of another source may have removed it.
+            guard sources.contains(where: { $0.fileDescriptor == source.fileDescriptor }) else { continue }
             // A dead connection reports HUP forever: drop it as soon as its
             // owner reports EOF, or the loop would spin.
             if !source.service() { dead.append(source.fileDescriptor) }

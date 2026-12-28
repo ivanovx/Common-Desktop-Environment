@@ -76,7 +76,7 @@ extension WindowManager {
         props.writeCardinals([width, height], to: root, property: atoms["_NET_DESKTOP_GEOMETRY"])
         props.writeCardinals(Array(repeating: 0, count: workspaces.count * 2), to: root,
                              property: atoms["_NET_DESKTOP_VIEWPORT"])
-        props.writeCardinal(showingDesktop ? 1 : 0, to: root, property: atoms["_NET_SHOWING_DESKTOP"])
+        props.writeCardinal(hiddenForDesktop == nil ? 0 : 1, to: root, property: atoms["_NET_SHOWING_DESKTOP"])
         // The switcher in the panel: two rows, from the top left.
         props.writeCardinals([0, (workspaces.count + 1) / 2, workspaces.count > 1 ? 2 : 1, 0], to: root,
                              property: atoms["_NET_DESKTOP_LAYOUT"])
@@ -240,7 +240,7 @@ extension WindowManager {
             guard let geometry = managed.fullscreenGeometry else { return }
             managed.fullscreenGeometry = nil
             managed.policy = readMotifPolicy(
-                managed.client, isTransient: readTransientFor(managed.client).isTransient,
+                managed.client, isTransient: managed.transientHint.isTransient,
                 resources: managed.clientResources
             )
             let metrics = managed.policy.metrics
@@ -287,17 +287,18 @@ extension WindowManager {
     /// _NET_SHOWING_DESKTOP: hide every window to reveal the desktop, then
     /// bring back exactly the ones that were hidden.
     func setShowingDesktop(_ enabled: Bool) {
-        guard enabled != showingDesktop else { return }
-        showingDesktop = enabled
+        guard enabled == (hiddenForDesktop == nil) else { return }
         if enabled {
-            hiddenForDesktop = clientListOrder.filter { client in
+            let visible = clientListOrder.filter { client in
                 guard let managed = windows[client] else { return false }
                 return !managed.minimized && isVisible(managed)
             }
-            for client in hiddenForDesktop { if let managed = windows[client] { minimize(managed) } }
+            hiddenForDesktop = visible
+            for client in visible { if let managed = windows[client] { minimize(managed) } }
         } else {
-            for client in hiddenForDesktop { if let managed = windows[client] { restore(managed) } }
-            hiddenForDesktop = []
+            let hidden = hiddenForDesktop ?? []
+            hiddenForDesktop = nil
+            for client in hidden { if let managed = windows[client] { restore(managed) } }
         }
         props.writeCardinal(enabled ? 1 : 0, to: root, property: atoms["_NET_SHOWING_DESKTOP"])
     }

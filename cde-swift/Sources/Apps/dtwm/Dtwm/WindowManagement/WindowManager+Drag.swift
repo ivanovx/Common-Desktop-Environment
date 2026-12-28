@@ -1,3 +1,4 @@
+import CDEWork
 import CX11
 import MotifGraphics
 import MotifX11
@@ -8,7 +9,29 @@ import Glibc
 #endif
 
 extension WindowManager {
+    /// A mouse can report a thousand positions a second; a move shows at
+    /// most ~60 of them. The newest always wins, and the button release
+    /// applies the last.
     func handleMotion(_ event: XMotionEvent) {
+        guard drag != nil else { return }
+        pendingMotion = event
+        let elapsed = MonotonicClock.now() &- lastMotionApplied
+        guard elapsed < Self.motionInterval else { return flushPendingMotion() }
+        scheduler.scheduleIfIdle("drag-motion", after: Double(Self.motionInterval - elapsed) / 1_000_000_000) { [unowned self] in
+            flushPendingMotion()
+        }
+    }
+
+    private static let motionInterval: UInt64 = 16_000_000
+
+    func flushPendingMotion() {
+        guard let motion = pendingMotion else { return }
+        pendingMotion = nil
+        lastMotionApplied = MonotonicClock.now()
+        applyMotion(motion)
+    }
+
+    private func applyMotion(_ event: XMotionEvent) {
         guard var drag, let managed = windows[drag.client] else { return }
         let dx = Int(event.x_root) - drag.startRootX
         let dy = Int(event.y_root) - drag.startRootY

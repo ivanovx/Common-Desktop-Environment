@@ -8,7 +8,7 @@
 // When the session has no bus yet (no DBUS_SESSION_BUS_ADDRESS) it starts
 // one, for itself and the programs it starts.
 
-import Dispatch
+import CDEWork
 import Foundation
 import CDEBus
 import enum DtSvcCore.ShortCommand
@@ -16,7 +16,6 @@ import enum DtSvcCore.ShortCommand
 final class SessionMessaging {
     static let operations = ["Display_Lock", "XSession_Exit", "Resources_Reload", "Save_Session"]
 
-    private let queue = DispatchQueue(label: "dtsession-swift.bus")
     private var bus: DesktopBus?
     private let handler: (SessionRequest) -> Void
     /// False when the session bus could not be reached (C smGD.bmsDead).
@@ -33,7 +32,7 @@ final class SessionMessaging {
     func start() {
         if ProcessInfo.processInfo.environment["DBUS_SESSION_BUS_ADDRESS"]?.isEmpty ?? true { startDaemon() }
         do {
-            let bus = try DesktopBus(queue: queue)
+            let bus = try DesktopBus()
             bus.onLost = { [weak self] in
                 fputs("dtsession-swift: the session bus went away\n", stderr)
                 self?.isConnected = false

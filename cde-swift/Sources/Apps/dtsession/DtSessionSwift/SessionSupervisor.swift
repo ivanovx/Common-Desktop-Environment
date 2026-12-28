@@ -10,8 +10,7 @@ import Glibc
 final class SessionSupervisor {
     var children: [(name: String, process: Process, endsSessionOnExit: Bool)] = []
     let exitLock = NSLock()
-    private var signalSources: [DispatchSourceSignal] = []
-    private let signalQueue = DispatchQueue(label: "dtsession-swift.signals")
+    private var signals: SignalWatcher?
     let childExitGroup = DispatchGroup()
     let shutdownCondition = NSCondition()
     var isStopping = false
@@ -40,7 +39,7 @@ final class SessionSupervisor {
     private var colorServer: ColorServer?
     let sessionScripts = SessionScriptRunner()
     /// The session's paths, settings and resources; its X connection is
-    /// used from several queues, so every use holds `sessionLock`.
+    /// used from several threads, so every use holds `sessionLock`.
     let session: SessionManager?
     private let sessionLock = NSLock()
 
@@ -162,13 +161,7 @@ final class SessionSupervisor {
     }
 
     private func installSignalHandlers() {
-        for signalNumber in [SIGINT, SIGTERM, SIGHUP] {
-            signal(signalNumber, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: signalQueue)
-            source.setEventHandler { [weak self] in self?.finishSession() }
-            source.resume()
-            signalSources.append(source)
-        }
+        signals = SignalWatcher([SIGINT, SIGTERM, SIGHUP], on: SerialLoop()) { [weak self] _ in self?.finishSession() }
     }
 
 }

@@ -17,18 +17,18 @@ extension TerminalBuffer {
     mutating func scrollUp(_ amount: Int = 1) {
         // After as many lines as there are rows nothing but blank ones follow.
         for _ in 0..<min(max(0, amount), rows) {
-            let row = cells.remove(at: scrollTop), isWrapped = wrappedRows.remove(at: scrollTop)
-            var free: [TerminalCell]? = row
-            if scrollTop == 0 && alternate == nil { free = scrollback.append(Scrollback.Line(cells: row, isWrapped: isWrapped)) }
-            cells.insert(cleared(free), at: scrollBottom); wrappedRows.insert(false, at: scrollBottom)
+            var row = cells.remove(at: scrollTop)
+            let isWrapped = wrappedRows.remove(at: scrollTop)
+            if scrollTop == 0 && alternate == nil { scrollback.append(row, isWrapped: isWrapped, blank: blank) }
+            clear(&row)
+            cells.insert(row, at: scrollBottom); wrappedRows.insert(false, at: scrollBottom)
         }
     }
 
-    /// A blank row, in the memory of `row` when it has the right size.
-    private func cleared(_ row: consuming [TerminalCell]?) -> [TerminalCell] {
-        guard var row, row.count == columns else { return blankRow(columns) }
+    /// Makes `row` blank in its own memory.
+    private func clear(_ row: inout [TerminalCell]) {
+        guard row.count == columns else { return row = blankRow(columns) }
         row.withUnsafeMutableBufferPointer { $0.update(repeating: blank) }
-        return row
     }
 
     mutating func scrollDown(_ amount: Int = 1) {

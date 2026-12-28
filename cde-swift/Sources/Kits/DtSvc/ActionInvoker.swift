@@ -5,7 +5,7 @@ import DtSvcCore
 import Foundation
 
 /// Everything here runs where `deliver` puts it, which has to be one thread:
-/// the main queue, or the mailbox of an X11 event loop.
+/// a SerialLoop, or the mailbox of an X11 event loop.
 public final class ActionInvoker: @unchecked Sendable {
     public struct Options {
         /// Added after TERM_OPTS.
@@ -29,7 +29,7 @@ public final class ActionInvoker: @unchecked Sendable {
 
     public init(database: DesktopDatabase, environment: Environment = ProcessInfo.processInfo.environment,
                 interface: ActionInterface? = nil, messages: MessageSender = .shared, log: MessageLog = .shared,
-                deliver: @escaping Delivery = { DispatchQueue.main.async(execute: $0) }) {
+                deliver: @escaping Delivery) {
         self.database = database
         self.interface = interface
         self.messages = messages

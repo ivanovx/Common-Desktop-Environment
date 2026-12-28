@@ -17,12 +17,13 @@ import Glibc
 final class PanelApp {
     let options: Options
     let config: FpConfiguration
-    let actions: ActionRegistry
+    /// Many files, read for the first click and not to show the panel.
+    private(set) lazy var actions = options.demo ? ActionRegistry() : ActionRegistry(loader: loader)
+    private let loader: FpLoader
     let locator: IconLocator
     let canvas: PixmapCanvas
     let desktop: DesktopProperties
     let workspaces: WorkspaceClient
-    let applicationGroups: [DesktopApplicationGroup]
     var state = PanelState()
 
     var metrics: PanelMetrics
@@ -37,13 +38,17 @@ final class PanelApp {
     var cdeWorkspaces: [Int] = []
     var cdeWorkspaceInfoAtoms: Set<Atom> = []
     var clients: [DesktopClient] = []
-    var observedClientWindows: Set<Window> = []
+    /// Of the windows in the client list, which all report their changes.
+    var clientProperties: [Window: ClientProperties] = [:]
     var workspaceRootAtoms: Set<Atom> = []
     var clientListRootAtoms: Set<Atom> = []
     var cdeWorkspaceAtoms: Set<Atom> = []
     var clientStateAtoms: Set<Atom> = []
+    var clientTitleAtoms: Set<Atom> = []
     var workspaceRefreshPending = false
     var clientRefreshPending = false
+    /// A title changed while "titles" holds the next look at them back.
+    var titleRefreshPending = false
     var taskWindowOffset = 0
     var lastActiveWindow: Int?
 
@@ -58,6 +63,7 @@ final class PanelApp {
     let router = XEventRouter()
     let mailbox = MainThreadMailbox()
     let scheduler = TimerScheduler()
+    private(set) lazy var applications = InstalledApplications(scheduler: scheduler, mailbox: mailbox)
     lazy var blitter = XImageBlitter(display: canvas.display, root: canvas.root,
                                              visual: canvas.visual, depth: canvas.depth)
     lazy var menuIcons = DesktopIconCache(cdeIconDirectories: locator.directories)
@@ -76,13 +82,11 @@ final class PanelApp {
     private var running = true
     var needsRedraw = true
 
-    init?(options: Options, config: FpConfiguration, actions: ActionRegistry, iconDirs: [String],
-          applicationGroups: [DesktopApplicationGroup]) {
+    init?(options: Options, config: FpConfiguration, loader: FpLoader) {
         self.options = options
         self.config = config
-        self.actions = actions
-        self.locator = IconLocator(directories: iconDirs)
-        self.applicationGroups = applicationGroups
+        self.loader = loader
+        self.locator = IconLocator(directories: options.iconDirs + loader.iconDirectories())
 
         guard let display = XOpenDisplay(options.displayName) else {
             FileHandle.standardError.write(Data("dtpanel: не мога да отворя X дисплея\n".utf8))
@@ -108,8 +112,10 @@ final class PanelApp {
             "_DT_WORKSPACE_LIST", "_DT_WORKSPACE_CURRENT",
         ].map { desktop.atom($0) })
         clientStateAtoms = Set([
-            "_NET_WM_VISIBLE_NAME", "_NET_WM_NAME", "WM_NAME", "_NET_WM_STATE",
-            "_NET_WM_DESKTOP", "_NET_WM_WINDOW_TYPE",
+            "_NET_WM_STATE", "_NET_WM_DESKTOP", "_NET_WM_WINDOW_TYPE",
+        ].map { desktop.atom($0) })
+        clientTitleAtoms = Set([
+            "_NET_WM_VISIBLE_NAME", "_NET_WM_NAME", "WM_NAME",
         ].map { desktop.atom($0) })
         let wsCount = options.workspaces ?? 4   // Dtwm.defs: workspaceCount 4 на екран 0
         workspaceCount = wsCount
@@ -126,15 +132,17 @@ final class PanelApp {
         setupWindow()
         readWorkspaces()
         readClients()
+        relayoutIfNeeded()
         readPanelSettings()
         observePanelSettings()
         startClock()
         startMonitors()
+        watchApplications()
 
         if let limit = options.screenshotAfter {
             scheduler.schedule("screenshot", after: limit) { [unowned self] in running = false }
         }
-        X11EventLoop(display: canvas.display, scheduler: scheduler, mailbox: mailbox) { [unowned self] event in
+        X11EventLoop(display: canvas.display, sources: [applications.source].compactMap { $0 }, scheduler: scheduler, mailbox: mailbox) { [unowned self] event in
             handle(&event)
         }
         .run(while: { running }, onBatchEnd: {

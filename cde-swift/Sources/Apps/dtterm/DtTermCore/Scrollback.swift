@@ -2,9 +2,18 @@
 /// full one drops its oldest line without moving the others.
 struct Scrollback: Sendable {
     struct Line: Sendable {
-        var cells: [TerminalCell]
+        /// Up to the last one that is not blank: most lines are short, and
+        /// there are thousands of them.
+        let cells: [TerminalCell]
         /// The text goes on in the next line.
-        var isWrapped: Bool
+        let isWrapped: Bool
+
+        init(_ row: [TerminalCell], isWrapped: Bool, blank: TerminalCell) {
+            var count = row.count
+            if !isWrapped { while count > 0, row[count - 1] == blank { count -= 1 } }
+            cells = Array(row[..<count])
+            self.isWrapped = isWrapped
+        }
     }
 
     let limit: Int
@@ -21,18 +30,13 @@ struct Scrollback: Sendable {
         return lines[position < lines.count ? position : position - lines.count]
     }
 
-    /// Adds a line and returns the cells of the one that had to go, if any;
-    /// the caller can use their memory again.
-    mutating func append(_ line: Line) -> [TerminalCell]? {
-        guard limit > 0 else { return line.cells }
-        guard lines.count == limit else {
-            lines.append(line)
-            return nil
-        }
-        var line = line
-        swap(&lines[head], &line)
+    /// Adds a copy of `row`.
+    mutating func append(_ row: [TerminalCell], isWrapped: Bool, blank: TerminalCell) {
+        guard limit > 0 else { return }
+        let line = Line(row, isWrapped: isWrapped, blank: blank)
+        guard lines.count == limit else { return lines.append(line) }
+        lines[head] = line
         head = head + 1 == limit ? 0 : head + 1
-        return line.cells
     }
 
     /// Keeps the newest lines of `new` that fit; returns how many did not.

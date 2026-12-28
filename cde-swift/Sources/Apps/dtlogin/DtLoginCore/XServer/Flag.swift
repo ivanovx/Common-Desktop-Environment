@@ -2,15 +2,18 @@
 // Оригинал: (c) 1988 MIT, (c) 1993-2012 The Open Group, LGPL-2.0-or-later
 // (производно произведение).
 
-import Dispatch
+import CDEWork
 
 final class Flag: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "dtlogin.flag")
+    private let lock = Lock()
     private var value = false
 
     /// Връща предишната стойност и вдига флага.
     func testAndSet() -> Bool {
-        queue.sync { let old = value; value = true; return old }
+        lock.withLock {
+            defer { value = true }
+            return value
+        }
     }
-    func clear() { queue.sync { value = false } }
+    func clear() { lock.withLock { value = false } }
 }

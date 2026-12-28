@@ -36,6 +36,9 @@ final class FileCanvas {
     /// Преди рисуване: сървърът може още да чете предишната картина.
     func begin() { context.blitter.finishUploads() }
 
+    /// Премества готова картина, вместо да се рисува отново.
+    func move(_ shift: SceneShift) { raster.move(shift) }
+
     /// Качва само нарисуваните правоъгълници.
     func present(_ rects: [PixelRect]) {
         guard let surface = raster.surface else { return }

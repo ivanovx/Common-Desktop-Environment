@@ -75,9 +75,7 @@ extension WindowManager {
             wsmTransport.requestorDestroyed(event.xdestroywindow.window)
             if let managed = windows[event.xdestroywindow.window] {
                 unmanage(managed, destroyed: true)
-            } else if desktopWindows.remove(event.xdestroywindow.window) != nil {
-                externalDocks.remove(event.xdestroywindow.window)
-                backgroundWindows.remove(event.xdestroywindow.window)
+            } else if desktopWindows.remove(event.xdestroywindow.window) {
                 if wsmBackgroundWindow == event.xdestroywindow.window { wsmBackgroundWindow = 0 }
                 publishClientList()
                 updateWorkarea()
@@ -145,9 +143,11 @@ extension WindowManager {
         }
         guard let managed = windows[event.window] else { return }
         if event.atom == Atom(39) || event.atom == known.netWmName {
-            managed.title = readTitle(managed.client)
-            draw(managed)
-            invalidateFrontPanel()
+            // Most programs set both properties, to the same text.
+            let title = readTitle(managed.client)
+            guard title != managed.title else { return }
+            managed.title = title
+            showTitle(of: managed)
         } else if event.atom == atoms["_NET_WM_ICON"] {
             loadTitleIcon(managed)
             draw(managed)
@@ -209,6 +209,7 @@ extension WindowManager {
                 draw(managed)
             }
         } else if event.atom == known.wmTransientFor {
+            managed.transientHint = readTransientFor(managed.client)
             updateMotifPolicy(managed)
             resolveTransientRelationships()
             if isVisible(managed) && !managed.minimized {
@@ -232,10 +233,25 @@ extension WindowManager {
         }
     }
 
+    /// Paints a new title: at once, and then at most ten times a second.
+    /// Some programs put a clock, a counter or an animation in it.
+    private func showTitle(of managed: ManagedWindow) {
+        guard !scheduler.isScheduled("titles") else {
+            retitledWindows.insert(managed.client)
+            return
+        }
+        draw(managed)
+        invalidateFrontPanel()
+        scheduler.schedule("titles", after: 0.1) { [unowned self] in
+            guard !retitledWindows.isEmpty else { return }
+            retitledWindows.compactMap { windows[$0] }.forEach { draw($0) }
+            retitledWindows.removeAll(keepingCapacity: true)
+            invalidateFrontPanel()
+        }
+    }
+
     func handleUnmap(_ event: XUnmapEvent) {
-        if event.event == root, desktopWindows.remove(event.window) != nil {
-            externalDocks.remove(event.window)
-            backgroundWindows.remove(event.window)
+        if event.event == root, desktopWindows.remove(event.window) {
             publishClientList()
             updateWorkarea()
             return

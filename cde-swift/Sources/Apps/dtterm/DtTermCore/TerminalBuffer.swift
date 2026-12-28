@@ -25,6 +25,8 @@ public struct TerminalBuffer: Sendable {
     enum ParseState: Sendable { case ground, escape, csi, osc, oscEscape, charset, hash, dcs, dcsEscape }
     var parseState: ParseState = .ground
     var csi: [UInt8] = []
+    /// The numbers of the last control sequence; kept for their memory.
+    var parameters: [Int] = []
     var osc = ""
     var charsetTarget: UInt32 = 0
     var decGraphicsG0 = false

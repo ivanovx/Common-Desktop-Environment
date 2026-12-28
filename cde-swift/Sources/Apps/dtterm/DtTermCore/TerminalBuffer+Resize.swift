@@ -87,7 +87,7 @@ extension TerminalBuffer {
         }
         while rebuilt.count < newRows { rebuilt.insert(blankRow(newColumns), at: 0); rebuiltWraps.insert(false, at: 0); if foundCursor { newCursorAbsolute += 1 } }
         let historyCount = max(0, rebuilt.count - newRows)
-        let history = (0..<historyCount).map { Scrollback.Line(cells: rebuilt[$0], isWrapped: rebuiltWraps[$0]) }
+        let history = (0..<historyCount).map { Scrollback.Line(rebuilt[$0], isWrapped: rebuiltWraps[$0], blank: blank) }
         newCursorAbsolute = max(0, newCursorAbsolute - scrollback.replace(with: history[...]))
         cells = Array(rebuilt.suffix(newRows)); wrappedRows = Array(rebuiltWraps.suffix(newRows))
         columns = newColumns; rows = newRows
