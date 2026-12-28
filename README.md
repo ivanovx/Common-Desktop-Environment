@@ -13,8 +13,8 @@ dependencies and libraries with the script for your system:
 
 `sudo ./install.sh` picks the right one by itself.
 
-Swift 6.0 or newer is also needed. On Linux `./swift.sh` installs it with
-swiftly; on FreeBSD `install_freebsd.sh` installs the `swift6` package. Then:
+Swift 6.0 or newer is also needed. On Linux install it with
+[swiftly](https://www.swift.org/install/linux/); on FreeBSD `install_freebsd.sh` installs the `swift6` package. Then:
 
 ```bash
 cd cde-swift

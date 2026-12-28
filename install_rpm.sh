@@ -75,7 +75,7 @@ esac
 
 if ! command -v swift >/dev/null 2>&1; then
     echo ""
-    echo "Swift is not installed: run ./swift.sh (swiftly) as your user."
+    echo "Swift is not installed: install it with swiftly (https://www.swift.org/install/linux/) as your user."
 fi
 
 echo ""

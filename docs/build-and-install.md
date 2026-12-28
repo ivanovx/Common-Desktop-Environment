@@ -14,8 +14,6 @@ sudo ./make.sh install     # копира в системата
 
 Нужен е **Swift 6.0** или по-нов. На Linux го инсталирай със [swiftly](https://www.swift.org/install/linux/), на FreeBSD идва с пакета `swift6`.
 
-> `README.md` и скриптовете за инсталиране споменават `./swift.sh`, но такъв файл в момента няма в хранилището.
-
 `install.sh` избира скрипта за системата: `install_apt.sh` (Debian, Ubuntu), `install_rpm.sh` (Fedora и подобни) или `install_freebsd.sh`. На FreeBSD кодът се компилира, но работата му не е потвърдена докрай. Виж [FreeBSD.md](../FreeBSD.md).
 
 ## Командите на make.sh
