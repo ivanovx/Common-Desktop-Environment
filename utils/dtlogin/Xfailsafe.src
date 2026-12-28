@@ -65,7 +65,7 @@ XCOMM
    XDIR=/usr/X11R7/bin
 #endif
 
-$XDIR/xsetroot -default &
+$XDIR/xsetroot -default -cursor_name left_ptr &
 
 #if defined(_AIX) && defined(AIXV4)
 XCOMM

@@ -306,7 +306,7 @@ XCOMM ##########################################################################
   dtstart_session[1]="$HOME/.xsession"
   dtstart_session[2]=cpp_XINITUSER
   dtstart_session[3]="$XDIR/xterm -geometry 80x24+10+10"
-  dtstart_hello[1]="$XDIR/xsetroot -default &"
+  dtstart_hello[1]="$XDIR/xsetroot -default -cursor_name left_ptr &"
   dtstart_searchpath="$DT_BINPATH/dtsearchpath -ksh"
   HASH
   HASH dtdbcache file's directory should match
@@ -320,7 +320,7 @@ XCOMM ##########################################################################
   xdmstart_session[0]="$HOME/.xsession"
   xdmstart_session[1]=cpp_XDMSYS
   xdmstart_session[2]="xterm -geometry 80x24+10+10 -ls"
-  xdmstart_hello="$XDIR/xsetroot -default &"
+  xdmstart_hello="$XDIR/xsetroot -default -cursor_name left_ptr &"
 
 
   SESSIONLOGDIR=$LOGDIR/sessionlogs

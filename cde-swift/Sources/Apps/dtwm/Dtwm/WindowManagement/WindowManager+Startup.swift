@@ -83,6 +83,15 @@ extension WindowManager {
         _ = XSetErrorHandler(oldHandler)
         if startupXError == 10 { throw WMError.anotherWindowManager }
         if startupXError != 0 { throw WMError.rootSelectionFailed(startupXError) }
+        showArrowCursor()
+    }
+
+    /// The cursor of the root is an X until someone changes it, and every
+    /// window without a cursor of its own shows that one.
+    private func showArrowCursor() {
+        let arrow = XCreateFontCursor(display, UInt32(XC_left_ptr))
+        XDefineCursor(display, root, arrow)
+        XFreeCursor(display, arrow)
     }
 
     /// EWMH hints advertised in _NET_SUPPORTED.
