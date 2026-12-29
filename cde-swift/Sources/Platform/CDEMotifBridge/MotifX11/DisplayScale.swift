@@ -24,6 +24,7 @@ public enum DisplayScale {
     public static func configure(_ display: OpaquePointer) {
         let resources = XResourceManagerString(display).map { String(cString: $0) } ?? ""
         let screen = XDefaultScreen(display)
+        TextScale.configure(resources: resources)
         factor = factor(environment: getenv("CDE_SCALE").map { String(cString: $0) }, resources: resources,
                         height: Int(XDisplayHeight(display, screen)), millimeters: Int(XDisplayHeightMM(display, screen)))
     }
@@ -31,7 +32,7 @@ public enum DisplayScale {
     /// The decision alone, without a display.
     public static func factor(environment: String?, resources: String, height: Int, millimeters: Int) -> Int {
         if let environment, let wanted = Double(environment), wanted > 0 { return clamped(wanted) }
-        if let dpi = fontDPI(in: resources) { return clamped(dpi / 96) }
+        if let dpi = ResourceLine.number("Xft.dpi", in: resources) { return clamped(dpi / 96) }
         // Servers often make the millimeters up from 96 dpi; when they do
         // not, a small dense screen still needs the room.
         guard millimeters > 0, height >= 1800 else { return 1 }
@@ -41,15 +42,6 @@ public enum DisplayScale {
     /// 1.75 and more is 2: 1.5 would leave too little room on the screen.
     private static func clamped(_ value: Double) -> Int {
         value.isFinite && value >= 1.75 ? maximum : 1
-    }
-
-    static func fontDPI(in resources: String) -> Double? {
-        for line in resources.utf8.split(separator: UInt8(ascii: "\n")) where line.starts(with: "Xft.dpi".utf8) {
-            guard let colon = line.firstIndex(of: UInt8(ascii: ":")) else { continue }
-            let value = line[line.index(after: colon)...].filter { $0 != 0x20 && $0 != 0x09 && $0 != 0x0D }
-            if let dpi = Double(String(decoding: value, as: UTF8.self)), dpi > 0 { return dpi }
-        }
-        return nil
     }
 
     // MARK: coordinates

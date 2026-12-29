@@ -22,6 +22,8 @@ final class ControlPanelWindow: FormWindow {
     private var pageControls: [FormControl] = []
     /// Where the next control of the page goes.
     var y = 0
+    /// The list opened last.
+    var dialog: ChoiceForm?
     /// Runs when the page goes away (timers).
     private var leaving: [() -> Void] = []
 
@@ -81,6 +83,9 @@ final class ControlPanelWindow: FormWindow {
         heading(page.title)
         switch page {
         case .appearance: buildAppearance()
+        case .fonts: buildFonts()
+        case .cursors: buildCursors()
+        case .region: buildRegion()
         case .keyboard: buildKeyboard()
         case .mouse: buildMouse()
         case .sound: buildSound()

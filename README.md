@@ -1,6 +1,12 @@
 # Common Desktop Environment
 
-Version 0.0.185, by Ivan Ivanov <me@ivanov.pro>.
+Version 0.0.209  
+Author: Ivan Ivanov <me@ivanov.pro>  
+Copyright (c) 2026 Ivan Ivanov
+
+With special thanks to the creators of CDE, from the companies that made it in
+the 1990s to The Open Group and the CDE project, who opened it in 2012 and keep
+it alive: see [CONTRIBUTORS](CONTRIBUTORS).
 
 CDE builds on Linux and FreeBSD; macOS is not supported. Install the
 dependencies and libraries with the script for your system:

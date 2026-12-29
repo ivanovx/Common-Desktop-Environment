@@ -81,7 +81,7 @@ extension PanelApp {
         let origin = DisplayScale.translate(canvas.display, from: canvas.window, to: canvas.root, x: 0, y: 0)
         if !menu.open(x: (origin?.x ?? 0) + item.rect.x, bottom: origin?.y ?? 0) {
             // Without the grab the menu could neither be used nor dismissed.
-            report("не мога да прихвана показалеца за Launch менюто")
+            report("cannot grab the pointer for the Launch menu")
             closeStartMenu()
             return
         }
@@ -107,7 +107,7 @@ extension PanelApp {
     /// they arrive through the mailbox.
     private func preloadMenuIcons(_ entries: [CascadeMenuEntry]) {
         let mailbox = mailbox
-        menuIcons.preload(LaunchMenuModel.iconKeys(entries), sizes: [22, 20],
+        menuIcons.preload(LaunchMenuModel.icons(entries),
                           deliver: { work in mailbox.post(work) },
                           completion: { [weak self] in self?.launchMenu?.refreshIcons() })
     }

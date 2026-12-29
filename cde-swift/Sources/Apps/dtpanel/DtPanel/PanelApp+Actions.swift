@@ -46,7 +46,7 @@ extension PanelApp {
             p.arguments = [LaunchMenuModel.desktopBinary("dtaction"), a.name] + a.arguments
             p.standardInput = FileHandle.nullDevice
             do { try p.run() } catch {
-                FileHandle.standardError.write(Data("dtpanel: неуспешно CDE действие '\(a.name)': \(error)\n".utf8))
+                FileHandle.standardError.write(Data("dtpanel: CDE action failed '\(a.name)': \(error)\n".utf8))
             }
             return
         }
@@ -60,7 +60,7 @@ extension PanelApp {
         p.arguments = ["-c", command]
         p.standardInput = FileHandle.nullDevice
         do { try p.run() } catch {
-            FileHandle.standardError.write(Data("dtpanel: неуспешно стартиране на '\(command)': \(error)\n".utf8))
+            FileHandle.standardError.write(Data("dtpanel: cannot start '\(command)': \(error)\n".utf8))
         }
     }
 
@@ -74,7 +74,7 @@ extension PanelApp {
 
     func start(_ command: [String]) {
         if let error = DesktopLauncher.run(command) {
-            report("неуспешно стартиране на \(command.joined(separator: " ")): \(error)")
+            report("cannot start \(command.joined(separator: " ")): \(error)")
         }
     }
 
@@ -82,14 +82,14 @@ extension PanelApp {
         if let error = DesktopLauncher.launch(
             application, terminal: [LaunchMenuModel.desktopBinary("dtterm"), "-e"]
         ) {
-            report("неуспешно стартиране на '\(application.name)': \(error)")
+            report("cannot start '\(application.name)': \(error)")
         }
     }
 
     /// Lock and log out go to dtsession, exactly as dtwm sends them.
     func requestSession(_ request: SessionRequest) {
         if !desktop.send(request) {
-            report("няма CDE сесия (dtsession), която да изпълни \(request.rawValue)")
+            report("there is no CDE session (dtsession) to do \(request.rawValue)")
         }
     }
 

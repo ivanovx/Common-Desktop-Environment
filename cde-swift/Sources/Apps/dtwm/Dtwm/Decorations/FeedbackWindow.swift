@@ -95,7 +95,7 @@ final class FeedbackWindow {
             cairo_line_to(context, 1, height - 1)
             cairo_stroke(context)
             CairoFonts.select(context, "Monospace", bold: true)
-            cairo_set_font_size(context, 12)
+            CairoDrawing.fontSize(context, 12)
             cairo_set_source_rgb(context, 0.14, 0.15, 0.16)
             CairoDrawing.showText(context, position, x: 12, y: 19)
             CairoDrawing.showText(context, size, x: 92, y: 19)

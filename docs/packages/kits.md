@@ -26,20 +26,20 @@ flowchart BT
 
 | Kit | Кой го използва |
 |---|---|
-| `DesktopModel` | `dtfile`, `dtgreet`, `dtstyle` |
-| `DtPanelCore` | `dtwm`, `dtpanel`, `dtfile`, `dtstyle`, `dtcontrol`, `dttaskman`, `dtgreet`, `MotifDesktop` |
+| `DesktopModel` | `dtfile`, `dtgreet`, `dtstyle`, `dtcontrol`, `dtsession` |
+| `DtPanelCore` | `dtwm`, `dtpanel`, `dtfile`, `dtstyle`, `dtcontrol`, `dttaskman`, `dtwelcome`, `dthello`, `dtgreet`, `MotifDesktop` |
 | `DtSvc` | `dtstyle`, `dtaction`, `MotifDtSvc` |
-| `MotifDesktop` | `dtwm`, `dtpanel`, `dtfile`, `dtstyle`, `dtcontrol`, `dttaskman`, `dtcreate`, `dtprintinfo`, `dtgreet` |
-| `MotifDtSvc` | `dtcalc`, `dtcm`, `dtcreate`, `dtpanel`, `dtpdm`, `dtprintinfo`, `dtstyle`, `dtaction` |
+| `MotifDesktop` | `dtwm`, `dtpanel`, `dtfile`, `dtstyle`, `dtcontrol`, `dttaskman`, `dtwelcome`, `dthello`, `dtcreate`, `dtprintinfo`, `dtgreet` |
+| `MotifDtSvc` | `dtcalc`, `dtcm`, `dtcreate`, `dtpanel`, `dtpdm`, `dtprintinfo`, `dtstyle`, `dtcontrol`, `dtaction` |
 
 ## DesktopModel
-Работният плот като данни: `DesktopFolder` (файловете на плота), `DesktopLayout` (местата на иконите), `DesktopSettings` (`desktop.json`). `dtstyle` променя настройките, а `dtfile -desktop` ги показва.
+Работният плот като данни: `DesktopFolder` (файловете на плота), `DesktopLayout` (местата на иконите), `DesktopSettings` (`desktop.json`). `dtstyle` променя настройките, а `dtfile -desktop` ги показва. Тук е и `SessionLocale` (`~/.dt/locale`): `dtcontrol` го записва, `dtsession` го прилага.
 
 ## DtPanelCore
 Предният панел без прозорци:
 
 - четене на `.fp` и `.dt` (`FpResolver`) и подреждане (`PanelLayout`);
-- намиране на икони (`IconLocator`, `IconNames`, `SVGCache`);
+- намиране на икони (`IconLocator`, `IconNames`, `ApplicationIcons`, `SVGCache`);
 - каталог на инсталираните програми (`DesktopApplicationCatalog`);
 - данните за аплетите (мрежа, батерия, звук) и настройките им (`AppletSettings`);
 - `ActionRegistry`: кое действие стои зад бутона.
@@ -68,4 +68,4 @@ sequenceDiagram
 Видимата страна на `DtPanelCore`: икони (`DesktopIconCache`, `DesktopImage`), тапети (`WallpaperCache`), меню с програмите (`LaunchMenuModel`, `InstalledApplications`), пускане на програма (`DesktopLauncher`) и логото.
 
 ## MotifDtSvc
-Основа за програмите с прозорец: базовият клас `DesktopProgram`, въпросите към потребителя при действие (`ActionDialogs`) и разговорът с dtwm за работните пространства (`WorkspaceClient`).
+Основа за програмите с прозорец: базовият клас `DesktopProgram`, въпросите към потребителя при действие (`ActionDialogs`) разговорът с dtwm за работните пространства (`WorkspaceClient`) и записът на X ресурси за сесията (`SessionPreferences`).

@@ -46,17 +46,25 @@ struct ProcReader: Sendable {
         return String(program)
     }
 
+    private static func words(_ line: Substring.UTF8View) -> [Substring.UTF8View] {
+        line.split { $0 == UInt8(ascii: " ") || (9...13).contains($0) }
+    }
+
     struct Stat: Equatable {
         var name: String, state: Character, ticks: Int, start: Int, isKernel: Bool
 
         /// "12 (a name) S 1 ...": the name may have spaces and brackets.
         init?(_ text: String) {
-            guard let open = text.firstIndex(of: "("), let close = text.lastIndex(of: ")"), open < close else { return nil }
-            let words = text[text.index(after: close)...].split(whereSeparator: \.isWhitespace)
-            guard words.count > 19, let state = words[0].first, let flags = Int(words[6]), let user = Int(words[11]),
-                  let system = Int(words[12]), let start = Int(words[19]) else { return nil }
-            name = String(text[text.index(after: open)..<close])
-            self.state = state
+            // Bytes, not Characters: this runs for every process at each refresh.
+            let bytes = text.utf8
+            guard let open = bytes.firstIndex(of: UInt8(ascii: "(")), let close = bytes.lastIndex(of: UInt8(ascii: ")")),
+                  open < close else { return nil }
+            let words = ProcReader.words(bytes[bytes.index(after: close)...])
+            guard words.count > 19, let state = words[0].first, let flags = Int(Substring(words[6])),
+                  let user = Int(Substring(words[11])), let system = Int(Substring(words[12])),
+                  let start = Int(Substring(words[19])) else { return nil }
+            name = String(text[bytes.index(after: open)..<close])
+            self.state = Character(UnicodeScalar(state))
             ticks = user + system
             self.start = start
             isKernel = flags & 0x20_0000 != 0  // PF_KTHREAD
@@ -69,21 +77,21 @@ struct ProcReader: Sendable {
         var user: UInt32?
 
         init(_ text: String) {
-            for line in text.split(separator: "\n") {
-                if line.hasPrefix("Uid:") {
+            for line in text.utf8.split(separator: UInt8(ascii: "\n")) {
+                if line.starts(with: "Uid:".utf8) {
                     // real, effective, saved, file system
-                    let words = line.split(whereSeparator: \.isWhitespace)
-                    user = words.count > 2 ? UInt32(words[2]) : nil
-                } else if line.hasPrefix("VmRSS:") {
+                    let words = ProcReader.words(line)
+                    user = words.count > 2 ? UInt32(Substring(words[2])) : nil
+                } else if line.starts(with: "VmRSS:".utf8) {
                     memory = Self.value(line)
-                } else if line.hasPrefix("VmSwap:") {
+                } else if line.starts(with: "VmSwap:".utf8) {
                     swap = Self.value(line)
                 }
             }
         }
 
-        private static func value(_ line: Substring) -> Int {
-            line.split(whereSeparator: \.isWhitespace).dropFirst().first.flatMap { Int($0) } ?? 0
+        private static func value(_ line: Substring.UTF8View) -> Int {
+            ProcReader.words(line).dropFirst().first.flatMap { Int(Substring($0)) } ?? 0
         }
     }
 }

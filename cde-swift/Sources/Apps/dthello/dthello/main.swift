@@ -2,8 +2,10 @@
 
 import CX11
 import DtHelloCore
+import DtPanelCore
 import DtwmCore
 import Foundation
+import MotifDesktop
 import MotifGraphics
 import MotifTheme
 import MotifX11
@@ -55,8 +57,13 @@ let room = Int((Double(DisplayScale.screenHeight(display, screen)) - 2 * Double(
 let lines = HelloText.lines(string: options.string ?? resource("string") ?? HelloOptions.defaultText, files: files, maximum: room)
 let timeout = options.timeout ?? resource("timeout").flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? HelloOptions.defaultTimeout
 
-HelloScreen(display: display, lines: lines, metrics: metrics,
-            background: color(options.background ?? resource("vbackground"), "background", default: "cornflowerblue"),
+// Without the logo the message stands alone, as it always did.
+let iconDirectories = FpLoader().iconDirectories()
+let logo = DesktopLogo.line.load(from: iconDirectories)
+let swift = logo == nil ? nil : DesktopLogo.swiftIcon.picture(from: iconDirectories, size: 28)
+
+HelloScreen(display: display, lines: lines, metrics: metrics, logo: logo, swift: swift,
+            background: color(options.background ?? resource("vbackground"), "background", default: logo == nil ? "cornflowerblue" : "#2230B8"),
             foreground: color(options.foreground ?? resource("vforeground"), "foreground", default: "white"))
     .wait(seconds: timeout)
 XCloseDisplay(display)

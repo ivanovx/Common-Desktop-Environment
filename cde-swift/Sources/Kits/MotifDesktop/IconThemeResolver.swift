@@ -9,6 +9,7 @@ import Foundation
 struct IconThemeResolver: Sendable {
     let cdeIconDirectories: [String]
 
+    private static let fileExtensions = [".png", ".svg", ".xpm"]
     private static let themes = ["hicolor", "Adwaita"]
     private static let smallSizes = ["24x24", "22x22", "32x32", "48x48", "16x16", "64x64",
                                      "scalable", "128x128", "256x256"]
@@ -31,13 +32,21 @@ struct IconThemeResolver: Sendable {
         let fileManager = FileManager.default
         if name.hasPrefix("/") { return fileManager.fileExists(atPath: name) ? name : nil }
         // Desktop files sometimes name the file ("foo.png") instead of the icon.
-        let base = (name as NSString).deletingPathExtension
+        // "org.gnome.Calculator" has no extension.
+        let base = Self.fileExtensions.first(where: name.hasSuffix).map { String(name.dropLast($0.count)) } ?? name
         let size = DisplayScale.physical(size)
         let resolution: PanelResolution = size >= 28 ? .medium : .low
-        if let path = IconLocator(directories: cdeIconDirectories).path(for: base, resolution: resolution),
-           !path.hasSuffix("-symbolic.svg") {
-            return path
-        }
+        let locator = IconLocator(directories: cdeIconDirectories)
+        if let path = locator.ownPath(for: base) { return path }
+        if let path = themePath(for: base, size: size) { return path }
+        // The icon of the kind of application, the old bitmaps; monochrome
+        // symbolic icons are the last resort.
+        return locator.path(for: base, resolution: resolution)
+    }
+
+    /// In the icon themes of the system and /usr/share/pixmaps.
+    private func themePath(for base: String, size: Int) -> String? {
+        let fileManager = FileManager.default
         for root in ["\(NSHomeDirectory())/.local/share/icons", "/usr/local/share/icons", "/usr/share/icons"] {
             for theme in Self.themes {
                 for sizeDirectory in size > 24 ? Self.largeSizes : Self.smallSizes {
@@ -57,8 +66,7 @@ struct IconThemeResolver: Sendable {
                 if fileManager.fileExists(atPath: candidate) { return candidate }
             }
         }
-        // Monochrome symbolic icons are the last resort.
-        return IconLocator(directories: cdeIconDirectories).path(for: base, resolution: resolution)
+        return nil
     }
 
     /// Decodes `path` and scales it once to `size`×`size` with a good filter,

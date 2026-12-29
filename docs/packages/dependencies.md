@@ -2,7 +2,7 @@
 
 [← Към съдържанието](../README.md)
 
-Таблиците са извлечени от `cde-swift/Package.swift` за версия 0.0.185. При разминаване верен е `Package.swift`. Тестовите модули не са включени.
+Таблиците са извлечени от `cde-swift/Package.swift` за версия 0.0.209. При разминаване верен е `Package.swift`. Тестовите модули не са включени.
 
 ```mermaid
 flowchart TD
@@ -15,7 +15,7 @@ flowchart TD
 
 Стрелките показват позволената посока. Слой може да прескочи следващия, например програма може да ползва Core направо.
 
-## Apps (51)
+## Apps (53)
 
 | Модул | Вид | Път в `Sources/` | Зависи от |
 |---|---|---|---|
@@ -26,14 +26,14 @@ flowchart TD
 | `dtcm_insert` | програма | `Apps/dtcm/dtcm_insert` | `DtCmCore` |
 | `dtcm_lookup` | програма | `Apps/dtcm/dtcm_lookup` | `DtCmCore` |
 | `DtCmCore` | библиотека | `Apps/dtcm/DtCmCore` | `CDEText` |
-| `dtcontrol` | програма | `Apps/dtcontrol/dtcontrol` | `CDEText`, `CDEWork`, `DtControlCore`, `DtSvcCore`, `DtPanelCore`, `CDEBus`, `CDEVersion`, `CX11`, `CCairo`, `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `CDEGeometry` |
+| `dtcontrol` | програма | `Apps/dtcontrol/dtcontrol` | `CDEImages`, `CDEText`, `CDEWork`, `DesktopModel`, `DtControlCore`, `DtSvcCore`, `DtPanelCore`, `CDEBus`, `CDEVersion`, `CX11`, `CCairo`, `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc`, `CDEGeometry` |
 | `DtControlCore` | библиотека | `Apps/dtcontrol/DtControlCore` | `CDEVersion`, `DtPanelCore` |
 | `dtcreate` | програма | `Apps/dtcreate/dtcreate` | `DtCreateCore`, `CCairo`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc`, `DtSvcCore`, `CDEGeometry` |
 | `DtCreateCore` | библиотека | `Apps/dtcreate/DtCreateCore` | `CDEText` |
 | `DtCopy` | програма | `Apps/dtfile/DtCopy` | `DtFileCore` |
 | `DtFile` | програма | `Apps/dtfile/DtFile` | `CDEText`, `CDEWork`, `CDEFreedesktop`, `DtFileCore`, `DtPanelCore`, `CX11`, `CCairo`, `MotifTheme`, `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `DesktopModel`, `CDEGeometry` |
 | `DtFileCore` | библиотека | `Apps/dtfile/DtFileCore` | `CDEText` |
-| `dthello` | програма | `Apps/dthello/dthello` | `DtHelloCore`, `CX11`, `CCairo`, `MotifTheme`, `MotifX11`, `MotifGraphics`, `MotifControls`, `DtwmCore`, `CDEGeometry` |
+| `dthello` | програма | `Apps/dthello/dthello` | `DtHelloCore`, `DtPanelCore`, `MotifDesktop`, `CX11`, `CCairo`, `MotifTheme`, `MotifX11`, `MotifGraphics`, `MotifControls`, `DtwmCore`, `CDEGeometry` |
 | `DtHelloCore` | библиотека | `Apps/dthello/DtHelloCore` | няма |
 | `DTIcon` | програма | `Apps/dticon/DTIcon` | `CX11`, `CCairo`, `MotifGraphics`, `MotifX11`, `SVGRendering`, `CDEGeometry`, `CDEImages` |
 | `DtChooser` | програма | `Apps/dtlogin/DtChooser` | `DtGreetUI` |
@@ -51,7 +51,7 @@ flowchart TD
 | `dtprintinfo` | програма | `Apps/dtprintinfo/dtprintinfo` | `DtPrintCore`, `CCairo`, `MotifTheme`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc`, `DtwmCore`, `DtSvcCore`, `CDEGeometry` |
 | `dtscreen` | програма | `Apps/dtscreen/dtscreen` | `DtScreenCore`, `CX11`, `DtwmCore` |
 | `DtScreenCore` | библиотека | `Apps/dtscreen/DtScreenCore` | няма |
-| `DtSessionSwift` | програма | `Apps/dtsession/DtSessionSwift` | `CDESystemPaths`, `CDEBus`, `CDEFreedesktop`, `CDEWork`, `DtSvcCore`, `CDEVersion`, `CICE`, `CSM`, `CX11`, `MotifX11`, `CDEICE` |
+| `DtSessionSwift` | програма | `Apps/dtsession/DtSessionSwift` | `CDEText`, `DesktopModel`, `CDESystemPaths`, `CDEBus`, `CDEFreedesktop`, `CDEWork`, `DtSvcCore`, `CDEVersion`, `CICE`, `CSM`, `CX11`, `MotifX11`, `CDEICE` |
 | `dtstyle` | програма | `Apps/dtstyle/dtstyle` | `CDEText`, `CDEWork`, `DtStyleCore`, `DtSvcCore`, `DtSvc`, `DtPanelCore`, `CX11`, `CCairo`, `MotifTheme`, `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc`, `DtwmCore`, `DesktopModel`, `CDEGeometry` |
 | `DtStyleCore` | библиотека | `Apps/dtstyle/DtStyleCore` | `DtSvcCore` |
 | `DtTaskCore` | библиотека | `Apps/dttaskman/DtTaskCore` | `DtPanelCore`, `DtSvcCore` |
@@ -69,13 +69,15 @@ flowchart TD
 | `dtsearchpath` | програма | `Apps/dttools/dtsearchpath` | `DtSearchPaths` |
 | `DtSearchPaths` | библиотека | `Apps/dttools/DtSearchPaths` | `DtSvcCore` |
 | `dttypes` | програма | `Apps/dttools/dttypes` | `DtSvcCore` |
+| `dtwelcome` | програма | `Apps/dtwelcome/dtwelcome` | `CCairo`, `CDEGeometry`, `CDEVersion`, `CX11`, `DtPanelCore`, `DtWelcomeCore`, `MotifControls`, `MotifDesktop`, `MotifGraphics`, `MotifTheme`, `MotifX11` |
+| `DtWelcomeCore` | библиотека | `Apps/dtwelcome/DtWelcomeCore` | няма |
 | `Dtwm` | програма | `Apps/dtwm/Dtwm` | `CDESystemPaths`, `CDEText`, `CDEWork`, `DtwmCore`, `DtSvcCore`, `MotifTheme`, `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `CX11`, `CXext`, `CSM`, `CICE`, `CCairo`, `CXpm`, `DtPanelCore`, `CDEVersion`, `CDEBus`, `CDEGeometry`, `CDEImages`, `CDEICE` |
 
 ## Tools (11)
 
 | Модул | Вид | Път в `Sources/` | Зависи от |
 |---|---|---|---|
-| `cdeinstall` | програма | `Tools/dtbuild/cdeinstall` | `DtBuildCore`, `CDEVersion` |
+| `cdeinstall` | програма | `Tools/dtbuild/cdeinstall` | `CDEImages`, `DtBuildCore`, `CDEVersion`, `SVGRendering` |
 | `DtBuildCore` | библиотека | `Tools/dtbuild/DtBuildCore` | `CDEVersion` |
 | `dtcpp` | програма | `Tools/dtbuild/dtcpp` | `DtBuildCore` |
 | `dtmerge` | програма | `Tools/dtbuild/dtmerge` | `DtBuildCore` |

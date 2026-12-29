@@ -175,9 +175,9 @@ final class AppletTests: XCTestCase {
     }
 
     func testRootCommands() {
-        XCTAssertEqual(BSDWireless.asRoot(["ifconfig", "wlan0"], find: { $0 == "sudo" ? "/usr/local/bin/sudo" : nil }),
+        XCTAssertEqual(RootCommand.argv(["ifconfig", "wlan0"], find: { $0 == "sudo" ? "/usr/local/bin/sudo" : nil }),
                        ["/usr/local/bin/sudo", "ifconfig", "wlan0"])
-        XCTAssertEqual(BSDWireless.asRoot(["a", "it's"], find: { $0 == "su" ? "/usr/bin/su" : nil }),
+        XCTAssertEqual(RootCommand.argv(["a", "it's"], find: { $0 == "su" ? "/usr/bin/su" : nil }),
                        ["/usr/bin/su", "root", "-c", "'a' 'it'\\''s'"])
         XCTAssertFalse(BSDWireless.joinScript.contains("!") || BSDWireless.joinScript.contains("\n"))
     }

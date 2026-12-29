@@ -15,7 +15,7 @@ public final class TrashCan {
         public var description: String {
             switch self {
             case .cannotInitialize(let p):
-                return "Кошчето не може да бъде инициализирано (\(p)). Проверете права и свободно място."
+                return "The trash cannot be set up (\(p)). Check the permissions and the free space."
             }
         }
     }

@@ -14,7 +14,7 @@ final class HelloScreen {
     private let display: OpaquePointer, root: Window
     private let surface: ControlWindow, probe: Window
 
-    init(display: OpaquePointer, lines: [String], metrics: HelloMetrics, background: RGBColor, foreground: RGBColor) {
+    init(display: OpaquePointer, lines: [String], metrics: HelloMetrics, logo: VectorArtwork?, swift: OpaquePointer?, background: RGBColor, foreground: RGBColor) {
         self.display = display
         let screen = XDefaultScreen(display)
         root = XRootWindow(display, screen)
@@ -34,6 +34,9 @@ final class HelloScreen {
 
         surface.paint = { cairo in
             CairoDrawing.fill(cairo, PixelRect(x: 0, y: 0, width: width, height: height), background)
+            if let logo {
+                return Self.drawWelcome(cairo, lines, metrics, logo, swift, width: width, height: height, foreground)
+            }
             CairoDrawing.setSource(cairo, foreground)
             let lineHeight = metrics.fontSize * 1.35
             let widest = lines.map { TextLayout.width($0, size: metrics.fontSize) }.max() ?? 0
@@ -52,6 +55,30 @@ final class HelloScreen {
                 y += lineHeight
             }
         }
+    }
+
+    /// The logo of the desktop, the message under it and what it is made with.
+    private static func drawWelcome(_ cairo: OpaquePointer, _ lines: [String], _ metrics: HelloMetrics, _ logo: VectorArtwork,
+                                    _ swift: OpaquePointer?, width: Int, height: Int, _ color: RGBColor) {
+        let logoWidth = Double(width) * 0.55, logoHeight = logoWidth / logo.aspectRatio
+        let top = Double(height) * 0.32
+        logo.draw(cairo, x: ((Double(width) - logoWidth) / 2).rounded(), y: top.rounded(), height: logoHeight, color: color)
+        func centered(_ text: String, y: Double, size: Double) {
+            let x = (Double(width) - TextLayout.width(text, size: size)) / 2
+            Controls.label(cairo, text, x: x.rounded(), y: y.rounded(), size: size, color: color)
+        }
+        let size = (metrics.fontSize * 0.62).rounded()
+        var y = top + logoHeight + metrics.fontSize * 2.4
+        for line in lines {
+            centered(line, y: y, size: size)
+            y += size * 1.5
+        }
+        let caption = "Written in Swift", icon = 28.0, bottom = Double(height) - 48
+        guard let swift else { return centered(caption, y: bottom, size: size) }
+        let left = ((Double(width) - icon - 10 - TextLayout.width(caption, size: size)) / 2).rounded()
+        cairo_set_source_surface(cairo, swift, left, bottom - icon)
+        cairo_paint(cairo)
+        Controls.label(cairo, caption, x: left + icon + 10, y: (bottom - icon / 2 + size * 0.36).rounded(), size: size, color: color)
     }
 
     /// Returns when the window manager has taken the small window, or at

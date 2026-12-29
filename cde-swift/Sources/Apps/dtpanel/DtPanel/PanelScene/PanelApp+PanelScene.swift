@@ -35,7 +35,7 @@ extension PanelApp {
         case .taskPage(let backward): return PanelPart(rect, .taskPage(backward: backward, active: isPressed))
         case .clock:
             let now = state.now.timeIntervalSince1970
-            return PanelPart(rect, .lcdClock(time: TimeText.string(now, "%H:%M"), date: TimeText.string(now, "%a %-d %b %Y", .user)))
+            return PanelPart(rect, .lcdClock(time: TimeText.string(now, "%H:%M"), date: TimeText.string(now, "%a %-d %b %Y")))
         case .subpanelArrow: return PanelPart(rect, .upArrow)
         case .workspace(let index):
             let name = index < workspaceNames.count && rect.width >= 60 ? workspaceNames[index] : "\(index + 1)"

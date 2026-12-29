@@ -28,7 +28,7 @@ while let option = arguments.popFirst() {
         guard let value = arguments.popFirst(), let named = ControlPage(name: value) else { stop(usage) }
         page = named
     case "-version", "--version":
-        print("\(program) (\(CDEVersion.title))")
+        print("\(program) (\(CDEVersion.title))\n\(CDECredits.text)")
         exit(0)
     case "-help", "--help", "-h":
         print(usage)

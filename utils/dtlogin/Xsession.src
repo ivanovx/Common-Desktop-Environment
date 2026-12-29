@@ -58,7 +58,7 @@ XCOMM ##########################################################################
 #  define cpp_XINITUSER "$HOME/.xinitrc"
 #  define cpp_MAIL "/var/mail/$USER"
 #  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello -file $DT_INSTALL/copyright &"
+#  define cpp_HELLO "$DT_BINPATH/dthello &"
 #endif
 
 #ifdef linux
@@ -67,7 +67,7 @@ XCOMM ##########################################################################
 #  define cpp_XINITUSER "$HOME/.xinitrc"
 #  define cpp_XDMSYS "/etc/X11/Xsession"
 #  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello -file $DT_INSTALL/copyright &"
+#  define cpp_HELLO "$DT_BINPATH/dthello &"
 #endif
 
 #ifdef __FreeBSD__
@@ -75,7 +75,7 @@ XCOMM ##########################################################################
 #  define cpp_XINITUSER "$HOME/.xinitrc"
 #  define cpp_XDMSYS "/usr/local/lib/X11/xdm/Xsession"
 #  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello -file $DT_INSTALL/copyright &"
+#  define cpp_HELLO "$DT_BINPATH/dthello &"
 #endif
 
 #ifdef __OpenBSD__
@@ -83,7 +83,7 @@ XCOMM ##########################################################################
 #  define cpp_XINITUSER "$HOME/.xinitrc"
 #  define cpp_XDMSYS "/etc/X11/xdm/Xsession"
 #  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello -file $DT_INSTALL/copyright &"
+#  define cpp_HELLO "$DT_BINPATH/dthello &"
 #endif
 
 #ifdef __NetBSD__
@@ -91,7 +91,7 @@ XCOMM ##########################################################################
 #  define cpp_XINITUSER "$HOME/.xinitrc"
 #  define cpp_XDMSYS "/etc/X11/xdm/Xsession"
 #  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello -file $DT_INSTALL/copyright &"
+#  define cpp_HELLO "$DT_BINPATH/dthello &"
 #endif
 
 
@@ -230,6 +230,11 @@ XCOMM freed memory there; two arenas keep the desktop's footprint small.
     *) XDG_DATA_DIRS="CDE_INSTALLATION_TOP/share:$XDG_DATA_DIRS" ;;
   esac
   export XDG_DATA_DIRS
+  HASH The cursor themes: those of the user, of the desktop, of the system.
+  if [ -z "$XCURSOR_PATH" ]; then
+    XCURSOR_PATH="$HOME/.local/share/icons:$HOME/.icons:CDE_INSTALLATION_TOP/share/icons:/usr/local/share/icons:/usr/share/icons:/usr/share/pixmaps"
+    export XCURSOR_PATH
+  fi
 
   export PATH EDITOR MAIL TERM SESSION_SVR LANG MALLOC_ARENA_MAX
 

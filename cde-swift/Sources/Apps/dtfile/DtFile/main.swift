@@ -2,14 +2,14 @@ import DtFileCore
 import Foundation
 
 let usage = """
-dtfile – файлов мениджър на CDE, реализиран на Swift
+dtfile - the file manager of CDE, in Swift
 
-Употреба: dtfile [-dir ПАПКИ] [-view no_icon|large_icon|small_icon|attributes]
+Usage: dtfile [-dir FOLDERS] [-view no_icon|large_icon|small_icon|attributes]
                  [-order alphabetical|file_type|date|size] [-direction ascending|descending]
-                 [-grid on|off] [-restricted] [-title ИМЕ] [-hidden] [-help_volume ТОМ]
-       dtfile -list ПАПКА [същите опции]     (текстов изход, без X)
-       dtfile -desktop                       (десктоп: тапет, икони и меню; стартира се от сесията)
-ПАПКИ: път,път,... или хост:път (само локалният хост се поддържа)\n
+                 [-grid on|off] [-restricted] [-title NAME] [-hidden] [-help_volume VOLUME]
+       dtfile -list FOLDER [same options]    (text output, without X)
+       dtfile -desktop                       (the desktop: wallpaper, icons and menu; started by the session)
+FOLDERS: path,path,... or host:path (only the local host is supported)\n
 """
 
 var args = Array(CommandLine.arguments.dropFirst())
@@ -37,7 +37,7 @@ if let path = listPath {
 
 if options.desktop {
     guard let context = AppContext() else {
-        FileHandle.standardError.write(Data("dtfile: не мога да отворя X дисплея\n".utf8))
+        FileHandle.standardError.write(Data("dtfile: cannot open the X display\n".utf8))
         exit(1)
     }
     // A second desktop on the same screen has nothing to do.
@@ -54,13 +54,13 @@ if options.noView {
     // quiet and successful.
     exit(0)
 }
-if options.session != nil { FileHandle.standardError.write(Data("dtfile: -session не се поддържа, пропуснато\n".utf8)) }
+if options.session != nil { FileHandle.standardError.write(Data("dtfile: -session is not supported, ignored\n".utf8)) }
 
 let cwd = FileManager.default.currentDirectoryPath
 var dirs = options.directories.isEmpty ? [cwd] : []
 for l in options.directories {
     if let h = l.host, h != "localhost", h != ProcessInfo.processInfo.hostName {
-        FileHandle.standardError.write(Data("dtfile: отдалечен хост \(h) не се поддържа, пропуснато\n".utf8))
+        FileHandle.standardError.write(Data("dtfile: remote host \(h) is not supported, ignored\n".utf8))
         continue
     }
     dirs.append(l.path)

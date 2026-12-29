@@ -7,19 +7,19 @@ import Foundation
 
 func usage() -> Never {
     FileHandle.standardError.write(Data("""
-    Употреба: dtfile_copy [опции] източник цел
-      -from SRC -to DST      (алтернатива на позиционните аргументи)
-      -n                     само показва какво би се случило
-      -kn                    не заменя по-нови целеви файлове
-      -ko ШАБЛОН             никога не заменя файлове с такова име
-      -nd                    не трие излишните файлове в целта (режим „merge“)
-      -na                    не добавя липсващи; -nr  не заменя съществуващи
-      -fc                    символичните връзки се копират като файлове
-      -ct                    копира самата папка в целта (цел/име)
-      -move | -mv            премества (изтрива източника след успех)
-      -cr                    пита при презаписване (o=презапиши r=преименувай s=пропусни)
-      -rename | -skip        политика при презаписване без въпрос (по подразб. презаписва)
-      -v | -q                подробен / тих изход\n
+    Usage: dtfile_copy [options] source target
+      -from SRC -to DST      (instead of the two arguments)
+      -n                     only shows what would be done
+      -kn                    keeps target files that are newer
+      -ko PATTERN            never replaces files with such a name
+      -nd                    does not delete the extra files of the target ("merge")
+      -na                    does not add the missing ones; -nr  does not replace existing ones
+      -fc                    copies symbolic links as files
+      -ct                    copies the folder itself into the target (target/name)
+      -move | -mv            moves (deletes the source when it is done)
+      -cr                    asks before it overwrites (o=overwrite r=rename s=skip)
+      -rename | -skip        what to do without asking (default: overwrite)
+      -v | -q                more / less output\n
     """.utf8))
     exit(1)
 }
@@ -69,7 +69,7 @@ if confirm {
     engine.confirmReplace = { _, t, isDir in
         if let s = sticky { return s }
         while true {
-            print("\(t) вече съществува\(isDir ? " (папка)" : ""). [o]презапиши [r]преименувай [s]пропусни (главна буква = за всички): ",
+            print("\(t) already exists\(isDir ? " (folder)" : ""). [o]verwrite [r]ename [s]kip (capital letter = for all): ",
                   terminator: "")
             guard let line = readLine(), let c = line.first else { return .skip }
             let policy: OverwritePolicy?
@@ -81,7 +81,7 @@ if confirm {
 
 let report = engine.run(from: source, to: target)
 if !quiet {
-    print("\(report.files) файла, \(report.directories) папки, \(report.deleted) изтрити, \(report.skipped) пропуснати")
+    print("\(report.files) files, \(report.directories) folders, \(report.deleted) deleted, \(report.skipped) skipped")
 }
 for e in report.errors { FileHandle.standardError.write(Data("dtfile_copy: \(e)\n".utf8)) }
 exit(report.ok ? 0 : 1)

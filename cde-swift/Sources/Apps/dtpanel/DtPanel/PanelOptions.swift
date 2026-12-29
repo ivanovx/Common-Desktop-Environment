@@ -19,7 +19,7 @@ struct Options {
         var args = Array(CommandLine.arguments.dropFirst())
         func next(_ flag: String) -> String? {
             guard !args.isEmpty else {
-                FileHandle.standardError.write(Data("dtpanel: \(flag) очаква стойност\n".utf8))
+                FileHandle.standardError.write(Data("dtpanel: \(flag) needs a value\n".utf8))
                 return nil
             }
             return args.removeFirst()
@@ -38,7 +38,7 @@ struct Options {
             case "--dump": o.dump = true
             case "-h", "--help": printUsage(); exit(0)
             default:
-                FileHandle.standardError.write(Data("dtpanel: непозната опция \(a)\n".utf8))
+                FileHandle.standardError.write(Data("dtpanel: unknown option \(a)\n".utf8))
                 printUsage()
                 return nil
             }
@@ -48,17 +48,17 @@ struct Options {
 
     private static func printUsage() {
         print("""
-        dtpanel – Front Panel на CDE, реализиран на Swift
+        dtpanel - the Front Panel of CDE, in Swift
 
-        Употреба: dtpanel [опции]
-          --fp FILE         чете само този .fp файл (може да се повтори)
-          --demo            използва вградена примерна конфигурация
-          --icons DIR       допълнителна директория с икони (може да се повтори)
-          --display NAME    X дисплей (по подразбиране $DISPLAY)
-          --workspaces N    принудителен брой работни пространства
-          --no-wm           не резервира място за панела на екрана
-          --dump            отпечатва разрешената конфигурация и излиза (не трябва X)
-          -h, --help        тази помощ
+        Usage: dtpanel [options]
+          --fp FILE         reads only this .fp file (may be repeated)
+          --demo            uses the built-in example configuration
+          --icons DIR       one more directory of icons (may be repeated)
+          --display NAME    the X display (default: $DISPLAY)
+          --workspaces N    a fixed number of workspaces
+          --no-wm           does not reserve room for the panel on the screen
+          --dump            prints the resolved configuration and exits (needs no X)
+          -h, --help        this help
         """)
     }
 }

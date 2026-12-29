@@ -22,6 +22,7 @@ public struct SystemInfo {
             InfoRow("Desktop", CDEVersion.name),
             InfoRow("Version", CDEVersion.string),
             InfoRow("Author", CDEVersion.author),
+            InfoRow("Copyright", CDEVersion.copyright),
             InfoRow("Written in", "Swift " + Self.swiftVersion),
         ]
     }

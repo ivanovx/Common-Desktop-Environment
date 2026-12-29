@@ -16,7 +16,7 @@ do {
     }
 } catch {
     FileHandle.standardError.write(Data("dtpanel: \(error)\n".utf8))
-    FileHandle.standardError.write(Data("Търсих в: \(loader.searchDirectories.joined(separator: ", "))\nОпитайте с --demo или --fp FILE.\n".utf8))
+    FileHandle.standardError.write(Data("Searched in: \(loader.searchDirectories.joined(separator: ", "))\nTry --demo or --fp FILE.\n".utf8))
     exit(1)
 }
 

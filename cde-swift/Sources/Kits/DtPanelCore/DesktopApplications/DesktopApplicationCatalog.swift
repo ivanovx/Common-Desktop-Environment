@@ -123,7 +123,7 @@ public struct DesktopApplicationCatalog {
                     at: current, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
                 )
             } catch {
-                diagnostics.append("не мога да прочета директория \(current.path): \(error)")
+                diagnostics.append("cannot read the directory \(current.path): \(error)")
                 return
             }
 
@@ -135,7 +135,7 @@ public struct DesktopApplicationCatalog {
                         files.append(child)
                     }
                 } catch {
-                    diagnostics.append("не мога да проверя \(child.path): \(error)")
+                    diagnostics.append("cannot check \(child.path): \(error)")
                 }
             }
         }
@@ -160,7 +160,7 @@ public struct DesktopApplicationCatalog {
                           let application = DesktopApplicationParser.parse(entry), isAvailable(entry) else { return }
                     results[index] = .success(application)
                 } catch {
-                    results[index] = .failure(ReadFailure(description: "не мога да прочета \(path): \(error)"))
+                    results[index] = .failure(ReadFailure(description: "cannot read \(path): \(error)"))
                 }
             }
         }

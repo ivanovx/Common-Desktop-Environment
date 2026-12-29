@@ -77,6 +77,10 @@ XCOMM endif
 
 *sessionVersion:	3.0
 *multiClickTime:	500
+
+!# The cursors of the desktop (share/icons/elementary); the Control Panel
+!# changes them.
+Xcursor.theme:		elementary
 *ttyModes:		erase ^H intr ^C kill ^U start ^Q stop ^S swtch ^@ susp ^Z
 *promptDialog.bboard.frame.form.text.columns: %|nls-3-#45#|
 

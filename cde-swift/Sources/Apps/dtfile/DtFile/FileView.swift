@@ -79,7 +79,7 @@ final class FileView: XEventTarget, FileDropTarget {
     init?(options: DtFileOptions, startPath: String) {
         self.options = options
         guard let context = AppContext() else {
-            FileHandle.standardError.write(Data("dtfile: не мога да отворя X дисплея\n".utf8))
+            FileHandle.standardError.write(Data("dtfile: cannot open the X display\n".utf8))
             return nil
         }
         self.context = context

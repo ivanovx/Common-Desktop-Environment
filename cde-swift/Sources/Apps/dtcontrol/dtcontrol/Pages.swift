@@ -1,8 +1,7 @@
+import CDEVersion
 import CDEGeometry
-import CDEText
 import DtControlCore
 import DtPanelCore
-import Foundation
 import MotifControls
 import MotifGraphics
 
@@ -14,14 +13,15 @@ extension ControlPanelWindow {
     // MARK: Appearance, Mouse, Startup
 
     func buildAppearance() {
-        paragraph("The colors, fonts and backdrop of the desktop and how the windows behave.")
-        buttons([("Colors…", { [app] in app.style("color") }), ("Fonts…", { [app] in app.style("font") })])
-        buttons([("Backdrop…", { [app] in app.style("backdrop") }), ("Windows…", { [app] in app.style("window") })])
+        paragraph("The colors and backdrop of the desktop, its text and cursors, and how the windows behave.")
+        buttons([("Colors…", { [app] in app.style("color") }), ("Backdrop…", { [app] in app.style("backdrop") })])
+        buttons([("Text size…", { [unowned self] in select(.fonts) }), ("Cursors…", { [unowned self] in select(.cursors) })])
+        buttons([("Windows…", { [app] in app.style("window") })])
     }
 
     func buildMouse() {
         paragraph("Which hand the buttons are for, the double-click time and how fast the pointer moves.")
-        buttons([("Mouse settings…", { [app] in app.style("mouse") })])
+        buttons([("Mouse settings…", { [app] in app.style("mouse") }), ("Cursors…", { [unowned self] in select(.cursors) })])
     }
 
     func buildStartup() {
@@ -152,87 +152,7 @@ extension ControlPanelWindow {
         }
     }
 
-    // MARK: Date & Time
-
-    func buildDateTime() {
-        let settings = app.settings
-        let clock = text("")
-        clock.isBold = true
-        let tick: () -> Void = { [weak clock] in clock?.text = TimeText.string(Date().timeIntervalSince1970, "%A, %-d %B %Y, %H:%M:%S", .user) }
-        tick()
-        app.scheduler.schedule("clock", after: 1, repeating: true, tick)
-        onLeave { [app] in app.scheduler.cancel("clock") }
-        text("Time zone: " + TimeZone.current.identifier)
-        y += 4
-        section("The clock in the panel")
-        checkBox("24-hour time", on: settings.bool("clock.24h", default: true)) { settings.set("clock.24h", $0) }
-        checkBox("Show seconds", on: settings.bool("clock.seconds", default: false)) { settings.set("clock.seconds", $0) }
-        let showsDate = settings.bool("clock.date", default: true)
-        var style: FormOptionMenu?
-        checkBox("Show the date", on: showsDate) {
-            settings.set("clock.date", $0)
-            style?.isEnabled = $0
-        }
-        let current = ClockDateStyle(rawValue: settings.string("clock.dateStyle", default: "long")) ?? .long
-        style = option("Date format", ClockDateStyle.allCases.map(\.title),
-                       selected: ClockDateStyle.allCases.firstIndex(of: current) ?? 0) {
-            settings.set("clock.dateStyle", ClockDateStyle.allCases[$0].rawValue)
-        }
-        style?.isEnabled = showsDate
-        y += 6
-        buttons([("Calendar…", { [app] in app.start(["dtcm"]) })])
-    }
-
-    // MARK: Network, Bluetooth, Power
-
-    func buildNetwork() {
-        let reader = SystemStatusReader()
-        guard let wireless = reader.wireless() else {
-            paragraph("This computer has no Wi-Fi.")
-            networkButtons()
-            return
-        }
-        section("Wi-Fi")
-        if !wireless.interface.isEmpty { row("Interface", wireless.interface) }
-        let state = row("State", wireless.enabled ? (wireless.connected ? "Connected" : "Not connected") : "Off")
-        if let signal = wireless.signal { row("Signal", "\(signal)%") }
-        if wireless.connected, CommandFinder.find("nmcli") != nil {
-            app.execute(["nmcli", "-t", "-f", "active,ssid", "dev", "wifi"]) { [weak state] output in
-                let line = output.split(whereSeparator: \.isNewline).first { $0.hasPrefix("yes:") }
-                if let name = line?.dropFirst(4), !name.isEmpty { state?.text = "Connected to \(name)" }
-            }
-        }
-        if reader.hasBSDWireless, wireless.connected {
-            app.execute(BSDWireless.readCommand(wireless.interface)) { [weak state] output in
-                let details = BSDWireless(output: output)
-                guard let name = details.network else { return }
-                state?.text = "Connected to \(name)" + (details.signal.map { " (\($0)%)" } ?? "")
-            }
-        }
-        y += 6
-        checkBox("Wi-Fi on", on: wireless.enabled) { [app, unowned self] on in
-            if reader.hasBSDWireless {
-                let command = !wireless.interface.isEmpty ? BSDWireless.enableCommand(wireless.interface, on)
-                    : BSDInterface.cards.first.map { BSDWireless.setUpCommand(device: $0) }
-                // sudo or su asks for the password in the terminal.
-                if let command { app.open([(command, true)], what: "network settings") }
-                return
-            }
-            guard let command = CommandFinder.first([["nmcli", "radio", "wifi", on ? "on" : "off"],
-                                                     ["rfkill", on ? "unblock" : "block", "wlan"]]) else {
-                return app.report("Neither nmcli nor rfkill is installed.")
-            }
-            app.execute(command) { [weak self] _ in self?.build() }
-        }
-        y += 6
-        networkButtons()
-    }
-
-    private func networkButtons() {
-        buttons([("Network connections…", { [app] in
-            app.open([(["nm-connection-editor"], false), (["nmtui"], true), (["iwctl"], true), (["networkmgr"], false), (["wpa_gui"], false)], what: "network settings")
-        })])
-    }
+    // MARK: Bluetooth, Power
 
     func buildBluetooth() {
         guard let status = SystemStatusReader().bluetooth() else {
@@ -290,11 +210,7 @@ extension ControlPanelWindow {
             }
         }
         y += 4
-        section("Coming later")
-        button("Configure panel…", enabled: false) {}
-        button("Task manager…", x: Self.left + 200, enabled: false) {}
-        y += 36
-        paragraph("Both are also in the menu of the right mouse button on the panel; they come in a later version.")
+        buttons([("Task manager…", { [app] in app.start(["dttaskman"]) })])
     }
 
     // MARK: About
@@ -302,6 +218,15 @@ extension ControlPanelWindow {
     func buildAbout() {
         let info = SystemInfo()
         for item in info.desktop { row(item.name, item.value) }
+        // Beside the rows above: the page is full.
+        let bottom = y, x = Self.left + Self.contentWidth - 130
+        y = bottom - 60
+        button("Credits…", x: x, width: 120) { [app, unowned self] in
+            MessageForm(app.forms, owner: self, title: "Credits", text: CDECredits.text, buttons: ["Close"])
+        }
+        y = bottom - 28
+        button("Welcome…", x: x, width: 120) { [app] in app.start(["dtwelcome"]) }
+        y = bottom
         section("System")
         for item in info.system + app.displayRows.filter({ $0.name == "X server" }) { row(item.name, item.value) }
         section("Libraries")

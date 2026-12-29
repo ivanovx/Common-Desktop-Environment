@@ -39,8 +39,9 @@ extension Builder {
             try stage.copy(icons + "/" + name, to: l.data + "/appconfig/icons/C/" + name)
         }
         try stageSVGIcons()
-        // The logos the panel and its menu draw (DesktopLogo).
-        for name in ["emma-emblem-white.svg", "emma-logo-line-white.svg"] {
+        try stageCursors()
+        // The logos the panel, its menu and the welcome screens draw (DesktopLogo).
+        for name in ["emma-emblem-white.svg", "emma-logo-line-white.svg", "swift-logo.svg", "swift-icon.svg"] {
             try stage.copy(src("assets/logos/" + name), to: l.data + "/appconfig/icons/C/" + name)
         }
         let palettes = src("cde/programs/palettes")
@@ -63,14 +64,13 @@ extension Builder {
             guard let file = [src("cde/" + name), src(name)].first(where: { fm.fileExists(atPath: $0) }) else { continue }
             try stage.copy(file, to: l.prefix + "/" + name)
         }
-        let copyright = src("cde/copyright.in")
-        try stage.write(fm.fileExists(atPath: copyright) ? defines.substitute(text(copyright)) : """
+        try stage.write("""
+            \(CDEVersion.title)
 
-                    \(CDEVersion.title)
-                    \(CDEVersion.author)
+            \(CDECredits.text)
 
             Based on CDE: (c) Copyright 1993-2012 The Open Group,
-            (c) Copyright 2012-2022 CDE Project contributors.
+            (c) Copyright 2012-2022 CDE Project contributors (see CONTRIBUTORS).
 
             See LICENSE for the terms of use.
 

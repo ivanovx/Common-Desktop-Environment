@@ -140,7 +140,7 @@ extension WindowManager {
     private func preloadLaunchIcons(_ entries: [CascadeMenuEntry]) {
         let mailbox = mailbox
         desktopIcons.preload(
-            LaunchMenuModel.iconKeys(entries), sizes: [22, 20],
+            LaunchMenuModel.icons(entries),
             deliver: { work in mailbox.post(work) },
             completion: { [weak self] in self?.launchMenu?.refreshIcons() }
         )

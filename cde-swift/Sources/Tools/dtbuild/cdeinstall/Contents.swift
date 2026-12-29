@@ -10,7 +10,7 @@ let swiftScratch = "cde"
 
 /// Packages with one program of the same name.
 let desktopPrograms = ["dtstyle", "dtscreen", "dthello", "dtcalc", "dtcreate", "dtprintinfo", "dtpdm", "dtcm", "dtcontrol",
-                       "dttaskman"]
+                       "dttaskman", "dtwelcome"]
 
 /// (program, names it is installed as)
 let binaries: [(String, [String])] = [

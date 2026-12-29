@@ -36,10 +36,10 @@ public enum FileOps {
     /// Преименуване в същата папка; отказва, ако името съдържа '/' или целта съществува.
     @discardableResult
     public static func rename(_ path: String, to newName: String) throws -> String {
-        guard !newName.isEmpty, !newName.contains("/") else { throw OpError(description: "невалидно име: \(newName)") }
+        guard !newName.isEmpty, !newName.contains("/") else { throw OpError(description: "invalid name: \(newName)") }
         let dest = ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent(newName)
         var st = stat()
-        if lstat(dest, &st) == 0 { throw OpError(description: "\(dest) вече съществува") }
+        if lstat(dest, &st) == 0 { throw OpError(description: "\(dest) already exists") }
         guard Foundation.rename(path, dest) == 0 else {
             throw OpError(description: "\(path): \(String(cString: strerror(errno)))")
         }

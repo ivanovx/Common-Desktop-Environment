@@ -51,7 +51,7 @@ public enum IconNames {
         "Fpprnt9": ["printer"], "FpprntA": ["printer"], "FpprntB": ["printer"],
         "Fptrsh1": ["user-trash-full"], "Fptrsh2": ["user-trash-full"], "Fptrsh3": ["user-trash-full"],
         "Fptrsh4": ["user-trash-full"], "Fptrsh5": ["user-trash-full"], "Fptrsh6": ["user-trash-full"],
-        "Fpfpmin": ["go-down"], "Dtqinfo": ["dialog-information"],
+        "Fpfpmin": ["go-down"], "PrinterDrop": ["printer"], "TrashDrop": ["user-trash-full"], "Dtqinfo": ["dialog-information"],
         "mp3": ["audio-x-generic"], "xdvi": ["xdvi", "x-office-document"],
 
         // Help and information
@@ -90,13 +90,6 @@ public enum IconNames {
         "mgv": ["mgv", "application-pdf"], "dvi": ["x-office-document"],
         "emacs": ["emacs", "accessories-text-editor"], "nedit": ["nedit", "accessories-text-editor"],
         "xournal": ["xournal", "accessories-text-editor"], "xv": ["xv", "image-x-generic"],
-        "libreoffice-main": ["libreoffice-main", "applications-office"],
-        "libreoffice-writer": ["libreoffice-writer", "x-office-document"],
-        "libreoffice-calc": ["libreoffice-calc", "x-office-spreadsheet"],
-        "libreoffice-impress": ["libreoffice-impress", "x-office-presentation"],
-        "libreoffice-draw": ["libreoffice-draw", "x-office-drawing"],
-        "libreoffice-base": ["libreoffice-base", "office-database"],
-        "libreoffice-math": ["libreoffice-math", "x-office-document"],
         "thunderbird": ["thunderbird", "mail-send-receive"], "skype": ["skype", "internet-chat"],
         "chrome": ["google-chrome", "chromium", "applications-internet"],
         "firefox": ["firefox", "applications-internet"],
@@ -130,7 +123,7 @@ public enum IconNames {
     /// The names to look for, most specific first: the mapped freedesktop
     /// names, then `name` itself.
     public static func candidates(for name: String) -> [String] {
-        var names = freedesktop[name] ?? []
+        var names = freedesktop[name] ?? ApplicationIcons.names(for: name) ?? []
         if !names.contains(name) { names.append(name) }
         return names
     }

@@ -39,23 +39,20 @@ final class ClockApplet: PanelApplet {
     var showsDate: Bool { host.settings.bool("clock.date", default: true) }
     var dateStyle: DateStyle { DateStyle(rawValue: host.settings.string("clock.dateStyle", default: "long")) ?? .long }
 
-    /// strftime formats; the names of days and months are in the user's language.
-    private var dateFormat: (String, TimeText.Language) {
+    /// strftime formats.
+    private var dateFormat: String {
         switch dateStyle {
-        case .long: ("%a %-d %b %Y", .user)
-        case .short: ("%-d %b", .user)
-        case .numeric: ("%d.%m.%Y", .posix)
-        case .iso: ("%Y-%m-%d", .posix)
+        case .long: "%a %-d %b %Y"
+        case .short: "%-d %b"
+        case .numeric: "%d.%m.%Y"
+        case .iso: "%Y-%m-%d"
         }
     }
 
     func refresh() -> Bool {
         let now = Date().timeIntervalSince1970
         var newDate = ""
-        if showsDate {
-            let (format, language) = dateFormat
-            newDate = TimeText.string(now, format, language)
-        }
+        if showsDate { newDate = TimeText.string(now, dateFormat) }
         if !use24Hour {
             let half = TimeText.localTime(now).tm_hour < 12 ? "AM" : "PM"
             newDate = newDate.isEmpty ? half : "\(half) · \(newDate)"

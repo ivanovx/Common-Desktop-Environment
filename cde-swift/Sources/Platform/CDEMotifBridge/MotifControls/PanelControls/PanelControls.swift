@@ -181,7 +181,7 @@ public enum PanelControls {
         style.fontFamily.withCString {
             cairo_select_font_face(context, $0, CAIRO_FONT_SLANT_ITALIC, CAIRO_FONT_WEIGHT_BOLD)
         }
-        cairo_set_font_size(context, style.fontSize)
+        CairoDrawing.fontSize(context, style.fontSize)
     }
 
     // MARK: LCD clock

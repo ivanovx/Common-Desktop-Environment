@@ -22,12 +22,7 @@ public struct IconLocator: Sendable {
         let fm = FileManager.default
         if name.hasPrefix("/") { return fm.fileExists(atPath: name) ? name : nil }
         let names = IconNames.candidates(for: name)
-        let svgDirectories = directories + SVGIconIndex.systemDirectories
-        for candidate in names {
-            for dir in svgDirectories {
-                if let path = SVGIconIndex.shared.path(of: candidate, in: dir) { return path }
-            }
-        }
+        if let path = svg(names) { return path }
         var bitmaps: [String] = []
         for suffix in Self.sizeSuffixes(for: resolution) {
             bitmaps += ["\(name).\(suffix).pm", "\(name).\(suffix).bm"]
@@ -43,6 +38,23 @@ public struct IconLocator: Sendable {
         for candidate in names {
             for dir in directories {
                 if let path = SVGIconIndex.shared.path(of: candidate + "-symbolic", in: dir) { return path }
+            }
+        }
+        return nil
+    }
+
+    /// The SVG icon of `name` itself, without the icon of its kind that
+    /// stands in for an application whose own is not found.
+    public func ownPath(for name: String) -> String? {
+        let names = IconNames.candidates(for: name)
+        return svg(names.firstIndex(of: name).map { Array(names[...$0]) } ?? names)
+    }
+
+    private func svg(_ names: [String]) -> String? {
+        let directories = directories + SVGIconIndex.systemDirectories
+        for name in names {
+            for directory in directories {
+                if let path = SVGIconIndex.shared.path(of: name, in: directory) { return path }
             }
         }
         return nil

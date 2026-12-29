@@ -1,6 +1,7 @@
 import CDEGeometry
 import CX11
 import MotifGraphics
+import MotifX11
 
 public final class FormLabel: FormControl {
     public var text: String { didSet { if text != oldValue { lines = nil; redraw() } } }
@@ -24,8 +25,10 @@ public final class FormLabel: FormControl {
     public override func draw(_ context: OpaquePointer, focused: Bool) {
         let lineHeight = Int(size * 1.4), lines = self.lines ?? layout(lineHeight: lineHeight)
         self.lines = lines
+        // Larger text grows half up and half down, inside its line.
+        let baseline = size + size * (TextScale.factor - 1) / 2
         for (index, line) in lines.enumerated() {
-            Controls.label(context, line.text, x: Double(frame.x) + line.x, y: Double(frame.y + index * lineHeight) + size,
+            Controls.label(context, line.text, x: Double(frame.x) + line.x, y: Double(frame.y + index * lineHeight) + baseline,
                            size: size, bold: isBold, color: isEnabled ? nil : ControlStyle.standard.disabledText)
         }
     }

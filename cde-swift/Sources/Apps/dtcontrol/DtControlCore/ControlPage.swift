@@ -1,10 +1,13 @@
 /// The pages of the Control Panel, in the order of its side bar.
 public enum ControlPage: String, CaseIterable, Sendable {
-    case appearance, keyboard, mouse, sound, display, datetime, network, bluetooth, power, panel, startup, about
+    case appearance, fonts, cursors, region, keyboard, mouse, sound, display, datetime, network, bluetooth, power, panel, startup, about
 
     public var title: String {
         switch self {
         case .appearance: "Appearance"
+        case .fonts: "Fonts"
+        case .cursors: "Cursors"
+        case .region: "Region"
         case .keyboard: "Keyboard"
         case .mouse: "Mouse"
         case .sound: "Sound"
@@ -23,6 +26,9 @@ public enum ControlPage: String, CaseIterable, Sendable {
     public var icon: String {
         switch self {
         case .appearance: "preferences-desktop-theme|DtColor"
+        case .fonts: "preferences-desktop-font|DtFont"
+        case .cursors: "tool-pointer|DtMouse"
+        case .region: "preferences-desktop-locale"
         case .keyboard: "input-keyboard|preferences-desktop-keyboard|DtKeybd"
         case .mouse: "input-mouse|DtMouse"
         case .sound: "multimedia-volume-control|DtBeep"

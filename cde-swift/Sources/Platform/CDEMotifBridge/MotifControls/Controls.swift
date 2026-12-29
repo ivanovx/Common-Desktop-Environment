@@ -175,10 +175,10 @@ public enum Controls {
             cairo_stroke(context)
         }
         if let shortcut = row.shortcut {
-            cairo_set_font_size(context, 10)
+            CairoDrawing.fontSize(context, 10)
             let extents = CairoDrawing.extents(context, shortcut)
             CairoDrawing.showText(context, shortcut, x: width - 12 - extents.width, y: y + 17)
-            cairo_set_font_size(context, 12)
+            CairoDrawing.fontSize(context, 12)
         }
     }
 }

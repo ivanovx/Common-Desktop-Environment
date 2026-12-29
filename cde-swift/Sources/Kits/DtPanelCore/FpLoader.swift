@@ -55,7 +55,7 @@ public struct FpLoader: Sendable {
                          diagnostics: inout [FpDiagnostic]) -> [FpRecord] {
         let r = reader ?? FpReader(environment: environment)
         guard let data = FileManager.default.contents(atPath: path) else {
-            diagnostics.append(.init(.error, "Файлът не може да бъде прочетен", source: path))
+            diagnostics.append(.init(.error, "The file cannot be read", source: path))
             return []
         }
         let text = String(decoding: data, as: UTF8.self)

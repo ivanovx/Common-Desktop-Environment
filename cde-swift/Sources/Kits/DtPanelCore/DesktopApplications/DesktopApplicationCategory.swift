@@ -12,7 +12,7 @@ public enum DesktopApplicationCategory: String, CaseIterable, Sendable {
     case settings = "Settings"
     case other = "Other"
 
-    static func category(for values: [String]) -> DesktopApplicationCategory {
+    public static func category(for values: [String]) -> DesktopApplicationCategory {
         let values = Set(values)
         if values.contains("Utility") { return .accessories }
         if values.contains("Game") { return .games }

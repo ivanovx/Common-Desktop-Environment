@@ -45,7 +45,7 @@ public final class SyncEngine {
         var dst = (target as NSString).standardizingPath
 
         var st = stat()
-        guard lstat(src, &st) == 0 else { return fail("\(src): източникът не съществува") }
+        guard lstat(src, &st) == 0 else { return fail("\(src): the source does not exist") }
         let srcIsDir = (st.st_mode & S_IFMT) == S_IFDIR
 
         var dstIsDir = false
@@ -55,8 +55,8 @@ public final class SyncEngine {
         // -ct (или файл към съществуваща папка): резултатът е target/<име>
         if (options.copyTop || !srcIsDir) && dstIsDir { dst += "/" + (src as NSString).lastPathComponent }
 
-        if src == dst { return fail("източникът и целта съвпадат: \(src)") }
-        if srcIsDir && (dst + "/").hasPrefix(src + "/") { return fail("целта е вътре в източника: \(dst)") }
+        if src == dst { return fail("the source and the target are the same: \(src)") }
+        if srcIsDir && (dst + "/").hasPrefix(src + "/") { return fail("the target is inside the source: \(dst)") }
         if options.move && !options.dryRun && lstat(dst, &dstStat) != 0 {
             // бърз път: rename в същата файлова система
             if rename(src, dst) == 0 {
@@ -90,7 +90,7 @@ public final class SyncEngine {
 
     private func syncItem(_ src: String, _ dst: String) {
         var sst = stat()
-        guard lstat(src, &sst) == 0 else { report.errors.append("\(src): lstat неуспешен"); return }
+        guard lstat(src, &sst) == 0 else { report.errors.append("\(src): lstat failed"); return }
         var isLink = (sst.st_mode & S_IFMT) == S_IFLNK
         var isDir = (sst.st_mode & S_IFMT) == S_IFDIR
         if isLink && options.forceCopies {
@@ -185,7 +185,7 @@ public final class SyncEngine {
             if !options.dryRun {
                 let moved = Self.generateNewPath(dst)
                 if rename(dst, moved) != 0 {
-                    report.errors.append("\(dst): преименуването неуспешно (\(String(cString: strerror(errno))))")
+                    report.errors.append("\(dst): cannot rename (\(String(cString: strerror(errno))))")
                     return false
                 }
             }

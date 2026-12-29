@@ -63,6 +63,7 @@ public final class LaunchMenuModel {
             item("Help", icon: "Fphelp|Dthelp|help-browser",
                  .command([bin("dthelpview"), "-helpVolume", "Intromgr"])),
         ]
+        entries.append(item("Welcome", icon: "help-about", .command([bin("dtwelcome")])))
         if let about { entries.append(item("About Desktop", icon: "Dtinfo|help-about", about)) }
         entries += [
             .separator(),
@@ -100,17 +101,22 @@ public final class LaunchMenuModel {
                                 kind: .submenu(categories))
     }
 
-    /// Every icon key in `entries`, for DesktopIconCache.preload.
-    public static func iconKeys(_ entries: [CascadeMenuEntry]) -> [String] {
-        entries.flatMap { entry -> [String] in
-            var keys = entry.iconKey.map { [$0] } ?? []
-            if case .submenu(let children) = entry.kind { keys += iconKeys(children) }
-            return keys
+    /// The icons of `entries`, each in the one size its menu shows it in: the
+    /// first menu has larger ones than those that open from it.
+    public static func icons(_ entries: [CascadeMenuEntry], isTop: Bool = true) -> [DesktopIconCache.Request] {
+        let style = CascadeMenuStyle(), size = isTop ? style.topIconSize : style.iconSize
+        return entries.flatMap { entry -> [DesktopIconCache.Request] in
+            var icons = entry.iconKey.map { [DesktopIconCache.Request(key: $0, size: size)] } ?? []
+            if case .submenu(let children) = entry.kind { icons += Self.icons(children, isTop: false) }
+            return icons
         }
     }
 
     public static func applicationIcon(_ application: DesktopApplication) -> String {
-        [application.icon, "application-x-executable", "Dtexec"].compactMap { $0 }.joined(separator: "|")
+        // Without an icon of its own: that of its category.
+        let category = DesktopApplicationCategory.category(for: application.categories)
+        return [application.icon, category == .other ? nil : categoryIcon(category), "application-default-icon", "Dtexec"]
+            .compactMap { $0 }.joined(separator: "|")
     }
 
     public static func categoryIcon(_ category: DesktopApplicationCategory) -> String {

@@ -37,6 +37,18 @@ extension Builder {
             try stage.copy(src("utils/" + desktop),
                            to: l.share + "/applications/" + (desktop as NSString).lastPathComponent)
         }
+        // The specification has /etc/xdg; the packages of FreeBSD keep theirs apart.
+        try stage.write("""
+            [Desktop Entry]
+            Type=Application
+            Name=Welcome
+            Comment=What the desktop is and where to begin
+            Exec=\(l.bin)/dtwelcome -login
+            TryExec=\(l.bin)/dtwelcome
+            Icon=help-about
+            OnlyShowIn=CDE;
+
+            """, to: (platform.isBSD ? "/usr/local/etc/xdg" : "/etc/xdg") + "/autostart/dtwelcome.desktop")
         if pamEnabled {
             let stack = fm.fileExists(atPath: l.pam + "/common-auth") ? "PAM_STACK_DEBIAN"
                 : fm.fileExists(atPath: l.pam + "/system-auth") ? "PAM_STACK_REDHAT" : nil

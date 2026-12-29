@@ -89,7 +89,7 @@ final class PanelApp {
         self.locator = IconLocator(directories: options.iconDirs + loader.iconDirectories())
 
         guard let display = XOpenDisplay(options.displayName) else {
-            FileHandle.standardError.write(Data("dtpanel: не мога да отворя X дисплея\n".utf8))
+            FileHandle.standardError.write(Data("dtpanel: cannot open the X display\n".utf8))
             return nil
         }
         panelXErrorApplication = "dtpanel"

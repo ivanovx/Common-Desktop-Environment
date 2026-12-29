@@ -29,9 +29,9 @@ public struct DtFileOptions: Equatable, Sendable {
         case missingValue(String), invalidValue(String, String), unknown(String)
         public var description: String {
             switch self {
-            case .missingValue(let f): return "\(f) очаква стойност"
-            case .invalidValue(let f, let v): return "невалидна стойност за \(f): \(v)"
-            case .unknown(let f): return "непозната опция \(f)"
+            case .missingValue(let f): return "\(f) needs a value"
+            case .invalidValue(let f, let v): return "invalid value for \(f): \(v)"
+            case .unknown(let f): return "unknown option \(f)"
             }
         }
     }

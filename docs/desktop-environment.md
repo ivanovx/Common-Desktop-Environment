@@ -98,7 +98,7 @@ sequenceDiagram
 | Група | Програми |
 |---|---|
 | Вход | `dtlogin`, `dtgreet`, `dtchooser` |
-| Ядро на сесията | `dtsession`, `dtwm` (и `mwm`), `dthello`, `dtscreen` |
+| Ядро на сесията | `dtsession`, `dtwm` (и `mwm`), `dthello`, `dtwelcome`, `dtscreen` |
 | Панел | вграденият в `dtwm`, отделният `dtpanel` |
 | Файлове и текст | `dtfile`, `dtfile_copy`, `dtpad`, `dtterm`, `dticon` |
 | Настройки | `dtcontrol`, `dtstyle`, `dtcreate` |

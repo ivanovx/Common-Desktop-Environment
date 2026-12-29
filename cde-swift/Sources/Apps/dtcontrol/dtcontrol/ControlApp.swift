@@ -1,12 +1,14 @@
 import CDEWork
 import CDEBus
 import CX11
+import DesktopModel
 import DtControlCore
 import DtPanelCore
 import Foundation
 import enum DtSvcCore.ShortCommand
 import MotifControls
 import MotifDesktop
+import MotifDtSvc
 import MotifGraphics
 import MotifX11
 
@@ -21,6 +23,7 @@ final class ControlApp {
     /// The settings dtwm keeps for its applets; this program changes them
     /// and tells dtwm on the bus.
     let settings = AppletSettings()
+    let preferences: SessionPreferences
     private let bus: DesktopBus?
     private let icons: DesktopIconCache
     private var window: ControlPanelWindow?
@@ -30,6 +33,7 @@ final class ControlApp {
         guard let display = XOpenDisplay(name) else { return nil }
         self.display = display
         self.bus = bus
+        preferences = SessionPreferences(display: display)
         let screen = XDefaultScreen(display), root = XRootWindow(display, screen)
         blitter = XImageBlitter(display: display, root: root, visual: XDefaultVisual(display, screen),
                                 depth: XDefaultDepth(display, screen))
@@ -113,6 +117,9 @@ final class ControlApp {
     /// Opens a dialog of the Style Manager.
     func style(_ dialog: String) { start(["dtstyle", "-open", dialog]) }
 
+    /// A change of the system, in a terminal that asks for the password.
+    func runAsRoot(_ argv: [String], what: String) { open([(RootCommand.argv(argv), true)], what: what) }
+
     /// Runs `argv` in the background; `completion` gets its output here.
     func execute(_ argv: [String], completion: ((String) -> Void)? = nil) {
         let mailbox = mailbox
@@ -143,6 +150,31 @@ final class ControlApp {
         FileHandle.standardError.write(Data("dtcontrol: \(text)\n".utf8))
         guard let window else { return }
         MessageForm(forms, owner: window, title: "Control Panel", text: text)
+    }
+
+    // MARK: settings of the session
+
+    /// `size` in logical pixels, 0 for the one that fits the screen.
+    func setCursor(theme: String, size: Int) {
+        let pixels = DisplayScale.physical(size)
+        preferences.add(resources: "Xcursor.theme: \(theme)\nXcursor.size: \(pixels)\n")
+        CursorLibrary.show(theme: theme, size: size == 0 ? nil : pixels, on: display, root: root)
+    }
+
+    func setTextSize(percent: Int) {
+        let dpi = TextScale.dotsPerInch(current: TextScale.dotsPerInch(in: preferences.resources), oldPercent: TextScale.percent,
+                                        percent: percent, displayFactor: DisplayScale.factor)
+        preferences.add(resources: "\(TextScale.resource): \(percent)\nXft.dpi: \(dpi)\n")
+        TextScale.set(percent: percent)
+    }
+
+    private var localePath: String { SessionLocale.defaultPath(home: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()) }
+    var locale: SessionLocale { SessionLocale.load(from: localePath) }
+
+    func changeLocale(_ change: (inout SessionLocale) -> Void) {
+        var locale = locale
+        change(&locale)
+        do { try locale.save(to: localePath) } catch { report("cannot write \(localePath): \(error)") }
     }
 
     // MARK: icons

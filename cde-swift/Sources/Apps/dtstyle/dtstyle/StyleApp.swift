@@ -20,6 +20,7 @@ final class StyleApp {
     let router = XEventRouter(), mailbox = MainThreadMailbox(), scheduler = TimerScheduler()
     let forms: FormContext
     let session: SessionClient
+    private let preferences: SessionPreferences
     let workspaces: WorkspaceClient
     private let icons: DesktopIconCache
     private let atoms: AtomTable
@@ -34,9 +35,10 @@ final class StyleApp {
         blitter = XImageBlitter(display: display, root: root, visual: XDefaultVisual(display, screen), depth: XDefaultDepth(display, screen))
         forms = FormContext(blitter: blitter, router: router, instance: "dtstyle", className: "Dtstyle")
         session = SessionClient(display: display, root: root)
+        preferences = SessionPreferences(display: display)
         workspaces = WorkspaceClient(display: display, root: root)
         icons = DesktopIconCache(cdeIconDirectories: FpLoader().iconDirectories())
-        atoms = AtomTable(display: display, names: ["RESOURCE_MANAGER", "_DT_SM_PREFERENCES", "UTF8_STRING", "STYLE_LOCK"])
+        atoms = AtomTable(display: display, names: ["STYLE_LOCK"])
         // Savers and the session manager may end at any moment, and their
         // windows with them.
         XSetErrorHandler { _, _ in 0 }
@@ -111,31 +113,12 @@ final class StyleApp {
 
     // MARK: resources
 
-    private var properties: XProperties { XProperties(display: display, utf8String: atoms["UTF8_STRING"]) }
-
-    private func text(of property: Atom) -> String {
-        properties.readBytes(from: XRootWindow(display, 0), property: property, limit: 1 << 20)
-            .map { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) } ?? ""
-    }
-
     /// A resource as a program of this name and class gets it, as the
     /// server has it now.
-    func resource(_ names: [String], _ classes: [String]) -> String? {
-        ResourceDatabase(text(of: atoms["RESOURCE_MANAGER"])).value(names: names, classes: classes)
-    }
+    func resource(_ names: [String], _ classes: [String]) -> String? { preferences.value(names, classes) }
 
     /// A resource of the Style Manager itself.
     func resource(_ name: String) -> String? { resource(["dtstyle", name], ["Dtstyle", name.prefix(1).uppercased() + name.dropFirst()]) }
 
-    /// `_DtAddToResource`: programs that start from now on see it, and the
-    /// session keeps it.
-    func add(resources: String) {
-        guard !resources.isEmpty else { return }
-        let new = ResourceEntries(resources)
-        for name in ["RESOURCE_MANAGER", "_DT_SM_PREFERENCES"] {
-            let bytes = Array(new.merged(over: ResourceEntries(text(of: atoms[name]))).utf8) + [0]
-            properties.writeBytes(bytes, to: XRootWindow(display, 0), property: atoms[name], type: XPredefinedAtom.string)
-        }
-        XFlush(display)
-    }
+    func add(resources: String) { preferences.add(resources: resources) }
 }

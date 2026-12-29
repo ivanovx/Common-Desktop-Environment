@@ -11,6 +11,8 @@ do {
     if options.help { print(usage); exit(0) }
     if let display = options.display { setenv("DISPLAY", display, 1) }
 
+    LocaleEnvironment.apply()
+
     // SmMain.c: the session is chosen and its resources loaded before
     // anything reads them.
     var sessionManager: SessionManager?

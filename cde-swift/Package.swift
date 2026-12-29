@@ -2,7 +2,7 @@
 import PackageDescription
 
 // CDE in Swift: one package, layered as described in README.md.
-// Version 0.0.185 (Sources/Core/CDEVersion), by Ivan Ivanov <me@ivanov.pro>.
+// Version 0.0.209 (Sources/Core/CDEVersion), by Ivan Ivanov <me@ivanov.pro>.
 // Dependencies point downwards only: Apps, Tools -> Kits -> Platform -> Core -> CShim.
 // Tests/ArchitectureTests holds every target to it.
 //
@@ -22,6 +22,7 @@ let package = Package(
         .executable(name: "dtcm", targets: ["dtcm"]),
         .executable(name: "dtcontrol", targets: ["dtcontrol"]),
         .executable(name: "dttaskman", targets: ["dttaskman"]),
+        .executable(name: "dtwelcome", targets: ["dtwelcome"]),
         .executable(name: "dtcm_insert", targets: ["dtcm_insert"]),
         .executable(name: "dtcm_delete", targets: ["dtcm_delete"]),
         .executable(name: "dtcm_lookup", targets: ["dtcm_lookup"]),
@@ -79,12 +80,16 @@ let package = Package(
         .target(name: "DtBuildCore", dependencies: ["CDEVersion"], path: "Sources/Tools/dtbuild/DtBuildCore"),
         .executableTarget(name: "dtmerge", dependencies: ["DtBuildCore"], path: "Sources/Tools/dtbuild/dtmerge"),
         .executableTarget(name: "dtcpp", dependencies: ["DtBuildCore"], path: "Sources/Tools/dtbuild/dtcpp"),
-        .executableTarget(name: "cdeinstall", dependencies: ["DtBuildCore", "CDEVersion"], path: "Sources/Tools/dtbuild/cdeinstall"),
-        .testTarget(name: "DtBuildCoreTests", dependencies: ["DtBuildCore"], path: "Tests/DtBuildCoreTests"),
+        .executableTarget(name: "cdeinstall", dependencies: ["CDEImages", "DtBuildCore", "CDEVersion", "SVGRendering"], path: "Sources/Tools/dtbuild/cdeinstall"),
+        .testTarget(name: "DtBuildCoreTests", dependencies: ["CDEImages", "DtBuildCore"], path: "Tests/DtBuildCoreTests"),
         // The Control Panel
         .target(name: "DtControlCore", dependencies: ["CDEVersion", "DtPanelCore"], path: "Sources/Apps/dtcontrol/DtControlCore", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
-        .executableTarget(name: "dtcontrol", dependencies: ["CDEText", "CDEWork", "DtControlCore", "DtSvcCore", "DtPanelCore", "CDEBus", "CDEVersion", "CX11", "CCairo", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "CDEGeometry"], path: "Sources/Apps/dtcontrol/dtcontrol"),
+        .executableTarget(name: "dtcontrol", dependencies: ["CDEImages", "CDEText", "CDEWork", "DesktopModel", "DtControlCore", "DtSvcCore", "DtPanelCore", "CDEBus", "CDEVersion", "CX11", "CCairo", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "MotifDtSvc", "CDEGeometry"], path: "Sources/Apps/dtcontrol/dtcontrol", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
         .testTarget(name: "DtControlCoreTests", dependencies: ["DtControlCore"], path: "Tests/DtControlCoreTests"),
+        // The welcome window
+        .target(name: "DtWelcomeCore", path: "Sources/Apps/dtwelcome/DtWelcomeCore"),
+        .executableTarget(name: "dtwelcome", dependencies: ["CCairo", "CDEGeometry", "CDEVersion", "CX11", "DtPanelCore", "DtWelcomeCore", "MotifControls", "MotifDesktop", "MotifGraphics", "MotifTheme", "MotifX11"], path: "Sources/Apps/dtwelcome/dtwelcome"),
+        .testTarget(name: "DtWelcomeCoreTests", dependencies: ["DtWelcomeCore"], path: "Tests/DtWelcomeCoreTests"),
         // The Task Manager
         .target(name: "DtTaskCore", dependencies: ["DtPanelCore", "DtSvcCore"], path: "Sources/Apps/dttaskman/DtTaskCore", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
         .executableTarget(name: "dttaskman", dependencies: ["CDEBus", "CDEVersion", "CDEWork", "CCairo", "CX11", "DtTaskCore", "MotifControls", "MotifDesktop", "MotifGraphics", "MotifX11", "CDEGeometry"], path: "Sources/Apps/dttaskman/dttaskman"),
@@ -111,7 +116,7 @@ let package = Package(
         .testTarget(name: "DtFileCoreTests", dependencies: ["DtFileCore", "DesktopModel"], path: "Tests/DtFileCoreTests"),
         // programs/dthello-swift
         .target(name: "DtHelloCore", path: "Sources/Apps/dthello/DtHelloCore"),
-        .executableTarget(name: "dthello", dependencies: ["DtHelloCore", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "DtwmCore", "CDEGeometry"], path: "Sources/Apps/dthello/dthello"),
+        .executableTarget(name: "dthello", dependencies: ["DtHelloCore", "DtPanelCore", "MotifDesktop", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "DtwmCore", "CDEGeometry"], path: "Sources/Apps/dthello/dthello"),
         .testTarget(name: "DtHelloCoreTests", dependencies: ["DtHelloCore"], path: "Tests/DtHelloCoreTests"),
         // programs/dticon-swift
         .executableTarget(name: "DTIcon", dependencies: ["CX11", "CCairo", "MotifGraphics", "MotifX11", "SVGRendering", "CDEGeometry", "CDEImages"], path: "Sources/Apps/dticon/DTIcon", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
@@ -150,7 +155,7 @@ let package = Package(
         .executableTarget(name: "dtscreen", dependencies: ["DtScreenCore", "CX11", "DtwmCore"], path: "Sources/Apps/dtscreen/dtscreen"),
         .testTarget(name: "DtScreenCoreTests", dependencies: ["DtScreenCore"], path: "Tests/DtScreenCoreTests"),
         // programs/dtsession-swift
-        .executableTarget(name: "DtSessionSwift", dependencies: ["CDESystemPaths", "CDEBus", "CDEFreedesktop", "CDEWork", "DtSvcCore", "CDEVersion", "CICE", "CSM", "CX11", "MotifX11", "CDEICE"], path: "Sources/Apps/dtsession/DtSessionSwift"),
+        .executableTarget(name: "DtSessionSwift", dependencies: ["CDEText", "DesktopModel", "CDESystemPaths", "CDEBus", "CDEFreedesktop", "CDEWork", "DtSvcCore", "CDEVersion", "CICE", "CSM", "CX11", "MotifX11", "CDEICE"], path: "Sources/Apps/dtsession/DtSessionSwift"),
         .testTarget(name: "DtSessionSwiftTests", dependencies: ["DtSessionSwift", "DtSvcCore", "CICE", "CSM"], path: "Tests/DtSessionSwiftTests"),
         // programs/dtstyle-swift
         .target(name: "DtStyleCore", dependencies: ["DtSvcCore"], path: "Sources/Apps/dtstyle/DtStyleCore"),

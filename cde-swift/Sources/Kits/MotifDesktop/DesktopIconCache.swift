@@ -45,22 +45,32 @@ public final class DesktopIconCache {
     /// Looks again for the icons that were not found: a program was installed.
     public func forgetMissing() { missing.removeAll() }
 
+    /// An icon and the size it is wanted in, in logical pixels.
+    public struct Request: Hashable, Sendable {
+        public var key: String
+        public var size: Int
+
+        public init(key: String, size: Int) { (self.key, self.size) = (key, size) }
+    }
+
+    /// `preload(_:deliver:completion:)` for every key in every size.
+    public func preload(_ keys: [String], sizes: [Int], deliver: @escaping (@escaping () -> Void) -> Void,
+                        completion: @escaping () -> Void) {
+        preload(keys.flatMap { key in sizes.map { Request(key: key, size: $0) } }, deliver: deliver, completion: completion)
+    }
+
     /// Decodes the missing icons off the main thread. `deliver` must run its
     /// closure on the main thread (e.g. MainThreadMailbox.post); `completion`
     /// then runs there once the new icons are in the cache.
-    public func preload(_ keys: [String], sizes: [Int], deliver: @escaping (@escaping () -> Void) -> Void,
+    public func preload(_ icons: [Request], deliver: @escaping (@escaping () -> Void) -> Void,
                         completion: @escaping () -> Void) {
-        var wanted: [(key: String, size: Int)] = []
-        for key in Set(keys) {
-            for size in sizes {
-                let cacheKey = Self.cacheKey(key, size)
-                guard surfaces[cacheKey] == nil, !missing.contains(cacheKey), pending.insert(cacheKey).inserted else { continue }
-                wanted.append((key, size))
-            }
+        let wanted = Set(icons).filter {
+            let key = Self.cacheKey($0.key, $0.size)
+            return surfaces[key] == nil && !missing.contains(key) && pending.insert(key).inserted
         }
         guard !wanted.isEmpty else { return }
         let resolver = resolver
-        let jobs = wanted // fixed from here on: workers only read it
+        let jobs = Array(wanted) // fixed from here on: workers only read it
         queue.async { [weak self] in
             // Each worker writes only its own slot.
             nonisolated(unsafe) let results = UnsafeMutableBufferPointer<OpaquePointer?>.allocate(capacity: jobs.count)

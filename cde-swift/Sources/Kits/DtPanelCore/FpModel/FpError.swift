@@ -2,7 +2,7 @@ public enum FpError: Error, CustomStringConvertible {
     case noPanelDefined
     public var description: String {
         switch self {
-        case .noPanelDefined: return "Не е намерен нито един PANEL запис в .fp файловете"
+        case .noPanelDefined: return "No PANEL record was found in the .fp files"
         }
     }
 }

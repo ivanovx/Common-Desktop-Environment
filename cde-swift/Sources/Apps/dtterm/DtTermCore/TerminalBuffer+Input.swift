@@ -229,7 +229,12 @@ extension TerminalBuffer {
     }
 
     private func displayWidth(_ value: UInt32) -> Int {
-        if (0x20..<0x7f).contains(value) { return 1 }
+        switch value {
+        // ASCII, Latin (without the soft hyphen), Cyrillic: one column each,
+        // without asking the C library for every letter.
+        case 0x20..<0x7f, 0xa1..<0xad, 0xae..<0x300, 0x400..<0x483, 0x48a..<0x530: return 1
+        default: break
+        }
         let localeWidth = wcwidth(Int32(value))
         if localeWidth >= 0 { return min(2, Int(localeWidth)) }
         if value == 0 || (value >= 0x0300 && value <= 0x036f) || (value >= 0xfe00 && value <= 0xfe0f) { return 0 }

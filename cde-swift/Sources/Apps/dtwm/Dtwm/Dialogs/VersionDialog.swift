@@ -4,12 +4,13 @@ import CDEVersion
 import CX11
 import MotifControls
 import MotifGraphics
+import MotifTheme
 import MotifX11
 
 /// f.version: "About dtwm".
 final class VersionDialog {
-    private let width = 360
-    private let height = 152
+    private let width = 460
+    private let height = 292
     private let blitter: XImageBlitter
     private let root: Window
     private let router: XEventRouter
@@ -57,6 +58,17 @@ final class VersionDialog {
                        color: .init(red: 0.18, green: 0.19, blue: 0.20), style: style)
         Controls.label(context, CDEVersion.author, x: 66, y: 101, size: 10,
                        color: .init(red: 0.35, green: 0.36, blue: 0.38), style: style)
+        let gray = RGBColor(red: 0.35, green: 0.36, blue: 0.38)
+        Controls.label(context, CDEVersion.copyright, x: 66, y: 117, size: 10, color: gray, style: style)
+        Controls.label(context, CDECredits.title, x: 18, y: 146, size: 11, bold: true, style: style)
+        var y = 163.0
+        for paragraph in [CDECredits.creators, CDECredits.openSource] {
+            for line in TextLayout.wrap(paragraph, width: width - 36, size: 10, lines: 4) {
+                Controls.label(context, line, x: 18, y: y, size: 10, color: gray, style: style)
+                y += 14
+            }
+            y += 4
+        }
         Controls.pushButton(context, closeButton, label: "Close", style: style)
     }
 

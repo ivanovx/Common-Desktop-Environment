@@ -119,12 +119,12 @@ public struct BSDWireless: Equatable, Sendable {
 
     /// Turns the interface on or off.
     public static func enableCommand(_ interface: String, _ enabled: Bool) -> [String] {
-        asRoot(["/sbin/ifconfig", interface, enabled ? "up" : "down"])
+        RootCommand.argv(["/sbin/ifconfig", interface, enabled ? "up" : "down"])
     }
 
     /// Makes the interface of the card `device` and starts it at every boot.
     public static func setUpCommand(device: String, interface: String = "wlan0") -> [String] {
-        asRoot(["/bin/sh", "-c", """
+        RootCommand.argv(["/bin/sh", "-c", """
             /usr/sbin/sysrc "wlans_$1=$2" "ifconfig_$2=WPA SYNCDHCP"; \
             [ -e /etc/wpa_supplicant.conf ] || (umask 077; echo "ctrl_interface=/var/run/wpa_supplicant" > /etc/wpa_supplicant.conf); \
             /sbin/ifconfig "$2" create wlandev "$1" && /usr/sbin/service netif start "$2"; \
@@ -138,7 +138,7 @@ public struct BSDWireless: Equatable, Sendable {
         // The name comes from the radio, from anyone: only its bytes in hex
         // reach the shell and the file.
         let name = network.name.utf8.map { String(format: "%02x", $0) }.joined()
-        return asRoot(["/bin/sh", "-c", joinScript, "sh", interface, name, network.isSecured ? "1" : "0", "/etc/wpa_supplicant.conf"])
+        return RootCommand.argv(["/bin/sh", "-c", joinScript, "sh", interface, name, network.isSecured ? "1" : "0", "/etc/wpa_supplicant.conf"])
     }
 
     /// $1 interface, $2 name in hex, $3 whether it wants a password, $4 the
@@ -161,12 +161,4 @@ public struct BSDWireless: Equatable, Sendable {
         #"echo "Press Return to close.""#,
         "read -r answer",
     ].joined(separator: "; ")
-
-    /// `argv` as root, for a terminal: the password is asked there.
-    static func asRoot(_ argv: [String], find: (String) -> String? = { CommandFinder.find($0) }) -> [String] {
-        for program in ["sudo", "doas"] {
-            if let path = find(program) { return [path] + argv }
-        }
-        return [find("su") ?? "/usr/bin/su", "root", "-c", argv.map(ActionRegistry.shellQuote).joined(separator: " ")]
-    }
 }

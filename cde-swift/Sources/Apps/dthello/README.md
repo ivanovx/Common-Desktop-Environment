@@ -11,7 +11,8 @@ swift test
 ```
 
 `DtHelloCore` has the options, the text and the sizes; `dthello` has the
-window. The resources (`vfont`, `vbackground`, `vforeground`, `xoffset`,
+window. With the logo of the desktop installed it shows the logo, the text and
+"Written in Swift"; without it, only the text. The resources (`vfont`, `vbackground`, `vforeground`, `xoffset`,
 `string`, `file`, `timeout`, class `Dthello`) work as before.
 
 ## Different from C

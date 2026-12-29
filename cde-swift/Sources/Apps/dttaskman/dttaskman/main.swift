@@ -21,7 +21,7 @@ while let option = arguments.popFirst() {
         guard let value = arguments.popFirst() else { stop(usage) }
         setenv("DISPLAY", value, 1)
     case "-version", "--version":
-        print("\(program) (\(CDEVersion.title))")
+        print("\(program) (\(CDEVersion.title))\n\(CDECredits.text)")
         exit(0)
     case "-help", "--help", "-h":
         print(usage)

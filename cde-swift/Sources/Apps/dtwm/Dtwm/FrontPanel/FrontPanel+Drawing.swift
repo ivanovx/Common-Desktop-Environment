@@ -61,7 +61,7 @@ extension FrontPanel {
         // Workspace switcher: two rows, so four workspaces make a 2x2 grid.
         let workspaceColumns = (workspaceNames.count + 1) / 2
         let workspaceGap = 2
-        let workspaceWidth = min(88, max(48, (workspaceNames.map(\.count).max() ?? 0) * 7 + 14))
+        let workspaceWidth = Int(Double(min(88, max(48, (workspaceNames.map(\.count).max() ?? 0) * 7 + 14))) * max(1, TextScale.factor))
         let workspaceTotal = workspaceColumns * (workspaceWidth + workspaceGap)
         let iconsWidth = systemTray?.width ?? 0
         let iconsX = trayX - (iconsWidth == 0 ? 0 : iconsWidth + 6)

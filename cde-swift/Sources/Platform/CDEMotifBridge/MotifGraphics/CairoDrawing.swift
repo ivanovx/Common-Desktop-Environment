@@ -2,6 +2,7 @@ import CCairo
 import CDEGeometry
 import Foundation
 import MotifTheme
+import MotifX11
 
 /// Small Cairo vocabulary shared by every painter (decorations, controls,
 /// front panel). Pure client-side drawing: safe on worker threads as long
@@ -134,6 +135,11 @@ public enum CairoDrawing {
     /// Selects the cached face `family` at `size` points.
     public static func font(_ context: OpaquePointer, _ family: String = "Sans", size: Double, bold: Bool = false) {
         CairoFonts.select(context, family, bold: bold)
-        cairo_set_font_size(context, size)
+        fontSize(context, size)
+    }
+
+    /// `size` as the user wants the text (`TextScale`).
+    public static func fontSize(_ context: OpaquePointer, _ size: Double) {
+        cairo_set_font_size(context, size * TextScale.factor)
     }
 }

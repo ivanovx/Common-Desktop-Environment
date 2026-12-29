@@ -31,7 +31,7 @@ struct FpParser {
                 record = named
                 state = .inside
             } else {
-                report("Очаквана '{' след \(named.kind) \(named.name)", number)
+                report("Expected '{' after \(named.kind) \(named.name)", number)
                 state = .outside
                 begin(line, number: number, reportsErrors: false)
             }
@@ -49,8 +49,8 @@ struct FpParser {
     mutating func finish() {
         switch state {
         case .outside: break
-        case .named(let open): report("Незавършен запис \(open.kind) \(open.name)", open.line)
-        case .inside: report("Незавършен запис \(record.kind) \(record.name)", record.line)
+        case .named(let open): report("Unfinished record \(open.kind) \(open.name)", open.line)
+        case .inside: report("Unfinished record \(record.kind) \(record.name)", record.line)
         }
     }
 
@@ -59,7 +59,7 @@ struct FpParser {
         let (word, body) = line.firstWordAndRest
         guard word.elementsEqual("set".utf8), word.endIndex != line.endIndex else { return false }
         guard let equals = body.firstIndex(of: UInt8(ascii: "=")) else {
-            report("Невалиден set -- \(line.string)", number, .warning)
+            report("Invalid set -- \(line.string)", number, .warning)
             return true
         }
         var name = body[..<equals], value = body[(equals + 1)...]
@@ -72,7 +72,7 @@ struct FpParser {
     /// `KIND name`, with the `{` on the same line or on the next one.
     private mutating func begin(_ line: FpLogicalLines.Bytes, number: Int, reportsErrors: Bool = true) {
         if line.elementsEqual("{".utf8) || line.elementsEqual("}".utf8) {
-            if reportsErrors { report("Неочаквана '\(line.string)' извън запис", number) }
+            if reportsErrors { report("Unexpected '\(line.string)' outside of a record", number) }
             return
         }
         var header = line
@@ -81,7 +81,7 @@ struct FpParser {
         var (kind, name) = header.firstWordAndRest
         name.trimEnd()
         guard !name.isEmpty else {
-            if reportsErrors { report("Запис без име -- \(line.string)", number) }
+            if reportsErrors { report("Record without a name -- \(line.string)", number) }
             return
         }
         let named = FpRecord(kind: kind.string, name: expanded(name), fields: [], source: source, line: number)

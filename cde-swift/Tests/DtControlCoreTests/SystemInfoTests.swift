@@ -38,7 +38,7 @@ final class SystemInfoTests: XCTestCase {
 
     func testDesktopAndLibraries() {
         let desktop = SystemInfo().desktop
-        XCTAssertEqual(desktop.first { $0.name == "Version" }?.value, "0.0.185")
+        XCTAssertEqual(desktop.first { $0.name == "Version" }?.value, "0.0.209")
         XCTAssertTrue(desktop.contains { $0.name == "Written in" && $0.value.hasPrefix("Swift 6") })
         XCTAssertEqual(LibraryProbe.dotted(21400), "2.14.0")
         let libraries = SystemInfo().libraries

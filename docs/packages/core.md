@@ -25,10 +25,10 @@ flowchart BT
 ## Общи
 
 ### CDEVersion
-Версията на средата на едно място. Ползват я `cdeinstall`, `dtwm`, `dtsession`, `dtcontrol` и `dttaskman`.
+Версията, авторът и авторските права (`CDEVersion`) и благодарностите към създателите на CDE (`CDECredits`) на едно място. Ползват я `cdeinstall`, `dtwm`, `dtsession`, `dtcontrol`, `dtwelcome` и `dttaskman`.
 
 ### CDEText
-Подреждане на имена (`NameOrder`) и изписване на час и дата (`TimeText`), без да се зарежда ICU. ICU би добавила много памет във всяка програма.
+Подреждане на имена (`NameOrder`) и изписване на час и дата (`TimeText`), числа и валути по правилата на даден език (`LocaleFormats`), без да се зарежда ICU. ICU би добавила много памет във всяка програма.
 
 ### CDEWork
 Фонова работа без глобалните опашки на GCD:
@@ -79,7 +79,7 @@ flowchart BT
 `PixelRect`, `DamageRegion`, `PaintedScene`, `ScenePart`, `SceneShift`, `SceneDamage`: сравняват предишната и новата картина и намират кое трябва да се прерисува. Оттук идва [частичното прерисуване](../rendering.md).
 
 ### CDEImages
-Четене на XPM и XBM, `RGBAImage`, `VectorPath`, имена на цветове.
+Четене на XPM и XBM, четене и запис на курсори (`XcursorFile`), `RGBAImage`, `VectorPath`, имена на цветове.
 
 ### MotifTheme
 Палитрата и шрифтовете на темата. Код: `Core/CDETheme/MotifTheme`.

@@ -1,7 +1,7 @@
 /// Options of dthello. What is nil comes from the resources (class Dthello).
 public struct HelloOptions: Equatable, Sendable {
     public static let maximumFiles = 5, defaultTimeout = 240
-    public static let defaultText = "Starting the\nCommon Desktop Environment\n\n"
+    public static let defaultText = "Starting the desktop…\n\n"
 
     public var display: String?, background: String?, foreground: String?, font: String?, string: String?
     public var timeout: Int?

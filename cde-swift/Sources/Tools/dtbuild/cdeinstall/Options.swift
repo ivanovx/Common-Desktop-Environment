@@ -49,7 +49,7 @@ struct Options {
             case "--static-swift": staticSwift = true
             case "--debug": configuration = "debug"
             case "-h", "--help": print(usage, terminator: ""); exit(0)
-            case "--version": print("cdeinstall (\(CDEVersion.title))\n\(CDEVersion.author)"); exit(0)
+            case "--version": print("cdeinstall (\(CDEVersion.title))\n\(CDECredits.text)"); exit(0)
             default: fail("unknown argument \(arg)\n\(usage)")
             }
         }

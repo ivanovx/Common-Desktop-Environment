@@ -9,7 +9,7 @@ enum FpTyped {
                                parse: (String) -> T?) -> T? {
         guard let raw = rec.value(key) else { return nil }
         if let v = parse(raw) { return v }
-        diag.append(.init(.error, "Невалидна стойност на \(key) -- \(raw)",
+        diag.append(.init(.error, "Invalid value of \(key) -- \(raw)",
                           source: rec.source, line: rec.line))
         return nil
     }
@@ -71,7 +71,7 @@ enum FpTyped {
         var c = ControlSpec(name: r.name)
         guard let rawCT = r.value("CONTAINER_TYPE"),
               let ct = FpFieldParser.containerType(rawCT) else {
-            d.append(.init(.error, "CONTROL \(r.name): липсва или е невалиден CONTAINER_TYPE",
+            d.append(.init(.error, "CONTROL \(r.name): CONTAINER_TYPE is missing or invalid",
                            source: r.source, line: r.line))
             return nil
         }

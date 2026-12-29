@@ -4,7 +4,7 @@ public enum DirectoryListing {
     public enum ListError: Error, CustomStringConvertible {
         case cannotRead(String, String)
         public var description: String {
-            switch self { case let .cannotRead(p, why): return "Не мога да прочета \(p): \(why)" }
+            switch self { case let .cannotRead(p, why): return "Cannot read \(p): \(why)" }
         }
     }
 
