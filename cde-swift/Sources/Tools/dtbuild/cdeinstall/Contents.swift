@@ -67,7 +67,7 @@ let sessionTemplates: [(String, String)] = [
 /// The types and front panel that get the texts of localized/C.
 let localizedTypes = """
     autoStart.dt user-prefs.dt uxstd.dt dt.dt develop.dt datatypes.dt dtappman.dt dtfile.dt
-    dtinfo.dt dtpad.dt xclients.dt dthelp.dt print.dt dtmail.dt
+    dtpad.dt xclients.dt dthelp.dt print.dt dtmail.dt
     dtwm.fp dtscreen.dt dtcm.dt miscActions.dt miscImages.dt IconBrowse.dt
     DisplayImage.dt DisplayPDF.dt DisplayVideo.dt DisplayPS.dt videoTypes.dt Education.dt
     gcompris.dt geogebra.dt stellarium.dt tuxpaint.dt dreamchess.dt eboard.dt Games.dt
@@ -97,7 +97,7 @@ let sessionResources: [(String, String)] = [
 /// The application manager: group and the actions in it.
 let appManager: [(String, [String])] = [
     ("Desktop_Apps", ["DtPrintManager", "Dtcreate", "Dtstyle",
-                      "Dttrash", "DtLoadInfoLib", "Dtterm", "Dtappbuild", "Dtpad", "Dticon", "Dtcm",
+                      "Dttrash", "Dtterm", "Dtpad", "Dticon", "Dtcm",
                       "Dtfile", "Dtcalc"]),
     ("Graphics", ["xv", "fontforge", "gimp", "inkscape", "okular"]),
     ("Internet", ["firefox", "nxclient", "thunderbird", "skype", "chromium"]),

@@ -235,9 +235,8 @@ $
 $ 
 $ 2013 - use the same word as Message 2012 to translate 'OpenDtIntro'
 $ 
-2013 The Desktop Introduction action displays the help volume \\\n\
-                        containing introductory and basic skills \\\n\
-                        information about the desktop. 
+2013 The Desktop Introduction action opens the welcome \\\n\
+                        screen: what the desktop is and where to begin.
 $ 
 $ ----------------------------------------------------------------------------
 $ Messages 2014 - 2015 refer to the FPHelp action

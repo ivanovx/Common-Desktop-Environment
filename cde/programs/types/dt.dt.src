@@ -208,7 +208,7 @@ ACTION OpenDtIntro
         ARG_COUNT       0
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dthelpview -helpVolume Intromgr
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dtwelcome
         DESCRIPTION     %|nls-2013-#The#|
 }
 
