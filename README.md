@@ -32,6 +32,6 @@ sudo ./make.sh install    # install (prefix /usr/dt; ./make.sh --help for option
 |---|---|---|---|---|
 | X11 | libx11-dev libxext-dev libxpm-dev libsm-dev libice-dev | libX11-devel libXext-devel libXpm-devel libSM-devel libICE-devel | same as dnf | libX11 libXext libXpm libSM libICE |
 | Graphics | libcairo2-dev librsvg2-dev libpango1.0-dev | cairo-devel librsvg2-devel pango-devel | cairo-devel librsvg-devel pango-devel | cairo librsvg2 pango |
-| PAM, gencat, tic | libpam0g-dev libc-dev-bin ncurses-bin | pam-devel glibc-common ncurses | pam-devel glibc-devel ncurses-utils | base system |
+| PAM, tic | libpam0g-dev ncurses-bin | pam-devel glibc-common ncurses | pam-devel glibc-devel ncurses-utils | base system |
 | Session tools | ksh x11-xserver-utils x11-session-utils xauth rpcbind | ksh xrdb xset xsetroot sessreg xorg-x11-xauth rpcbind | ksh xrdb xset xsetroot sessreg xauth rpcbind | ksh xrdb xset xsetroot sessreg xauth |
 | Fonts | xfonts-base xfonts-100dpi xfonts-75dpi | xorg-x11-fonts-misc/-75dpi/-100dpi | xorg-x11-fonts | xorg-fonts-100dpi xorg-fonts-75dpi |

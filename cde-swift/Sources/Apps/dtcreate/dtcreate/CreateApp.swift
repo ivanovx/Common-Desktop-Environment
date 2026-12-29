@@ -15,7 +15,7 @@ final class CreateApp: DesktopProgram {
             home + "/.dt/icons", CDEPaths.configuration + "/appconfig/icons/C", CDEPaths.installation + "/appconfig/icons/C",
         ])
         shelf = IconShelf(directories: directories, deliver: { [mailbox] in mailbox.post($0) })
-        store = ActionStore(home: home, iconDirectories: directories)
+        store = ActionStore(home: home, iconDirectories: shelf.folders)
         let window = CreateWindow(self)
         self.window = window
         window.load(ActionDefinition(), file: nil)

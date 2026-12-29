@@ -5,7 +5,7 @@ Tools that run while CDE is built. They replace the C helpers of the old tree.
 | Tool | Replaces | What it does |
 |------|----------|--------------|
 | `dtmerge` | `programs/localized/util/merge` (merge.c, MsgCat.c) | Merges the messages of a `.tmsg` file into app-defaults, types and palettes (`%|nls-N-comment|`). |
-| `dtcpp` | `util/tradcpp` (NetBSD tradcpp 0.5.3) | The `GENCPP` of configure. It turns the `.src` templates (types, session files, dtopen, dtprintegrate) into data. |
+| `dtcpp` | `util/tradcpp` (NetBSD tradcpp 0.5.3) | The `GENCPP` of configure. It turns the `.src` templates (types, session files, dtopen) into data. |
 
 `dtcpp` takes the options the build uses: `-P`, `-C`, `-D`, `-U`, `-I`,
 `[input [output]]`. It handles `#define` (plain and with parameters), `#undef`,

@@ -172,6 +172,15 @@ final class IconTests: XCTestCase {
         XCTAssertEqual(IconFiles.iconName(for: "Dtactn", directories: []), "Dtactn")
     }
 
+    func testFoldersIncludeTheContexts() throws {
+        let root = NSTemporaryDirectory() + "folders-\(UUID().uuidString)", files = FileManager.default
+        defer { try? files.removeItem(atPath: root) }
+        for name in ["apps", "empty"] { try files.createDirectory(atPath: root + "/" + name, withIntermediateDirectories: true) }
+        files.createFile(atPath: root + "/apps/calc.svg", contents: Data())
+        XCTAssertEqual(IconFiles.folders(in: [root]), [root, root + "/apps"])
+        XCTAssertEqual(IconFiles.iconName(for: root + "/apps/calc.svg", directories: IconFiles.folders(in: [root])), "calc")
+    }
+
     func testCopies() {
         let files: Set = ["/t/mine.l.pm", "/t/mine.m.pm", "/t/mine.m.bm", "/t/mine.m_m.bm", "/t/mine.t.pm"]
         let copies = IconFiles.copies(of: "/t/mine.m.pm", as: "My_Act", into: "/h/.dt/icons", sizes: IconFiles.actionSizes) { files.contains($0) }

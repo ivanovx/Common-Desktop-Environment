@@ -40,7 +40,7 @@ flowchart TD
     D --> E["програми, Swift библиотеки, D-Bus услуги"]
     E --> F["файлове на сесията от шаблони .src"]
     F --> G["типове, скриптове, икони, палитри, тапети, шрифтове"]
-    G --> H["преводи: gencat и сливане на .tmsg"]
+    G --> H["текстове: сливане на .tmsg"]
     H --> I[("build/root")]
     I -- "sudo make.sh install" --> J["копиране в системата"]
     J --> K["dtappgather става setuid 4755"]
@@ -59,7 +59,6 @@ flowchart TD
 | `--state-dir=DIR` | `/var/dt` | Дневници и състояние |
 | `--pam-dir=DIR` | `/etc/pam.d` или `PREFIX/etc/pam.d` | Файлове на PAM |
 | `--without-pam` | | Не инсталира файлове на PAM |
-| `--languages=LIST` | само `C` | Например `de_DE.UTF-8,fr_FR.UTF-8`, или `all` |
 | `--wallpapers=all` | подбрани | Всички тапети |
 | `--misc-fixed` | | Шрифтовете misc-fixed |
 | `--utmp-file`, `--wtmp-file` | | Файлове за `sessreg` |

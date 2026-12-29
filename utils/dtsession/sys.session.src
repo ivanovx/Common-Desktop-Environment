@@ -36,20 +36,6 @@ XCOMM
 dtsmcmd -cmd DTSM_CMD2
 #endif /* IVE */
 
-#ifdef COMMENTS
-/* 
- * If you change this command line for helpview, also change the
- * define in Sm.h to be the same.
- */
-#endif /* COMMENTS */
-XCOMM
-XCOMM Start up the Introduction Manager...
-XCOMM
-dtsmcmd -cmd DTSM_CMD4
 
-XCOMM
-XCOMM Initialize the help browser
-XCOMM
-dtsmcmd -cmd DTSM_CMD5
 
 XCOMM ##################       End of the sys.session File  #############

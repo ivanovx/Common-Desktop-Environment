@@ -138,7 +138,7 @@ ACTION Open
         ARG_TYPE        PCL
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror.ds \
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror \
                           "%|nls-3005-#Cannot#|" \
                           "%|nls-13-#Information#|" \
                           "%|nls-6-#OK#|"
@@ -246,7 +246,7 @@ ACTION Open
         ARG_TYPE        AUDIO_AU
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror.ds \
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror \
                        "%|nls-3013-#Cannot#|" \
                        "%|nls-13-#Information#|" \
                        "%|nls-6-#OK#|"
@@ -258,7 +258,7 @@ ACTION Play
         ARG_TYPE        AUDIO_AU
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror.ds \
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror \
                         "%|nls-3013-#Cannot#|" \
                         "%|nls-13-#Information#|" \
                         "%|nls-6-#OK#|"
@@ -288,7 +288,7 @@ ACTION Open
         ARG_TYPE        AUDIO_SND
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror.ds \
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror \
                        "%|nls-3013-#Cannot#|" \
                        "%|nls-13-#Information#|" \
                        "%|nls-6-#OK#|"
@@ -325,7 +325,7 @@ ACTION Open
         ARG_TYPE        AUDIO_WAV
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror.ds \
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror \
                        "%|nls-3013-#Cannot#|" \
                        "%|nls-13-#Information#|" \
                        "%|nls-6-#OK#|"
@@ -736,7 +736,7 @@ ACTION Print
         ARG_TYPE        HTML
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dtlp "%Arg_1%"
+        EXEC_STRING     lp "%Arg_1%"
 }
 
 XCOMM #######################################################
@@ -763,7 +763,7 @@ ACTION Print
         ARG_TYPE        ENRICHED_TEXT
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dtlp "%Arg_1%"
+        EXEC_STRING     lp "%Arg_1%"
 }
 
 XCOMM #######################################################
@@ -790,7 +790,7 @@ ACTION Print
         ARG_TYPE        RICHTEXT
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dtlp "%Arg_1%"
+        EXEC_STRING     lp "%Arg_1%"
 }
 
 XCOMM #######################################################

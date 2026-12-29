@@ -30,8 +30,6 @@ public struct TemplateDefines {
             ("KORNSHELL", tools.ksh), ("XRDB", tools.xrdb), ("SESSREG", tools.sessreg),
             ("DTSM_CMD1", "\"\(top)/bin/dtaction OpenHomeDir\""),
             ("DTSM_CMD2", "\"\(top)/bin/dtfile -dir ~ -geometry +700+0\""),
-            ("DTSM_CMD4", "\"\(top)/bin/dthelpview -helpVolume Intromgr\""),
-            ("DTSM_CMD5", "\"\(top)/bin/dtaction Dthelpgen_delay\""),
         ]
         switch platform {
         case .linux: d += [("XPROJECTROOT", "/usr"), ("linux", "1"), ("__linux__", "1")]
@@ -77,14 +75,6 @@ public struct TemplateDefines {
         let l = layout
         return [("XCOMM", "#"), ("CDE_INSTALLATION_TOP", l.prefix), ("CDE_DATA_TOP", l.data),
                 ("CDE_CONFIGURATION_TOP", l.configTop), ("KORNSHELL", tools.ksh)]
-    }
-
-    /// programs/dtprintegrate
-    public var dtprintegrate: [Define] {
-        let l = layout
-        return [("XCOMM", "#"), ("CDE_INSTALLATION_TOP", l.prefix), ("CDE_DATA_TOP", l.data),
-                ("CDE_CONFIGURATION_TOP", l.configTop), ("DTKORNSHELL", l.bin + "/dtksh"),
-                ("KORNSHELL", tools.ksh)]
     }
 
     /// configure's @NAME@ substitutions for the .in templates.

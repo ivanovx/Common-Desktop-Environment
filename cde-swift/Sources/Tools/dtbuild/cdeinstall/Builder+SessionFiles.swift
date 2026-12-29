@@ -30,9 +30,6 @@ extension Builder {
             try put(name, l.config + "/Xsession.d/" + name, 0o755)
         }
         try put("Xsession", l.bin + "/Xsession", 0o755)
-        try put("dtloadresources", l.bin + "/dtsession_res", 0o755)
-        // Xresources names it as the command that lists the login languages.
-        try put("dtlslocale", l.bin + "/dtlslocale", 0o755)
         for desktop in ["dtfile/dtfile.desktop", "dtpad/dtpad.desktop", "dtterm/dtterm.desktop"] {
             try stage.copy(src("utils/" + desktop),
                            to: l.share + "/applications/" + (desktop as NSString).lastPathComponent)
@@ -76,9 +73,5 @@ extension Builder {
     func stageScripts() throws {
         try stage.write(generate(src("cde/programs/dtopen/dtopen.src"), defines.dtopen), to: l.bin + "/dtopen", mode: 0o755)
         for kind in ["video", "image", "ps", "pdf"] { try stage.link(l.bin + "/dtopen_" + kind, to: "dtopen") }
-        for name in ["dtprintegrate", "dtlp", "dtlpsetup"] {
-            try stage.write(generate(src("cde/programs/dtprintegrate/\(name).src"), defines.dtprintegrate),
-                            to: l.bin + "/" + name, mode: 0o755)
-        }
     }
 }

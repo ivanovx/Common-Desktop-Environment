@@ -68,18 +68,18 @@ ACTION MailAppend
                    2>/tmp/dtmail.\$\$ || cat /tmp/dtmail.\$\$`; \
                [ -f /tmp/dtmail.\$\$ ] && /bin/rm -f /tmp/dtmail.\$\$; \
                if [ -n "\$ERROR" ]; then \
-                 CDE_INSTALLATION_TOP/bin/dterror.ds \
+                 CDE_INSTALLATION_TOP/bin/dterror \
                   "\$ERROR" "%|nls-13011-#Information#|" \
                   "%|nls-6-#OK#|"; \
                fi; \
             else  \
-             CDE_INSTALLATION_TOP/bin/dterror.ds \
+             CDE_INSTALLATION_TOP/bin/dterror \
              "%|nls-2035-#NO Action#|" \
              "%|nls-13011-#Information#|" \
                  "%|nls-6-#OK#|" ; \
            fi; \
          else \
-             CDE_INSTALLATION_TOP/bin/dterror.ds \
+             CDE_INSTALLATION_TOP/bin/dterror \
              "%|nls-2035-#NO Action#|" \
              "%|nls-13011-#Information#|" \
                  "%|nls-6-#OK#|"; \
@@ -96,7 +96,7 @@ ACTION MailAppendRm
         cat "%(File)Arg_2%" >> "%(File)Arg_1%"; \
         rm "%(File)Arg_2%" ; \
         else \
-        CDE_INSTALLATION_TOP/bin/dterror.ds \
+        CDE_INSTALLATION_TOP/bin/dterror \
         "%|nls-2035-#The datatype#|" \
         "%|nls-13011-#Error#|" \
         "%|nls-6-#OK#|" ;  \

@@ -243,7 +243,7 @@ ACTION Xfd
 	EXEC_STRING	sh -c 'xfd -fn \
                 "%(String)Arg_1"%|nls-12040-#Font#|"%"; \
 	               if [ \$? -eq 1 ] ; then \
-                         CDE_INSTALLATION_TOP/bin/dterror.ds \
+                         CDE_INSTALLATION_TOP/bin/dterror \
                           "%|nls-12041-#The font#|" \
                           "%|nls-12042-#Font Name#|" \
                           "%|nls-6-#OK#|" ; \

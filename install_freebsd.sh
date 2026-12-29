@@ -1,6 +1,6 @@
 #!/bin/sh
 # Dependencies for building and running CDE on FreeBSD (pkg).
-# PAM (OpenPAM), gencat and tic are part of the base system.
+# PAM (OpenPAM) and tic are part of the base system.
 # Usage: sudo ./install_freebsd.sh
 # Then:  cd cde-swift && ./make.sh && sudo ./make.sh install
 

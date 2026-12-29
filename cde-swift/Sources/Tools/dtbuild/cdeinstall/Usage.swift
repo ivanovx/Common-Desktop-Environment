@@ -6,7 +6,6 @@ usage: cdeinstall build|install|uninstall|check|clean [options]
   --state-dir=DIR         logs and state (default /var/dt)
   --pam-dir=DIR           PAM services (default /etc/pam.d or PREFIX/etc/pam.d)
   --without-pam           do not install PAM services
-  --languages=LIST        de_DE.UTF-8,fr_FR.UTF-8,... or all (C is always built)
   --misc-fixed            use the misc-fixed font aliases
   --utmp-file=FILE        utmp file for sessreg
   --wtmp-file=FILE        wtmp file for sessreg

@@ -643,7 +643,7 @@ ACTION PrintFolderList
         WINDOW_TYPE     NO_STDIO
         EXEC_STRING     sh -c ' \
                         ls -aLlF "%(File)Arg_1%" | \
-                        CDE_INSTALLATION_TOP/bin/dtlp -u "%(File)Arg_1%"'
+                        lp -t "%(File)Arg_1%"'
         DESCRIPTION     %|nls-4031-#The PrintFolderList action....#|
 }
 

@@ -26,7 +26,7 @@ let binaries: [(String, [String])] = [
     ("dtcm_insert", ["dtcm_insert"]), ("dtcm_delete", ["dtcm_delete"]),
     ("dtcm_lookup", ["dtcm_lookup"]),
 ]
-  + ["dtaction", "dtexec", "dtdbcache", "dtdspmsg", "dtsearchpath", "dtappgather", "dttypes"]
+  + ["dtaction", "dtexec", "dtdbcache", "dtdspmsg", "dterror", "dtsearchpath", "dtappgather", "dttypes"]
     .map { ($0, [$0]) }
   + desktopPrograms.map { ($0, [$0]) }
 
@@ -45,31 +45,26 @@ let wallpaperSelection = [
 
 // MARK: Data
 
-/// session-files: (template in utils/, name, installed where, mode)
-/// Files with no place are made only for programs/localized.
+/// session-files: (template in utils/, name)
 let sessionTemplates: [(String, String)] = [
-    ("dtlogin/0060.dtsysenv.src", "0060.dtsysenv"), ("dtlogin/Dtlogin.src", "Dtlogin"),
-    ("dtlogin/Xaccess.src", "Xaccess"), ("dtlogin/Xconfig.src", "Xconfig"),
+    ("dtlogin/0060.dtsysenv.src", "0060.dtsysenv"), ("dtlogin/Xaccess.src", "Xaccess"), ("dtlogin/Xconfig.src", "Xconfig"),
     ("dtlogin/Xfailsafe.src", "Xfailsafe"), ("dtlogin/Xreset.src", "Xreset"),
     ("dtlogin/Xresources.src", "Xresources"), ("dtlogin/Xservers.src", "Xservers"),
     ("dtlogin/Xsession.src", "Xsession"), ("dtlogin/Xsetup.src", "Xsetup"),
     ("dtlogin/Xstartup.src", "Xstartup"), ("dtlogin/current.session.src", "current.session"),
     ("dtlogin/display.current.session.src", "display.current.session"),
     ("dtlogin/display.home.session.src", "display.home.session"),
-    ("dtlogin/home.session.src", "home.session"), ("dtlogin/dtlslocale.src", "dtlslocale"),
-    ("dtlogin/dtprofile.src", "dtprofile"), ("dtsession/Dtsession.src", "Dtsession"),
-    ("dtsession/dtloadresources.src", "dtloadresources"),
-    ("dtsession/dtsession.msg.src", "dtsession.msg"), ("dtsession/sys.font.src", "sys.font"),
+    ("dtlogin/home.session.src", "home.session"),
+    ("dtlogin/dtprofile.src", "dtprofile"),
+    ("dtsession/sys.font.src", "sys.font"),
     ("dtsession/sys.resources.src", "sys.resources"), ("dtsession/sys.session.src", "sys.session"),
-    ("dtfile/dtfile.config.src", "dtfile.config"), ("dtterm/Dtterm.ad.src", "Dtterm.ad"),
     ("dtwm/Dtwm.defs.src", "Dtwm.defs"), ("dtwm/sys.dtwmrc.src", "sys.dtwmrc"),
-    ("dthello/Dthello.src", "Dthello"), ("dtscreen/Dtscreen.src", "Dtscreen"),
-    ("dtstyle/Dtstyle.src", "Dtstyle"), ("dtstyle/Palettes.src", "Palettes"),
+    ("dtstyle/Palettes.src", "Palettes"),
     ("dtsearchpath/0010.dtpaths.src", "0010.dtpaths"),
     ("dtsearchpath/0030.dttmpdir.src", "0030.dttmpdir"),
 ]
 
-/// The types of every locale (programs/localized/templates/types.am).
+/// The types and front panel that get the texts of localized/C.
 let localizedTypes = """
     autoStart.dt user-prefs.dt uxstd.dt dt.dt develop.dt datatypes.dt dtappman.dt dtfile.dt
     dtinfo.dt dtpad.dt xclients.dt dthelp.dt print.dt dtmail.dt
@@ -87,36 +82,13 @@ let localizedTypes = """
     xpdf.dt
     """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)
 
-/// app-defaults: (name, made from, relative to the repository or "gen:")
-let appDefaults: [(String, String)] = [
-    ("Dtlogin", "gen:Dtlogin"), ("Dthello", "gen:Dthello"), ("Dtsession", "gen:Dtsession"),
-    ("Dtscreen", "gen:Dtscreen"), ("Dtwm", "gen:Dtwm.defs"), ("Dtfile", "utils/dtfile/Dtfile"),
-    ("Dtstyle", "gen:Dtstyle"), ("Dtpad", "utils/dtpad/Dtpad"), ("Dtcreate", "utils/dtcreate/Dtcreate"),
-    ("Dtcalc", "utils/dtcalc/Dtcalc"), ("Dtcm", "utils/dtcm/Dtcm.ad"), ("Dtterm", "gen:Dtterm.ad"),
-    ("Dt", "utils/dtsvc/Dt.ad"),
-]
-
-/// The message catalogs of the C locale.
-let catalogs: [(String, String)] = [
-    ("dt", "utils/dtsvc/dtsvc.msg"), ("dtact", "utils/dtaction/dtact.msg"),
-    ("dtcalc", "utils/dtcalc/dtcalc.msg"), ("dtcm", "utils/dtcm/dtcm.msg"),
-    ("dtcopy", "utils/dtfile/dtcopy.msg"), ("dtcreate", "utils/dtcreate/dtcreate.msg"),
-    ("dtfile", "utils/dtfile/dtfile.msg"), ("dthello", "utils/dthello/dthello.msg"),
-    ("dtlogin", "utils/dtlogin/dtlogin.msg"), ("dtlp", "cde/programs/dtprintegrate/dtlp.msg"),
-    ("dtpad", "utils/dtpad/dtpad.msg"), ("dtpdm", "utils/dtpdm/dtpdm.msg"),
-    ("dtscreen", "utils/dtscreen/dtscreen.msg"), ("dtsession", "gen:dtsession.msg"),
-    ("dtstyle", "utils/dtstyle/dtstyle.msg"), ("dtterm", "utils/dtterm/dtterm.msg"),
-    ("dttypes", "utils/dttypes/dttypes.msg"), ("dtwm", "utils/dtwm/dtwm.msg"),
-    ("libdtcm", "utils/dtcm/libdtcm.msg"),
-]
-
 /// config files: (name, made from, message file)
 let configFiles: [(String, String, String)] = [
     ("sys.resources", "sys.resources", "sys.resources"), ("sys.session", "sys.session", "sys.session"),
     ("sys.font", "sys.font", "sys.font"), ("sys.dtwmrc", "sys.dtwmrc", "sys.dtwmrc"),
-    ("Xresources", "Xresources", "Xresources"), ("dtfile.config", "dtfile.config", "dtfile.config"),
+    ("Xresources", "Xresources", "Xresources"),
 ]
-/// The session files of each locale, installed as Xresources.d/NNNN.session.
+/// The session files, installed as Xresources.d/NNNN.session.
 let sessionResources: [(String, String)] = [
     ("0100.session", "current.session"), ("0120.session", "home.session"),
     ("0140.session", "display.current.session"), ("0160.session", "display.home.session"),
@@ -124,7 +96,7 @@ let sessionResources: [(String, String)] = [
 
 /// The application manager: group and the actions in it.
 let appManager: [(String, [String])] = [
-    ("Desktop_Apps", ["Dtmanpageview", "Dthelpview", "DtPrintManager", "Dtcreate", "Dtstyle", "Dtmail",
+    ("Desktop_Apps", ["DtPrintManager", "Dtcreate", "Dtstyle",
                       "Dttrash", "DtLoadInfoLib", "Dtterm", "Dtappbuild", "Dtpad", "Dticon", "Dtcm",
                       "Dtfile", "Dtcalc"]),
     ("Graphics", ["xv", "fontforge", "gimp", "inkscape", "okular"]),

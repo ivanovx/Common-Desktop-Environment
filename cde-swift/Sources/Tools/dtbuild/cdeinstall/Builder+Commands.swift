@@ -18,10 +18,8 @@ extension Builder {
         try stageScripts()
         say("  STAGE    icons, palettes, wallpapers, fonts")
         try stageData()
-        for lang in locales {
-            say("  STAGE    \(lang)")
-            try stageLocale(lang)
-        }
+        say("  STAGE    texts")
+        try stageTexts()
         try stampText.write(toFile: stamp, atomically: true, encoding: .utf8)
         say("Built \(stage.count) files into \(stage.root)" + (warnings > 0 ? ", \(warnings) warnings" : ""))
     }
@@ -29,7 +27,7 @@ extension Builder {
     /// What the staging tree was built for: install builds again if it differs.
     var stamp: String { build + "/root.options" }
     var stampText: String {
-        "\(l) pam=\(pamEnabled) languages=\(locales) fixed=\(o.miscFixed) utmp=\(o.utmpFile ?? "")"
+        "\(l) pam=\(pamEnabled) fixed=\(o.miscFixed) utmp=\(o.utmpFile ?? "")"
             + " wtmp=\(o.wtmpFile ?? "") wallpapers=\(o.allWallpapers) runtime=\(sharedRuntime ? "shared" : "own") \(o.configuration)\n"
     }
 

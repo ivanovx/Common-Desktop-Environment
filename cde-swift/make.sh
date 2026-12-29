@@ -4,7 +4,7 @@
 #   ./make.sh                      build everything into build/root
 #   sudo ./make.sh install         copy it onto the system
 #   ./make.sh check                run the tests
-#   ./make.sh install --destdir=/tmp/pkg --prefix=/usr/dt --languages=all
+#   ./make.sh install --destdir=/tmp/pkg --prefix=/usr/dt
 #
 # Everything is built here, in cde-swift/build. The work is done by
 # cdeinstall (Sources/Tools/dtbuild); "./make.sh --help" lists its options.

@@ -105,7 +105,8 @@ public final class DisplayManager: XdmcpHost {
         xserver.pseudoUser = user
     }
 
-    var nlsDirectory: String { loader.defaults.paths.dataTop + "/lib/nls/msg" }
+    /// The languages of the desktop: a folder for each.
+    var languageDirectory: String { loader.defaults.paths.dataTop + "/app-defaults" }
 
     func message(_ number: Int, _ text: String, _ args: [String] = []) -> String {
         MessageFormat.format(logger.messages.message(set: 4, number: number, default: text), args)

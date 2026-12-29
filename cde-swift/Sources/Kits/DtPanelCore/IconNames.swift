@@ -51,7 +51,7 @@ public enum IconNames {
         "Fpprnt9": ["printer"], "FpprntA": ["printer"], "FpprntB": ["printer"],
         "Fptrsh1": ["user-trash-full"], "Fptrsh2": ["user-trash-full"], "Fptrsh3": ["user-trash-full"],
         "Fptrsh4": ["user-trash-full"], "Fptrsh5": ["user-trash-full"], "Fptrsh6": ["user-trash-full"],
-        "Fpfpmin": ["go-down"], "PrinterDrop": ["printer"], "TrashDrop": ["user-trash-full"], "Dtqinfo": ["dialog-information"],
+        "Fplite": ["user-available"], "FpliteY": ["user-idle"], "Fpfpmin": ["go-down"], "PrinterDrop": ["printer"], "TrashDrop": ["user-trash-full"], "Dtqinfo": ["dialog-information"],
         "mp3": ["audio-x-generic"], "xdvi": ["xdvi", "x-office-document"],
 
         // Help and information
@@ -69,7 +69,7 @@ public enum IconNames {
 
         // Folders
         "DtdirB": ["folder"], "DtdirBO": ["folder-open"], "DtdirR": ["folder-remote"],
-        "Dtdirlk": ["folder"], "Dtdirnw": ["folder-new"], "Dtdirup": ["go-up"],
+        "Dtdirlk": ["folder"], "Dtblink": ["emblem-symbolic-link"], "Dtdirnw": ["folder-new"], "Dtdirup": ["go-up"],
 
         // File types
         "Dtdata": ["text-x-generic"], "Dtbin": ["application-x-executable"],

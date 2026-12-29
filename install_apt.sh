@@ -18,7 +18,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
     git pkg-config \
     libx11-dev libxext-dev libxpm-dev libsm-dev libice-dev \
     libcairo2-dev librsvg2-dev libpango1.0-dev \
-    libpam0g-dev libdbus-1-dev libc6-dev libc-dev-bin ncurses-bin
+    libpam0g-dev libdbus-1-dev libc6-dev ncurses-bin
 
 echo "=== What the session runs ==="
 # ksh scripts, xrdb/xset/xsetroot, sessreg, xauth, the D-Bus session bus,

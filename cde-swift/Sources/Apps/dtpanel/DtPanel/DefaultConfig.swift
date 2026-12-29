@@ -57,19 +57,6 @@ enum DefaultConfig {
         CONTAINER_TYPE  SWITCH
     }
 
-    CONTROL Mail
-    {
-        TYPE            icon
-        CONTAINER_NAME  Top
-        CONTAINER_TYPE  BOX
-        POSITION_HINTS  60
-        ICON            Fpmail
-        ALTERNATE_ICON  Fpmailfull
-        MONITOR_TYPE    mail
-        LABEL           Mail
-        PUSH_ACTION     Dtmail
-    }
-
     CONTROL Apps
     {
         TYPE            icon

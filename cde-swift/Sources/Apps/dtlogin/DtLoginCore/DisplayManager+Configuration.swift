@@ -105,17 +105,17 @@ extension DisplayManager {
 
     /// MakeLangList
     func makeLangList() {
-        let list = LanguageList.make(nlsDir: nlsDirectory, timeout: config.langListTimeout) { [unowned self] in
+        let list = LanguageList.make(nlsDir: languageDirectory, timeout: config.langListTimeout) { [unowned self] in
             self.logger.error(self.message(60,
                 "Scan of %1$s directory exceeded %2$d seconds. Terminating scan...\n",
-                [self.nlsDirectory, String(self.config.langListTimeout)]))
+                [self.languageDirectory, String(self.config.langListTimeout)]))
         }
         languageList = list.joined(separator: " ") + " "
     }
 
     public func rescanServers() {
         logger.debug("Rescanning servers\n")
-        logger.info(message(0, "Rebuilding default language list from %1$s\n", [nlsDirectory]))
+        logger.info(message(0, "Rebuilding default language list from %1$s\n", [languageDirectory]))
         makeLangList()
         logger.info(message(0, "Rescanning both config and servers files\n"))
         displays.forEach { $0.state = .missingEntry }                   // MarkDisplay

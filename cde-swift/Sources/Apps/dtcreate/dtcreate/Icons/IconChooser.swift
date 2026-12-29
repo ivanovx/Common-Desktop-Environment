@@ -18,7 +18,7 @@ final class IconChooser: FormWindow {
 
     init(_ context: FormContext, owner: FormWindow, shelf: IconShelf, current: String, chosen: @escaping (String) -> Void) {
         self.shelf = shelf
-        folders = shelf.directories.filter { FileManager.default.fileExists(atPath: $0) }
+        folders = shelf.folders.filter { FileManager.default.fileExists(atPath: $0) }
         let width = 560, height = 440, listWidth = 200
         folderList = FormList(PixelRect(x: 14, y: 34, width: listWidth, height: 280), folders.map(tilde))
         nameList = FormList(PixelRect(x: 28 + listWidth, y: 34, width: listWidth, height: 280), [])
@@ -78,7 +78,7 @@ final class IconChooser: FormWindow {
 
     private func pick(_ name: String) -> String {
         guard let folder = selectedFolder else { return name }
-        if shelf.directories.contains(folder) { return name }
+        if shelf.folders.contains(folder) { return name }
         return shelf.file(of: folder + "/" + name) ?? folder + "/" + name
     }
 

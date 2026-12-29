@@ -6,12 +6,13 @@ import MotifDesktop
 /// The icons of the program, loaded off the main thread.
 final class IconShelf {
     let cache: DesktopIconCache
-    let directories: [String]
+    /// The icon folders and their subfolders.
+    let folders: [String]
     private let deliver: (@escaping () -> Void) -> Void
     private var waiting: [() -> Void] = []
 
     init(directories: [String], deliver: @escaping (@escaping () -> Void) -> Void) {
-        self.directories = directories
+        folders = IconFiles.folders(in: directories)
         self.deliver = deliver
         cache = DesktopIconCache(cdeIconDirectories: directories)
     }
@@ -34,7 +35,7 @@ final class IconShelf {
     /// The file of an icon, for the icon editor.
     func file(of icon: String) -> String? {
         if icon.hasPrefix("/") { return icon }
-        for directory in directories {
+        for directory in folders {
             for suffix in [".m.pm", ".l.pm", ".t.pm", ".pm", ".m.bm", ".svg", ".png"] {
                 let path = directory + "/" + icon + suffix
                 if FileManager.default.fileExists(atPath: path) { return path }

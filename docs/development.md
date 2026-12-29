@@ -47,7 +47,7 @@ flowchart TD
 2. Добави двата модула, продукта и тестовия модул в `Package.swift`.
 3. За програма с прозорец наследи `DesktopProgram` от [MotifDtSvc](packages/kits.md#motifdtsvc).
 4. Добави я в списъците `desktopPrograms` или `binaries` в `Sources/Tools/dtbuild/cdeinstall/Contents.swift`, иначе няма да се инсталира.
-5. При нужда добави app-defaults, каталог със съобщения `.msg` и действие `.dt`.
+5. При нужда добави действие `.dt`.
 6. Пусни `swift test`, за да провериш и правилата за слоевете.
 
 ## Тестове

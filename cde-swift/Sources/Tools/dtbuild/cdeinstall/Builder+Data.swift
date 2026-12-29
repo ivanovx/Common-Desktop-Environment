@@ -34,10 +34,6 @@ extension Builder {
     }
 
     func stageData() throws {
-        let icons = src("cde/programs/icons")
-        for name in files(in: icons) where !name.hasPrefix("Makefile") {
-            try stage.copy(icons + "/" + name, to: l.data + "/appconfig/icons/C/" + name)
-        }
         try stageSVGIcons()
         try stageCursors()
         // The logos the panel, its menu and the welcome screens draw (DesktopLogo).

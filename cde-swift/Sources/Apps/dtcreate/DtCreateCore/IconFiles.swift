@@ -22,6 +22,16 @@ public enum IconFiles {
         return result.isEmpty ? defaults : result
     }
 
+    /// Each folder, then those of its subfolders that hold icons: the icons
+    /// of the desktop are in `<folder>/<context>/<name>.svg`.
+    public static func folders(in directories: [String]) -> [String] {
+        let files = FileManager.default
+        return directories.flatMap { directory in
+            [directory] + ((try? files.contentsOfDirectory(atPath: directory)) ?? []).sorted().map { directory + "/" + $0 }
+                .filter { !names(in: (try? files.contentsOfDirectory(atPath: $0)) ?? []).isEmpty }
+        }
+    }
+
     /// "Dtactn" for "Dtactn.m.pm", "Dtactn.t_m.bm" or "Dtactn.svg".
     public static func baseName(_ file: String) -> String {
         var name = (file as NSString).lastPathComponent

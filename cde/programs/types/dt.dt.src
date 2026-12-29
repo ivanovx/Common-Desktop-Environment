@@ -491,7 +491,7 @@ ACTION (None)
 	LABEL		%|nls-4-#(None)#|
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror.ds \
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror \
                        "%|nls-2035-#There#|" \
                        "%|nls-2036-#(None)#|" \
                        "%|nls-6-#OK#|"
@@ -548,7 +548,7 @@ ACTION NoPrint
 	LABEL		%|nls-2044-#NoPrint#|
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror.ds \
+        EXEC_STRING     CDE_INSTALLATION_TOP/bin/dterror \
                        "%|nls-2045-#There#|" \
                        "%|nls-2046-#(None)#|" \
                        "%|nls-6-#OK#|"

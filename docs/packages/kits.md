@@ -30,7 +30,7 @@ flowchart BT
 | `DtPanelCore` | `dtwm`, `dtpanel`, `dtfile`, `dtstyle`, `dtcontrol`, `dttaskman`, `dtwelcome`, `dthello`, `dtgreet`, `MotifDesktop` |
 | `DtSvc` | `dtstyle`, `dtaction`, `MotifDtSvc` |
 | `MotifDesktop` | `dtwm`, `dtpanel`, `dtfile`, `dtstyle`, `dtcontrol`, `dttaskman`, `dtwelcome`, `dthello`, `dtcreate`, `dtprintinfo`, `dtgreet` |
-| `MotifDtSvc` | `dtcalc`, `dtcm`, `dtcreate`, `dtpanel`, `dtpdm`, `dtprintinfo`, `dtstyle`, `dtcontrol`, `dtaction` |
+| `MotifDtSvc` | `dtcalc`, `dtcm`, `dtcreate`, `dtpanel`, `dtpdm`, `dtprintinfo`, `dtstyle`, `dtcontrol`, `dtaction`, `dterror` |
 
 ## DesktopModel
 Работният плот като данни: `DesktopFolder` (файловете на плота), `DesktopLayout` (местата на иконите), `DesktopSettings` (`desktop.json`). `dtstyle` променя настройките, а `dtfile -desktop` ги показва. Тук е и `SessionLocale` (`~/.dt/locale`): `dtcontrol` го записва, `dtsession` го прилага.

@@ -9,6 +9,7 @@ options of the C programs that they replace.
 | `dtexec` | Stands between libDtSvc and the command of an action | Needed only by the programs that are still in C; `dtaction` does not use it |
 | `dtdbcache` | Checks the `.dt` files, answers `DtDtsCache` | Writes no cache: the Swift programs read the files, libDtSvc does it without a cache |
 | `dtdspmsg` | Prints a message of a catalog | `%10$s` and above work |
+| `dterror` | Shows a message in a window | Was the dtksh script `dterror.ds` |
 | `dtsearchpath` | Prints the search paths for `Xsession` | Quotes values for the shell; `-u` makes no directories |
 | `dtappgather` | Fills the Application Manager of the session | Gives up root before it uses anything that the user chose. Uses `/var/dt` only |
 

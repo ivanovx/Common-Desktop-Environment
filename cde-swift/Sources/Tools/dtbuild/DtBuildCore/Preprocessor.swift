@@ -2,7 +2,7 @@ import Foundation
 
 /// A traditional (K&R) C preprocessor that produces the same output as
 /// NetBSD tradcpp 0.5.3, the tool the build used to turn the .src
-/// templates (types, session files, dtopen, dtprintegrate) into data.
+/// templates (types, session files, dtopen) into data.
 ///
 /// What it does, exactly as tradcpp does it:
 ///  - lines are joined at backslash-newline, CR before newline is dropped,

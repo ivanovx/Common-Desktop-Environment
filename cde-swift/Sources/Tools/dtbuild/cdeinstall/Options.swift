@@ -6,8 +6,6 @@ struct Options {
     var command = ""
     var layout = InstallLayout()
     var pam: Bool?
-    var languages: [String] = []
-    var allLanguages = false
     var miscFixed = false
     var utmpFile: String?
     var wtmpFile: String?
@@ -35,10 +33,6 @@ struct Options {
             case "--pam-dir": layout.pamDir = path()
             case "--without-pam": pam = false
             case "--with-pam": pam = true
-            case "--languages":
-                if value == "all" { allLanguages = true } else {
-                    languages = value.split(separator: ",").map(String.init)
-                }
             case "--misc-fixed": miscFixed = true
             case "--utmp-file": utmpFile = path()
             case "--wtmp-file": wtmpFile = path()

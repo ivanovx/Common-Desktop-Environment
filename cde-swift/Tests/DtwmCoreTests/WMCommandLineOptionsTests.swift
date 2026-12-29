@@ -63,42 +63,4 @@ final class WMCommandLineOptionsTests: XCTestCase {
         XCTAssertTrue(try WMCommandLineOptions.parse(["-help"], applicationIdentity: "mwm").showHelp)
         XCTAssertTrue(try WMCommandLineOptions.parse(["-version"], applicationIdentity: "mwm").showVersion)
     }
-
-    func testLegacyMwmFilesRemainUsableAsParityFixtures() throws {
-        let motifRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let mwmDirectory = motifRoot.appendingPathComponent("clients/mwm")
-        let fixtures = motifRoot.appendingPathComponent("Tests/DtwmCoreTests/Fixtures")
-        // The C Motif tree (clients/mwm) is no longer part of the project.
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: mwmDirectory.appendingPathComponent("system.mwmrc").path),
-                          "legacy clients/mwm sources are not present")
-        let systemMenu = try String(contentsOf: mwmDirectory.appendingPathComponent("system.mwmrc"), encoding: .utf8)
-        let appDefaults = try String(contentsOf: mwmDirectory.appendingPathComponent("Mwm.ad"), encoding: .utf8)
-        let userMenu = try String(contentsOf: fixtures.appendingPathComponent(".mwmrc"), encoding: .utf8)
-        let resourceManager = try String(contentsOf: fixtures.appendingPathComponent("RESOURCE_MANAGER"), encoding: .utf8)
-
-        let parsedMenu = try MwmConfiguration.parse(systemMenu)
-        XCTAssertFalse(parsedMenu.menus.isEmpty)
-        XCTAssertFalse(parsedMenu.keyBindings.isEmpty)
-        let defaultWindowMenu = try XCTUnwrap(parsedMenu.menus["DefaultWindowMenu"])
-        XCTAssertEqual(defaultWindowMenu.items.map(\.label), ["Restore", "Move", "Size", "Minimize", "Maximize", "Lower", "", "Close"])
-        XCTAssertEqual(defaultWindowMenu.items.first?.action, .restore)
-        XCTAssertEqual(defaultWindowMenu.items[4].action, .maximize)
-        XCTAssertEqual(defaultWindowMenu.items.last?.action, .kill)
-        let userConfiguration = try MwmConfiguration.parse(userMenu)
-        XCTAssertEqual(userConfiguration.menus["DefaultWindowMenu"]?.items.last?.label, "Close")
-        XCTAssertEqual(userConfiguration.menus["LocalWindowActions"]?.items.first?.action, .kill)
-
-        let resources = ResourceDatabase(appDefaults + "\n" + resourceManager)
-        XCTAssertFalse(resources.isEmpty)
-        func resource(_ key: String, _ className: String) -> String? {
-            resources.value(names: ["mwm", key], classes: ["Mwm", className])
-        }
-        XCTAssertEqual(resource("keyboardFocusPolicy", "KeyboardFocusPolicy"), "explicit")
-        XCTAssertEqual(resource("showFeedback", "ShowFeedback"), "behavior move resize")
-        XCTAssertEqual(resource("frameBorderWidth", "FrameBorderWidth"), "2")
-        var typedResources = MwmResources()
-        typedResources.merge(resources, applicationIdentity: "mwm")
-        XCTAssertEqual(typedResources.keyboardFocusPolicy, .explicit)
-    }
 }

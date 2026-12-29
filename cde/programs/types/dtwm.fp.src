@@ -93,33 +93,12 @@ CONTROL TextEditor
 }
 
 
-CONTROL Mail
-{
-  TYPE			icon
-  CONTAINER_NAME	Top
-  CONTAINER_TYPE	BOX
-  POSITION_HINTS	5
-  ICON			DtMail
-  LABEL                 %|nls-18005-#Mail#|
-  ALTERNATE_ICON	DtMnew
-  MONITOR_TYPE		mail
-  DROP_ACTION       	ComposeOrOpen
-  PUSH_ACTION		Dtmail
-  PUSH_RECALL		false
-  CLIENT_NAME		dtmail
-  HELP_TOPIC		FPOnItemMail
-  HELP_VOLUME		FPanel
-}
-
-
-
 CONTROL Blank1
 {
   TYPE			blank
   CONTAINER_NAME	Top
   CONTAINER_TYPE	BOX
   POSITION_HINTS	6
-  ICON			Fpblank
   HELP_TOPIC		FPOnItemFrontPanel
   HELP_VOLUME		FPanel
 }
@@ -130,7 +109,6 @@ CONTROL Blank2
   CONTAINER_NAME	Top
   CONTAINER_TYPE	BOX
   POSITION_HINTS	8
-  ICON			Fpblank
   HELP_TOPIC		FPOnItemFrontPanel
   HELP_VOLUME		FPanel
 }
@@ -181,36 +159,6 @@ CONTROL Applications
   HELP_TOPIC		FPOnItemAppMgr
   HELP_VOLUME		FPanel
 }
-
-#ifdef NO_DTINFO
-CONTROL Help
-{
-  TYPE                  icon
-  CONTAINER_NAME        Top
-  CONTAINER_TYPE        BOX
-  POSITION_HINTS        12
-  ICON                  Fphelp
-  LABEL                 %|nls-18009-#Help Manager#|
-  PUSH_ACTION           Dthelpview
-  DROP_ACTION           Dthelpview
-  HELP_TOPIC            FPOnItemHelpMgr
-  HELP_VOLUME           FPanel
-}
-#else
-CONTROL InfoManager
-{
-  TYPE			icon
-  CONTAINER_NAME	Top
-  CONTAINER_TYPE	BOX
-  POSITION_HINTS	12
-  ICON			Dtinfo
-  LABEL			%|nls-18031-#Information Manager#|
-  PUSH_ACTION		DtLoadInfoLib
-  DROP_ACTION		DtLoadInfoLib
-  HELP_TOPIC		FPOnItemInfoMgr
-  HELP_VOLUME		FPanel
-}
-#endif
 
 CONTROL Trash
 {
@@ -276,7 +224,6 @@ CONTROL Blank
   CONTAINER_NAME	Switch
   CONTAINER_TYPE	SWITCH
   POSITION_HINTS	3
-  ICON			FpblnkS
   HELP_TOPIC		FPOnItemSwitch
   HELP_VOLUME		FPanel
 }
@@ -347,88 +294,6 @@ CONTROL PrintManager
   DROP_ANIMATION	PrinterDrop
   HELP_TOPIC		_hometopic
   HELP_VOLUME		Printmgr
-}
-
-#ifndef NO_DTINFO
-SUBPANEL InfoManagerSubpanel
-{
-  CONTAINER_NAME	InfoManager
-  TITLE			%|nls-18032-#Information#|
-}
-#else
-SUBPANEL HelpSubpanel
-{
-  CONTAINER_NAME        Help
-  TITLE                 %|nls-18019-#Help#|
-}
-#endif
-
-CONTROL HelpOverview
-{
-  TYPE			icon
-#ifndef NO_DTINFO
-  CONTAINER_NAME	InfoManagerSubpanel
-#else
-  CONTAINER_NAME        HelpSubpanel
-#endif
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	1
-  ICON			Dthover
-  LABEL			%|nls-18016-#Desktop Introduction#|
-  PUSH_ACTION		OpenDtIntro
-  HELP_TOPIC		FPOnItemDtIntro
-  HELP_VOLUME		FPanel
-}
-
-CONTROL FPHelp
-{
-  TYPE			icon
-#ifndef NO_DTINFO
-  CONTAINER_NAME	InfoManagerSubpanel
-#else
-  CONTAINER_NAME	HelpSubpanel
-#endif
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	2
-  ICON			Fpfphlp
-  LABEL			%|nls-18017-#Front Panel Help#|
-  PUSH_ACTION		FPHelp
-  HELP_TOPIC		FPOnItemFPHelp
-  HELP_VOLUME		FPanel
-}
-
-#ifndef NO_DTINFO
-CONTROL HelpMgr
-{
-  TYPE                  icon
-  CONTAINER_NAME	InfoManagerSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	3
-  ICON                  Fphelp
-  LABEL                 %|nls-18009-#Help Manager#|
-  PUSH_ACTION           Dthelpview
-  HELP_TOPIC            FPOnItemHelpMgr
-  HELP_VOLUME           FPanel
-}
-#endif
-
-XCOMM 
-XCOMM  OnItem help uses a pseudo push action FPOnItemHelp.  Dtwm is looking for
-XCOMM  an exact match on this push action string.  Do not localize this push 
-XCOMM  action.
-XCOMM 
-
-CONTROL OnItem
-{
-  TYPE			icon
-  CONTAINER_NAME	InfoManagerSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	4
-  ICON			DthonFP
-  LABEL			%|nls-18021-#On Item Help#|
-  PUSH_ACTION		FPOnItemHelp
-  HELP_TOPIC		FPOnItemOnItem
-  HELP_VOLUME		FPanel
 }
 
 ANIMATION TrashDrop

@@ -104,6 +104,6 @@ sequenceDiagram
 | Настройки | `dtcontrol`, `dtstyle`, `dtcreate` |
 | Система | `dttaskman`, `dtprintinfo`, `dtpdm` |
 | Ежедневни | `dtcm`, `dtcalc` |
-| За скриптове | `dtaction`, `dtexec`, `dttypes`, `dtdbcache`, `dtappgather`, `dtsearchpath`, `dtdspmsg`, `dtcm_insert`, `dtcm_delete`, `dtcm_lookup` |
+| За скриптове | `dtaction`, `dtexec`, `dttypes`, `dtdbcache`, `dtappgather`, `dtsearchpath`, `dtdspmsg`, `dterror`, `dtcm_insert`, `dtcm_delete`, `dtcm_lookup` |
 
 Всяка е описана в [Програми](packages/apps.md).

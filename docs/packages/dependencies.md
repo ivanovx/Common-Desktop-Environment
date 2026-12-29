@@ -64,6 +64,7 @@ flowchart TD
 | `DtChildMonitor` | библиотека | `Apps/dttools/DtChildMonitor` | `DtSvcCore`, `CDEWork` |
 | `dtdbcache` | програма | `Apps/dttools/dtdbcache` | `DtSvcCore`, `CDEBus`, `CDEWork` |
 | `dtdspmsg` | програма | `Apps/dttools/dtdspmsg` | `DtMessageText`, `CNLTypes` |
+| `dterror` | програма | `Apps/dttools/dterror` | `MotifControls`, `MotifDtSvc` |
 | `dtexec` | програма | `Apps/dttools/dtexec` | `DtChildMonitor`, `CDEWork` |
 | `DtMessageText` | библиотека | `Apps/dttools/DtMessageText` | няма |
 | `dtsearchpath` | програма | `Apps/dttools/dtsearchpath` | `DtSearchPaths` |

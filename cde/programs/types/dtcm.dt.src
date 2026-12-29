@@ -102,7 +102,7 @@ ACTION DtcmInsert
 	WINDOW_TYPE	NO_STDIO
 	EXEC_STRING     sh -c 'CDE_INSTALLATION_TOP/bin/dtcm_insert  -a "%(File)Arg_1%" ;\
 			if [ \$? -ne 0 ] ; then \
-			  CDE_INSTALLATION_TOP/bin/dterror.ds \
+			  CDE_INSTALLATION_TOP/bin/dterror \
 			    "%|nls-20009-#Calendar Insert error.#|" \
 			    "%|nls-20010-#Calendar : Error - Schedule.#|" \
 			    "%|nls-6-#OK#|" ; \

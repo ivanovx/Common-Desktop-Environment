@@ -57,15 +57,14 @@ flowchart LR
 
 | Папка в `/usr/dt` | Съдържание |
 |---|---|
-| `bin/` | Програмите и скриптовете `Xsession`, `dtopen`, `dtlp` |
+| `bin/` | Програмите и скриптовете `Xsession`, `dtopen` |
 | `lib/` | Swift runtime (Linux) и `libpam-swift.so` |
-| `config/` | Настройки на входа и сесията; `config/<език>/` за преведените |
-| `app-defaults/<език>/` | X ресурси на програмите |
+| `config/` | Настройки на входа и сесията; `config/C/` за тези с текстове |
+| `app-defaults/C/` | X ресурси на dtwm |
 | `appconfig/types/<език>/` | Действия, типове, панел |
 | `appconfig/icons/C/` | Икони |
 | `appconfig/appmanager/<език>/` | Групи с програми |
 | `palettes/`, `wallpapers/` | Палитри и тапети |
-| `lib/nls/msg/<език>/` | Преведени съобщения |
 | `share/applications/` | `.desktop` файлове |
 | `share/dbus-1/services/` | Програми, които D-Bus пуска сам |
 

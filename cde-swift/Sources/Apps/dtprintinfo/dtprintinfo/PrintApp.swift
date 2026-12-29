@@ -14,9 +14,8 @@ final class PrintApp: DesktopProgram {
     private(set) var isLoading = true
     private var isRefreshing = false
     let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
-    private var directories: [String] = []
 
-    var iconFolder: String { directories.first ?? home }
+    var iconFolder: String { CDEPaths.installation + "/appconfig/icons/C/devices" }
 
     func start(_ arguments: [String]) {
         var settings = PrintSettings()
@@ -25,7 +24,7 @@ final class PrintApp: DesktopProgram {
             overrides = text
         }
         let user = ProcessInfo.processInfo.environment["USER"] ?? NSUserName()
-        directories = [home + "/.dt/icons", CDEPaths.configuration + "/appconfig/icons/C", CDEPaths.installation + "/appconfig/icons/C"]
+        let directories = [home + "/.dt/icons", CDEPaths.configuration + "/appconfig/icons/C", CDEPaths.installation + "/appconfig/icons/C"]
         cache = DesktopIconCache(cdeIconDirectories: directories)
 
         // Which printers: decided once the system has been asked.

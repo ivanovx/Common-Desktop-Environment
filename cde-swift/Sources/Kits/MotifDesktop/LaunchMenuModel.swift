@@ -39,13 +39,12 @@ public final class LaunchMenuModel {
 
     /// The Launch menu shared by dtwm's front panel and dtpanel:
     /// favourites, Applications, the owner's Workspace cascade, desktop
-    /// tools, help, and the session commands the owner implements.
+    /// tools, and the session commands the owner implements.
     public func standardEntries(applications: [DesktopApplicationGroup], workspace: CascadeMenuEntry?,
                                 about: Action?, lockScreen: Action, logOut: Action) -> [CascadeMenuEntry] {
         let bin = Self.desktopBinary
         let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
         var entries: [CascadeMenuEntry] = [
-            item("Mail", icon: "Dtmail|DtMail|mail-send-receive", .command([bin("dtmail")])),
             item("Terminal", icon: "Dtterm|Fpterm|utilities-terminal", .command([bin("dtterm")])),
             item("File Manager", icon: "Fphome|Dthome|system-file-manager|user-home",
                  .command([bin("dtfile"), "-dir", home])),
@@ -60,8 +59,6 @@ public final class LaunchMenuModel {
             .separator(),
             item("Control Panel", icon: "preferences-system|Fpstyle", .command([bin("dtcontrol")])),
             item("Style Manager", icon: "Fpstyle|Dtstyle|preferences-desktop", .command([bin("dtstyle")])),
-            item("Help", icon: "Fphelp|Dthelp|help-browser",
-                 .command([bin("dthelpview"), "-helpVolume", "Intromgr"])),
         ]
         entries.append(item("Welcome", icon: "help-about", .command([bin("dtwelcome")])))
         if let about { entries.append(item("About Desktop", icon: "Dtinfo|help-about", about)) }

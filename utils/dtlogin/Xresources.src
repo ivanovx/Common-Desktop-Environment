@@ -82,17 +82,7 @@
 
 XCOMM ifdef COLOR
 !! Dtlogin*background:                         #a8a8a8
-#ifdef IVE
-   Dtlogin*highlightColor:                     #7D7DCBCBD4D4
-#else  /* IVE */
-!! Dtlogin*highlightColor:                     #ef506f
-#endif /* IVE */
 
-#ifdef IVE
-   Dtlogin*logo*Background:                    #7D7DCBCBD4D4
-#else  /* IVE */
-!! Dtlogin*logo*Background:                    #ef506f
-#endif /* IVE */
 XCOMM else
 !! Dtlogin*background:                         white
 XCOMM endif
@@ -167,13 +157,6 @@ Dtlogin*passwd_text.columns: %|nls-5-#20#|
 !!  MISC
 !!
 
-#ifdef IVE
-   Dtlogin*logo*bitmapFile:		MPowerLogo
-#elif FREEBSD
-   Dtlogin*logo*bitmapFile:		FreeBSDDtlogo
-#else  /* IVE */
-!! Dtlogin*logo*bitmapFile:		< bitmap or pixmap file >
-#endif /* IVE */
 Dtlogin*preeditType:
 
 #if defined (_AIX) && defined (AIXV4)
@@ -181,11 +164,9 @@ Dtlogin*preeditType:
 !!
 !!  LANGUAGE LIST COMMAND
 !!
-!!  The Dtlogin*languageListCmd is used to generate the list of
 !!  languages available on the login screen. The Dtlogin*languageList
 !!  resource takes precidence over this resource.
 !!
-Dtlogin*languageListCmd: CDE_INSTALLATION_TOP/bin/dtlslocale
 
 #undef C
 XCOMM undef C

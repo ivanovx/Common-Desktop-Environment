@@ -1484,7 +1484,7 @@ $
 #\n\
 #  When a new file type is added to the system, a file-type specific 'Print'\n\
 #  action may be created that the desktop action engine will automatically\n\
-#  use instead of the default.  This new action may use 'dtlp' or rely on\n\
+#  use instead of the default.  This new action may use 'lp' or rely on\n\
 #  its own print facilities to gather application-specific arguments.
 7002 # The default print action, invoked for generic ARG_TYPEs; that is,\n\
 # for files that have no other print action defined.

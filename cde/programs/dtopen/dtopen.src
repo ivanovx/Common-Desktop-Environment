@@ -62,7 +62,7 @@ XCOMM ## Show an error message
 ErrorMsg()
 {
 XCOMM   ErrorMsg "Title "Message" ["OK"]
-XCOMM   use dterror.ds to display it...
+XCOMM   use dterror to display it...
 
     if [ -z "$3" ]
     then    # default to 'OK'
@@ -71,7 +71,7 @@ XCOMM   use dterror.ds to display it...
         OKM="$3"
     fi
 
-    CDE_INSTALLATION_TOP/bin/dterror.ds "$2" "$1" "$OKM"
+    CDE_INSTALLATION_TOP/bin/dterror "$2" "$1" "$OKM"
 
     return 0
 }

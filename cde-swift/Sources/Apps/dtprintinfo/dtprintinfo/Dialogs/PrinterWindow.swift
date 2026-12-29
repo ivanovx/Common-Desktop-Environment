@@ -28,7 +28,7 @@ final class PrinterWindow: PrintDialog {
             }
         }
         add(FormButton(PixelRect(x: 300, y: 62, width: width - 300 - margin, height: 25), "Find Set...") { [unowned self] in
-            FileSelectionForm(app.forms, owner: self, title: "\(printer.name) - Find Set", filter: app.iconFolder + "/*.pm") { path in
+            FileSelectionForm(app.forms, owner: self, title: "\(printer.name) - Find Set", filter: app.iconFolder + "/*.svg") { path in
                 action.icon = path
                 icons.redraw()
             }
