@@ -51,7 +51,7 @@ final class TerminalBufferTests: XCTestCase {
         // The third row goes on after its spaces; the first one ends there.
         t.feed(bytes: Array("a  \r\n\r\nb    c\r\nx\r\n".utf8))
         XCTAssertEqual((0..<2).map { t.visibleLine($0, scrollbackOffset: 4).count }, [5, 5])
-        XCTAssertEqual(t.text(from: (0, 0), to: (4, 3)), "a    \n     \nb    \nc    ")
+        XCTAssertEqual(t.text(from: (0, 0), to: (4, 3)), "a\n\nb    c")
         t.resize(columns: 8, rows: 2)
         XCTAssertEqual(row(t, 0, offset: 1), "b    c")
     }
@@ -187,6 +187,99 @@ final class TerminalBufferTests: XCTestCase {
         XCTAssertEqual(word?.end.column, 6)
         XCTAssertEqual(t.text(from: (4, 1), to: (6, 1)), "три")
         XCTAssertNil(t.wordRange(at: 99, column: 0))
+    }
+
+    /// The cursor waits at the end of a full row; a move must end that wait.
+    func testMovingTheCursorAfterAFullRow() {
+        for move in ["\u{1b}[1;1H", "\u{1b}[1d\u{1b}[1G", "\u{1b}[1F"] {
+            var t = terminal(5, 3)
+            t.feed(bytes: Array("\r\nabcde\(move)X".utf8))
+            XCTAssertEqual(screen(t), ["X", "abcde", ""], move)
+        }
+    }
+
+    func testErasedRowsAreNoLongerOneLine() {
+        var t = terminal(5, 3)
+        t.feed(bytes: Array("abcdefg\u{1b}[1;1H\u{1b}[2Kone".utf8))
+        t.resize(columns: 10, rows: 3)
+        XCTAssertEqual(screen(t), ["one", "fg", ""])
+    }
+
+    func testResizeKeepsTheTextInItsPlace() {
+        var t = terminal(10, 3)
+        t.feed(bytes: Array("a\r\nb".utf8))
+        t.resize(columns: 10, rows: 6)
+        XCTAssertEqual(screen(t), ["a", "b", "", "", "", ""])
+        // After "clear" the old text must not come back.
+        t.feed(bytes: Array("\r\n1\r\n2\r\n3\r\n4\r\n5\u{1b}[H\u{1b}[2J$ ".utf8))
+        XCTAssertEqual(t.historyRows, 1)
+        t.resize(columns: 12, rows: 6)
+        XCTAssertEqual(screen(t), ["$", "", "", "", "", ""])
+        XCTAssertEqual([t.cursorRow, t.cursorColumn], [0, 2])
+        t.resize(columns: 3, rows: 6)
+        t.resize(columns: 12, rows: 6)
+        XCTAssertEqual(screen(t), ["$", "", "", "", "", ""])
+    }
+
+    func testAShortWindowGetsItsTextBack() {
+        var t = terminal(10, 4)
+        t.feed(bytes: Array("1\r\n2\r\n3\r\n4".utf8))
+        t.resize(columns: 10, rows: 2)
+        XCTAssertEqual(screen(t), ["3", "4"])
+        t.resize(columns: 10, rows: 4)
+        XCTAssertEqual(screen(t), ["1", "2", "3", "4"])
+        XCTAssertEqual(t.historyRows, 0)
+    }
+
+    func testResizeAfterAFullRow() {
+        for columns in [5, 7] {
+            var t = terminal(5, 3)
+            t.feed(bytes: Array("abcde".utf8))
+            t.resize(columns: columns, rows: 4)
+            t.feed(bytes: Array("fg".utf8))
+            XCTAssertEqual(t.text(from: (0, 0), to: (columns - 1, 1)).filter { $0 != "\n" }, "abcdefg")
+        }
+    }
+
+    func testDefaultColoursComeBack() {
+        var t = TerminalBuffer(columns: 5, rows: 2, defaultForeground: 0x1000000, defaultBackground: 0x1ffffff)
+        t.feed(bytes: Array("\u{1b}[31;44mA\u{1b}[0mB\u{1b}[31;44m\u{1b}[39;49mC".utf8))
+        for column in 1...2 {
+            XCTAssertEqual(t.visibleLine(0)[column].foreground, 0x1000000)
+            XCTAssertEqual(t.visibleLine(0)[column].background, 0x1ffffff)
+        }
+    }
+
+    func testErasingLeavesTheColourOfTheBackground() {
+        var t = terminal(5, 2)
+        t.feed(bytes: Array("\u{1b}[44m\u{1b}[K".utf8))
+        XCTAssertEqual(t.visibleLine(0)[4].background, 4)
+    }
+
+    func testUnknownSequencesPrintNothing() {
+        var t = terminal()
+        t.feed(bytes: Array("ab\u{1b} F\u{1b}[?u\u{1b}[?1\u{1b}[31mc".utf8))
+        XCTAssertEqual(row(t, 0), "abc")
+        XCTAssertEqual(t.visibleLine(0)[2].foreground, 1)
+    }
+
+    func testALongLineIsCopiedAsOne() {
+        var t = terminal(5, 4)
+        t.feed(bytes: Array("abcdefg\r\nxy".utf8))
+        XCTAssertEqual(t.text(from: (0, 0), to: (4, 2)), "abcdefg\nxy")
+    }
+
+    func testDroppedRows() {
+        var t = terminal(5, 2, scrollback: 2)
+        for number in 0..<6 { t.feed(bytes: Array("\(number)\r\n".utf8)) }
+        XCTAssertEqual([t.historyRows, t.droppedRows], [2, 3])
+        t.clearScrollback()
+        XCTAssertEqual([t.historyRows, t.droppedRows], [0, 5])
+    }
+
+    func testPastedText() {
+        XCTAssertEqual(PastedText.bytes("a\r\nb\n\n", isBracketed: false), Array("a\rb\r\r".utf8))
+        XCTAssertEqual(PastedText.bytes("x\u{1b}[201~y", isBracketed: true), Array("\u{1b}[200~x[201~y\u{1b}[201~".utf8))
     }
 
     func testReports() {

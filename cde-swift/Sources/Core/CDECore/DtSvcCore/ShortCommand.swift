@@ -49,56 +49,30 @@ public enum ShortCommand {
         // The child gets them only through dup2, which clears the flag.
         for fd in inPipe + outPipe where fd >= 0 { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
 
-        #if os(Linux)
-        var actions = posix_spawn_file_actions_t(), attributes = posix_spawnattr_t()
-        #else
-        var actions: posix_spawn_file_actions_t?, attributes: posix_spawnattr_t?   // pointers on the BSDs
-        #endif
-        posix_spawn_file_actions_init(&actions)
-        posix_spawnattr_init(&attributes)
-        defer {
-            posix_spawn_file_actions_destroy(&actions)
-            posix_spawnattr_destroy(&attributes)
-        }
-        if input != nil {
-            posix_spawn_file_actions_adddup2(&actions, inPipe[0], STDIN_FILENO)
-        } else {
-            posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
-        }
-        if capture {
-            posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO)
-        } else if quietOutput {
-            posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
-        }
-        if mergeErrors {
-            posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO)
-        } else if quietErrors {
-            posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
-        }
-
-        // The caller may ignore or block signals; the child must not.
-        var none = sigset_t(), all = sigset_t()
-        sigemptyset(&none)
-        sigfillset(&all)
-        posix_spawnattr_setsigmask(&attributes, &none)
-        posix_spawnattr_setsigdefault(&attributes, &all)
-        posix_spawnattr_setflags(&attributes, Int16(Int32(POSIX_SPAWN_SETSIGMASK) | Int32(POSIX_SPAWN_SETSIGDEF)))
-
-        let words = [path] + arguments
-        let argv: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
-        let envp: [UnsafeMutablePointer<CChar>?] =
-            (environment ?? ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") } + [nil]
-        defer { (argv + envp).forEach { free($0) } }
-
         // Writing to a command that has gone must not kill the caller. Left
         // ignored: restoring it would race with other threads that write.
         if input != nil { _ = signal(SIGPIPE, SIG_IGN) }
 
-        var pid: pid_t = 0
-        let spawned = posix_spawn(&pid, path, &actions, &attributes, argv, envp)
+        let pid = spawn(path, arguments, environment: environment) { actions in
+            if input != nil {
+                posix_spawn_file_actions_adddup2(actions, inPipe[0], STDIN_FILENO)
+            } else {
+                posix_spawn_file_actions_addopen(actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
+            }
+            if capture {
+                posix_spawn_file_actions_adddup2(actions, outPipe[1], STDOUT_FILENO)
+            } else if quietOutput {
+                posix_spawn_file_actions_addopen(actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
+            }
+            if mergeErrors {
+                posix_spawn_file_actions_adddup2(actions, STDOUT_FILENO, STDERR_FILENO)
+            } else if quietErrors {
+                posix_spawn_file_actions_addopen(actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
+            }
+        }
         if input != nil { close(inPipe[0]) }
         if capture { close(outPipe[1]) }
-        guard spawned == 0 else {
+        guard let pid else {
             if input != nil { close(inPipe[1]) }
             if capture { close(outPipe[0]) }
             return nil
@@ -124,15 +98,69 @@ public enum ShortCommand {
             close(outPipe[0])
         }
 
+        return Result(status: wait(for: pid), output: output)
+    }
+
+    /// Waits for a child: its exit status, 128 + signal when killed; nil
+    /// when it was reaped elsewhere.
+    public static func wait(for pid: pid_t) -> Int32? {
         var status: Int32 = 0
-        while true {
-            if waitpid(pid, &status, 0) == pid {
-                // WIFEXITED / WEXITSTATUS, which Swift does not import.
-                let exited = status & 0x7f == 0
-                return Result(status: exited ? (status >> 8) & 0xff : 128 + (status & 0x7f), output: output)
-            }
-            if errno != EINTR { return Result(status: nil, output: output) }
+        while waitpid(pid, &status, 0) != pid {
+            if errno != EINTR { return nil }
         }
+        return exitStatus(status)
+    }
+
+    /// The status that waitpid gives, as a shell shows it: 128 + signal
+    /// for a program that was killed.
+    public static func exitStatus(_ status: Int32) -> Int32 {
+        // WIFEXITED / WEXITSTATUS, which Swift does not import.
+        status & 0x7f == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
+    }
+
+    #if os(Linux)
+    public typealias FileActions = posix_spawn_file_actions_t
+    #else
+    public typealias FileActions = posix_spawn_file_actions_t?   // a pointer on the BSDs
+    #endif
+
+    /// Starts `path`; the caller waits for it. `ownGroup`: signals to the
+    /// process group of the caller do not reach it.
+    public static func spawn(_ path: String, _ arguments: [String], environment: [String: String]? = nil, ownGroup: Bool = false,
+                             files: (UnsafeMutablePointer<FileActions>) -> Void = { _ in }) -> pid_t? {
+        #if os(Linux)
+        var actions = posix_spawn_file_actions_t(), attributes = posix_spawnattr_t()
+        #else
+        var actions: posix_spawn_file_actions_t?, attributes: posix_spawnattr_t?
+        #endif
+        posix_spawn_file_actions_init(&actions)
+        posix_spawnattr_init(&attributes)
+        defer {
+            posix_spawn_file_actions_destroy(&actions)
+            posix_spawnattr_destroy(&attributes)
+        }
+        files(&actions)
+
+        // The caller may ignore or block signals; the child must not.
+        var none = sigset_t(), all = sigset_t()
+        sigemptyset(&none)
+        sigfillset(&all)
+        posix_spawnattr_setsigmask(&attributes, &none)
+        posix_spawnattr_setsigdefault(&attributes, &all)
+        var flags = Int32(POSIX_SPAWN_SETSIGMASK) | Int32(POSIX_SPAWN_SETSIGDEF)
+        if ownGroup {
+            posix_spawnattr_setpgroup(&attributes, 0)
+            flags |= Int32(POSIX_SPAWN_SETPGROUP)
+        }
+        posix_spawnattr_setflags(&attributes, Int16(flags))
+
+        let words = [path] + arguments
+        let argv: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
+        let envp: [UnsafeMutablePointer<CChar>?] =
+            (environment ?? ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { (argv + envp).forEach { free($0) } }
+        var pid: pid_t = 0
+        return posix_spawn(&pid, path, &actions, &attributes, argv, envp) == 0 ? pid : nil
     }
 
     /// The first executable `name` in PATH (or `name` itself when it has a

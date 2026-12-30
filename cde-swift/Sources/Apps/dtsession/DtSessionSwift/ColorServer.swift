@@ -20,6 +20,7 @@ import CDEWork
 import DtSvcCore
 import CX11
 import Foundation
+import MotifX11
 
 typealias RGB = MotifColorCalculation.RGB
 
@@ -91,16 +92,16 @@ final class ColorServer {
 
     private func checkMonitor() -> Bool {
         let count = min(Int(XScreenCount(display)), Self.maxScreens)
-        pixelSetAtom = XInternAtom(display, "Pixel Sets", 0)
-        typeOfMonitorAtom = XInternAtom(display, "Type Of Monitor", 0)
-        pixelSetPropertyAtom = XInternAtom(display, "SDT Pixel Set", 0)
+        let customize = (0..<count).map { "Customize Data:\($0)" }
+        let atoms = AtomTable(display: display, names: ["Pixel Sets", "Type Of Monitor", "SDT Pixel Set"] + customize)
+        (pixelSetAtom, typeOfMonitorAtom, pixelSetPropertyAtom) = (atoms["Pixel Sets"], atoms["Type Of Monitor"], atoms["SDT Pixel Set"])
         let db = XResourceDatabase(display: display)
         for number in 0..<Int32(count) {
             var screen = Screen()
             let root = XRootWindow(display, number)
             let black = XBlackPixel(display, number)
             screen.window = XCreateSimpleWindow(display, root, 0, 0, 1, 1, 0, black, black)
-            screen.customize = XInternAtom(display, "Customize Data:\(number)", 0)
+            screen.customize = atoms[customize[Int(number)]]
             screens.append(screen)
             XSetSelectionOwner(display, screen.customize, screen.window, 0)
             guard XGetSelectionOwner(display, screen.customize) == screen.window else {

@@ -12,17 +12,13 @@ extension TerminalApp {
         switch event.type {
         case XEventKind.focusIn:
             inputMethod.setFocus()
-            isDirty = true
+            focusChanged(true, event.xfocus)
         case XEventKind.focusOut:
             inputMethod.unsetFocus()
-            isDirty = true
+            focusChanged(false, event.xfocus)
         case XEventKind.expose: isDirty = true
         case XEventKind.configureNotify:
-            width = Int(event.xconfigure.width)
-            height = Int(event.xconfigure.height)
-            renderer.resize(width: width, height: height)
-            updateGrid()
-            isDirty = true
+            sizeChanged(width: Int(event.xconfigure.width), height: Int(event.xconfigure.height))
         case XEventKind.keyPress: keyPressed(event.xkey)
         case XEventKind.buttonPress: buttonPressed(event.xbutton)
         case XEventKind.motionNotify: pointerMoved(x: Int(event.xmotion.x), y: Int(event.xmotion.y))
@@ -31,7 +27,6 @@ extension TerminalApp {
         case XEventKind.selectionRequest: selection.handle(event.xselectionrequest)
         case XEventKind.selectionNotify:
             if let text = selection.handlePaste(event.xselection) { paste(text) }
-            selection.finishPaste(event.xselection)
         case XEventKind.propertyNotify:
             if let text = selection.handleProperty(event.xproperty) { paste(text) }
         case XEventKind.selectionClear: selection.handleClear(event.xselectionclear)
@@ -39,10 +34,22 @@ extension TerminalApp {
         }
     }
 
+    /// Not for a grab of the keyboard, which ends soon, nor for the pointer.
+    private func focusChanged(_ focus: Bool, _ event: XFocusChangeEvent) {
+        guard event.mode == NotifyNormal || event.mode == NotifyWhileGrabbed, event.detail != NotifyPointer else { return }
+        hasFocus = focus
+        if !focus, activeMenu != nil {
+            activeMenu = nil
+            isDirty = true
+        }
+        showCursor()
+        textChanged = true
+    }
+
     // MARK: Keyboard
 
     private func keyPressed(_ event: XKeyEvent) {
-        lastActivity = Date()
+        showCursor()
         let (key, text) = lookup(event)
         let time = Time(event.time)
         let hasShift = event.state & UInt32(ShiftMask) != 0, hasControl = event.state & UInt32(ControlMask) != 0
@@ -50,26 +57,35 @@ extension TerminalApp {
             guard [XKey.escape, XKey.enter, XKey.keypadEnter].contains(key) else { return }
             dialog = nil
             isDirty = true
-        } else if activeMenu != nil, key == XKey.escape {
+        } else if activeMenu != nil {
+            // Shift, Control and the like alone do not close it.
+            guard !(0xFFE1...0xFFEE).contains(key) else { return }
             activeMenu = nil
             isDirty = true
-        } else if hasControl, hasShift, key == KeySym(XK_C) || key == KeySym(XK_c) {
-            copySelection(toClipboard: true, time: time)
-        } else if hasControl, hasShift, key == KeySym(XK_V) || key == KeySym(XK_v) {
-            selection.pasteClipboard(time: time)
+        } else if hasControl, hasShift, XShortcut.isLetter("c", key, event, display) {
+            copyToClipboard(time: time)
+        } else if hasControl, hasShift, XShortcut.isLetter("v", key, event, display) {
+            pasteClipboard(time: time)
+        } else if hasControl, key == XKey.insert {
+            copyToClipboard(time: time)
         } else if hasShift, key == XKey.insert {
-            selection.pastePrimary(time: time)
-        } else if key == XKey.pageUp {
-            scroll(by: 3)
-        } else if key == XKey.pageDown {
-            scroll(by: -3)
-        } else if let bytes = KeySequence.bytes(for: key, applicationCursorKeys: terminal.applicationCursorKeys,
-                                                applicationKeypad: terminal.applicationKeypad) {
-            process.write(bytes)
+            pastePrimary(time: time)
+        } else if key == XKey.pageUp || key == XKey.pageDown, hasShift || !isFullScreenProgram {
+            let page = max(1, terminal.rows - 1)
+            scroll(by: key == XKey.pageUp ? page : -page)
+        } else if let bytes = KeySequence.bytes(for: key, applicationCursorKeys: terminal.applicationCursorKeys) {
+            type(bytes)
+        } else if hasControl, case let letter = XShortcut.latin(key, event, display), letter != key {
+            // Ctrl+C, Ctrl+D and the others while the keyboard writes Cyrillic.
+            type([UInt8(letter) & 0x1f])
         } else if !text.isEmpty {
-            process.write(text)
+            // Alt sends ESC before the character.
+            type(event.state & UInt32(Mod1Mask) != 0 ? [0x1b] + text : text)
         }
     }
+
+    /// vi or less: Page Up and Page Down are for it.
+    private var isFullScreenProgram: Bool { terminal.isAlternateScreen || terminal.applicationCursorKeys }
 
     /// The key and what it types, through the input method when there is one.
     private func lookup(_ event: XKeyEvent) -> (key: KeySym, text: [UInt8]) {
@@ -96,69 +112,77 @@ extension TerminalApp {
     // MARK: Mouse
 
     private func buttonPressed(_ button: XButtonEvent) {
-        lastActivity = Date()
+        showCursor()
         let x = Int(button.x), y = Int(button.y), time = Time(button.time)
         if dialog != nil {
             clickDialog(y: y)
+        } else if button.button == 4 || button.button == 5 {
+            guard activeMenu == nil else { return }
+            turnWheel(button.button == 4 ? 1 : -1, x: x, y: y)
+        } else if let menu = activeMenu, menu.contains(x: x, y: y) {
+            clickMenu(menu, x: x, y: y, time: time)
         } else if y < renderer.menuHeight, let menu = TerminalMenu.at(x: x) {
-            activeMenu = activeMenu == menu ? nil : menu
-            isDirty = true
+            toggle(menu)
+        } else if button.button == 3 {
+            // The keys, Escape too, must come to the menu.
+            if !hasFocus { window.activate(time: time) }
+            openContextMenu(x: x, y: y)
         } else if let menu = activeMenu {
-            clickMenu(menu, y: y, time: time)
-        } else if showsScrollbar, x >= width - renderer.scrollbarWidth {
+            clickMenu(menu, x: x, y: y, time: time)
+        } else if button.button == 1, showsScrollbar, x >= width - renderer.scrollbarWidth {
             isDraggingScrollbar = true
             scrollTo(y: y)
             isDirty = true
         } else {
             switch button.button {
             case 1: startSelection(at: position(x, y), time: time)
-            case 2: selection.pastePrimary(time: time)
-            case 4: turnWheel(3, code: 36)
-            case 5: turnWheel(-3, code: 37)
+            case 2: pastePrimary(time: time)
             default: break
             }
         }
     }
 
-    private func clickMenu(_ menu: TerminalMenu, y: Int, time: Time) {
-        let index = (y - renderer.menuHeight) / max(22, renderer.cellHeight + 8)
-        if menu.commands.indices.contains(index), let command = menu.commands[index] {
+    private func clickMenu(_ menu: TerminalPopup, x: Int, y: Int, time: Time) {
+        if let index = menu.item(x: x, y: y), let command = menu.commands[index] {
             perform(command, time: time)
-        } else {
+        } else if !menu.contains(x: x, y: y) {
             activeMenu = nil
             isDirty = true
         }
     }
 
-    private func turnWheel(_ lines: Int, code: UInt8) {
-        if terminal.mouseTrackingMode == 0 { scroll(by: lines) } else { process.write([0x1b, 0x5b, 0x4d, code, 33, 33]) }
-    }
-
-    /// One click starts a selection, two take the word, three the line.
-    private func startSelection(at point: Position, time: Time) {
-        let now = Date()
-        var count = 1
-        if let last = lastClick, last.position == point, now.timeIntervalSince(last.time) < 0.45 { count = last.count % 3 + 1 }
-        lastClick = (now, point, count)
-        isDirty = true
-        let range = count == 2 ? terminal.wordRange(at: point.row, column: point.column)
-            : count == 3 ? terminal.lineRange(at: point.row) : nil
-        isSelecting = range == nil
-        selected = range.map { ($0.start, $0.end) } ?? (point, point)
-        if range != nil { copySelection(toClipboard: false, time: time) }
+    /// `direction` 1 is up. A program that wants the mouse gets the wheel; one
+    /// that has the whole screen, such as less, gets arrows.
+    private func turnWheel(_ direction: Int, x: Int, y: Int) {
+        if terminal.mouseTrackingMode != 0 {
+            let button = direction > 0 ? 64 : 65
+            let column = max(1, min(terminal.columns, x / renderer.cellWidth + 1))
+            let row = max(1, min(terminal.rows, (y - renderer.menuHeight) / renderer.cellHeight + 1))
+            if terminal.mouseSGR {
+                process.write(Array("\u{1b}[<\(button);\(column);\(row)M".utf8))
+            } else {
+                process.write([0x1b, 0x5b, 0x4d, UInt8(button + 32), UInt8(min(255, column + 32)), UInt8(min(255, row + 32))])
+            }
+        } else if terminal.isAlternateScreen {
+            let arrow = KeySequence.bytes(for: direction > 0 ? XKey.up : XKey.down, applicationCursorKeys: terminal.applicationCursorKeys)
+            process.write(Array(repeating: arrow ?? [], count: 3).flatMap { $0 })
+        } else {
+            scroll(by: 3 * direction)
+        }
     }
 
     private func pointerMoved(x: Int, y: Int) {
-        if isDraggingScrollbar {
+        if let menu = activeMenu {
+            let item = menu.item(x: x, y: y)
+            guard item != menu.highlighted else { return }
+            activeMenu?.highlighted = item
+            isDirty = true
+        } else if isDraggingScrollbar {
             scrollTo(y: y)
             textChanged = true
         } else if isSelecting {
             if y < renderer.menuHeight { scroll(by: 1) } else if y >= height { scroll(by: -1) }
-            selected?.end = position(x, y)
-            textChanged = true
-        } else if terminal.mouseTrackingMode >= 1002 {
-            let point = position(x, y)
-            process.write(Array("\u{1b}[<35;\(point.column + 1);\(point.row + 1)M".utf8))
+            extendSelection(to: position(x, y))
         }
     }
 
@@ -166,9 +190,8 @@ extension TerminalApp {
         if isDraggingScrollbar {
             isDraggingScrollbar = false
         } else if isSelecting, button.button == 1 {
-            selected?.end = position(Int(button.x), Int(button.y))
-            isSelecting = false
-            copySelection(toClipboard: false, time: Time(button.time))
+            extendSelection(to: position(Int(button.x), Int(button.y)))
+            finishSelection(time: Time(button.time))
         }
         textChanged = true
     }

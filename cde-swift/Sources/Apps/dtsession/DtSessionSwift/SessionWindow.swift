@@ -1,7 +1,5 @@
-// The session manager's window and the X messages it receives (C SmGlobals.c
-// InitSMGlobals, SmProtocol.c InitProtocol, SmCommun.c ProcessEvent,
-// ProcessClientMessage, ProcessPropertyNotify). It replaces the former C
-// bridge CX11Bridge.c.
+// The session manager's window and the X messages it receives (C
+// SmProtocol.c, SmCommun.c).
 //
 // dtwm finds the window through _DT_SM_WINDOW_INFO on the root and sends
 // _DT_SM_WM_PROTOCOL messages (_DT_WM_READY, _DT_WM_EXIT_SESSION,
@@ -14,6 +12,7 @@ import CDEWork
 import DtSvcCore
 import CX11
 import Foundation
+import MotifX11
 
 final class SessionWindow {
     let display: OpaquePointer
@@ -25,10 +24,21 @@ final class SessionWindow {
     private var sessionManagerValue: String?
     private var closed = false
 
-    private let windowInfo, wmProtocol, wmReady, wmExitSession, wmLockDisplay, wmWindowAck: Atom
-    private let stmProtocol, saveToHome, restoreDefault, stateInfo, saverInfo: Atom
-    private let screenInfo, audioInfo, keyboardInfo, fontInfo, pointerInfo, preeditInfo: Atom
-    private let sessionManager: Atom
+    /// The screen saver and the lock; nil when the server has no saver.
+    let idle: IdleScreen?
+
+    private static let events: [String: SessionWindowEvent] = [
+        "_DT_WM_READY": .windowManagerReady, "_DT_WM_EXIT_SESSION": .exitSession,
+        "_DT_WM_LOCK_DISPLAY": .lockDisplay, "_DT_WM_WINDOW_ACK": .windowAcknowledged,
+    ]
+    /// The settings that the Style Manager puts on the window.
+    private static let settings: [String: CustomizedSettings] = [
+        "_DT_SM_SCREEN_INFO": .screenSaver, "_DT_SM_AUDIO_INFO": .audio, "_DT_SM_KEYBOARD_INFO": .keyboard,
+        "_DT_SM_FONT_INFO": .font, "_DT_SM_PREEDIT_INFO": .preedit, "_DT_SM_POINTER_INFO": [.pointer, .doubleClick],
+    ]
+    private let windowInfo, wmProtocol, stmProtocol, saveToHome, restoreDefault, stateInfo, saverInfo, sessionManager: Atom
+    private let events: [Atom: SessionWindowEvent]
+    private let settings: [Atom: CustomizedSettings]
 
     /// Opens the window's own connection, makes the window and announces it
     /// with _DT_SM_WINDOW_INFO (flags, window).
@@ -42,25 +52,14 @@ final class SessionWindow {
         attributes.event_mask = Int(PropertyChangeMask)
         window = XCreateWindow(display, root, -1, -1, 1, 1, 0, 0, UInt32(InputOnly), nil,
                                UInt(CWOverrideRedirect | CWEventMask), &attributes)
-        func atom(_ name: String) -> Atom { XInternAtom(display, name, 0) }
-        windowInfo = atom("_DT_SM_WINDOW_INFO")
-        wmProtocol = atom("_DT_SM_WM_PROTOCOL")
-        wmReady = atom("_DT_WM_READY")
-        wmExitSession = atom("_DT_WM_EXIT_SESSION")
-        wmLockDisplay = atom("_DT_WM_LOCK_DISPLAY")
-        wmWindowAck = atom("_DT_WM_WINDOW_ACK")
-        stmProtocol = atom("_DT_SM_STM_PROTOCOL")
-        saveToHome = atom("_DT_SM_SAVE_TO_HOME")
-        restoreDefault = atom("_DT_SM_RESTORE_DEFAULT")
-        stateInfo = atom("_DT_SM_STATE_INFO")
-        saverInfo = atom("_DT_SM_SAVER_INFO")
-        screenInfo = atom("_DT_SM_SCREEN_INFO")
-        audioInfo = atom("_DT_SM_AUDIO_INFO")
-        keyboardInfo = atom("_DT_SM_KEYBOARD_INFO")
-        fontInfo = atom("_DT_SM_FONT_INFO")
-        pointerInfo = atom("_DT_SM_POINTER_INFO")
-        preeditInfo = atom("_DT_SM_PREEDIT_INFO")
-        sessionManager = atom("SESSION_MANAGER")
+        let own = ["_DT_SM_WINDOW_INFO", "_DT_SM_WM_PROTOCOL", "_DT_SM_STM_PROTOCOL", "_DT_SM_SAVE_TO_HOME", "_DT_SM_RESTORE_DEFAULT",
+                   "_DT_SM_STATE_INFO", "_DT_SM_SAVER_INFO", "SESSION_MANAGER"]
+        let atoms = AtomTable(display: display, names: own + Self.events.keys + Self.settings.keys)
+        (windowInfo, wmProtocol, stmProtocol, saveToHome) = (atoms[own[0]], atoms[own[1]], atoms[own[2]], atoms[own[3]])
+        (restoreDefault, stateInfo, saverInfo, sessionManager) = (atoms[own[4]], atoms[own[5]], atoms[own[6]], atoms[own[7]])
+        events = Dictionary(uniqueKeysWithValues: Self.events.map { (atoms[$0], $1) })
+        settings = Dictionary(uniqueKeysWithValues: Self.settings.map { (atoms[$0], $1) })
+        idle = IdleScreen(display: display, loop: loop)
         // WM_CLASS "dtsession": the proxy client scan leaves this window out.
         var hint = XClassHint()
         "dtsession".withCString { name in
@@ -119,63 +118,36 @@ final class SessionWindow {
         while XPending(display) > 0 {
             var event = XEvent()
             XNextEvent(display, &event)
-            for decoded in decode(&event) { handler?(decoded) }
+            if idle?.handle(&event) == true { continue }
+            if let event = decode(&event) { handler?(event) }
         }
     }
 
-    private func decode(_ event: inout XEvent) -> [SessionWindowEvent] {
+    private func decode(_ event: inout XEvent) -> SessionWindowEvent? {
         switch event.type {
         case ClientMessage:
             let message = event.xclient
-            guard message.window == window, message.format == 32 else { return [] }
-            let data = withUnsafeBytes(of: message.data) { Array($0.bindMemory(to: Int.self)) }
-            let first = Atom(UInt(bitPattern: data[0]))
-            if message.message_type == wmProtocol {
-                switch first {
-                case wmReady: return [.windowManagerReady]
-                case wmExitSession: return [.exitSession]
-                case wmLockDisplay: return [.lockDisplay]
-                case wmWindowAck: return [.windowAcknowledged]
-                default: return []
-                }
-            }
-            if message.message_type == stmProtocol {
-                if first == saveToHome { return [.saveToHome(startState: data[1], confirmMode: data[2])] }
-                if first == restoreDefault, let which = customized(for: Atom(UInt(bitPattern: data[1]))) {
-                    return [.restoreDefault(which)]
-                }
-                return []
-            }
-            if message.message_type == stateInfo {
-                let flags = SessionStateInfo.Flags(rawValue: UInt(bitPattern: data[0]))
-                guard let values = WindowProperty.cardinals(display, window, stateInfo, count: 13),
-                      let state = SessionStateInfo(values) else { return [] }
-                return [.stateChanged(state, flags: flags)]
-            }
-            if message.message_type == saverInfo {
-                guard let list = WindowProperty.string(display, window, saverInfo) else { return [] }
-                return [.saverListChanged(list)]
-            }
-            return []
+            guard message.window == window, message.format == 32 else { return nil }
+            return decode(message.message_type, message.data.l)
         case PropertyNotify:
             let notice = event.xproperty
-            guard notice.window == window, notice.state == PropertyNewValue,
-                  let which = customized(for: notice.atom) else { return [] }
-            return [.settingsChanged(which)]
+            guard notice.window == window, notice.state == PropertyNewValue else { return nil }
+            return settings[notice.atom].map { .settingsChanged($0) }
         default:
-            return []
+            return nil
         }
     }
 
-    /// The setting a _DT_SM_*_INFO property carries (`ProcessPropertyNotify`).
-    private func customized(for atom: Atom) -> CustomizedSettings? {
-        switch atom {
-        case screenInfo: return .screenSaver
-        case audioInfo: return .audio
-        case keyboardInfo: return .keyboard
-        case fontInfo: return .font
-        case preeditInfo: return .preedit
-        case pointerInfo: return [.pointer, .doubleClick]
+    private func decode(_ type: Atom, _ data: (Int, Int, Int, Int, Int)) -> SessionWindowEvent? {
+        let first = Atom(bitPattern: data.0)
+        switch type {
+        case wmProtocol: return events[first]
+        case stmProtocol where first == saveToHome: return .saveToHome(startState: data.1, confirmMode: data.2)
+        case stmProtocol where first == restoreDefault: return settings[Atom(bitPattern: data.1)].map { .restoreDefault($0) }
+        case stateInfo:
+            return WindowProperty.cardinals(display, window, stateInfo, count: 13).flatMap(SessionStateInfo.init)
+                .map { .stateChanged($0, flags: SessionStateInfo.Flags(rawValue: UInt(bitPattern: data.0))) }
+        case saverInfo: return WindowProperty.string(display, window, saverInfo).map { .saverListChanged($0) }
         default: return nil
         }
     }

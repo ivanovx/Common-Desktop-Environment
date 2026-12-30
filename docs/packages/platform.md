@@ -52,6 +52,7 @@ flowchart BT
 | `DisplayScale` | Мащаб на екрана |
 | `FolderWatch` | Следи папка за промени |
 | `XkbRules` | Клавиатурните подредби |
+| `ScreenSaverExtension` | MIT-SCREEN-SAVER: кога никой не ползва компютъра |
 
 ### MotifGraphics
 Рисуване с Cairo в памет и изпращане към X. `RasterSurface` държи картината, `XImageBlitter` я праща (през `SharedSegment`, когато е голяма), `BevelColors` смята релефните ръбове, `TextShaping` и `TextRuns` подготвят текста, `ThemeCache` пази ресурсите на темата.
@@ -71,4 +72,4 @@ D-Bus върху `libdbus-1`: връзка, методи, сигнали, име
 Поставя собствен обработчик на грешките на ICE. Без него libICE спира процеса, когато някоя програма прекъсне връзката.
 
 ### PAMCore
-Собствена реализация на PAM: чете настройките и изпълнява стека от модули. Код: `Platform/CDEAuth/PAMCore`. Излиза и като библиотека `libpam-swift.so` с интерфейса на C. Ползва го само `DtLoginCore`. Повече: [Вход в системата](../login.md).
+Собствена реализация на PAM: чете настройките и изпълнява стека от модули. Код: `Platform/CDEAuth/PAMCore`. Излиза и като библиотека `libpam-swift.so` с интерфейса на C. Ползват го `DtLoginCore` и `dtlock`. `PasswordHelper` проверява паролата на самия потребител, когато процесът не е root. Повече: [Вход в системата](../login.md).

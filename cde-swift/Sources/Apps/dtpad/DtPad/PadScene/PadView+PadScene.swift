@@ -29,7 +29,7 @@ extension PadView {
     /// Reads the line only as far as it is visible: it can be the whole file.
     private func rowLook(_ line: VisualLine, _ selection: Range<Int>?) -> PadLook {
         let end = leftCol + textColumns + 2
-        var bytes: [CChar] = []
+        var cells: [UInt16] = []
         var column = 0
         // Columns between which the selection lies; past the edge when not reached.
         var from = end + 1, to = end + 1
@@ -39,12 +39,12 @@ extension PadView {
             guard column < end else { break }
             let scalar = doc.scalars[index]
             let width = scalar == "\t" ? 8 - column % 8 : 1
-            let byte = scalar == "\t" ? 32 : Self.latin1(scalar)
-            for position in column..<column + width where position >= leftCol { bytes.append(byte) }
+            let unit = scalar == "\t" ? 32 : Self.unit(scalar)
+            for position in column..<column + width where position >= leftCol { cells.append(unit) }
             column += width
         }
         guard let selection, selection.upperBound > line.start, selection.lowerBound <= line.end else {
-            return .row(bytes, selected: nil)
+            return .row(cells, selected: nil)
         }
         if selection.lowerBound < line.start { from = 0 }
         if column < end {
@@ -54,11 +54,12 @@ extension PadView {
             if selection.upperBound > line.end { to = column + (line.soft ? 0 : 1) }
         }
         let lower = max(-1, from - leftCol), upper = min(textColumns + 3, to - leftCol)
-        return .row(bytes, selected: lower < upper ? lower..<upper : nil)
+        return .row(cells, selected: lower < upper ? lower..<upper : nil)
     }
 
-    private static func latin1(_ scalar: Unicode.Scalar) -> CChar {
-        scalar.value < 256 && scalar.value >= 32 ? CChar(bitPattern: UInt8(scalar.value)) : 63
+    /// The character as the font has it; "?" for what no X font shows.
+    private static func unit(_ scalar: Unicode.Scalar) -> UInt16 {
+        scalar.value >= 32 ? UInt16(exactly: scalar.value) ?? 63 : 63
     }
 
     private func addCaret(to parts: inout [PadPart]) {
@@ -70,7 +71,7 @@ extension PadView {
         var look = PadLook.caret
         if doc.overstrike {
             let under = doc.cursor < doc.count ? doc.scalars[doc.cursor] : "\n"
-            look = .blockCaret(under == "\n" ? nil : Self.latin1(under))
+            look = .blockCaret(under == "\n" ? nil : Self.unit(under))
         }
         parts.append(PadPart(frame, look, visible: frame.intersection(textRect)))
     }

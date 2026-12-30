@@ -4,31 +4,15 @@
 // средата (GreeterVariable). Изходният му код е изборът на потребителя (Notify).
 // Сам не пуска никого: паролата я проверява dtlogin.
 
-import CLogin
 import DtLoginCore
 import Foundation
+import MotifScreen
 import MotifX11
 #if canImport(Glibc)
 import Glibc
 #elseif canImport(Musl)
 import Musl
 #endif
-
-/// Паролата минава през този процес: без core файл и без достъп за другите
-/// процеси на същия потребител.
-func protectMemory() {
-    var none = rlimit(rlim_cur: 0, rlim_max: 0)
-    #if os(Linux)
-    setrlimit(__rlimit_resource_t(UInt32(4)), &none)   // RLIMIT_CORE
-    #else
-    setrlimit(RLIMIT_CORE, &none)
-    #endif
-    typealias Control = @convention(c) (Int32, UInt, UInt, UInt, UInt) -> Int32
-    if let symbol = dlsym(nil, "prctl") {
-        _ = unsafeBitCast(symbol, to: Control.self)(4, 0, 0, 0, 0)   // PR_SET_DUMPABLE
-    }
-    cde_deny_tracing()
-}
 
 public final class GreeterApp {
     private var conversation = GreeterConversation()
@@ -70,10 +54,10 @@ public final class GreeterApp {
     }
 
     private func run(_ environment: [String: String], _ background: Background) -> Int32 {
-        protectMemory()
+        PasswordMemory.protect()
         signal(SIGPIPE, SIG_IGN)
         guard let display = ScreenWindow.openDisplay() else { return Int32(Notify.abort) }
-        let window = ScreenWindow(display: display, dialog: dialog, background: background,
+        let window = ScreenWindow(display: display, name: "dtgreet", over: .bareServer, dialog: dialog, background: background,
                                   preferredMonitor: environment[GreeterVariable.preferredScreen].flatMap(Int.init) ?? 0)
         do {
             try window.grab(server: environment[GreeterVariable.grabServer] == "True",
@@ -82,7 +66,6 @@ public final class GreeterApp {
             FileHandle.standardError.write(Data("dtgreet: cannot grab the keyboard\n".utf8))
             return Int32(Notify.restart)
         }
-        window.scheduler.schedule("cursor", after: 0.6, repeating: true) { [dialog] in dialog.cursorVisible.toggle() }
 
         let requests = X11EventLoop.Source(fileDescriptor: 0) { [unowned self] in
             guard let packet = GreeterWire.readPacket(fd: 0), let request = GreeterWire.decodeRequest(packet) else {

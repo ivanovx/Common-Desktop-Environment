@@ -1,27 +1,29 @@
 import MotifX11
 
 /// Текст с курсор.
-struct TextField {
-    static let limit = 256
-    private(set) var characters: [Character] = []
-    private(set) var cursor = 0
+public struct TextField {
+    public init() {}
 
-    var text: String {
+    static let limit = 256
+    public private(set) var characters: [Character] = []
+    public private(set) var cursor = 0
+
+    public var text: String {
         get { String(characters) }
         set { characters = Array(newValue.prefix(Self.limit)); cursor = characters.count }
     }
 
     /// Изтрива паролата и от паметта на масива.
-    mutating func wipe() {
+    public mutating func wipe() {
         for i in characters.indices { characters[i] = "\0" }
         characters.removeAll()
         cursor = 0
     }
 
-    mutating func place(cursor position: Int) { cursor = max(0, min(position, characters.count)) }
+    public mutating func place(cursor position: Int) { cursor = max(0, min(position, characters.count)) }
 
     /// true, ако клавишът е за полето.
-    mutating func handle(_ key: KeyInput) -> Bool {
+    public mutating func handle(_ key: KeyInput) -> Bool {
         if key.alt { return false }
         if key.control {
             switch key.symbol {

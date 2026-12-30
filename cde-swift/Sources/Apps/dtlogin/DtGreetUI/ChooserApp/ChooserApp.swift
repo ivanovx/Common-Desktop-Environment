@@ -9,6 +9,7 @@ import DtLoginCore
 import DtPanelCore
 import Foundation
 import MotifGraphics
+import MotifScreen
 import MotifX11
 
 public enum ChooserApp {
@@ -22,7 +23,7 @@ public enum ChooserApp {
         }
         guard let query = HostQuery(parsed.hosts.isEmpty ? ["BROADCAST"] : parsed.hosts),
               let display = ScreenWindow.openDisplay() else { return 1 }
-        let window = ScreenWindow(display: display, dialog: dialog, background: background)
+        let window = ScreenWindow(display: display, name: "dtchooser", over: .bareServer, dialog: dialog, background: background)
         do { try window.grab(server: false, seconds: 3) } catch { return 1 }
 
         var exitCode: Int32?

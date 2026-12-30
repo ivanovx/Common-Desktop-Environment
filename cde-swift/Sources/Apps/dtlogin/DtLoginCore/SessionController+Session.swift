@@ -1,3 +1,4 @@
+import CDESystemPaths
 import CLogin
 #if canImport(Glibc)
 import Glibc
@@ -21,7 +22,13 @@ extension SessionController {
             env.set(name, String(entry[entry.index(after: eq)...]))
         }
         env.set(GreeterVariable.location, location(d))
+        if mayTurnOff(d) { env.set(MachinePower.loginVariable, "1") }
         return env
+    }
+
+    /// Както на екрана за вход: само пред самата машина.
+    private func mayTurnOff(_ d: ManagedDisplay) -> Bool {
+        d.resources.allowShutdown && d.displayType.location == .local
     }
 
     func runSession(_ d: ManagedDisplay, _ login: Login, _ verifier: Verifier) -> Int32 {
@@ -67,6 +74,10 @@ extension SessionController {
         case .exited(let result):
             logger.debug("Session of \(user) ended: \(result)\n")
             kill(-pid, SIGTERM)   // останалите от групата
+            // Restart и Shut Down от менюто на средата.
+            if mayTurnOff(d), let power = result.exitCode.flatMap(MachinePower.init(sessionExitCode:)) {
+                code = power == .shutDown ? DisplayExit.shutdown : DisplayExit.reboot
+            }
         case .timedOut: break
         }
 

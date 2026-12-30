@@ -21,41 +21,52 @@ extension TerminalBuffer {
             normalizeWideCells(in: &row)
             return row
         }
-        while cells.count < newRows { cells.append(blankRow(newColumns)) }
+        while cells.count < newRows { cells.append(Array(repeating: blank, count: newColumns)) }
         wrappedRows = Array(repeating: false, count: newRows)
         columns = newColumns; rows = newRows
         cursorRow -= dropped; cursorColumn = min(newColumns - 1, cursorColumn)
         scrollTop = 0; scrollBottom = newRows - 1; wrapPending = false
     }
 
+    /// Breaks the lines anew. The text on the screen stays where it is: only
+    /// when it reached the last row does it stay at the bottom.
     mutating func reflow(columns newColumns: Int, rows newRows: Int) {
         let allRows = (0..<scrollback.count).map { scrollback[$0].cells } + cells
         let softWraps = (0..<scrollback.count).map { scrollback[$0].isWrapped } + wrappedRows
         let cursorAbsoluteRow = scrollback.count + cursorRow
-        var records: [([TerminalCell], Int?)] = []
+        let screenTop = scrollback.count
+        // The last row of the screen with text or the cursor.
+        let lastUsed = cells.lastIndex { $0.contains { $0 != blank } }.map { max($0, cursorRow) } ?? cursorRow
+        let isFull = lastUsed == rows - 1
+        let wasPending = wrapPending
+        var records: [([TerminalCell], Int?, Int?)] = []
+        var paragraphTop: Int?
         var paragraph: [TerminalCell] = []
         var paragraphCursor: Int?
         for index in allRows.indices {
+            if index == screenTop { paragraphTop = paragraph.count }
             if index == cursorAbsoluteRow { paragraphCursor = paragraph.count + cursorColumn }
             paragraph.append(contentsOf: allRows[index])
             if !softWraps.indices.contains(index) || !softWraps[index] {
                 var required = paragraph.count
                 while required > 0 && paragraph[required - 1] == blank { required -= 1 }
                 if let paragraphCursor { required = max(required, paragraphCursor + 1) }
-                records.append((Array(paragraph.prefix(required)), paragraphCursor))
-                paragraph.removeAll(keepingCapacity: true); paragraphCursor = nil
+                records.append((Array(paragraph.prefix(required)), paragraphCursor, paragraphTop))
+                paragraph.removeAll(keepingCapacity: true); paragraphCursor = nil; paragraphTop = nil
             }
         }
-        if !paragraph.isEmpty { records.append((paragraph, paragraphCursor)) }
+        if !paragraph.isEmpty { records.append((paragraph, paragraphCursor, paragraphTop)) }
 
         var rebuilt: [[TerminalCell]] = []
         var rebuiltWraps: [Bool] = []
         var newCursorAbsolute = 0
         var newCursorColumn = 0
         var foundCursor = false
-        for (record, cursorOffset) in records {
+        var newTop = 0
+        for (record, cursorOffset, topOffset) in records {
+            if topOffset != nil { newTop = rebuilt.count }
             if record.isEmpty {
-                rebuilt.append(blankRow(newColumns)); rebuiltWraps.append(false)
+                rebuilt.append(Array(repeating: blank, count: newColumns)); rebuiltWraps.append(false)
                 if cursorOffset != nil { newCursorAbsolute = rebuilt.count - 1; newCursorColumn = 0; foundCursor = true }
                 continue
             }
@@ -69,6 +80,7 @@ extension TerminalBuffer {
                 if row.count < newColumns { row.append(contentsOf: repeatElement(blank, count: newColumns - row.count)) }
                 normalizeWideCells(in: &row)
                 rebuilt.append(row)
+                if let topOffset, topOffset >= offset { newTop = rebuilt.count - 1 }
                 let more = offset + length < record.count
                 rebuiltWraps.append(more)
                 if let cursorOffset, !foundCursor,
@@ -82,18 +94,24 @@ extension TerminalBuffer {
             }
         }
         // Empty rows below the cursor must not push the text into the history.
-        while rebuilt.count > newRows, rebuilt.count - 1 > newCursorAbsolute, rebuilt.last == blankRow(newColumns) {
-            rebuilt.removeLast(); rebuiltWraps.removeLast()
+        var used = rebuilt.count
+        while used - 1 > newCursorAbsolute, rebuilt[used - 1] == Array(repeating: blank, count: newColumns) { used -= 1 }
+        var top = isFull ? used - newRows : max(newTop, used - newRows)
+        top = max(0, min(top, newCursorAbsolute))
+        while rebuilt.count < top + newRows {
+            rebuilt.append(Array(repeating: blank, count: newColumns)); rebuiltWraps.append(false)
         }
-        while rebuilt.count < newRows { rebuilt.insert(blankRow(newColumns), at: 0); rebuiltWraps.insert(false, at: 0); if foundCursor { newCursorAbsolute += 1 } }
-        let historyCount = max(0, rebuilt.count - newRows)
-        let history = (0..<historyCount).map { Scrollback.Line(rebuilt[$0], isWrapped: rebuiltWraps[$0], blank: blank) }
-        newCursorAbsolute = max(0, newCursorAbsolute - scrollback.replace(with: history[...]))
-        cells = Array(rebuilt.suffix(newRows)); wrappedRows = Array(rebuiltWraps.suffix(newRows))
+        let history = (0..<top).map { Scrollback.Line(rebuilt[$0], isWrapped: rebuiltWraps[$0], blank: blank) }
+        _ = scrollback.replace(with: history[...])
+        cells = Array(rebuilt[top..<(top + newRows)]); wrappedRows = Array(rebuiltWraps[top..<(top + newRows)])
         columns = newColumns; rows = newRows
-        let visibleCursor = max(0, min(newRows - 1, newCursorAbsolute - scrollback.count))
+        let visibleCursor = max(0, min(newRows - 1, newCursorAbsolute - top))
         cursorRow = visibleCursor; cursorColumn = min(newColumns - 1, newCursorColumn)
-        scrollTop = 0; scrollBottom = newRows - 1; wrapPending = false
+        scrollTop = 0; scrollBottom = newRows - 1
+        // After a row that was full to its end the cursor waits on the last
+        // character; where there is room now it stands behind it.
+        wrapPending = wasPending && cursorColumn == newColumns - 1
+        if wasPending, !wrapPending { cursorColumn += 1 }
     }
 
     func normalizeWideCells(in row: inout [TerminalCell]) {

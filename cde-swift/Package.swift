@@ -47,6 +47,9 @@ let package = Package(
         .executable(name: "dtdbcache", targets: ["dtdbcache"]),
         .executable(name: "dtdspmsg", targets: ["dtdspmsg"]),
         .executable(name: "dterror", targets: ["dterror"]),
+        .executable(name: "dtshutdown", targets: ["dtshutdown"]),
+        .executable(name: "dtlock", targets: ["dtlock"]),
+        .executable(name: "dtcheckpass", targets: ["dtcheckpass"]),
         .executable(name: "dtsearchpath", targets: ["dtsearchpath"]),
         .executable(name: "dtappgather", targets: ["dtappgather"]),
         .executable(name: "dttypes", targets: ["dttypes"]),
@@ -124,15 +127,15 @@ let package = Package(
         // programs/dtlogin-swift
         .target(name: "DtLoginCore", dependencies: ["CDESystemPaths", "CLogin", "PAMCore", "CDEResources", "CDEWork"], path: "Sources/Apps/dtlogin/DtLoginCore"),
         .target(name: "DtLoginX11", dependencies: ["DtLoginCore", "CX11"], path: "Sources/Apps/dtlogin/DtLoginX11"),
-        .target(name: "DtGreetUI", dependencies: ["CLogin", "CDEText", "DtLoginCore", "DtPanelCore", "CX11", "CCairo", "MotifX11", "MotifGraphics", "MotifTheme", "MotifDesktop", "DesktopModel", "CDEGeometry"], path: "Sources/Apps/dtlogin/DtGreetUI"),
+        .target(name: "DtGreetUI", dependencies: ["CDEText", "DtLoginCore", "DtPanelCore", "CCairo", "MotifX11", "MotifGraphics", "MotifTheme", "MotifDesktop", "MotifScreen", "DesktopModel"], path: "Sources/Apps/dtlogin/DtGreetUI"),
         .executableTarget(name: "DtLogin", dependencies: ["DtLoginCore", "DtLoginX11"], path: "Sources/Apps/dtlogin/DtLogin", linkerSettings: [.unsafeFlags(["-Xlinker", "--export-dynamic"])]),
         .executableTarget(name: "DtGreet", dependencies: ["DtGreetUI"], path: "Sources/Apps/dtlogin/DtGreet"),
         .executableTarget(name: "DtChooser", dependencies: ["DtGreetUI"], path: "Sources/Apps/dtlogin/DtChooser"),
         .testTarget(name: "DtLoginCoreTests", dependencies: ["DtLoginCore", "PAMCore"], path: "Tests/DtLoginCoreTests"),
-        .testTarget(name: "DtGreetUITests", dependencies: ["DtGreetUI", "CCairo", "DtLoginCore", "MotifX11"], path: "Tests/DtGreetUITests"),
+        .testTarget(name: "DtGreetUITests", dependencies: ["DtGreetUI", "CCairo", "DtLoginCore", "MotifScreen", "MotifX11"], path: "Tests/DtGreetUITests"),
         // programs/dtpad-swift
         .target(name: "DtPadCore", path: "Sources/Apps/dtpad/DtPadCore"),
-        .executableTarget(name: "DtPad", dependencies: ["DtPadCore", "CX11", "MotifGraphics", "MotifX11", "CDEGeometry", "MotifTheme"], path: "Sources/Apps/dtpad/DtPad"),
+        .executableTarget(name: "DtPad", dependencies: ["DtPadCore", "CX11", "MotifControls", "MotifGraphics", "MotifX11", "CDEGeometry", "MotifTheme"], path: "Sources/Apps/dtpad/DtPad"),
         .testTarget(name: "DtPadCoreTests", dependencies: ["DtPadCore"], path: "Tests/DtPadCoreTests"),
         // libs/dtpanel-core-swift
         // SVG pictures through librsvg, opened at run time.
@@ -156,7 +159,7 @@ let package = Package(
         .executableTarget(name: "dtscreen", dependencies: ["DtScreenCore", "CX11", "DtwmCore"], path: "Sources/Apps/dtscreen/dtscreen"),
         .testTarget(name: "DtScreenCoreTests", dependencies: ["DtScreenCore"], path: "Tests/DtScreenCoreTests"),
         // programs/dtsession-swift
-        .executableTarget(name: "DtSessionSwift", dependencies: ["CDEText", "DesktopModel", "CDESystemPaths", "CDEBus", "CDEFreedesktop", "CDEWork", "DtSvcCore", "CDEVersion", "CICE", "CSM", "CX11", "MotifX11", "CDEICE"], path: "Sources/Apps/dtsession/DtSessionSwift"),
+        .executableTarget(name: "DtSessionSwift", dependencies: ["CDEText", "DesktopModel", "CDESystemPaths", "CDEBus", "CDEFreedesktop", "CDEWork", "DtSvcCore", "CDEVersion", "CICE", "CReaper", "CSM", "CX11", "MotifX11", "CDEICE"], path: "Sources/Apps/dtsession/DtSessionSwift"),
         .testTarget(name: "DtSessionSwiftTests", dependencies: ["DtSessionSwift", "DtSvcCore", "CICE", "CSM"], path: "Tests/DtSessionSwiftTests"),
         // programs/dtstyle-swift
         .target(name: "DtStyleCore", dependencies: ["DtSvcCore"], path: "Sources/Apps/dtstyle/DtStyleCore"),
@@ -184,6 +187,10 @@ let package = Package(
         .executableTarget(name: "dtexec", dependencies: ["DtChildMonitor", "CDEWork"], path: "Sources/Apps/dttools/dtexec"),
         .executableTarget(name: "dtdbcache", dependencies: ["DtSvcCore", "CDEBus", "CDEWork"], path: "Sources/Apps/dttools/dtdbcache"),
         .executableTarget(name: "dtdspmsg", dependencies: ["DtMessageText", "CNLTypes"], path: "Sources/Apps/dttools/dtdspmsg"),
+        .executableTarget(name: "dtshutdown", dependencies: ["CDEBus", "CDESystemPaths", "CDEVersion", "DtPanelCore", "DtSvcCore", "MotifControls", "MotifDesktop", "MotifDtSvc"], path: "Sources/Apps/dtshutdown/dtshutdown"),
+        .executableTarget(name: "dtlock", dependencies: ["CCairo", "CDESystemPaths", "CDEVersion", "CDEWork", "CX11", "MotifGraphics", "MotifScreen", "MotifX11", "PAMCore"], path: "Sources/Apps/dtlock/dtlock", linkerSettings: [.unsafeFlags(["-Xlinker", "--export-dynamic"])]),
+        .executableTarget(name: "dtcheckpass", dependencies: ["PAMCore"], path: "Sources/Apps/dtlock/dtcheckpass"),
+        .testTarget(name: "DtLockTests", dependencies: ["dtlock", "MotifScreen", "MotifX11", "PAMCore"], path: "Tests/DtLockTests"),
         .executableTarget(name: "dterror", dependencies: ["MotifControls", "MotifDtSvc"], path: "Sources/Apps/dttools/dterror"),
         .executableTarget(name: "dtsearchpath", dependencies: ["DtSearchPaths"], path: "Sources/Apps/dttools/dtsearchpath"),
         .executableTarget(name: "dtappgather", dependencies: ["DtAppGathering"], path: "Sources/Apps/dttools/dtappgather"),
@@ -206,6 +213,7 @@ let package = Package(
         .target(name: "MotifGraphics", dependencies: ["CMemory", "CDEWork", "MotifTheme", "MotifX11", "CX11", "CXext", "CCairo", "CDEGeometry", "CDEImages"], path: "Sources/Platform/CDEMotifBridge/MotifGraphics", swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "MotifControls", dependencies: ["MotifX11", "MotifGraphics", "MotifTheme", "CX11", "CCairo", "CDEGeometry"], path: "Sources/Platform/CDEMotifBridge/MotifControls", swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "MotifDesktop", dependencies: ["CDESystemPaths", "CDEWork", "MotifControls", "CCairo", "DtPanelCore", "MotifGraphics", "MotifTheme", "MotifX11", "CDEImages"], path: "Sources/Kits/MotifDesktop"),
+        .target(name: "MotifScreen", dependencies: ["CCairo", "CDEGeometry", "CLogin", "CX11", "DesktopModel", "DtPanelCore", "MotifDesktop", "MotifGraphics", "MotifTheme", "MotifX11"], path: "Sources/Kits/MotifScreen", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
         .target(name: "MotifDtSvc", dependencies: ["MotifControls", "DtwmCore", "MotifGraphics", "MotifX11", "CX11", "CCairo", "DtSvc", "DtSvcCore", "CDEGeometry"], path: "Sources/Kits/MotifDtSvc"),
         .executableTarget(name: "Dtwm", dependencies: ["CDESystemPaths", "CDEText", "CDEWork", "DtwmCore", "DtSvcCore", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "CX11", "CXext", "CSM", "CICE", "CCairo", "CXpm", "DtPanelCore", "CDEVersion", "CDEBus", "CDEGeometry", "CDEImages", "CDEICE"], path: "Sources/Apps/dtwm/Dtwm"),
         .testTarget(name: "MotifControlsTests", dependencies: ["MotifControls", "MotifDesktop", "MotifGraphics", "MotifX11", "MotifTheme", "CCairo", "CDEGeometry", "CDEImages", "DtPanelCore", "CDEWork"], path: "Tests/MotifControlsTests"),
@@ -223,6 +231,7 @@ let package = Package(
         .target(name: "CPAM", path: "Sources/CShim/CPAM"),
         .systemLibrary(name: "CLogin", path: "Sources/CShim/CLogin"),
         .systemLibrary(name: "CMemory", path: "Sources/CShim/CMemory"),
+        .systemLibrary(name: "CReaper", path: "Sources/CShim/CReaper"),
         .target(name: "PAMCore", dependencies: ["CLogin", "CPAM"], path: "Sources/Platform/CDEAuth/PAMCore", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
         .testTarget(name: "PAMCoreTests", dependencies: ["PAMCore", "CPAM"], path: "Tests/PAMCoreTests", exclude: ["Fixtures"]),
         // CDEMessaging: the D-Bus session bus

@@ -17,7 +17,7 @@ extension PadView {
         needsRedraw = true
     }
 
-    func inputKey(_ sym: KeySym, _ n: Int, _ buf: [CChar]) {
+    func inputKey(_ sym: KeySym, _ typed: String?) {
         guard case .input(let label, var text, var cur, let onEnter) = mode else { return }
         switch sym {
         case XKey.escape: mode = .edit; return
@@ -29,12 +29,7 @@ extension PadView {
         case XKey.home: cur = 0
         case XKey.end: cur = text.count
         default:
-            if n > 0 {
-                for i in 0..<n {
-                    let b = UInt8(bitPattern: buf[i])
-                    if b >= 32 && b != 127 { text.insert(Character(UnicodeScalar(b)), at: cur); cur += 1 }
-                }
-            }
+            if let character = typed?.first { text.insert(character, at: cur); cur += 1 }
         }
         mode = .input(label: label, text: text, cursor: cur, onEnter: onEnter)
     }
@@ -106,7 +101,22 @@ extension PadView {
         }
     }
 
-    func perform(_ id: String) {
+    /// Text from the clipboard, at the cursor of the document or of the prompt.
+    func pasted(_ text: String) {
+        if case .input(let label, var line, let cursor, let onEnter) = mode {
+            let added = Array(text.prefix { !$0.isNewline })
+            line.insert(contentsOf: added, at: cursor)
+            mode = .input(label: label, text: line, cursor: cursor + added.count, onEnter: onEnter)
+        } else {
+            guard case .edit = mode, !session.options.viewOnly else { return }
+            doc.insertBlock(text)
+            ensureCursorVisible()
+            desiredCol = layout.column(of: doc.cursor)
+        }
+        needsRedraw = true
+    }
+
+    func perform(_ id: String, time: Time = 0) {
         let editable = !session.options.viewOnly
         switch id {
         case "new": guardUnsaved { self.session.newDocument(); self.syncTitle(); self.topLine = 0; self.needsRedraw = true }
@@ -128,9 +138,11 @@ extension PadView {
         case "exit": requestExit()
         case "undo" where editable: doc.undo()
         case "redo" where editable: doc.redo()
-        case "cut" where editable: doc.cut()
-        case "copy": doc.copy()
-        case "paste" where editable: doc.paste()
+        case "cut" where editable:
+            clipboard.copy(doc.selectedText, time: time)
+            doc.deleteSelection()
+        case "copy": clipboard.copy(doc.selectedText, time: time)
+        case "paste" where editable: clipboard.paste(time: time) { [weak self] in self?.pasted($0) }
         case "clear" where editable: doc.clearSelection()
         case "delete" where editable: doc.deleteSelection()
         case "selectall": doc.selectAll()

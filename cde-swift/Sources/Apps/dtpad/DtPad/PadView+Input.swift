@@ -25,7 +25,10 @@ extension PadView {
             }
         case XEventKind.clientMessage: if ev.xclient.data.l.0 == Int(wmDelete) { requestExit() }
         case XEventKind.buttonPress: onPress(ev.xbutton)
-        case XEventKind.buttonRelease: dragging = false
+        case XEventKind.buttonRelease where ev.xbutton.button == 1:
+            // What is selected is for the middle button of all programs.
+            if case .edit = mode, dragging || doc.hasSelection { clipboard.copy(doc.selectedText, to: .primary, time: ev.xbutton.time) }
+            dragging = false
         case XEventKind.motionNotify: onMotion(ev.xmotion)
         case XEventKind.keyPress: onKey(&ev)
         default: break
@@ -36,6 +39,14 @@ extension PadView {
         let x = Int(e.x), y = Int(e.y)
         if e.button == 4 { topLine = max(0, topLine - 3); needsRedraw = true; return }
         if e.button == 5 { topLine = min(max(0, layout.lines.count - rows), topLine + 3); needsRedraw = true; return }
+        if e.button == 2, openMenu == nil {
+            if case .edit = mode {
+                guard textRect.contains(x: x, y: y), !session.options.viewOnly else { return }
+                doc.setCursor(position(atX: x, y: y))
+            }
+            clipboard.paste(.primary, time: e.time) { [weak self] in self?.pasted($0) }
+            return
+        }
         guard e.button == 1 else { return }
 
         if y < menuH {
@@ -43,7 +54,7 @@ extension PadView {
             needsRedraw = true; return
         }
         if openMenu != nil {
-            if let (_, item) = itemRects.first(where: { $0.0.contains(x: x, y: y) }) { openMenu = nil; perform(item.id) }
+            if let (_, item) = itemRects.first(where: { $0.0.contains(x: x, y: y) }) { openMenu = nil; perform(item.id, time: e.time) }
             else { openMenu = nil }
             needsRedraw = true; return
         }
@@ -96,15 +107,21 @@ extension PadView {
         var k = ev.xkey
         var buf = [CChar](repeating: 0, count: 32)
         var sym: KeySym = 0
-        let n = Int(XLookupString(&k, &buf, 32, &sym, nil))
+        _ = XLookupString(&k, &buf, 32, &sym, nil)
         let ctrl = k.state & XModifierMask.control != 0
         let shift = k.state & XModifierMask.shift != 0
+        // XLookupString knows Latin-1 only.
+        let typed = ctrl || k.state & XModifierMask.alt != 0 ? nil : KeySymbolText.text(for: sym)
+        // The letter of a shortcut does not depend on the layout.
+        if ctrl { sym = XShortcut.latin(sym, k, canvas.display) }
+        let isPaste = ctrl && sym == 0x76 || shift && sym == XKey.insert
         caretOn = true; lastBlink = Date(); lastTyping = lastBlink; needsRedraw = true
 
-        if case .input = mode { inputKey(sym, n, buf); return }
+        if case .input = mode, isPaste { return clipboard.paste(time: k.time) { [weak self] in self?.pasted($0) } }
+        if case .input = mode { inputKey(sym, typed); return }
         if case .confirm(_, let keys, let handler) = mode {
             if sym == XKey.escape { mode = .edit; return }
-            if n > 0, let c = String(validatingUTF8: Array(buf[0..<n]) + [0])?.lowercased().first, keys.contains(c) { mode = .edit; handler(c) }
+            if let c = KeySymbolText.text(for: XShortcut.latin(sym, k, canvas.display))?.lowercased().first, keys.contains(c) { mode = .edit; handler(c) }
             return
         }
         if openMenu != nil { if sym == XKey.escape { openMenu = nil }; return }
@@ -113,8 +130,8 @@ extension PadView {
         if ctrl, sym >= 0x61, sym <= 0x7a {
             switch Character(UnicodeScalar(UInt8(sym))) {
             case "s": perform("save"); case "o": perform("open"); case "n": perform("new"); case "q": perform("exit")
-            case "z": perform("undo"); case "y": perform("redo"); case "x": perform("cut"); case "c": perform("copy")
-            case "v": perform("paste"); case "a": perform("selectall"); case "f": perform("find"); case "g": perform("findnext")
+            case "z": perform("undo"); case "y": perform("redo"); case "x": perform("cut", time: k.time); case "c": perform("copy", time: k.time)
+            case "v": perform("paste", time: k.time); case "a": perform("selectall"); case "f": perform("find"); case "g": perform("findnext")
             case "h": perform("change")
             default: break
             }
@@ -136,18 +153,18 @@ extension PadView {
             let l = layout.lines[layout.index(of: doc.cursor)]
             doc.setCursor(ctrl ? doc.count : (l.soft ? max(l.start, l.end - 1) : l.end), extendSelection: shift)
             desiredCol = layout.column(of: doc.cursor); ensureCursorVisible(); return
+        case XKey.insert where shift: perform("paste", time: k.time); return
+        case XKey.insert where ctrl: perform("copy", time: k.time); return
         case XKey.insert: perform("overstrike"); return
+        case XKey.delete where shift: perform("cut", time: k.time); return
         case XKey.f3: perform("findnext"); return
         case XKey.backSpace: doc.deleteBackward()
         case XKey.delete: doc.deleteForward()
         case XKey.enter, XKey.keypadEnter: doc.insert("\n")
         case XKey.tab: doc.insert("\t")
         default:
-            guard n > 0 else { return }
-            let scalars = (0..<n).compactMap { i -> Character? in
-                let b = UInt8(bitPattern: buf[i]); return b >= 32 && b != 127 ? Character(UnicodeScalar(b)) : nil
-            }
-            doc.insert(String(scalars))
+            guard let typed else { return }
+            doc.insert(typed)
         }
         desiredCol = layout.column(of: doc.cursor)
         ensureCursorVisible()

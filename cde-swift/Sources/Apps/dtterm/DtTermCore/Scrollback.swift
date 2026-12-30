@@ -21,6 +21,9 @@ struct Scrollback: Sendable {
     /// Where the oldest line is once the ring is full.
     private var head = 0
 
+    /// How many lines the ring has lost since the start.
+    private(set) var dropped = 0
+
     init(limit: Int) { self.limit = max(0, limit) }
 
     var count: Int { lines.count }
@@ -32,9 +35,10 @@ struct Scrollback: Sendable {
 
     /// Adds a copy of `row`.
     mutating func append(_ row: [TerminalCell], isWrapped: Bool, blank: TerminalCell) {
-        guard limit > 0 else { return }
+        guard limit > 0 else { dropped += 1; return }
         let line = Line(row, isWrapped: isWrapped, blank: blank)
         guard lines.count == limit else { return lines.append(line) }
+        dropped += 1
         lines[head] = line
         head = head + 1 == limit ? 0 : head + 1
     }
@@ -47,6 +51,7 @@ struct Scrollback: Sendable {
     }
 
     mutating func removeAll() {
+        dropped += lines.count
         lines.removeAll()
         head = 0
     }

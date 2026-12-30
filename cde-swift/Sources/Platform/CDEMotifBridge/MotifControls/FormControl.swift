@@ -16,6 +16,7 @@ open class FormControl {
             guard frame != oldValue else { return }
             form?.syncNode(self)
             frameChanged()
+            form?.controlMoved(from: oldValue, to: frame)
         }
     }
     public var isEnabled = true {
@@ -36,7 +37,7 @@ open class FormControl {
     public init(_ frame: PixelRect) { self.frame = frame }
 
     open var acceptsFocus: Bool { false }
-    /// The control has another place; the form repaints after it.
+    /// The control has another place; the form repaints both after it.
     open func frameChanged() {}
     open func draw(_ context: OpaquePointer, focused: Bool) {}
     open func pointerDown(x: Int, y: Int, time: Time) {}

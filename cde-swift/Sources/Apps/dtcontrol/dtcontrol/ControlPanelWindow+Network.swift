@@ -70,12 +70,9 @@ extension ControlPanelWindow {
             guard reader.hasBSDWireless else {
                 return app.open([(NetworkManagerWireless.connectCommand(network), true)], what: "network")
             }
-            let join = { app.open([(BSDWireless.joinCommand(interface, network: network), true)], what: "network") }
-            guard let number = known[network.name] else { return join() }
-            app.execute(BSDWireless.selectCommand(interface, number: number)) { output in
-                // This user may ask wpa_supplicant but not change it.
-                if output.contains("FAIL") { join() } else { read() }
-            }
+            let command = known[network.name].map { BSDWireless.switchCommand(interface, number: $0) }
+                ?? BSDWireless.joinCommand(interface, network: network)
+            app.open([(command, true)], what: "network")
         }
         list.onActivate = { _ in connect() }
         let top = y

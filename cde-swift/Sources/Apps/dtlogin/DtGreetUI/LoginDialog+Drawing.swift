@@ -2,6 +2,7 @@ import CCairo
 import DtLoginCore
 import DtPanelCore
 import MotifGraphics
+import MotifScreen
 import MotifTheme
 
 extension LoginDialog {
@@ -30,11 +31,12 @@ extension LoginDialog {
             p.label(labels[index].0, in: area(14, rowsTop + index * 30, item == .password ? 98 + promptWidth : 98, Self.rowHeight),
                     mnemonic: isPrompt ? nil : labels[index].1)
             let field = frame(of: item)
+            let showsCursor = cursorVisible && !isBusy && popup == nil && !confirmsShutdown
             switch item {
-            case .login: drawField(p, login.characters, login.cursor, field, focused: focus == .login)
+            case .login: p.field(login.characters, cursor: login.cursor, in: field, focused: focus == .login, showsCursor: showsCursor)
             case .password:
                 let shown = promptEchoes ? password.characters : password.characters.map { _ in Character("•") }
-                drawField(p, shown, password.cursor, field, focused: focus == .password)
+                p.field(shown, cursor: password.cursor, in: field, focused: focus == .password, showsCursor: showsCursor)
             case .session: drawCombo(p, session.name, field, item)
             default: drawCombo(p, options.languages[selectedLanguage], field, item)
             }
@@ -81,25 +83,6 @@ extension LoginDialog {
         }
         p.scrollBar(Area(x: list.maxX - 12, y: list.y + 2, width: 10, height: list.height - 4),
                     offset: userOffset, visible: 1, total: userRows)
-    }
-
-    private func drawField(_ p: Painter, _ characters: [Character], _ cursor: Int, _ area: Area, focused: Bool) {
-        p.sunken(area, focused: focused)
-        p.font()
-        let inside = Area(x: area.x + 5, y: area.y, width: area.width - 10, height: area.height)
-        let before = p.width(String(characters[..<cursor]))
-        // Дългият текст се измества така, че курсорът да се вижда.
-        let shift = max(0, before - Double(inside.width) + 2)
-        cairo_save(p.context)
-        cairo_rectangle(p.context, Double(inside.x), Double(area.y), Double(inside.width), Double(area.height))
-        cairo_clip(p.context)
-        CairoDrawing.setSource(p.context, Painter.text)
-        CairoDrawing.showText(p.context, String(characters), x: Double(inside.x) - shift, y: p.baseline(in: inside))
-        if focused && cursorVisible && !isBusy && popup == nil && !confirmsShutdown {
-            cairo_rectangle(p.context, (Double(inside.x) + before - shift).rounded(), Double(area.y + 5), 1, Double(area.height - 10))
-            cairo_fill(p.context)
-        }
-        cairo_restore(p.context)
     }
 
     private func drawCombo(_ p: Painter, _ title: String, _ area: Area, _ item: Item) {

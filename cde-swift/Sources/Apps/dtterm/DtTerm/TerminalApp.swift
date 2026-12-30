@@ -32,7 +32,7 @@ final class TerminalApp {
     let inputMethod: XIMController
     let process: PTYProcess
     let selection: X11Selection
-    private let scheduler = TimerScheduler()
+    let scheduler = TimerScheduler()
     private let childSignals = SignalWatcher([SIGCHLD])
     var terminal: TerminalBuffer
     var isRunning = true
@@ -41,7 +41,7 @@ final class TerminalApp {
     var width: Int, height: Int
     var scrollbackOffset = 0
     var showsScrollbar: Bool
-    var activeMenu: TerminalMenu?
+    var activeMenu: TerminalPopup?
     var dialog: TerminalDialog?
     var fontName: String
     /// Something in the rows of text changed; only such rows are painted.
@@ -60,16 +60,22 @@ final class TerminalApp {
     // The mouse.
     var selected: (start: Position, end: Position)?
     var isSelecting = false
+    /// Where the button went down; the selection starts when the pointer
+    /// leaves this character.
+    var selectionStart: Position = (0, 0)
+    /// The text of `selected`, as it was then.
+    var selectedText = ""
     var isDraggingScrollbar = false
     var lastClick: (time: Date, position: Position, count: Int)?
 
     // The cursor and the bell.
     var blinksCursor: Bool
     private var isCursorPhaseOn = true
+    var hasFocus = false
     /// The cursor stops blinking (and dtterm stops waking up) 10 s after
     /// the last key press, click or output.
-    var lastActivity = Date()
-    private var isBlinking: Bool { blinksCursor && Date().timeIntervalSince(lastActivity) < 10 }
+    private var lastActivity = Date()
+    private var isBlinking: Bool { blinksCursor && hasFocus && overlay == nil && Date().timeIntervalSince(lastActivity) < 10 }
     private var seenBells: Int
     private var isBellShown = false
 
@@ -88,7 +94,12 @@ final class TerminalApp {
                                          colormap: window.colormap, fontName: settings.fontName,
                                          width: width, height: height, menuBarVisible: settings.showsMenuBar)
         } catch { throw StartError.renderer(error) }
-        window.show(cellWidth: renderer.cellWidth, cellHeight: renderer.cellHeight, menuHeight: renderer.menuHeight)
+        let sideWidth = settings.showsScrollbar ? renderer.scrollbarWidth : 0
+        width = settings.columns * renderer.cellWidth + sideWidth
+        height = settings.rows * renderer.cellHeight + renderer.menuHeight
+        renderer.resize(width: width, height: height)
+        window.show(width: width, height: height, cellWidth: renderer.cellWidth, cellHeight: renderer.cellHeight,
+                    menuHeight: renderer.menuHeight, sideWidth: sideWidth)
         inputMethod = XIMController(display: display, window: window.window)
         if !inputMethod.isAvailable { fputs("dtterm: XIM unavailable; using XLookupString fallback\n", stderr) }
 
@@ -99,7 +110,7 @@ final class TerminalApp {
                                   applicationKeypad: settings.applicationKeypad, autoWrap: settings.autoWrap)
         do {
             process = try PTYProcess(command: settings.command, columns: settings.columns, rows: settings.rows,
-                                     loginShell: settings.isLoginShell)
+                                     loginShell: settings.isLoginShell, terminalName: settings.terminalName)
         } catch { throw StartError.pseudoTerminal(error) }
         selection = X11Selection(display: display, window: window.window)
         fontName = settings.fontName
@@ -148,18 +159,28 @@ final class TerminalApp {
     private func showOutput() {
         let output = process.readAvailable()
         guard !output.isEmpty else { return }
-        lastActivity = Date()
+        showCursor()
         let title = terminal.title
+        let dropped = terminal.droppedRows, history = terminal.historyRows
         terminal.feed(bytes: output)
+        textMoved(dropped: terminal.droppedRows - dropped, history: terminal.historyRows - history)
         if terminal.bellCount != seenBells {
             seenBells = terminal.bellCount
             if settings.hasVisualBell { showBell() } else { _ = XBell(display, 0) }
         }
         let replies = terminal.takeResponses()
         if !replies.isEmpty { process.write(replies) }
-        scrollbackOffset = 0
         textChanged = true
         if terminal.title != title { window.setTitle(terminal.title) }
+    }
+
+    /// The cursor is there at once after a key or output, not in its dark phase.
+    func showCursor() {
+        lastActivity = Date()
+        scheduler.cancel("blink")
+        guard !isCursorPhaseOn else { return }
+        isCursorPhaseOn = true
+        textChanged = true
     }
 
     /// An idle terminal has no timer and does not wake up.
@@ -193,6 +214,7 @@ final class TerminalApp {
         if isDirty { renderer.invalidate() }
         renderer.draw(terminal, width: width, height: height, scrollbackOffset: scrollbackOffset,
                       selectedRange: selected.map { ($0.start, $0.end) },
+                      hasFocus: hasFocus,
                       cursorVisible: !blinksCursor || isCursorPhaseOn, scrollbarDragging: isDraggingScrollbar,
                       showScrollbar: showsScrollbar, overlay: overlay)
         if isBellShown {
@@ -216,8 +238,26 @@ final class TerminalApp {
         let contentWidth = max(1, width - (showsScrollbar ? renderer.scrollbarWidth : 0))
         let columns = max(2, contentWidth / renderer.cellWidth)
         let rows = max(2, (height - renderer.menuHeight) / renderer.cellHeight)
+        window.setSizeSteps(cellWidth: renderer.cellWidth, cellHeight: renderer.cellHeight, menuHeight: renderer.menuHeight,
+                            sideWidth: showsScrollbar ? renderer.scrollbarWidth : 0)
+        isDirty = true
+        guard columns != terminal.columns || rows != terminal.rows else { return }
         terminal.resize(columns: columns, rows: rows)
+        // The rows have other numbers now.
+        clearSelection()
+        scrollbackOffset = min(scrollbackOffset, terminal.maximumScrollbackOffset)
         process.resize(columns: columns, rows: rows)
+    }
+
+    /// While the window is being dragged the text is broken anew ten times a
+    /// second at most: the shell draws its line again each time.
+    func sizeChanged(width: Int, height: Int) {
+        guard width != self.width || height != self.height else { return }
+        self.width = width
+        self.height = height
+        renderer.resize(width: width, height: height)
+        isDirty = true
+        scheduler.scheduleIfIdle("grid", after: 0.1) { [unowned self] in updateGrid() }
     }
 
     func setFont(_ name: String) {

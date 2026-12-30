@@ -1,4 +1,5 @@
 import Foundation
+import enum DtSvcCore.ShortCommand
 
 /// What the session starts: the command line first, then the resources,
 /// then the defaults.
@@ -54,24 +55,14 @@ struct StartupPlan: CustomStringConvertible {
 
     /// dtpanel, for a window manager that has no panel of its own.
     private static func defaultPanel(besides windowManager: String) -> String? {
-        guard !hasBuiltInPanel(windowManager) else { return nil }
-        var candidates: [String] = []
-        if let ownPath = executablePath(CommandLine.arguments[0]) {
-            candidates.append(URL(fileURLWithPath: ownPath).deletingLastPathComponent()
-                .appendingPathComponent("dtpanel").path)
-        }
-        if let prefix = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"] {
-            candidates.append(URL(fileURLWithPath: prefix).appendingPathComponent("bin/dtpanel").path)
-        }
-        candidates += ["/usr/dt/bin/dtpanel", "dtpanel"]
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+        hasBuiltInPanel(windowManager) ? nil : companion("dtpanel")
     }
 
     /// `command`, or the default window manager when it cannot be started.
     private static func runnable(_ command: [String]) throws -> [String] {
-        guard executablePath(command[0]) == nil else { return command }
+        guard ShortCommand.find(command[0]) == nil else { return command }
         let fallback = defaultWindowManager()
-        guard executablePath(fallback) != nil else { throw SessionError.missingExecutable(command[0]) }
+        guard ShortCommand.find(fallback) != nil else { throw SessionError.missingExecutable(command[0]) }
         fputs("dtsession-swift: cannot start '\(command[0])'; falling back to '\(fallback)'\n", stderr)
         return [fallback]
     }

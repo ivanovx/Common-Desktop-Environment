@@ -174,12 +174,55 @@ final class AppletTests: XCTestCase {
         XCTAssertEqual(BSDWireless(output: ""), BSDWireless(output: "\n--cde--\n--cde--\n--cde--\n"))
     }
 
+    func testTheStateOfTheNetworkNeedsNoScan() {
+        XCTAssertFalse(BSDWireless.stateCommand("wlan0")[2].contains("scan"))
+        XCTAssertFalse(BSDWireless.stateCommand("wlan0")[2].contains("wpa_cli"))
+        XCTAssertTrue(BSDWireless.readCommand("wlan0")[2].contains("list scan"))
+    }
+
     func testRootCommands() {
         XCTAssertEqual(RootCommand.argv(["ifconfig", "wlan0"], find: { $0 == "sudo" ? "/usr/local/bin/sudo" : nil }),
                        ["/usr/local/bin/sudo", "ifconfig", "wlan0"])
         XCTAssertEqual(RootCommand.argv(["a", "it's"], find: { $0 == "su" ? "/usr/bin/su" : nil }),
                        ["/usr/bin/su", "root", "-c", "'a' 'it'\\''s'"])
-        XCTAssertFalse(BSDWireless.joinScript.contains("!") || BSDWireless.joinScript.contains("\n"))
+        for script in [BSDWireless.joinScript, BSDWireless.switchScript] {
+            XCTAssertFalse(script.contains("!") || script.contains("\n"))
+        }
+    }
+
+    /// The real script with programs that only write down how they are called.
+    func testSwitchingTheNetworkRenewsAddressAndGateway() throws {
+        let programs = directory + "/bin", log = directory + "/log"
+        try FileManager.default.createDirectory(atPath: programs, withIntermediateDirectories: true)
+        func program(_ name: String, _ body: String) throws {
+            try write("#!/bin/sh\necho \"\(name) $*\" >> \(log)\n\(body)\n", "/bin/\(name)")
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: programs + "/" + name)
+        }
+        try program("sysrc", "echo WPA SYNCDHCP")
+        try program("service", ":")
+        try program("pgrep", "exit 1")
+        try program("pkill", ":")
+        try program("wpa_cli", "[ \"$3\" = status ] && printf 'id=3\\nwpa_state=COMPLETED\\n'; :")
+        try program("ifconfig", "[ $# = 2 ] && printf '\\tinet 192.168.1.5 netmask 0xffffff00\\n'; :")
+        try program("route", "printf '    gateway: 10.0.0.1\\n  interface: wlan0\\n'")
+        try write("old", "/dhclient.leases.wlan0")
+        var script = BSDWireless.switchScript.replacingOccurrences(of: "/var/db/", with: directory + "/")
+        for path in ["/usr/sbin/", "/sbin/"] { script = script.replacingOccurrences(of: path, with: programs + "/") }
+        let process = Process(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "sh", "wlan0", "3"]
+        process.environment = ["PATH": programs + ":/usr/bin:/bin"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        XCTAssertTrue(text.contains("Connected.\nAddress: 192.168.1.5\nGateway: 10.0.0.1\nThrough: wlan0\n"), text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory + "/dhclient.leases.wlan0"))
+        let calls = try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").map(String.init)
+        let order = ["service dhclient stop wlan0", "route -n delete -inet default", "ifconfig wlan0 inet 192.168.1.5 delete",
+                     "wpa_cli -i wlan0 select_network 3", "service dhclient start wlan0", "wpa_cli -i wlan0 enable_network all"]
+        XCTAssertEqual(calls.filter(order.contains), order)
     }
 
     /// The real script, on a file of the test.

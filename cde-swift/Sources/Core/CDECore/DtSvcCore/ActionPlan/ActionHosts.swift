@@ -5,7 +5,12 @@ public struct ActionHosts: Equatable, Sendable {
     public var display: String
     public var session: String
 
-    public init(local: String = HostNames.local, database: String? = nil, display: String? = nil, session: String? = nil) {
+    public init(
+        local: String = HostNames.local,
+        database: String? = nil, 
+        display: String? = nil, 
+        session: String? = nil
+    ) {
         self.local = local
         self.database = database ?? local
         self.display = display ?? local

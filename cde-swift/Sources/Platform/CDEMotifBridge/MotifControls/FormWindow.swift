@@ -1,4 +1,5 @@
 import CCairo
+import CDEGeometry
 import CX11
 import Foundation
 import MotifGraphics
@@ -224,10 +225,28 @@ open class FormWindow: XEventTarget {
         if isShown { surface.setNeedsRepaint(control.frame.insetBy(-4, -4)) }
     }
 
+    /// `control` was hidden, shown, enabled or disabled, and with it what is
+    /// inside: only their places are painted anew.
     func controlChanged(_ control: FormControl) {
-        if control === focused, !isFocusable(control) { focused = focusable.first }
+        if let focused, !isFocusable(focused) {
+            focused.redraw()
+            self.focused = focusable.first
+            self.focused?.redraw()
+        }
         if control === pressed { pressed = nil }
-        if isShown { surface.setNeedsRepaint() }
+        guard isShown else { return }
+        var area = control.frame
+        tree.forEach(from: control.id, includeHidden: true) { _, node in
+            area = area.union(node.frame)
+            return true
+        }
+        surface.setNeedsRepaint(area.insetBy(-4, -4))
+    }
+
+    func controlMoved(from old: PixelRect, to new: PixelRect) {
+        guard isShown else { return }
+        surface.setNeedsRepaint(old.insetBy(-4, -4))
+        surface.setNeedsRepaint(new.insetBy(-4, -4))
     }
 
     // MARK: focus
@@ -341,6 +360,8 @@ open class FormWindow: XEventTarget {
             _ = XLookupString(&event, $0.baseAddress, 32, &symbol, nil)
         }
         let shift = event.state & 1 != 0, control = event.state & 4 != 0, alt = event.state & 8 != 0
+        // The letter of a shortcut does not depend on the layout.
+        if control || alt { symbol = XShortcut.latin(symbol, event, context.display) }
         let pressed = FormKey(keysym: symbol, isControl: control, isAlt: alt, isShift: shift)
         if control || alt || symbol >= 0xff00,
            controls.contains(where: { ($0 as? FormMenuBar)?.key(symbol, control: control, alt: alt, shift: shift, time: event.time) == true }) { return }

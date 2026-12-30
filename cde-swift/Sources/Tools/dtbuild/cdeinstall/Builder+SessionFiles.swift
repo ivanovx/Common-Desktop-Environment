@@ -50,7 +50,7 @@ extension Builder {
             let stack = fm.fileExists(atPath: l.pam + "/common-auth") ? "PAM_STACK_DEBIAN"
                 : fm.fileExists(atPath: l.pam + "/system-auth") ? "PAM_STACK_REDHAT" : nil
             try stage.write(generate(src("utils/pam/dtlogin.src"), defines.pam(stack: stack)), to: l.pam + "/dtlogin")
-            try stage.write(generate(src("utils/pam/dtsession.src"), defines.pam(stack: nil)), to: l.pam + "/dtsession")
+            try stage.write(generate(src("utils/pam/dtsession.src"), defines.pam(stack: stack)), to: l.pam + "/dtsession")
         }
     }
 

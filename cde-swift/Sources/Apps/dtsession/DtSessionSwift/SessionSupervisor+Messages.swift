@@ -13,15 +13,15 @@ extension SessionSupervisor {
     func handleSessionWindowEvent(_ event: SessionWindowEvent) {
         switch event {
         case .windowManagerReady:
-            readyCondition.lock()
-            readyCount += 1
-            readyCondition.broadcast()
-            readyCondition.unlock()
+            readyCondition.withLock {
+                readyCount += 1
+                readyCondition.broadcast()
+            }
         case .exitSession:
             print("dtsession-swift: window manager requested session exit")
             BackgroundWork.dedicated { self.finishSession() }
         case .lockDisplay:
-            lockDisplay()
+            locker.lockScreen()
         case .windowAcknowledged:
             break
         case .saveToHome(let startState, let confirmMode):
@@ -33,8 +33,10 @@ extension SessionSupervisor {
             withSession { $0.restoreDefault(which) }
         case .stateChanged(let state, let flags):
             withSession { $0.stateChanged(state, flags: flags) }
+            updateIdleScreen()
         case .saverListChanged(let list):
             withSession { $0.saverListChanged(list) }
+            updateIdleScreen()
         case .settingsChanged(let which):
             withSession { $0.settingsChanged(which) }
         }
@@ -44,11 +46,12 @@ extension SessionSupervisor {
     func handleSessionRequest(_ request: SessionRequest) {
         switch request {
         case .lockDisplay:
-            lockDisplay()
-        case .exitSession(let finish):
-            exitLock.lock()
-            exitReplies.append(finish)
-            exitLock.unlock()
+            locker.lockScreen()
+        case .exitSession(let power, let finish):
+            exitLock.withLock {
+                if !isFinishing, !isStopping { self.power = power }
+                exitReplies.append(finish)
+            }
             BackgroundWork.dedicated { self.finishSession() }
         case .reloadResources:
             BackgroundWork.dedicated {
@@ -69,49 +72,35 @@ extension SessionSupervisor {
         }
     }
 
-    /// The screen lock is stage 4 of the migration (SmLock, SmAuth).
-    private func lockDisplay() {
-        fputs("dtsession-swift: lock request received; the Swift screen lock is not implemented yet\n", stderr)
+    /// The saver and the lock follow the settings; in the loop of the window.
+    func updateIdleScreen() {
+        if let settings = withSession({ $0.resources.saver }) { sessionWindow?.idle?.settings = settings }
     }
 
-    func handleXSMPEvent(_ event: Int32, client: UnsafeMutableRawPointer?,
-                                 value: String?, first: Int32, second: Int32,
-                                 third: Int32, fourth: Int32) {
+    func handleXSMPEvent(_ event: XSMPEvent) {
         switch event {
-        case XSMPEvent.registered.rawValue:
-            print("dtsession-swift: XSMP client registered: \(value ?? "(no client ID)")")
-        case XSMPEvent.saveRequest.rawValue:
-            print("dtsession-swift: XSMP save request (type=\(first), shutdown=\(second != 0), interaction=\(third), fast=\((fourth & 1) != 0), global=\((fourth & 2) != 0))")
+        case .registered(let clientID): print("dtsession-swift: XSMP client registered: \(clientID)")
+        case .closed: print("dtsession-swift: XSMP client disconnected")
+        case .interactionGranted: print("dtsession-swift: granted XSMP interaction request")
+        case .propertiesChanged: break
+        case .saveRequest(let shutdown, let isGlobal):
             // A global save request saves the session: its directory first.
-            if (fourth & 2) != 0 { beginSave(shutdown: second != 0) }
-        case XSMPEvent.saveDone.rawValue:
-            if client == nil {
-                print("dtsession-swift: XSMP save phase completed (success=\(first != 0))")
-                if first != 0 { completeSave(shutdown: second != 0) }
-                shutdownCondition.lock()
-                shutdownSaveCompleted = true
-                shutdownCondition.broadcast()
-                shutdownCondition.unlock()
-            }
-        case XSMPEvent.phase2Request.rawValue:
-            print("dtsession-swift: XSMP client requested save phase two")
-        case XSMPEvent.interactRequest.rawValue:
-            print("dtsession-swift: granted XSMP interaction request (dialog type=\(first))")
-        case XSMPEvent.interactDone.rawValue:
-            if first != 0 { print("dtsession-swift: XSMP client cancelled shutdown") }
-        case XSMPEvent.closed.rawValue:
-            print("dtsession-swift: XSMP client disconnected")
-        case XSMPEvent.propertiesChanged.rawValue:
-            print("dtsession-swift: XSMP client properties changed")
-        case XSMPEvent.shutdownCancelled.rawValue:
+            if isGlobal { beginSave(shutdown: shutdown) }
+        case .saved(let success, let shutdown):
+            print("dtsession-swift: XSMP save phase completed (success=\(success))")
+            if success { completeSave(shutdown: shutdown) }
+            endShutdownSave(.completed)
+        case .shutdownCancelled:
             print("dtsession-swift: XSMP shutdown was cancelled")
             withSession { $0.cancelSave() }
-            shutdownCondition.lock()
-            shutdownSaveCancelled = true
+            endShutdownSave(.cancelled)
+        }
+    }
+
+    private func endShutdownSave(_ outcome: ShutdownSave) {
+        shutdownCondition.withLock {
+            shutdownSave = outcome
             shutdownCondition.broadcast()
-            shutdownCondition.unlock()
-        default:
-            break
         }
     }
 }

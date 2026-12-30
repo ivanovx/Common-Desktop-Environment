@@ -10,6 +10,7 @@ extension TerminalBuffer {
     }
 
     mutating func reverseIndex() {
+        wrapPending = false
         if cursorRow == scrollTop { scrollDown() }
         else { cursorRow = max(0, cursorRow - 1) }
     }
@@ -27,8 +28,9 @@ extension TerminalBuffer {
 
     /// Makes `row` blank in its own memory.
     private func clear(_ row: inout [TerminalCell]) {
+        let fill = erased
         guard row.count == columns else { return row = blankRow(columns) }
-        row.withUnsafeMutableBufferPointer { $0.update(repeating: blank) }
+        row.withUnsafeMutableBufferPointer { $0.update(repeating: fill) }
     }
 
     mutating func scrollDown(_ amount: Int = 1) {
@@ -40,7 +42,7 @@ extension TerminalBuffer {
 
     /// SGR 0.
     mutating func resetPen() {
-        pen = TerminalCell(foreground: 7, background: 0)
+        pen = blank
     }
 
     mutating func eraseDisplay(_ mode: Int) {
@@ -51,26 +53,30 @@ extension TerminalBuffer {
             return
         }
         if mode == 0 {
-            eraseLine(0); if cursorRow + 1 < rows { for row in (cursorRow + 1)..<rows { cells[row] = blankRow(columns) } }
+            eraseLine(0); if cursorRow + 1 < rows { for row in (cursorRow + 1)..<rows { cells[row] = blankRow(columns); wrappedRows[row] = false } }
         } else if mode == 1 {
-            if cursorRow > 0 { for row in 0..<cursorRow { cells[row] = blankRow(columns) } }; eraseLine(1)
+            if cursorRow > 0 { for row in 0..<cursorRow { cells[row] = blankRow(columns); wrappedRows[row] = false } }; eraseLine(1)
         }
     }
 
     mutating func eraseLine(_ mode: Int) {
         let range: Range<Int>
         switch mode { case 1: range = 0..<(cursorColumn + 1); case 2: range = 0..<columns; default: range = cursorColumn..<columns }
-        for index in range where index < columns { cells[cursorRow][index] = blank }
+        for index in range where index < columns { cells[cursorRow][index] = erased }
+        // Without its end the line does not go on in the next one.
+        if mode != 1 { wrappedRows[cursorRow] = false }
+        wrapPending = false
+        normalizeWideCells(in: &cells[cursorRow])
     }
 
     mutating func eraseCharacters(_ amount: Int) {
-        for column in cursorColumn..<min(columns, cursorColumn + max(1, amount)) { cells[cursorRow][column] = blank }
+        for column in cursorColumn..<min(columns, cursorColumn + max(1, amount)) { cells[cursorRow][column] = erased }
         normalizeWideCells(in: &cells[cursorRow])
     }
 
     mutating func insertCharacters(_ amount: Int) {
         let count = min(columns - cursorColumn, max(1, amount))
-        cells[cursorRow].insert(contentsOf: Array(repeating: blank, count: count), at: cursorColumn)
+        cells[cursorRow].insert(contentsOf: Array(repeating: erased, count: count), at: cursorColumn)
         cells[cursorRow] = Array(cells[cursorRow].prefix(columns))
         normalizeWideCells(in: &cells[cursorRow])
     }
@@ -78,7 +84,7 @@ extension TerminalBuffer {
     mutating func deleteCharacters(_ amount: Int) {
         let count = min(columns - cursorColumn, max(1, amount))
         cells[cursorRow].removeSubrange(cursorColumn..<(cursorColumn + count))
-        cells[cursorRow].append(contentsOf: repeatElement(blank, count: count))
+        cells[cursorRow].append(contentsOf: repeatElement(erased, count: count))
         normalizeWideCells(in: &cells[cursorRow])
     }
 
@@ -127,8 +133,10 @@ extension TerminalBuffer {
     }
 
     mutating func reset() {
+        resetPen()
         cells = Array(repeating: blankRow(columns), count: rows); cursorColumn = 0; cursorRow = 0
-        resetPen(); cursorVisible = true
+        savedCursor = (0, 0); savedPen = pen
+        cursorVisible = true
         applicationCursorKeys = false; applicationKeypad = false; bracketedPaste = false
         mouseTrackingMode = 0; mouseSGR = false; autoWrap = true; originMode = false; insertMode = false
         decGraphicsG0 = false; decGraphicsG1 = false; useG1 = false
@@ -138,5 +146,5 @@ extension TerminalBuffer {
         wrapPending = false; responseBytes.removeAll()
     }
 
-    func blankRow(_ count: Int) -> [TerminalCell] { Array(repeating: blank, count: count) }
+    func blankRow(_ count: Int) -> [TerminalCell] { Array(repeating: erased, count: count) }
 }

@@ -35,7 +35,8 @@ extension TerminalBuffer {
         guard let row = absoluteLine(absoluteRow), row.indices.contains(column) else { return nil }
         func isWord(_ cell: TerminalCell) -> Bool {
             guard let scalar = text(of: cell).unicodeScalars.first else { return false }
-            return CharacterSet.alphanumerics.contains(scalar) || scalar == "_"
+            // Paths and addresses are one word.
+            return CharacterSet.alphanumerics.contains(scalar) || "_-./~:@%+=&?#".unicodeScalars.contains(scalar)
         }
         let kind = isWord(row[column])
         var left = column, right = column
@@ -49,7 +50,13 @@ extension TerminalBuffer {
         return ((0, absoluteRow), (columns - 1, absoluteRow))
     }
 
-    /// Extracts the selected rectangle, preserving grapheme clusters and line breaks.
+    /// Whether the text of the row goes on in the next one.
+    private func isWrapped(_ row: Int) -> Bool {
+        row < scrollback.count ? scrollback[row].isWrapped : wrappedRows[row - scrollback.count]
+    }
+
+    /// The selected text. A long line that takes several rows stays one line;
+    /// the empty end of a row is no text.
     public func text(from start: (column: Int, row: Int), to end: (column: Int, row: Int)) -> String {
         let a = (row: start.row, column: start.column), b = (row: end.row, column: end.column)
         let first = a.row < b.row || (a.row == b.row && a.column <= b.column) ? a : b
@@ -59,12 +66,12 @@ extension TerminalBuffer {
         for row in first.row...last.row {
             let low = row == first.row ? first.column : 0
             let high = row == last.row ? last.column : columns - 1
-            guard low < columns, high >= low else { continue }
+            let goesOn = isWrapped(row)
             let line = absoluteLine(row) ?? []
-            for column in max(0, low)...min(columns - 1, high) where line.indices.contains(column) {
-                output += text(of: line[column])
-            }
-            if row != last.row { output += "\n" }
+            var end = min(line.count, high + 1)
+            if !goesOn, line[min(max(0, end), line.count)...].allSatisfy({ $0.glyph == 0x20 }) { while end > low, line[end - 1].glyph == 0x20 { end -= 1 } }
+            for column in max(0, low)..<max(0, low, end) { output += text(of: line[column]) }
+            if row != last.row, !goesOn { output += "\n" }
         }
         return output
     }

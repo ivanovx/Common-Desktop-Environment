@@ -69,7 +69,8 @@ extension Builder {
             try setMode(tmp, mode)
             if rename(tmp, to) != 0 { throw Step(description: "cannot install \(to)") }
         }
-        // dtappgather makes directories under CDE_LOGFILES_TOP for every user.
+        // dtappgather makes directories under CDE_LOGFILES_TOP for every user;
+        // dtcheckpass reads the hash of the password of its user.
         for program in setuidPrograms.map({ dest + l.bin + "/" + $0 })
         where getuid() == 0 && chown(program, 0, 0) == 0 { try setMode(program, 0o4755) }
         if dest.isEmpty, let tic = HostTools.find(["tic"]) {

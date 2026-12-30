@@ -25,7 +25,12 @@ extension DesktopView {
     func editName(_ key: KeyStroke) {
         guard var current = rename else { return }
         surface.invalidate(renameRect(current.id, current.editor))
-        switch current.editor.handle(key) {
+        switch current.editor.handle(key, context.textClipboard, paste: { [weak self] in
+            guard let self, var current = rename else { return }
+            current.editor.insert($0)
+            rename = current
+            surface.invalidate()
+        }) {
         case .editing:
             rename = current
             surface.invalidate(renameRect(current.id, current.editor))

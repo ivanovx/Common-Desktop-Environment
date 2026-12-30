@@ -197,7 +197,11 @@ extension FileView {
         let key = KeyStroke(&ev)
         defer { needsRedraw = true }
         if locationEditing {
-            switch location.handle(key) {
+            switch location.handle(key, context.textClipboard, paste: { [weak self] in
+                guard let self, locationEditing else { return }
+                location.insert($0)
+                needsRedraw = true
+            }) {
             case .editing: break
             case .commit:
                 locationEditing = false
@@ -207,7 +211,12 @@ extension FileView {
             return
         }
         if var current = rename {
-            switch current.editor.handle(key) {
+            switch current.editor.handle(key, context.textClipboard, paste: { [weak self] in
+                guard let self, var current = rename else { return }
+                current.editor.insert($0)
+                rename = current
+                needsRedraw = true
+            }) {
             case .editing: rename = current
             case .commit: commitRename()
             case .cancel: rename = nil

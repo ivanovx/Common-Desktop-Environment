@@ -3,6 +3,7 @@ import CX11
 import MotifX11
 import DtPadCore
 import Foundation
+import MotifControls
 import MotifGraphics
 
 let menus: [(title: String, items: [MenuItem])] = [
@@ -27,6 +28,10 @@ var panicSessionForSignals: PadSession?
 final class PadView {
     let session: PadSession
     let canvas: PixmapCanvas
+    /// For the windows that are not the editor: those of the clipboard.
+    let router = XEventRouter()
+    /// What is copied goes to all programs and comes from all.
+    let clipboard: FormClipboard
     var doc: TextDocument { session.doc }
 
     var width = 0, height = 0
@@ -66,9 +71,12 @@ final class PadView {
     init?(session: PadSession) {
         self.session = session
         guard let d = XOpenDisplay(nil),
-              let c = PixmapCanvas(display: d, fonts: ["-misc-fixed-medium-r-normal--13-*-*-*-c-*-iso8859-1", "fixed", "6x13"])
+              let c = PixmapCanvas(display: d, fonts: ["-misc-fixed-medium-r-normal--13-*-*-*-c-*-iso10646-1", "-misc-fixed-medium-r-normal--13-*-*-*-c-*-iso8859-1", "fixed", "6x13"])
         else { FileHandle.standardError.write(Data("dtpad: cannot open X display\n".utf8)); return nil }
         canvas = c
+        clipboard = FormClipboard(display: d, root: XDefaultRootWindow(d), router: router)
+        // A program that asked for the text may vanish before it gets it.
+        XSetErrorHandler { _, _ in 0 }
         charW = c.charWidth
         lineH = c.fontHeight + 1
         width = 80 * charW + 2 * pad + sbW
@@ -94,7 +102,7 @@ final class PadView {
 
         if let exitAfter { scheduler.schedule("exit", after: exitAfter) { [unowned self] in running = false } }
         X11EventLoop(display: canvas.display, scheduler: scheduler, mailbox: MainThreadMailbox()) { [unowned self] event in
-            handle(&event)
+            if !router.route(&event) { handle(&event) }
         }
         .run(while: { running }, onBatchEnd: {
             blinkCaret()

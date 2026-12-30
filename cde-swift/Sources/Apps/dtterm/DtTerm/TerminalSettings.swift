@@ -15,6 +15,9 @@ struct TerminalSettings {
     let blinksCursor: Bool
     let applicationCursorKeys: Bool, applicationKeypad: Bool
     let autoWrap: Bool
+    /// TERM for the programs. Few systems know "dtterm", and a shell that does
+    /// not know its terminal breaks long lines wrongly.
+    let terminalName: String
     let isLoginShell: Bool
     let scrollbackLimit: Int
 
@@ -37,12 +40,13 @@ struct TerminalSettings {
         showsMenuBar = resources.boolean(["menuBar"], default: true)
         showsScrollbar = resources.boolean(["scrollBar", "scrollbar"], default: true)
         hasVisualBell = resources.boolean(["visualBell"], default: false)
-        let blinkRate = max(0, resources.integer(["blinkRate"], default: 250))
+        let blinkRate = max(0, resources.integer(["blinkRate"], default: 500))
         blinkInterval = Double(max(50, blinkRate)) / 1000
         blinksCursor = resources.boolean(["cursorBlink"], default: blinkRate > 0) && blinkRate > 0
         applicationCursorKeys = resources.boolean(["appCursorDefault", "applicationCursorKeys"], default: false)
         applicationKeypad = resources.boolean(["appKeypadDefault", "applicationKeypad"], default: false)
         autoWrap = resources.boolean(["autoWrap"], default: true)
+        terminalName = resources.string(["termName"], default: "xterm-256color")
         isLoginShell = resources.boolean(["loginShell", "subprocessLoginShell"], default: false)
         scrollbackLimit = Self.scrollbackLimit(resources.string(["saveLines"], default: "4s"), rows: rows)
     }

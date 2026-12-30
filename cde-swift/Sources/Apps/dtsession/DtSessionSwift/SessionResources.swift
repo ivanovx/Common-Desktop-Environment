@@ -44,7 +44,7 @@ enum SessionResources {
                 if data.last != 10 { input.append(10) }
             }
         }
-        guard let xrdb = executablePath("xrdb") else {
+        guard let xrdb = ShortCommand.find("xrdb") else {
             fputs("dtsession-swift: xrdb was not found; the session resources were not loaded\n", stderr)
             return false
         }

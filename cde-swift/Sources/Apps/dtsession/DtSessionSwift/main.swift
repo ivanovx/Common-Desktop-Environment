@@ -1,3 +1,4 @@
+import CX11
 import Foundation
 #if canImport(Glibc)
 import Glibc
@@ -11,6 +12,10 @@ do {
     if options.help { print(usage); exit(0) }
     if let display = options.display { setenv("DISPLAY", display, 1) }
 
+    if !options.dryRun { SessionGuardian.start() }
+    // Windows of other programs may go away at any moment, most of all
+    // while the session ends: that must not end the session manager.
+    XSetErrorHandler { _, _ in 0 }
     LocaleEnvironment.apply()
 
     // SmMain.c: the session is chosen and its resources loaded before

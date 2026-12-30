@@ -21,6 +21,8 @@ _ = setlocale(LC_CTYPE, "")
 cde_limit_arenas(2)
 
 guard let display = XOpenDisplay(nil) else { fail("cannot open X display") }
+// A window that asked for the selection may vanish before it gets it.
+_ = XSetErrorHandler { _, _ in 0 }
 do {
     let app = try TerminalApp(display: display, settings: TerminalSettings(options, display: display))
     app.run()

@@ -15,7 +15,7 @@ flowchart TD
 
 Стрелките показват позволената посока. Слой може да прескочи следващия, например програма може да ползва Core направо.
 
-## Apps (53)
+## Apps (57)
 
 | Модул | Вид | Път в `Sources/` | Зависи от |
 |---|---|---|---|
@@ -36,13 +36,15 @@ flowchart TD
 | `dthello` | програма | `Apps/dthello/dthello` | `DtHelloCore`, `DtPanelCore`, `MotifDesktop`, `CX11`, `CCairo`, `MotifTheme`, `MotifX11`, `MotifGraphics`, `MotifControls`, `DtwmCore`, `CDEGeometry` |
 | `DtHelloCore` | библиотека | `Apps/dthello/DtHelloCore` | няма |
 | `DTIcon` | програма | `Apps/dticon/DTIcon` | `CX11`, `CCairo`, `MotifGraphics`, `MotifX11`, `SVGRendering`, `CDEGeometry`, `CDEImages` |
+| `dtcheckpass` | програма | `Apps/dtlock/dtcheckpass` | `PAMCore` |
+| `dtlock` | програма | `Apps/dtlock/dtlock` | `CCairo`, `CDESystemPaths`, `CDEVersion`, `CDEWork`, `CX11`, `MotifGraphics`, `MotifScreen`, `MotifX11`, `PAMCore` |
 | `DtChooser` | програма | `Apps/dtlogin/DtChooser` | `DtGreetUI` |
 | `DtGreet` | програма | `Apps/dtlogin/DtGreet` | `DtGreetUI` |
-| `DtGreetUI` | библиотека | `Apps/dtlogin/DtGreetUI` | `CLogin`, `CDEText`, `DtLoginCore`, `DtPanelCore`, `CX11`, `CCairo`, `MotifX11`, `MotifGraphics`, `MotifTheme`, `MotifDesktop`, `DesktopModel`, `CDEGeometry` |
+| `DtGreetUI` | библиотека | `Apps/dtlogin/DtGreetUI` | `CDEText`, `DtLoginCore`, `DtPanelCore`, `CCairo`, `MotifX11`, `MotifGraphics`, `MotifTheme`, `MotifDesktop`, `MotifScreen`, `DesktopModel` |
 | `DtLogin` | програма | `Apps/dtlogin/DtLogin` | `DtLoginCore`, `DtLoginX11` |
 | `DtLoginCore` | библиотека | `Apps/dtlogin/DtLoginCore` | `CDESystemPaths`, `CLogin`, `PAMCore`, `CDEResources`, `CDEWork` |
 | `DtLoginX11` | библиотека | `Apps/dtlogin/DtLoginX11` | `DtLoginCore`, `CX11` |
-| `DtPad` | програма | `Apps/dtpad/DtPad` | `DtPadCore`, `CX11`, `MotifGraphics`, `MotifX11`, `CDEGeometry`, `MotifTheme` |
+| `DtPad` | програма | `Apps/dtpad/DtPad` | `DtPadCore`, `CX11`, `MotifControls`, `MotifGraphics`, `MotifX11`, `CDEGeometry`, `MotifTheme` |
 | `DtPadCore` | библиотека | `Apps/dtpad/DtPadCore` | няма |
 | `DtPanel` | програма | `Apps/dtpanel/DtPanel` | `CDEText`, `CDEWork`, `DtPanelCore`, `CX11`, `CCairo`, `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `CDEGeometry`, `MotifDtSvc`, `MotifTheme`, `CDEImages`, `CDEBus` |
 | `dtpdm` | програма | `Apps/dtpdm/dtpdm` | `DtPdmCore`, `MotifGraphics`, `MotifControls`, `MotifDtSvc`, `DtSvcCore`, `CDEGeometry` |
@@ -51,7 +53,8 @@ flowchart TD
 | `dtprintinfo` | програма | `Apps/dtprintinfo/dtprintinfo` | `DtPrintCore`, `CCairo`, `MotifTheme`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc`, `DtwmCore`, `DtSvcCore`, `CDEGeometry` |
 | `dtscreen` | програма | `Apps/dtscreen/dtscreen` | `DtScreenCore`, `CX11`, `DtwmCore` |
 | `DtScreenCore` | библиотека | `Apps/dtscreen/DtScreenCore` | няма |
-| `DtSessionSwift` | програма | `Apps/dtsession/DtSessionSwift` | `CDEText`, `DesktopModel`, `CDESystemPaths`, `CDEBus`, `CDEFreedesktop`, `CDEWork`, `DtSvcCore`, `CDEVersion`, `CICE`, `CSM`, `CX11`, `MotifX11`, `CDEICE` |
+| `DtSessionSwift` | програма | `Apps/dtsession/DtSessionSwift` | `CDEText`, `DesktopModel`, `CDESystemPaths`, `CDEBus`, `CDEFreedesktop`, `CDEWork`, `DtSvcCore`, `CDEVersion`, `CICE`, `CReaper`, `CSM`, `CX11`, `MotifX11`, `CDEICE` |
+| `dtshutdown` | програма | `Apps/dtshutdown/dtshutdown` | `CDEBus`, `CDESystemPaths`, `CDEVersion`, `DtPanelCore`, `DtSvcCore`, `MotifControls`, `MotifDesktop`, `MotifDtSvc` |
 | `dtstyle` | програма | `Apps/dtstyle/dtstyle` | `CDEText`, `CDEWork`, `DtStyleCore`, `DtSvcCore`, `DtSvc`, `DtPanelCore`, `CX11`, `CCairo`, `MotifTheme`, `MotifX11`, `MotifGraphics`, `MotifControls`, `MotifDesktop`, `MotifDtSvc`, `DtwmCore`, `DesktopModel`, `CDEGeometry` |
 | `DtStyleCore` | библиотека | `Apps/dtstyle/DtStyleCore` | `DtSvcCore` |
 | `DtTaskCore` | библиотека | `Apps/dttaskman/DtTaskCore` | `DtPanelCore`, `DtSvcCore` |
@@ -90,7 +93,7 @@ flowchart TD
 | `WMToolSupport` | библиотека | `Tools/WMToolSupport` | `CX11` |
 | `xshot` | програма | `Tools/xshot` | `WMToolSupport`, `CX11`, `CCairo` |
 
-## Kits (5)
+## Kits (6)
 
 | Модул | Вид | Път в `Sources/` | Зависи от |
 |---|---|---|---|
@@ -99,6 +102,7 @@ flowchart TD
 | `DtSvc` | библиотека | `Kits/DtSvc` | `DtSvcCore`, `CDEBus` |
 | `MotifDesktop` | библиотека | `Kits/MotifDesktop` | `CDESystemPaths`, `CDEWork`, `MotifControls`, `CCairo`, `DtPanelCore`, `MotifGraphics`, `MotifTheme`, `MotifX11`, `CDEImages` |
 | `MotifDtSvc` | библиотека | `Kits/MotifDtSvc` | `MotifControls`, `DtwmCore`, `MotifGraphics`, `MotifX11`, `CX11`, `CCairo`, `DtSvc`, `DtSvcCore`, `CDEGeometry` |
+| `MotifScreen` | библиотека | `Kits/MotifScreen` | `CCairo`, `CDEGeometry`, `CLogin`, `CX11`, `DesktopModel`, `DtPanelCore`, `MotifDesktop`, `MotifGraphics`, `MotifTheme`, `MotifX11` |
 
 ## Platform (7)
 
@@ -128,7 +132,7 @@ flowchart TD
 | `CDEWork` | библиотека | `Core/CDEWork` | няма |
 | `DtwmCore` | библиотека | `Core/DtwmCore` | `CDESystemPaths`, `CDEResources` |
 
-## CShim (14)
+## CShim (15)
 
 | Модул | Вид | Път в `Sources/` | Зависи от |
 |---|---|---|---|
@@ -139,6 +143,7 @@ flowchart TD
 | `CMemory` | C библиотека | `CShim/CMemory` | няма |
 | `CNLTypes` | C библиотека | `CShim/CNLTypes` | няма |
 | `CPAM` | библиотека | `CShim/CPAM` | няма |
+| `CReaper` | C библиотека | `CShim/CReaper` | няма |
 | `CSM` | C библиотека | `CShim/CSM` | няма |
 | `CX11` | C библиотека | `CShim/CX11` | няма |
 | `CXext` | C библиотека | `CShim/CXext` | няма |

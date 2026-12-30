@@ -8,6 +8,7 @@
 // When the session has no bus yet (no DBUS_SESSION_BUS_ADDRESS) it starts
 // one, for itself and the programs it starts.
 
+import CDESystemPaths
 import CDEWork
 import Foundation
 import CDEBus
@@ -15,6 +16,7 @@ import enum DtSvcCore.ShortCommand
 
 final class SessionMessaging {
     static let operations = ["Display_Lock", "XSession_Exit", "Resources_Reload", "Save_Session"]
+        + MachinePower.allCases.map(\.operation)
 
     private var bus: DesktopBus?
     private let handler: (SessionRequest) -> Void
@@ -53,20 +55,18 @@ final class SessionMessaging {
 
     /// `handleSessionMgrRequest`.
     private func handle(_ request: BusRequest) {
+        if let power = MachinePower(operation: request.member) {
+            // Asking logind takes a moment.
+            return BackgroundWork.run { [self] in
+                guard Self.mayUse(power) else { return request.fail(MachinePower.needsPassword) }
+                exitSession(request, power: power)
+            }
+        }
         switch request.member {
         case "Display_Lock":
             handler(.lockDisplay)
         case "XSession_Exit":
-            let lock = NSLock()
-            var answered = false
-            handler(.exitSession(finish: { ended in
-                lock.lock()
-                defer { lock.unlock() }
-                guard !answered else { return }
-                answered = true
-                if ended { request.reply() } else { request.fail("The session goes on.", canceled: true) }
-            }))
-            return
+            return exitSession(request, power: nil)
         case "Resources_Reload":
             handler(.reloadResources)
         case "Save_Session":
@@ -81,6 +81,27 @@ final class SessionMessaging {
             return request.fail("Not handled here")
         }
         request.reply(request.arguments)
+    }
+
+    private func exitSession(_ request: BusRequest, power: MachinePower?) {
+        let lock = NSLock()
+        var answered = false
+        handler(.exitSession(power: power, finish: { ended in
+            lock.lock()
+            defer { lock.unlock() }
+            guard !answered else { return }
+            answered = true
+            if ended { request.reply() } else { request.fail("The session goes on.", canceled: true) }
+        }))
+    }
+
+    /// Known before the session ends: afterwards nobody could type a password.
+    private static func mayUse(_ power: MachinePower) -> Bool {
+        if ProcessInfo.processInfo.environment[MachinePower.loginVariable] != nil { return true }
+        let answer = power.permissionQuery.flatMap {
+            ShortCommand.run($0[0], Array($0.dropFirst()), capture: true, quietErrors: true)?.text
+        }
+        return power.isAllowed(answer: answer)
     }
 
     /// DtActivity_Beginning / DtActivity_Began notices around a save.
@@ -100,7 +121,7 @@ final class SessionMessaging {
     /// `dbus-daemon --session --fork`: prints the address and its pid.
     private func startDaemon() {
         // Not Foundation's Process: see ShortCommand.
-        guard let path = executablePath("dbus-daemon"),
+        guard let path = ShortCommand.find("dbus-daemon"),
               let result = ShortCommand.run(path, ["--session", "--fork", "--print-address=1", "--print-pid=1"],
                                             capture: true) else {
             fputs("dtsession-swift: could not start dbus-daemon\n", stderr)

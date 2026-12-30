@@ -13,10 +13,10 @@ private final class ClientState {
 
 /// The XSMP server written in Swift against a real libSM client in the same process.
 final class XSMPServerTests: XCTestCase {
-    private var events: [(XSMPEvent, String?, Int32, Int32)] = []
+    private var events: [XSMPEvent] = []
     private let lock = NSLock()
 
-    private func recorded() -> [(XSMPEvent, String?, Int32, Int32)] {
+    private func recorded() -> [XSMPEvent] {
         lock.lock(); defer { lock.unlock() }
         return events
     }
@@ -40,9 +40,9 @@ final class XSMPServerTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: home) }
         setenv("ICEAUTHORITY", home.appendingPathComponent(".ICEauthority").path, 1)
 
-        let server = try XSMPSessionServer { [weak self] event, _, value, first, second, _, _ in
-            guard let self, let kind = XSMPEvent(rawValue: event) else { return }
-            self.lock.lock(); self.events.append((kind, value, first, second)); self.lock.unlock()
+        let server = try XSMPSessionServer { [weak self] event in
+            guard let self else { return }
+            self.lock.lock(); self.events.append(event); self.lock.unlock()
         }
         defer { server.close() }
         XCTAssertFalse(server.networkIDs.isEmpty)
@@ -109,16 +109,15 @@ final class XSMPServerTests: XCTestCase {
         XCTAssertTrue(server.startSave())
         XCTAssertTrue(pump(connection) { state.saveRequests == 2 && state.saveCompletes == 2 })
         XCTAssertTrue(pump(connection) {
-            self.recorded().contains { $0.0 == .saveDone && $0.2 == 1 && $0.3 == 0 }
+            self.recorded().contains(.saved(success: true, shutdown: false))
         })
 
         SmcCloseConnection(connection, 0, nil)
         let deadline = Date().addingTimeInterval(5)
         while server.connectedClientCount > 0, Date() < deadline { usleep(20_000) }
         XCTAssertEqual(server.connectedClientCount, 0)
-        let kinds = recorded().map(\.0)
-        XCTAssertTrue(kinds.contains(.accepted))
-        XCTAssertTrue(kinds.contains(.registered))
+        let kinds = recorded()
+        XCTAssertTrue(kinds.contains(.registered(clientID: identifier)))
         XCTAssertTrue(kinds.contains(.propertiesChanged))
         XCTAssertTrue(kinds.contains(.closed))
 

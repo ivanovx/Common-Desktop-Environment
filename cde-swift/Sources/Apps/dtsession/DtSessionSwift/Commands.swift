@@ -30,42 +30,26 @@ func splitCommand(_ command: String) -> [String] {
     return words
 }
 
-func executablePath(_ command: String) -> String? {
-    if command.contains("/") { return FileManager.default.isExecutableFile(atPath: command) ? command : nil }
-    let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/local/bin:/usr/bin:/bin"
-    for directory in path.split(separator: ":") {
-        let candidate = URL(fileURLWithPath: String(directory)).appendingPathComponent(command).path
-        if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
-    }
-    return nil
+/// A program of the desktop: beside this one, where CDE is installed, or
+/// else in PATH.
+func companion(_ name: String) -> String? {
+    var directories: [String] = []
+    if let own = ShortCommand.find(CommandLine.arguments[0]) { directories.append((own as NSString).deletingLastPathComponent) }
+    if let top = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"], !top.isEmpty { directories.append(top + "/bin") }
+    directories.append("/usr/dt/bin")
+    return directories.lazy.compactMap { ShortCommand.find($0 + "/" + name) }.first ?? ShortCommand.find(name)
 }
 
-func defaultWindowManager() -> String {
-    var candidates: [String] = []
-    if let ownPath = executablePath(CommandLine.arguments[0]) {
-        let bin = URL(fileURLWithPath: ownPath).deletingLastPathComponent()
-        candidates.append(bin.appendingPathComponent("dtwm-swift").path)
-        candidates.append(bin.appendingPathComponent("mwm-swift").path)
-        candidates.append(bin.appendingPathComponent("dtwm").path)
-        candidates.append(bin.appendingPathComponent("mwm").path)
-    }
-    if let prefix = ProcessInfo.processInfo.environment["CDE_INSTALLATION_TOP"] {
-        let bin = URL(fileURLWithPath: prefix).appendingPathComponent("bin")
-        candidates.append(bin.appendingPathComponent("dtwm-swift").path)
-        candidates.append(bin.appendingPathComponent("mwm-swift").path)
-        candidates.append(bin.appendingPathComponent("dtwm").path)
-        candidates.append(bin.appendingPathComponent("mwm").path)
-    }
-    candidates += [
-        "/usr/dt/bin/dtwm-swift", "dtwm-swift",
-        "/usr/dt/bin/mwm-swift", "mwm-swift",
-        "/usr/dt/bin/dtwm", "dtwm", "/usr/dt/bin/mwm", "mwm",
-    ]
-    return candidates.first(where: { executablePath($0) != nil }) ?? "dtwm"
-}
+/// The path of a program of the desktop, or its name when it is not there:
+/// starting it says so then.
+func companionPath(_ name: String) -> String { companion(name) ?? name }
+
+private let windowManagers = ["dtwm-swift", "mwm-swift", "dtwm", "mwm"]
+
+func defaultWindowManager() -> String { windowManagers.lazy.compactMap(companion).first ?? "dtwm" }
 
 /// dtwm and mwm draw the front panel themselves: one process less, with a
 /// connection, fonts and icons of its own.
 func hasBuiltInPanel(_ windowManager: String) -> Bool {
-    ["dtwm", "dtwm-swift", "mwm", "mwm-swift"].contains((windowManager as NSString).lastPathComponent)
+    windowManagers.contains((windowManager as NSString).lastPathComponent)
 }

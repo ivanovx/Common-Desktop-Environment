@@ -278,29 +278,37 @@ public final class PixmapCanvas {
 
     public func textWidth(_ s: String) -> Int {
         guard let f = font, !s.isEmpty else { return 0 }
-        return Self.logicalUp(XTextWidth(f, s, Int32(s.utf8.count)))
+        let units = Self.units(Array(s.utf16))
+        return Self.logicalUp(XTextWidth16(f, units, Int32(units.count)))
+    }
+
+    /// For the fonts of the server a character has two bytes, the high one first.
+    private static func units(_ characters: [UInt16]) -> [XChar2b] {
+        characters.map { XChar2b(byte1: UInt8($0 >> 8), byte2: UInt8($0 & 0xFF)) }
     }
 
     /// `y` is the baseline.
     public func text(_ s: String, x: Int, baseline y: Int, _ c: PixelColor) {
         guard let gc = gc, backing != 0, font != nil, !s.isEmpty else { return }
         setFG(c)
-        XDrawString(display, backing, gc, px(x), px(y), s, Int32(s.utf8.count))
+        let units = Self.units(Array(s.utf16))
+        XDrawString16(display, backing, gc, px(x), px(y), units, Int32(units.count))
     }
 
-    /// Draws ISO-8859-1 bytes.
-    public func textBytes(_ bytes: [CChar], x: Int, baseline y: Int, _ c: PixelColor) {
-        guard let gc = gc, backing != 0, font != nil, !bytes.isEmpty else { return }
+    /// Characters (UTF-16, one unit each) in columns of `charWidth`.
+    public func textCells(_ characters: [UInt16], x: Int, baseline y: Int, _ c: PixelColor) {
+        guard let gc = gc, backing != 0, font != nil, !characters.isEmpty else { return }
         setFG(c)
-        bytes.withUnsafeBufferPointer { p in
-            let advance = charWidth
+        let advance = charWidth
+        let units = Self.units(characters)
+        units.withUnsafeBufferPointer { p in
             guard DisplayScale.factor > 1, font.map({ Int($0.pointee.max_bounds.width) }) != DisplayScale.physical(advance) else {
-                XDrawString(display, backing, gc, px(x), px(y), p.baseAddress, Int32(bytes.count))
+                XDrawString16(display, backing, gc, px(x), px(y), p.baseAddress, Int32(units.count))
                 return
             }
             // A letter is not a whole number of logical pixels wide: each goes to its own place.
-            for index in bytes.indices {
-                XDrawString(display, backing, gc, px(x + index * advance), px(y), p.baseAddress.map { $0 + index }, 1)
+            for index in units.indices {
+                XDrawString16(display, backing, gc, px(x + index * advance), px(y), p.baseAddress.map { $0 + index }, 1)
             }
         }
     }

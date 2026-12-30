@@ -16,6 +16,10 @@ final class WirelessApplet: PanelApplet {
     /// FreeBSD only: what its commands told last.
     private var details: BSDWireless?
     private var isReading = false
+    /// The networks in reach are for the menu only: they are read when the
+    /// connection changes and otherwise once a minute.
+    private var lastScan = Date.distantPast
+    private static let scanInterval: TimeInterval = 60
 
     init(host: AppletHost, reader: SystemStatusReader = SystemStatusReader()) {
         self.host = host
@@ -27,36 +31,49 @@ final class WirelessApplet: PanelApplet {
     private var showsName: Bool { host.settings.bool("wifi.name", default: false) }
     private var showsSignal: Bool { host.settings.bool("wifi.signal", default: false) }
 
+    /// What the panel shows. The signal moves all the time, this seldom does.
+    private var face: [String] { ["\(status != nil)", "\(status?.enabled ?? false)", "\(status?.bars ?? 0)", caption ?? ""] }
+
     func refresh() -> Bool {
+        let old = face
+        update()
+        return face != old
+    }
+
+    private func update() {
         var new = reader.wireless()
         if reader.hasBSDWireless {
             // Its commands tell the signal; until they answer the last one stays.
             if new?.connected == true { new?.signal = status?.signal } else { network = nil }
+            if new?.connected != status?.connected { lastScan = .distantPast }
             defer { status = new }
             if new?.enabled == true { readDetails() }
-            return new != status
+            return
         }
         defer { status = new }
         if new?.connected != status?.connected {
             network = nil
             if new?.connected == true { readNetworkName() }
         }
-        return new != status
     }
 
     private func readDetails() {
         guard !isReading, let interface = reader.wireless()?.interface, !interface.isEmpty else { return }
         isReading = true
-        host.execute(BSDWireless.readCommand(interface)) { [weak self] output in
+        let isScan = Date().timeIntervalSince(lastScan) > Self.scanInterval - 0.5
+        if isScan { lastScan = Date() }
+        host.execute(isScan ? BSDWireless.readCommand(interface) : BSDWireless.stateCommand(interface)) { [weak self] output in
             guard let self else { return }
             isReading = false
-            let new = BSDWireless(output: output)
-            let isConnected = status?.connected == true
-            details = new // For the menu; the panel shows only this:
-            guard isConnected, network != new.network || status?.signal != new.signal else { return }
+            var new = BSDWireless(output: output)
+            if !isScan, let details { (new.networks, new.known) = (details.networks, details.known) }
+            details = new
+            guard status?.connected == true else { return }
+            let old = face
+            if network != new.network { lastScan = .distantPast }
             network = new.network
             status?.signal = new.signal
-            host.changed()
+            if face != old { host.changed() }
         }
     }
 
@@ -123,15 +140,8 @@ final class WirelessApplet: PanelApplet {
 
     private func connect(to network: WirelessNetwork) {
         guard let interface = status?.interface, !interface.isEmpty else { return }
-        if let number = details?.known[network.name] {
-            host.execute(BSDWireless.selectCommand(interface, number: number)) { [weak self] output in
-                // This user may ask wpa_supplicant but not change it.
-                if output.contains("FAIL") { self?.runAsRoot(BSDWireless.joinCommand(interface, network: network)) }
-                if self?.refresh() == true { self?.host.changed() }
-            }
-        } else {
-            runAsRoot(BSDWireless.joinCommand(interface, network: network))
-        }
+        runAsRoot(details?.known[network.name].map { BSDWireless.switchCommand(interface, number: $0) }
+            ?? BSDWireless.joinCommand(interface, network: network))
     }
 
     private var networkRows: [AppletMenuItem] {

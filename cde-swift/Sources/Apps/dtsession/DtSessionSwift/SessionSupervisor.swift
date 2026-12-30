@@ -1,4 +1,5 @@
 import CDEFreedesktop
+import CDESystemPaths
 import CDEWork
 import Dispatch
 import Foundation
@@ -8,15 +9,14 @@ import Glibc
 #endif
 
 final class SessionSupervisor {
-    var children: [(name: String, process: Process, endsSessionOnExit: Bool)] = []
+    var children: [SessionChild] = []
     let exitLock = NSLock()
-    private var signals: SignalWatcher?
+    /// Those that end the session; the SessionGuardian ends the rest.
     let childExitGroup = DispatchGroup()
     let shutdownCondition = NSCondition()
     var isStopping = false
     var isFinishing = false
-    var shutdownSaveCompleted = false
-    var shutdownSaveCancelled = false
+    var shutdownSave = ShutdownSave.waiting
     var windowManagerStatus: Int32?
     var windowManagerCommand: [String]?
     var windowManagerReadyTimeout = 15
@@ -25,19 +25,22 @@ final class SessionSupervisor {
     var sessionWindow: SessionWindow?
     /// The session bus: Display_Lock, XSession_Exit, Resources_Reload, Save_Session.
     var messaging: SessionMessaging?
-    /// _DT_WM_READY messages seen so far.
+    /// Guards `readyCount`; also told when a program ends.
     let readyCondition = NSCondition()
     var readyCount = 0
     /// The pre-XSMP clients asked to save, for the save in progress.
     var proxyScan = ProxyClients.Scan()
     /// XSession_Exit requests waiting for the outcome of the logout.
     var exitReplies: [(Bool) -> Void] = []
+    /// The computer is turned off or on again after the session.
+    var power: MachinePower?
     /// C smState: a save or logout is in progress.
     var busy = false
     var displayName: String?
     var xsmpServer: XSMPSessionServer?
     private var colorServer: ColorServer?
     let sessionScripts = SessionScriptRunner()
+    private(set) lazy var locker = ScreenLocker { [unowned self] in try launch($0) }
     /// The session's paths, settings and resources; its X connection is
     /// used from several threads, so every use holds `sessionLock`.
     let session: SessionManager?
@@ -53,16 +56,15 @@ final class SessionSupervisor {
     @discardableResult
     func withSession<T>(_ body: (SessionManager) -> T) -> T? {
         guard let session else { return nil }
-        sessionLock.lock()
-        defer { sessionLock.unlock() }
-        return body(session)
+        return sessionLock.withLock { body(session) }
     }
 
     func run(windowManager: [String], panel: [String]?, desktop: [String]?, readyTimeout: Int) throws -> Int32 {
         if let display = ProcessInfo.processInfo.environment["DISPLAY"], !display.isEmpty {
             print("dtsession-swift: display \(display)")
         }
-        installSignalHandlers()
+        SessionSignals.endSession = { [weak self] in self?.finishSession() }
+        SessionSignals.start
         ToolkitEnvironment.apply()
         var wmCommand = windowManager
         let wmName = URL(fileURLWithPath: wmCommand[0]).lastPathComponent
@@ -91,17 +93,19 @@ final class SessionSupervisor {
                 sessionWindow.setState(session.stateInfo)
                 sessionWindow.setSaverList(session.saverList)
             }
+            sessionWindow.idle?.lock = { [locker] in locker.lockScreen() }
+            sessionWindow.idle?.startSaver = { [weak self] action, variable in
+                self?.launchOptional(SessionProgram(name: "screen saver", command: [companionPath("dtaction"), action],
+                                                    environment: [variable]))
+            }
+            updateIdleScreen()
             sessionWindow.startMonitoring { [weak self] event in self?.handleSessionWindowEvent(event) }
         }
         let restoredClients = withSession { $0.restoredClients() } ?? []
 
         let xsmp: XSMPSessionServer
         do {
-            xsmp = try XSMPSessionServer { [weak self] event, client, value, first, second, third, fourth in
-                self?.handleXSMPEvent(event, client: client, value: value,
-                                      first: first, second: second,
-                                      third: third, fourth: fourth)
-            }
+            xsmp = try XSMPSessionServer { [weak self] event in self?.handleXSMPEvent(event) }
         } catch {
             sessionWindow?.close()
             sessionWindow = nil
@@ -128,8 +132,8 @@ final class SessionSupervisor {
             colorServer?.close()
             colorServer = nil
         }
-        let readyBefore = readyCount(locked: true)
-        let wm = try launch(name: "window manager", command: wmCommand)
+        let readyBefore = readyMessages
+        let wm = try launch(self.windowManager(wmCommand))
 
         var wmReady = false
         if sessionWindow != nil {
@@ -142,13 +146,11 @@ final class SessionSupervisor {
         }
         // Before the panel, which is then mapped above it.
         if let desktop, wmReady {
-            do { _ = try launch(name: "desktop", command: desktop, endsSessionOnExit: false) }
-            catch { fputs("dtsession-swift: could not start desktop: \(error)\n", stderr) }
+            launchOptional(SessionProgram(name: "desktop", command: desktop))
         }
         if let panel {
             if wmReady {
-                do { _ = try launch(name: "panel", command: panel, endsSessionOnExit: false) }
-                catch { fputs("dtsession-swift: could not start panel: \(error)\n", stderr) }
+                launchOptional(SessionProgram(name: "panel", command: panel))
             } else {
                 fputs("dtsession-swift: panel not started because the WM did not report readiness\n", stderr)
             }
@@ -157,11 +159,7 @@ final class SessionSupervisor {
         if wmReady { startAutostartEntries() }
         sessionScripts.run("sessionetc")
         childExitGroup.wait()
-        return windowManagerStatus ?? 0
-    }
-
-    private func installSignalHandlers() {
-        signals = SignalWatcher([SIGINT, SIGTERM, SIGHUP], on: SerialLoop()) { [weak self] _ in self?.finishSession() }
+        return power?.sessionExitCode ?? windowManagerStatus ?? 0
     }
 
 }

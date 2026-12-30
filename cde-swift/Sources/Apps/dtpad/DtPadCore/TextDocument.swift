@@ -22,9 +22,6 @@ public final class TextDocument {
     /// След запис (или Undo/Redo) следващата редакция не се обединява с предишната.
     private var canCoalesce = true
 
-    /// Клипбордът се споделя между документите в процеса (един прозор = един документ).
-    public static var clipboard = ""
-
     public init(text: String = "") { scalars = Array(text.unicodeScalars) }
 
     // MARK: Съдържание
@@ -195,10 +192,6 @@ public final class TextDocument {
         apply(location: r.lowerBound, removeLength: r.count, insert: blanks, kind: .other, cursorAfter: r.lowerBound)
     }
 
-    public func copy() { if hasSelection { Self.clipboard = selectedText } }
-    public func cut() { guard hasSelection, !viewOnly else { return }; copy(); deleteSelection() }
-    public func paste() { guard !Self.clipboard.isEmpty else { return }; insertReplacingOverstrike(Self.clipboard) }
-
     private func insertReplacingOverstrike(_ s: String) {
         // постави винаги вмъква (без Overstrike), като Motif текста
         let new = Array(s.unicodeScalars)
@@ -206,7 +199,7 @@ public final class TextDocument {
         else { apply(location: cursor, removeLength: 0, insert: new, kind: .other) }
     }
 
-    /// Вмъква текст на курсора като една редакция (Include File).
+    /// Вмъква текст на курсора като една редакция (Include File, Paste).
     public func insertBlock(_ s: String) { insertReplacingOverstrike(s) }
 
     // MARK: Undo / Redo

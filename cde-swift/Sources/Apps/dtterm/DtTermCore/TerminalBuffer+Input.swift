@@ -110,6 +110,7 @@ extension TerminalBuffer {
             case 0x5d: osc = ""; parseState = .osc
             case 0x50: parseState = .dcs // Ignore DCS payloads through ST.
             case 0x23: parseState = .hash
+            case 0x20: charsetTarget = value; parseState = .charset // ESC SP F: one more to skip
             case 0x28, 0x29, 0x2a, 0x2b: charsetTarget = value; parseState = .charset
             case 0x37: saveCursor(); parseState = .ground
             case 0x38: restoreCursor(); parseState = .ground
@@ -142,7 +143,9 @@ extension TerminalBuffer {
         case .dcsEscape:
             parseState = value == 0x5c ? .ground : .dcs
         case .csi:
-            if (0x40...0x7e).contains(value) {
+            if value == 0x1b { // A new sequence ends one that was cut short.
+                parseState = .escape
+            } else if (0x40...0x7e).contains(value) {
                 executeCSI(final: UInt8(value))
                 parseState = .ground
             } else if csi.count < 256 { csi.append(UInt8(truncatingIfNeeded: min(value, 0x7f))) }

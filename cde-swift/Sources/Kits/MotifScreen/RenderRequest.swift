@@ -1,12 +1,9 @@
-import CLogin
-import DtLoginCore
-
 /// `-render файл.png [-size ШxВ]`: екранът без X сървър.
-struct RenderRequest: Equatable {
-    var path: String
-    var width = 1024, height = 768
+public struct RenderRequest: Equatable {
+    public var path: String
+    public var width = 1024, height = 768
 
-    init?(_ arguments: [String]) {
+    public init?(_ arguments: [String]) {
         guard let i = arguments.firstIndex(of: "-render"), i + 1 < arguments.count else { return nil }
         path = arguments[i + 1]
         if let j = arguments.firstIndex(of: "-size"), j + 1 < arguments.count {

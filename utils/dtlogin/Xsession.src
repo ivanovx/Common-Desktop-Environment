@@ -587,7 +587,11 @@ StartFirst()
       *) unset DT
          $startup >| $dtstart_sessionlogfile 2>&1 ;;
   esac
+  dtsession_status=$?
 
 $dtdbcacherm		# remove the actions/datatypes cachefile
+
+XCOMM dtlogin restarts or shuts down the computer when dtsession asks for it.
+exit $dtsession_status
 
 XCOMM ####################         eof      #################################

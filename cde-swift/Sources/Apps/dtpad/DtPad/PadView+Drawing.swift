@@ -23,11 +23,11 @@ extension PadView {
     private func draw(_ look: PadLook, in r: PixelRect) {
         switch look {
         case .paper: canvas.fill(r, Palette.paper)
-        case .row(let bytes, let selected): drawRow(bytes, selected, in: r)
+        case .row(let cells, let selected): drawRow(cells, selected, in: r)
         case .caret, .barCaret: canvas.fill(r, Palette.text)
         case .blockCaret(let character):
             canvas.fill(r, Palette.blockCaret)
-            if let character { canvas.textBytes([character], x: r.x, baseline: r.y + canvas.fontAscent, PixelColor.white) }
+            if let character { canvas.textCells([character], x: r.x, baseline: r.y + canvas.fontAscent, PixelColor.white) }
         case .scrollTrack: canvas.fill(r, chrome.darker.scaled(1.4))
         case .scrollThumb:
             canvas.fill(r, chrome)
@@ -50,17 +50,17 @@ extension PadView {
         }
     }
 
-    private func drawRow(_ bytes: [CChar], _ selected: Range<Int>?, in r: PixelRect) {
+    private func drawRow(_ cells: [UInt16], _ selected: Range<Int>?, in r: PixelRect) {
         let baseline = r.y + canvas.fontAscent
         if let selected {
             let left = max(0, pad + selected.lowerBound * charW), right = min(r.width, pad + selected.upperBound * charW)
             canvas.fill(PixelRect(x: left, y: r.y, width: max(0, right - left), height: r.height), Palette.selection)
         }
-        canvas.textBytes(bytes, x: pad, baseline: baseline, Palette.text)
+        canvas.textCells(cells, x: pad, baseline: baseline, Palette.text)
         if let selected {
-            let from = max(0, selected.lowerBound), to = min(bytes.count, selected.upperBound)
+            let from = max(0, selected.lowerBound), to = min(cells.count, selected.upperBound)
             if from < to {
-                canvas.textBytes(Array(bytes[from..<to]), x: pad + from * charW, baseline: baseline, PixelColor.white)
+                canvas.textCells(Array(cells[from..<to]), x: pad + from * charW, baseline: baseline, PixelColor.white)
             }
         }
     }

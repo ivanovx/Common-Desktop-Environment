@@ -28,8 +28,14 @@ final class GlyphTable {
         self.pangoFont = pangoFont
         advance = Int32(cellWidth) * PANGO_SCALE
         baseline = Double(pango_layout_get_baseline(layout)) / Double(PANGO_SCALE)
-        guard run.width == advance else { return nil }
+        guard Self.fits(run.width, advance) else { return nil }
         g_object_ref(pangoFont)
+    }
+
+    /// A cell is a whole number of pixels, a letter in some fonts is a part of
+    /// a pixel narrower; each one is painted at its own cell anyway.
+    private static func fits(_ width: Int32, _ advance: Int32) -> Bool {
+        width <= advance && width > advance - PANGO_SCALE
     }
 
     deinit { g_object_unref(pangoFont) }
@@ -48,7 +54,7 @@ final class GlyphTable {
         guard let scalar = UnicodeScalar(scalar) else { return 0 }
         let text = Array(String(scalar).utf8)
         text.withUnsafeBytes { pango_layout_set_text(layout, $0.bindMemory(to: CChar.self).baseAddress, Int32($0.count)) }
-        guard let run = Self.onlyGlyph(of: layout), run.font == pangoFont, run.width == advance,
+        guard let run = Self.onlyGlyph(of: layout), run.font == pangoFont, Self.fits(run.width, advance),
               run.isPlain else { return 0 }
         return UInt(run.glyph)
     }

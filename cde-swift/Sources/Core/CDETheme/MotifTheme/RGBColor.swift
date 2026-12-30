@@ -14,4 +14,9 @@ public struct RGBColor: Hashable, Sendable {
         self.green = min(max(green, 0), 1)
         self.blue = min(max(blue, 0), 1)
     }
+
+    /// 0xRRGGBB
+    public var hex: UInt32 {
+        [red, green, blue].reduce(0) { $0 << 8 | UInt32(($1 * 255).rounded()) }
+    }
 }

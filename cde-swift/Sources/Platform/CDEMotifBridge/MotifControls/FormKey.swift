@@ -39,6 +39,7 @@ public struct FormKey: Sendable {
         self.isShift = isShift
         let typed = KeySymbolText.text(for: keysym)
         text = isControl || isAlt ? nil : typed
-        command = isControl ? typed?.lowercased().first : nil
+        // Ctrl+Insert and Shift+Insert are the older names of copy and paste.
+        command = keysym == 0xff63 && isControl != isShift ? (isControl ? "c" : "v") : isControl ? typed?.lowercased().first : nil
     }
 }

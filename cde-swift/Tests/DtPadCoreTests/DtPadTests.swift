@@ -48,8 +48,8 @@ final class DocumentTests: XCTestCase {
         d.setCursor(1); d.setCursor(4, extendSelection: true)
         XCTAssertEqual(d.selectedText, "bcd")
         d.insert("X"); XCTAssertEqual(d.text, "aXef")
-        d.selectAll(); d.cut(); XCTAssertEqual(d.text, ""); XCTAssertEqual(TextDocument.clipboard, "aXef")
-        d.paste(); XCTAssertEqual(d.text, "aXef")
+        d.selectAll(); d.deleteSelection(); XCTAssertEqual(d.text, "")
+        d.insertBlock("aXef"); XCTAssertEqual(d.text, "aXef")
     }
 
     func testClearReplacesWithSpacesDeleteRemoves() {

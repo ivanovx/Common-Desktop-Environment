@@ -1,4 +1,5 @@
 import CDEBus
+import CDEWork
 import Foundation
 import MotifDesktop
 
@@ -7,21 +8,27 @@ import MotifDesktop
 // makes, and opens the Control Panel through it.
 extension WindowManager {
     /// Connects once; without a session bus the panel works on its own.
+    /// In the background: a bus that does not answer must not keep the
+    /// windows and the panel waiting at the start.
     func startDesktopBus() {
         guard !desktopBusTried else { return }
         desktopBusTried = true
-        do {
-            let bus = try DesktopBus()
-            let mailbox = mailbox
-            try bus.observe([DesktopOperation.panelAppletsChanged]) { [weak self] _, arguments in
-                guard !DesktopOperation.isOwn(arguments) else { return }
-                mailbox.post { self?.reloadApplets() }
+        let mailbox = mailbox
+        BackgroundWork.run { [weak self] in
+            do {
+                let bus = try DesktopBus()
+                try bus.observe([DesktopOperation.panelAppletsChanged]) { _, arguments in
+                    guard !DesktopOperation.isOwn(arguments) else { return }
+                    mailbox.post { self?.reloadApplets() }
+                }
+                bus.onLost = { mailbox.post { self?.desktopBus = nil } }
+                mailbox.post {
+                    self?.desktopBus = bus
+                    self?.startNotifications(on: bus)
+                }
+            } catch {
+                mailbox.post { self?.report("no desktop message bus: \(error)") }
             }
-            bus.onLost = { [weak self] in mailbox.post { self?.desktopBus = nil } }
-            desktopBus = bus
-            startNotifications(on: bus)
-        } catch {
-            report("no desktop message bus: \(error)")
         }
     }
 

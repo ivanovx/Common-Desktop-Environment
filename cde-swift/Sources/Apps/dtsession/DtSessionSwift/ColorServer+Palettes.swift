@@ -8,7 +8,7 @@ extension ColorServer {
     private static var installTop: String {
         let environment = ProcessInfo.processInfo.environment
         if let top = environment["CDE_INSTALLATION_TOP"] { return top }
-        if let own = executablePath(CommandLine.arguments.first ?? "dtsession-swift") {
+        if let own = ShortCommand.find(CommandLine.arguments.first ?? "dtsession-swift") {
             return URL(fileURLWithPath: own).resolvingSymlinksInPath()
                 .deletingLastPathComponent().deletingLastPathComponent().path
         }

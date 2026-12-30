@@ -7,7 +7,9 @@ import MotifX11
 public final class FormClipboard: XEventTarget {
     public enum Selection: Sendable { case clipboard, primary }
 
-    private let display: OpaquePointer, window: Window
+    private let display: OpaquePointer, router: XEventRouter
+    /// Its events belong here; a program without a router passes them on.
+    public let window: Window
     private let atoms: AtomTable
     private var owned: [Selection: String] = [:]
     /// The paste that waits for its owner's answer.
@@ -15,9 +17,18 @@ public final class FormClipboard: XEventTarget {
     /// A large paste that comes in parts (INCR).
     private var parts: [UInt8]?
     private static let limit = 8 << 20
+    /// The large texts that others are reading in parts (INCR).
+    private var sending: [Transfer] = []
+    private static let partSize = 64 << 10
 
-    init(display: OpaquePointer, root: Window, router: XEventRouter) {
+    private struct Transfer {
+        let requestor: Window, property: Atom, type: Atom
+        var rest: ArraySlice<UInt8>
+    }
+
+    public init(display: OpaquePointer, root: Window, router: XEventRouter) {
         self.display = display
+        self.router = router
         atoms = AtomTable(display: display, names: ["CLIPBOARD", "TARGETS", "UTF8_STRING", "INCR", "_DT_FORM_PASTE"])
         window = XCreateSimpleWindow(display, root, -10, -10, 1, 1, 0, 0, 0)
         XSelectInput(display, window, XEventMask.propertyChange)
@@ -46,6 +57,9 @@ public final class FormClipboard: XEventTarget {
             owned[event.xselectionclear.selection == 1 ? .primary : .clipboard] = nil
         case XEventKind.selectionRequest: answer(event.xselectionrequest)
         case XEventKind.selectionNotify: received(event.xselection)
+        case XEventKind.propertyNotify where event.xproperty.window != window:
+            guard event.xproperty.state == 1 else { break }
+            sendPart(to: event.xproperty.window, event.xproperty.atom)
         case XEventKind.propertyNotify
             where event.xproperty.atom == atoms["_DT_FORM_PASTE"] && event.xproperty.state == 0 && parts != nil:
             guard let (bytes, _) = read() else { break }
@@ -67,14 +81,31 @@ public final class FormClipboard: XEventTarget {
             } else if request.target == atoms["UTF8_STRING"] || request.target == XPredefinedAtom.string {
                 let bytes = request.target == atoms["UTF8_STRING"] ? Array(text.utf8)
                     : text.unicodeScalars.map { $0.value < 256 ? UInt8($0.value) : UInt8(ascii: "?") }
-                // More than one request can carry is refused.
-                if bytes.count < XMaxRequestSize(display) * 4 - 64 {
+                if bytes.count <= Self.partSize {
                     properties.writeBytes(bytes, to: request.requestor, property: property, type: request.target)
-                    isDone = true
+                } else {
+                    sending.removeAll { $0.requestor == request.requestor && $0.property == property }
+                    sending.append(Transfer(requestor: request.requestor, property: property, type: request.target, rest: bytes[...]))
+                    // The reader deletes the property for each next part.
+                    router.register(request.requestor, self)
+                    XSelectInput(display, request.requestor, XEventMask.propertyChange)
+                    properties.writeLongs([bytes.count], to: request.requestor, property: property, type: atoms["INCR"])
                 }
+                isDone = true
             }
         }
         properties.sendSelectionNotify(to: request, property: isDone ? property : 0)
+    }
+
+    /// An empty part tells the reader that it was the last one.
+    private func sendPart(to requestor: Window, _ property: Atom) {
+        guard let index = sending.firstIndex(where: { $0.requestor == requestor && $0.property == property }) else { return }
+        let part = sending[index].rest.prefix(Self.partSize)
+        properties.writeBytes(Array(part), to: requestor, property: property, type: sending[index].type)
+        sending[index].rest = sending[index].rest.dropFirst(part.count)
+        guard part.isEmpty else { return }
+        sending.remove(at: index)
+        if !sending.contains(where: { $0.requestor == requestor }) { router.unregister(requestor) }
     }
 
     private func received(_ event: XSelectionEvent) {

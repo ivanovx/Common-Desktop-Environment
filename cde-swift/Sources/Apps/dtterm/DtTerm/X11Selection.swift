@@ -67,8 +67,16 @@ final class X11Selection {
         if XGetSelectionOwner(display, clipboard) == window { clipboardTime = time }
     }
 
-    func pastePrimary(time: Time) { beginPaste(primary, time: time) }
-    func pasteClipboard(time: Time) { beginPaste(clipboard, time: time) }
+    /// The text when this window has it itself; otherwise it comes later, from
+    /// `handlePaste` or `handleProperty`.
+    func pastePrimary(time: Time) -> String? { paste(primary, own: primaryText, time: time) }
+    func pasteClipboard(time: Time) -> String? { paste(clipboard, own: clipboardText, time: time) }
+
+    private func paste(_ selection: Atom, own: String, time: Time) -> String? {
+        if !own.isEmpty, XGetSelectionOwner(display, selection) == window { return own }
+        beginPaste(selection, time: time)
+        return nil
+    }
 
     private func beginPaste(_ selection: Atom, time: Time) {
         pendingSelection = selection
@@ -229,7 +237,7 @@ final class X11Selection {
     }
 
     private func decode(_ bytes: [UInt8], type: Atom) -> String? {
-        if type == utf8 || type == text { return String(bytes: bytes, encoding: .utf8) }
+        if type == utf8 || type == text { return String(decoding: bytes, as: UTF8.self) }
         if type == Atom(31) { return String(decoding: bytes.map { UInt16($0) }, as: UTF16.self) }
         if type == compound {
             var property = XTextProperty()
@@ -257,10 +265,5 @@ final class X11Selection {
     func handleClear(_ event: XSelectionClearEvent) {
         if event.selection == primary { primaryText = "" }
         if event.selection == clipboard { clipboardText = "" }
-    }
-
-    func finishPaste(_ event: XSelectionEvent) {
-        // handlePaste deletes the property exactly once, including the initial
-        // INCR header, to drive the ICCCM delete/new-value handshake.
     }
 }

@@ -166,23 +166,7 @@ extension WindowManager {
             }
             guard !candidate.minimized,
                   group.contains(.window) || (group.contains(.transient) && hasTransient) else { continue }
-            let target = candidate.frame
-            var geometryRoot: Window = 0
-            var x: Int32 = 0
-            var y: Int32 = 0
-            var width: UInt32 = 0
-            var height: UInt32 = 0
-            var border: UInt32 = 0
-            var depth: UInt32 = 0
-            guard XGetGeometry(display, target, &geometryRoot, &x, &y, &width, &height, &border, &depth) != 0 else {
-                continue
-            }
-            var rootX: Int32 = 0
-            var rootY: Int32 = 0
-            var child: Window = 0
-            _ = XTranslateCoordinates(display, target, root, 0, 0, &rootX, &rootY, &child)
-            let geometry = FrameRect(x: Int(rootX), y: Int(rootY), width: Int(width), height: Int(height))
-            stack.append((candidate, geometry))
+            stack.append((candidate, currentFrameRect(candidate)))
         }
         guard stack.count > 1 else { return }
         func overlaps(_ lhs: FrameRect, _ rhs: FrameRect) -> Bool {

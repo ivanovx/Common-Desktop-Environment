@@ -1,5 +1,6 @@
 import MotifX11
 import CX11
+import DtwmCore
 
 /// The atoms of ICCCM, EWMH, Motif and CDE that the window manager uses.
 struct KnownAtoms {
@@ -166,8 +167,17 @@ struct KnownAtoms {
     }
 
     /// Every atom the WM uses, interned in one round trip at startup.
+    /// Also the atoms that the panel, the tray, the CDE bridge and the WSM
+    /// transport ask for by name: Xlib keeps what it has seen, so their
+    /// XInternAtom calls then cost no round trip.
     static func names(screen: Int32) -> [String] {
-        [
+        let workspaces = (1...8).flatMap { ["workspace\($0)", "_DT_WORKSPACE_INFO_workspace\($0)"] }
+        return WSMProtocol.targetNames + workspaces + [
+            "_MOTIF_WM_INFO", "_DT_WORKSPACE_LIST", "_DT_WORKSPACE_CURRENT", "_DT_WM_REQUEST",
+            "_DT_WORKSPACE_PRESENCE", "_DTWM_SWIFT_WSM_SERVER_TIME", "INTEGER", "WM_S\(screen)", "WSM_S\(screen)",
+            "_NET_SYSTEM_TRAY_S\(screen)", "_XKB_RULES_NAMES", "text/uri-list",
+            "XdndAware", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished",
+            "XdndSelection", "XdndTypeList", "XdndActionCopy",
             "WM_PROTOCOLS",
             "WM_DELETE_WINDOW",
             "WM_TAKE_FOCUS",

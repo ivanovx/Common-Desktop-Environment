@@ -2,7 +2,7 @@
 
 [← Към съдържанието](../README.md)
 
-Пет модула в `cde-swift/Sources/Kits`. Програма не може да ползва кода на друга програма. Щом две имат нужда от едно и също, то идва тук.
+Шест модула в `cde-swift/Sources/Kits`. Програма не може да ползва кода на друга програма. Щом две имат нужда от едно и също, то идва тук.
 
 ```mermaid
 flowchart BT
@@ -12,6 +12,7 @@ flowchart BT
         SVC[DtSvc]
         MD[MotifDesktop] --> PC
         MS[MotifDtSvc] --> SVC
+        SCR[MotifScreen] --> MD
     end
     PC --> FD[CDEFreedesktop]
     PC --> SVG[SVGRendering]
@@ -30,6 +31,7 @@ flowchart BT
 | `DtPanelCore` | `dtwm`, `dtpanel`, `dtfile`, `dtstyle`, `dtcontrol`, `dttaskman`, `dtwelcome`, `dthello`, `dtgreet`, `MotifDesktop` |
 | `DtSvc` | `dtstyle`, `dtaction`, `MotifDtSvc` |
 | `MotifDesktop` | `dtwm`, `dtpanel`, `dtfile`, `dtstyle`, `dtcontrol`, `dttaskman`, `dtwelcome`, `dthello`, `dtcreate`, `dtprintinfo`, `dtgreet` |
+| `MotifScreen` | `dtgreet`, `dtchooser`, `dtlock` |
 | `MotifDtSvc` | `dtcalc`, `dtcm`, `dtcreate`, `dtpanel`, `dtpdm`, `dtprintinfo`, `dtstyle`, `dtcontrol`, `dtaction`, `dterror` |
 
 ## DesktopModel
@@ -69,3 +71,6 @@ sequenceDiagram
 
 ## MotifDtSvc
 Основа за програмите с прозорец: базовият клас `DesktopProgram`, въпросите към потребителя при действие (`ActionDialogs`) разговорът с dtwm за работните пространства (`WorkspaceClient`) и записът на X ресурси за сесията (`SessionPreferences`).
+
+## MotifScreen
+Прозорец върху целия екран с един диалог: екранът за вход и заключеният екран. `ScreenWindow` държи прозореца, клавиатурата и мишката, `ScreenDialog` е договорът на диалога, `Painter` и `DialogFrame` рисуват, `TextField` е полето за парола, `PasswordMemory` пази паролата от чужди очи. От тапета в паметта стои само частта под диалога.

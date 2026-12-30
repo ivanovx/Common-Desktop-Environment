@@ -3,40 +3,40 @@ import DtPanelCore
 import MotifGraphics
 import MotifTheme
 
-struct Painter {
-    let context: OpaquePointer
-    init(_ context: OpaquePointer) { self.context = context }
+public struct Painter {
+    public let context: OpaquePointer
+    public init(_ context: OpaquePointer) { self.context = context }
 
-    static let text = RGBColor(hex: JDSTheme.panelText)
-    static let white = RGBColor(hex: 0xFFFFFF)
-    static let disabled = RGBColor(hex: JDSTheme.panelBottom)
-    static let error = RGBColor(hex: 0x9C1C1C)
-    static let body = 13.0
+    public static let text = RGBColor(hex: JDSTheme.panelText)
+    public static let white = RGBColor(hex: 0xFFFFFF)
+    public static let disabled = RGBColor(hex: JDSTheme.panelBottom)
+    public static let error = RGBColor(hex: 0x9C1C1C)
+    public static let body = 13.0
 
     // MARK: текст
 
-    func font(_ size: Double = Painter.body, bold: Bool = false, family: String = "Sans") {
+    public func font(_ size: Double = Painter.body, bold: Bool = false, family: String = "Sans") {
         CairoDrawing.font(context, family, size: size, bold: bold)
     }
 
-    func width(_ text: String) -> Double { CairoDrawing.extents(context, text).x_advance }
+    public func width(_ text: String) -> Double { CairoDrawing.extents(context, text).x_advance }
 
     /// `text`, съкратен с многоточие до `limit` пиксела.
-    func fitted(_ text: String, _ limit: Double) -> String {
+    public func fitted(_ text: String, _ limit: Double) -> String {
         guard width(text) > limit else { return text }
         var characters = Array(text)
         while !characters.isEmpty, width(String(characters) + "…") > limit { characters.removeLast() }
         return characters.isEmpty ? "" : String(characters) + "…"
     }
 
-    func baseline(in area: Area) -> Double {
+    public func baseline(in area: Area) -> Double {
         var font = cairo_font_extents_t()
         cairo_font_extents(context, &font)
         return (Double(area.y) + (Double(area.height) + font.ascent - font.descent) / 2).rounded()
     }
 
     /// Един ред, центриран по височина. `mnemonic` е номерът на подчертания знак.
-    func label(_ text: String, in area: Area, align: TextAlignment = .left, color: RGBColor = Painter.text,
+    public func label(_ text: String, in area: Area, align: TextAlignment = .left, color: RGBColor = Painter.text,
                mnemonic: Int? = nil) {
         let shown = fitted(text, Double(area.width))
         let free = Double(area.width) - width(shown)
@@ -67,7 +67,7 @@ struct Painter {
         cairo_stroke(context)
     }
 
-    func gradient(_ area: Area, _ top: UInt32, _ bottom: UInt32, radius: Double = 0) {
+    public func gradient(_ area: Area, _ top: UInt32, _ bottom: UInt32, radius: Double = 0) {
         if radius > 0 {
             path(area, radius: radius)
         } else {
@@ -77,9 +77,9 @@ struct Painter {
                                       from: RGBColor(hex: top), to: RGBColor(hex: bottom))
     }
 
-    enum ButtonStyle { case normal, launch }
+    public enum ButtonStyle { case normal, launch }
 
-    func button(_ title: String, in area: Area, style: ButtonStyle = .normal, mnemonic: Int? = nil,
+    public func button(_ title: String, in area: Area, style: ButtonStyle = .normal, mnemonic: Int? = nil,
                 pressed: Bool, hovered: Bool, focused: Bool, enabled: Bool = true) {
         let launch = style == .launch && enabled
         switch (launch, pressed) {
@@ -104,7 +104,7 @@ struct Painter {
     }
 
     /// Вдлъбнато поле: текст, списък.
-    func sunken(_ area: Area, focused: Bool, fill: RGBColor = Painter.white) {
+    public func sunken(_ area: Area, focused: Bool, fill: RGBColor = Painter.white) {
         CairoDrawing.fill(context, area, fill)
         func line(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ hex: UInt32) {
             CairoDrawing.fill(context, Area(x: x, y: y, width: w, height: h), RGBColor(hex: hex))
@@ -118,8 +118,27 @@ struct Painter {
         line(area.x + 1, area.y + 1, 1, area.height - 2, focused ? JDSTheme.taskActiveTop : JDSTheme.panelMiddle)
     }
 
+    /// Поле за писане. Дългият текст се измества така, че курсорът да се вижда.
+    public func field(_ characters: [Character], cursor: Int, in area: Area, focused: Bool, showsCursor: Bool) {
+        sunken(area, focused: focused)
+        font()
+        let inside = Area(x: area.x + 5, y: area.y, width: area.width - 10, height: area.height)
+        let before = width(String(characters[..<cursor]))
+        let shift = max(0, before - Double(inside.width) + 2)
+        cairo_save(context)
+        cairo_rectangle(context, Double(inside.x), Double(area.y), Double(inside.width), Double(area.height))
+        cairo_clip(context)
+        CairoDrawing.setSource(context, Painter.text)
+        CairoDrawing.showText(context, String(characters), x: Double(inside.x) - shift, y: baseline(in: inside))
+        if focused && showsCursor {
+            cairo_rectangle(context, (Double(inside.x) + before - shift).rounded(), Double(area.y + 5), 1, Double(area.height - 10))
+            cairo_fill(context)
+        }
+        cairo_restore(context)
+    }
+
     /// Вдлъбната черта.
-    func separator(x: Int, y: Int, length: Int, vertical: Bool) {
+    public func separator(x: Int, y: Int, length: Int, vertical: Bool) {
         let dark = vertical ? Area(x: x, y: y, width: 1, height: length) : Area(x: x, y: y, width: length, height: 1)
         var light = dark
         if vertical { light.x += 1 } else { light.y += 1 }
@@ -127,10 +146,10 @@ struct Painter {
         CairoDrawing.fill(context, light, RGBColor(hex: JDSTheme.panelTextLight))
     }
 
-    func selection(_ area: Area) { gradient(area, JDSTheme.taskActiveTop, JDSTheme.taskActiveBottom, radius: 2) }
+    public func selection(_ area: Area) { gradient(area, JDSTheme.taskActiveTop, JDSTheme.taskActiveBottom, radius: 2) }
 
     /// Триъгълник на падащ списък.
-    func arrow(in area: Area, up: Bool = false) {
+    public func arrow(in area: Area, up: Bool = false) {
         let x = Double(area.x) + Double(area.width) / 2, y = Double(area.y) + Double(area.height) / 2
         let s = up ? -1.0 : 1.0
         cairo_move_to(context, x - 4, y - 2 * s)
@@ -141,7 +160,7 @@ struct Painter {
         cairo_fill(context)
     }
 
-    func scrollBar(_ area: Area, offset: Int, visible: Int, total: Int) {
+    public func scrollBar(_ area: Area, offset: Int, visible: Int, total: Int) {
         guard total > visible else { return }
         CairoDrawing.fill(context, area, RGBColor(hex: JDSTheme.taskBottom))
         let height = max(14, area.height * visible / total)
@@ -154,7 +173,7 @@ struct Painter {
     // MARK: прозорец
 
     /// Сянка, рамка, заглавие и сивото тяло на панела.
-    func window(_ area: Area, title: String) {
+    public func window(_ area: Area, title: String) {
         let palette = WindowPalette.active
         for step in stride(from: DialogFrame.shadow, to: 0, by: -2) {
             let grown = Area(x: area.x - step, y: area.y - step + 4, width: area.width + 2 * step, height: area.height + 2 * step)
@@ -199,7 +218,7 @@ struct Painter {
     // MARK: картинки
 
     /// Знакът на CDE: зъбно колело и буквите върху синьо.
-    func logo(in area: Area) {
+    public func logo(in area: Area) {
         gradient(area, JDSTheme.taskActiveTop, JDSTheme.taskActiveBottom, radius: 5)
         stroke(area, radius: 4, inset: 1.5, Self.white, alpha: 0.35)
         stroke(area, radius: 4.5, inset: 0.5, RGBColor(hex: JDSTheme.panelBorder))
@@ -237,7 +256,7 @@ struct Painter {
     }
 
     /// Лицето на потребител: картинката му или силует.
-    func face(_ picture: OpaquePointer?, in area: Area, isRoot: Bool) {
+    public func face(_ picture: OpaquePointer?, in area: Area, isRoot: Bool) {
         cairo_save(context)
         path(area, radius: 5)
         cairo_clip(context)

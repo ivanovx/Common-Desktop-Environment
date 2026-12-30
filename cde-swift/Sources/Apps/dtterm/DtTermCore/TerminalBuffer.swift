@@ -41,6 +41,12 @@ public struct TerminalBuffer: Sendable {
     var savedPen: TerminalCell
     /// An empty cell in the default colours.
     let blank: TerminalCell
+    /// What erasing leaves: the background is that of the text to come.
+    var erased: TerminalCell {
+        var cell = blank
+        cell.background = pen.background
+        return cell
+    }
     /// A space with the colours and attributes of the text to come.
     var pen: TerminalCell
     var wrapPending = false
@@ -75,6 +81,12 @@ public struct TerminalBuffer: Sendable {
     }
 
     public var historyRows: Int { scrollback.count }
+    /// The saved lines that are gone; with `historyRows` it only grows, so
+    /// it tells how far the text has moved.
+    public var droppedRows: Int { scrollback.dropped }
+    /// A full-screen program such as vi has the screen.
+    public var isAlternateScreen: Bool { alternate != nil }
+    public var defaultBackground: UInt32 { blank.background }
     public var maximumScrollbackOffset: Int { scrollback.count }
 
 }

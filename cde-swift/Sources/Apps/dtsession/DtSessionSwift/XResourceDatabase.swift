@@ -10,11 +10,10 @@ final class XResourceDatabase {
     init(display: OpaquePointer, screen: Int32 = 0) {
         XrmInitialize()
         let home = userHomeDirectory().path
-        if let text = XResourceManagerString(display) {
-            db = XrmGetStringDatabase(text)
-        } else {
-            db = XrmGetFileDatabase(home + "/.Xdefaults")
-        }
+        // Not XResourceManagerString, which is as old as the connection:
+        // the session loads its resources through xrdb after that.
+        let text = readResourceProperty(display, .resourceManager)
+        db = text.isEmpty ? XrmGetFileDatabase(home + "/.Xdefaults") : XrmGetStringDatabase(text)
         if let screenPointer = XScreenOfDisplay(display, screen), let text = XScreenResourceString(screenPointer) {
             merge(XrmGetStringDatabase(text))
             XFree(text)

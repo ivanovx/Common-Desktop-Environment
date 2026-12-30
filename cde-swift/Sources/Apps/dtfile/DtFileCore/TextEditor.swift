@@ -19,6 +19,7 @@ public struct TextEditor: Hashable, Sendable {
     }
 
     public var text: String { String(characters) }
+    public var selectedText: String { String(characters[selection]) }
     public var selection: Range<Int> { min(caret, anchor)..<max(caret, anchor) }
 
     public mutating func insert(_ string: String) {

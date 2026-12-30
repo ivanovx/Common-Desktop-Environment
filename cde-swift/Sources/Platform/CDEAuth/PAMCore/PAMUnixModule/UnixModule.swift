@@ -9,7 +9,6 @@ import Musl
 final class UnixModule: PAMModule {
     private let accounts: UnixAccounts
     private let today: Int
-    private static let helper = "/usr/sbin/unix_chkpwd"
 
     init(accounts: UnixAccounts = .system, today: Int = time(nil) / 86400) {
         self.accounts = accounts
@@ -72,10 +71,10 @@ final class UnixModule: PAMModule {
         return PasswordHash.matches(password, hash: hash) ? .success : .authenticationError
     }
 
-    /// Паролата на самия потребител без root (заключен екран): setgid помощникът
-    /// на Linux-PAM чете /etc/shadow вместо нас.
+    /// Паролата на самия потребител без root (заключен екран): помощникът с
+    /// права чете хеша вместо нас.
     private func runHelper(user: String, mode: String, password: String?) -> PAMStatus {
-        guard access(Self.helper, X_OK) == 0 else { return .authInfoUnavailable }
+        guard let helper = PasswordHelper.path else { return .authInfoUnavailable }
         var input: [Int32] = [-1, -1]
         guard pipe(&input) == 0 else { return .authInfoUnavailable }
         for fd in input { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
@@ -96,12 +95,12 @@ final class UnixModule: PAMModule {
         let previousPipe = signal(SIGPIPE, SIG_IGN)
         defer { _ = signal(SIGCHLD, previous); _ = signal(SIGPIPE, previousPipe) }
 
-        let buffers = [Self.helper, user, mode].map { PAMBuffer($0) }
+        let buffers = [helper, user, mode].map { PAMBuffer($0) }
         var argv: [UnsafeMutablePointer<CChar>?] = buffers.map(\.pointer) + [nil]
         var environment: [UnsafeMutablePointer<CChar>?] = [nil]
         var pid: pid_t = 0
         let spawned = withExtendedLifetime(buffers) {
-            posix_spawn(&pid, Self.helper, &actions, nil, &argv, &environment)
+            posix_spawn(&pid, helper, &actions, nil, &argv, &environment)
         }
         guard spawned == 0 else { return .authInfoUnavailable }
         close(input[0]); input[0] = -1

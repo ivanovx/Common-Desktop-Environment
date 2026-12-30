@@ -52,40 +52,42 @@ flowchart TD
 
 ## Тестове
 
-31 тестови модула с около 660 теста. Нито един не изисква работеща графична среда.
+33 тестови модула с 719 теста. Нито един не изисква работеща графична среда.
 
 | Област | Тестови модул | Тестове |
 |---|---|---|
-| Архитектура | `ArchitectureTests` | 4 |
-| Core | `DtwmCoreTests` | 46 |
+| Архитектура | `ArchitectureTests` | 5 |
+| Core | `DtwmCoreTests` | 45 |
 | | `DtSvcCoreTests` | 20 |
 | | `CDEWorkTests` | 13 |
 | | `CDEFreedesktopTests` | 5 |
-| | `CDETextTests` | 3 |
-| | `CDESystemPathsTests` | 2 |
-| Platform | `MotifControlsTests` | 54 |
-| | `PAMCoreTests` | 33 |
+| | `CDETextTests` | 6 |
+| | `CDESystemPathsTests` | 4 |
+| Platform | `MotifControlsTests` | 55 |
+| | `PAMCoreTests` | 36 |
 | | `CDEBusTests` | 3 |
-| Kits | `DtPanelCoreTests` | 42 |
+| Kits | `DtPanelCoreTests` | 48 |
 | | `DtSvcTests` | 8 |
-| Вход и сесия | `DtLoginCoreTests` | 199 |
+| Вход и сесия | `DtLoginCoreTests` | 200 |
 | | `DtGreetUITests` | 19 |
-| | `DtSessionSwiftTests` | 12 |
-| Програми | `DtFileCoreTests` | 30 |
+| | `DtLockTests` | 11 |
+| | `DtSessionSwiftTests` | 21 |
+| Програми | `DtFileCoreTests` | 32 |
 | | `DtCalcCoreTests` | 21 |
-| | `DtTermCoreTests` | 20 |
+| | `DtTermCoreTests` | 31 |
 | | `DtPadCoreTests` | 16 |
 | | `DtTaskCoreTests` | 15 |
-| | `DtCreateCoreTests` | 14 |
+| | `DtCreateCoreTests` | 15 |
 | | `DtStyleCoreTests` | 12 |
 | | `DtCmCoreTests` | 11 |
 | | `DtPrintCoreTests` | 11 |
 | | `DtScreenCoreTests` | 9 |
 | | `DtToolsTests` | 9 |
-| | `DtControlCoreTests` | 4 |
+| | `DtControlCoreTests` | 8 |
 | | `DtHelloCoreTests` | 4 |
 | | `DtPdmCoreTests` | 3 |
-| Tools | `DtBuildCoreTests` | 16 |
+| | `DtWelcomeCoreTests` | 2 |
+| Tools | `DtBuildCoreTests` | 18 |
 | | `DtPerfCoreTests` | 3 |
 
 Интерфейсът на средата е само на английски: надписи, съобщения и имена на дни и месеци. Други езици има само клавиатурата. `LanguageTests` спира надпис на кирилица в `Sources`.

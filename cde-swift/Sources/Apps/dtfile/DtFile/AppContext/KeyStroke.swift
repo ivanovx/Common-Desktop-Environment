@@ -30,7 +30,7 @@ struct KeyStroke {
         let navigation: [UInt: UInt] = [0xFF95: XKey.home, 0xFF96: XKey.left, 0xFF97: XKey.up, 0xFF98: XKey.right,
                                         0xFF99: XKey.down, 0xFF9C: XKey.end, 0xFF9F: XKey.delete,
                                         XKey.keypadEnter: XKey.enter]
-        symbol = navigation[typed] ?? symbol
+        symbol = navigation[typed] ?? XShortcut.latin(symbol, event.xkey, event.xkey.display)
         time = event.xkey.time
     }
 }

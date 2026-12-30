@@ -28,7 +28,7 @@ case "$family" in
 
     echo "=== What the session runs ==="
     zypper --non-interactive install \
-        ksh xrdb xset xsetroot sessreg setxkbmap xauth dbus-1 \
+        ksh xrdb xset xsetroot sessreg setxkbmap xauth dbus-1 libXss1 \
         xorg-x11-fonts xorg-x11-fonts-core
     ;;
 *fedora*|*rhel*|*centos*)
@@ -61,7 +61,7 @@ case "$family" in
         pam-devel dbus-devel glibc-devel glibc-common ncurses
 
     echo "=== What the session runs ==="
-    $pm install -y ksh xorg-x11-xauth dbus-daemon \
+    $pm install -y ksh xorg-x11-xauth dbus-daemon libXScrnSaver \
         xorg-x11-fonts-misc xorg-x11-fonts-75dpi xorg-x11-fonts-100dpi
     # Fedora and release 9 ship the X tools one by one, release 8 in one package.
     $pm install -y xrdb xset xsetroot sessreg setxkbmap ||

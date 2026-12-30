@@ -19,8 +19,9 @@ extension TerminalApp {
         case .help:
             return .dialog(title: "dtterm Help", lines: [
                 "Keyboard input is sent to the PTY child process.",
-                "Select text with button 1; middle click pastes PRIMARY.",
+                "Drag to select; the middle button pastes the selection.",
                 "Ctrl+Shift+C copies to CLIPBOARD; Ctrl+Shift+V pastes.",
+                "The right button opens a menu with Copy and Paste.",
                 "Use the wheel or scrollbar to browse saved output.",
                 "Escape or Return closes this help window.",
             ])
@@ -31,7 +32,7 @@ extension TerminalApp {
                 "Escape or Return closes this dialog.",
             ])
         case nil:
-            return activeMenu?.overlay
+            return activeMenu.map { .menu($0) }
         }
     }
 
@@ -40,18 +41,24 @@ extension TerminalApp {
         isDirty = true
         switch command {
         case .newTerminal: openTerminal()
-        case .reset: process.write(Array("\u{1b}c".utf8))
+        case .reset: 
+            terminal.feed("\u{1b}c")
+            clearSelection()
+            scrollbackOffset = 0
+            process.write([12]) // Ctrl+L: the shell shows its prompt again.
         case .clearScrollback:
             terminal.clearScrollback()
+            clearSelection()
             scrollbackOffset = 0
         case .close: isRunning = false
-        case .copy: copySelection(toClipboard: true, time: time)
-        case .paste: selection.pasteClipboard(time: time)
+        case .copy: copyToClipboard(time: time)
+        case .paste: pasteClipboard(time: time)
+        case .pasteSelection: pastePrimary(time: time)
         case .selectAll:
-            selected = ((0, 0), (terminal.columns - 1, terminal.historyRows + terminal.rows - 1))
+            select((0, 0), (terminal.columns - 1, terminal.historyRows + terminal.rows - 1), time: time)
         case .scrollToTop: scrollbackOffset = terminal.maximumScrollbackOffset
         case .scrollToBottom: scrollbackOffset = 0
-        case .toggleScrollbar: showsScrollbar.toggle()
+        case .toggleScrollbar: toggleScrollbar()
         case .options: dialog = .settings
         case .largerFont: setFont("Monospace 14")
         case .smallerFont: setFont("Monospace 10")
@@ -59,6 +66,11 @@ extension TerminalApp {
         case .contents: dialog = .help
         case .about: dialog = .about
         }
+    }
+
+    private func toggleScrollbar() {
+        showsScrollbar.toggle()
+        updateGrid()
     }
 
     func clickDialog(y: Int) {
@@ -72,19 +84,31 @@ extension TerminalApp {
             let next = Self.fonts.firstIndex(of: fontName).map { ($0 + 1) % Self.fonts.count } ?? 0
             setFont(Self.fonts[next])
         case 1: blinksCursor.toggle()
-        case 2: showsScrollbar.toggle()
+        case 2: toggleScrollbar()
         default: self.dialog = nil
         }
     }
 
-    func copySelection(toClipboard: Bool, time: Time) {
-        guard let selected else { return }
-        let text = terminal.text(from: selected.start, to: selected.end)
-        if toClipboard { selection.ownClipboard(text, time: time) } else { selection.ownPrimary(text, time: time) }
+    /// Opens or closes the menu under a title of the menu bar.
+    func toggle(_ menu: TerminalMenu) {
+        let next = popup(menu.commands, x: menu.titleRange.lowerBound, y: renderer.menuHeight)
+        activeMenu = activeMenu.map { $0.commands == next.commands && $0.y == next.y } == true ? nil : next
+        isDirty = true
     }
 
-    func paste(_ text: String) {
-        process.write(Array((terminal.bracketedPaste ? "\u{1b}[200~\(text)\u{1b}[201~" : text).utf8))
+    /// Opens the menu of the right button at the pointer.
+    func openContextMenu(x: Int, y: Int) {
+        activeMenu = popup(TerminalMenu.context, x: x + 1, y: y + 1)
+        isDirty = true
+    }
+
+    private func popup(_ commands: [TerminalMenu.Command?], x: Int, y: Int) -> TerminalPopup {
+        let longest = commands.map { $0?.label.count ?? 0 }.max() ?? 0
+        let menuWidth = max(110, longest * renderer.cellWidth + 24), itemHeight = max(22, renderer.cellHeight + 8)
+        // Inside the window as far as there is room.
+        return TerminalPopup(commands: commands, x: max(0, min(x, width - menuWidth - 2)),
+                             y: max(0, min(y, height - commands.count * itemHeight - 2)),
+                             width: menuWidth, itemHeight: itemHeight, disabled: canCopy ? [] : [.copy], highlighted: nil)
     }
 
     private func openTerminal() {

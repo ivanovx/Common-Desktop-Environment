@@ -13,6 +13,13 @@ final class VolumeApplet: PanelApplet {
     private let tool = VolumeControl.tool()
     private var status: VolumeStatus?
     private var reading = false
+    /// The mixer changed while it was read: the answer is old.
+    private var isOutdated = false
+    /// A command changes the mixer. What is asked for meanwhile waits here:
+    /// a turn of the wheel is many steps, and only the last one counts.
+    private var isSetting = false
+    private var wantedPercent: Int?
+    private var wantedMuted: Bool?
 
     init(host: AppletHost) {
         self.host = host
@@ -24,13 +31,18 @@ final class VolumeApplet: PanelApplet {
 
     /// The mixer is read in the background; the panel repaints when it answers.
     func refresh() -> Bool {
-        guard let tool, !reading else { return false }
+        guard let tool, !reading, !isSetting else { return false }
         reading = true
         let commands = VolumeControl.readCommands(tool)
         var outputs: [String] = []
         func next(_ index: Int) {
             guard index < commands.count else {
                 reading = false
+                if isOutdated {
+                    isOutdated = false
+                    _ = refresh()
+                    return
+                }
                 let new = VolumeControl.parse(outputs, tool: tool)
                 if new != status {
                     status = new
@@ -62,23 +74,43 @@ final class VolumeApplet: PanelApplet {
         }
     }
 
-    private func run(_ argv: [String]) {
-        host.execute(argv) { [weak self] _ in _ = self?.refresh() }
+    /// Sends the next wanted change, one at a time, then reads the mixer.
+    private func applyWanted() {
+        guard let tool, !isSetting else { return }
+        let command: [String]
+        if let percent = wantedPercent {
+            wantedPercent = nil
+            command = VolumeControl.setCommand(tool, percent: percent)
+        } else if let muted = wantedMuted {
+            wantedMuted = nil
+            command = VolumeControl.muteCommand(tool, muted: muted)
+        } else {
+            _ = refresh()
+            return
+        }
+        isSetting = true
+        isOutdated = reading
+        host.execute(command) { [weak self] _ in
+            self?.isSetting = false
+            self?.applyWanted()
+        }
     }
 
     private func setMuted(_ muted: Bool) {
-        guard let tool else { return }
+        guard tool != nil else { return }
         status?.muted = muted
         host.changed()
-        run(VolumeControl.muteCommand(tool, muted: muted))
+        wantedMuted = muted
+        applyWanted()
     }
 
     private func setVolume(_ percent: Int) {
-        guard let tool else { return }
+        guard tool != nil else { return }
         let percent = max(0, min(100, percent))
         status = VolumeStatus(percent: percent, muted: status?.muted ?? false)
         host.changed()
-        run(VolumeControl.setCommand(tool, percent: percent))
+        wantedPercent = percent
+        applyWanted()
     }
 
     func activate() { setMuted(!(status?.muted ?? false)) }

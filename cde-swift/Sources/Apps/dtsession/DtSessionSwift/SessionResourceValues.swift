@@ -53,9 +53,11 @@ struct SessionResourceValues {
             db.string("dtsession." + prefix + name,
                       "Dtsession." + classPrefix + name.prefix(1).uppercased() + name.dropFirst())
         }
-        saver.cycleTimeout = saverString("cycleTimeout").map { Int(atoi($0)) } ?? -1
-        saver.lockTimeout = saverString("lockTimeout").map { Int(atoi($0)) } ?? -1
-        saver.saverTimeout = saverString("saverTimeout").map { Int(atoi($0)) } ?? -1
+        /// The resources are in minutes.
+        func seconds(_ name: String) -> Int { saverString(name).map { Int(max(0, atoi($0))) * 60 } ?? -1 }
+        saver.cycleTimeout = seconds("cycleTimeout")
+        saver.lockTimeout = seconds("lockTimeout")
+        saver.saverTimeout = seconds("saverTimeout")
         saver.random = saverString("random").flatMap(XResourceDatabase.boolean) ?? false
         saver.saverList = saverString("saverList") ?? ""
     }

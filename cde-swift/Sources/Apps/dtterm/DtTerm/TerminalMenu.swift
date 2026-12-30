@@ -4,21 +4,46 @@ enum TerminalMenu: Int, CaseIterable {
 
     enum Command: String {
         case newTerminal = "New Terminal", reset = "Reset Terminal", clearScrollback = "Clear Scrollback", close = "Close"
-        case copy = "Copy", paste = "Paste", selectAll = "Select All"
+        case copy = "Copy", paste = "Paste", pasteSelection = "Paste Selection", selectAll = "Select All"
         case scrollToTop = "Scroll to Top", scrollToBottom = "Scroll to Bottom", toggleScrollbar = "Show Scrollbar"
         case options = "Terminal Options", largerFont = "Font Larger", smallerFont = "Font Smaller"
         case toggleBlinking = "Cursor Blink"
         case contents = "Contents", about = "About dtterm"
+
+        var shortcut: String? {
+            switch self {
+            case .copy: return "Ctrl+Shift+C"
+            case .paste: return "Ctrl+Shift+V"
+            case .pasteSelection: return "Shift+Insert"
+            default: return nil
+            }
+        }
+
+        /// The name, and the shortcut in a column of its own.
+        var label: String {
+            guard let shortcut else { return rawValue }
+            return rawValue + String(repeating: " ", count: max(2, 17 - rawValue.count)) + shortcut
+        }
     }
 
     /// The columns of pixels of its title.
     var titleRange: ClosedRange<Int> {
         switch self {
-        case .terminal: return 0...69
-        case .edit: return 70...117
-        case .view: return 118...167
-        case .settings: return 168...254
-        case .help: return 255...320
+        case .terminal: return 0...89
+        case .edit: return 90...143
+        case .view: return 144...197
+        case .settings: return 198...287
+        case .help: return 288...341
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .terminal: return "Terminal"
+        case .edit: return "Edit"
+        case .view: return "View"
+        case .settings: return "Settings"
+        case .help: return "Help"
         }
     }
 
@@ -26,7 +51,7 @@ enum TerminalMenu: Int, CaseIterable {
     var commands: [Command?] {
         switch self {
         case .terminal: return [.newTerminal, nil, .reset, .clearScrollback, nil, .close]
-        case .edit: return [.copy, .paste, .selectAll]
+        case .edit: return [.copy, .paste, .pasteSelection, .selectAll]
         case .view: return [.scrollToTop, .scrollToBottom, nil, .toggleScrollbar]
         case .settings: return [.options, .largerFont, .smallerFont, .toggleBlinking]
         case .help: return [.contents, .about]
@@ -35,8 +60,6 @@ enum TerminalMenu: Int, CaseIterable {
 
     static func at(x: Int) -> TerminalMenu? { allCases.first { $0.titleRange.contains(x) } }
 
-    var overlay: TerminalOverlay {
-        .menu(x: titleRange.lowerBound, width: max(110, titleRange.count + 7),
-              items: commands.map { $0?.rawValue ?? "—" })
-    }
+    /// The menu of the right mouse button.
+    static let context: [Command?] = [.copy, .paste, .pasteSelection, .selectAll, nil, .clearScrollback, .reset, nil, .newTerminal]
 }

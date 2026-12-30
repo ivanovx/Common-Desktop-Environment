@@ -8,9 +8,17 @@ import Foundation
 let swiftPackage = "cde-swift"
 let swiftScratch = "cde"
 
+/// Linux-PAM has a program that checks the password of the user who runs it,
+/// the BSDs have none.
+#if os(Linux)
+let passwordPrograms: [String] = []
+#else
+let passwordPrograms = ["dtcheckpass"]
+#endif
+
 /// Packages with one program of the same name.
 let desktopPrograms = ["dtstyle", "dtscreen", "dthello", "dtcalc", "dtcreate", "dtprintinfo", "dtpdm", "dtcm", "dtcontrol",
-                       "dttaskman", "dtwelcome"]
+                       "dttaskman", "dtwelcome", "dtshutdown", "dtlock"] + passwordPrograms
 
 /// (program, names it is installed as)
 let binaries: [(String, [String])] = [
@@ -32,7 +40,7 @@ let binaries: [(String, [String])] = [
 
 /// Programs installed setuid root. The dynamic linker ignores $ORIGIN in
 /// them, so they carry the Swift runtime inside.
-let setuidPrograms = ["dtappgather"]
+let setuidPrograms = ["dtappgather"] + passwordPrograms
 
 /// Wallpapers installed unless --wallpapers=all: the whole set is ~700 MB.
 let wallpaperSelection = [

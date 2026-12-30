@@ -18,6 +18,8 @@ final class AppContext {
     let router = XEventRouter()
     let mailbox = MainThreadMailbox()
     private(set) lazy var clipboard = ClipboardService(context: self)
+    /// For the text in names and in the location field.
+    private(set) lazy var textClipboard = FormClipboard(display: display, root: root, router: router)
     private(set) lazy var drag = DragService(context: self)
 
     /// Runs before the loop sleeps: views repaint what changed.

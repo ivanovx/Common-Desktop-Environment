@@ -113,15 +113,7 @@ struct SessionSettings {
         let s = saverResources
         if timeout > -1 || interval > -1 || s.saverTimeout > -1 || s.lockTimeout > -1 || s.cycleTimeout > -1 {
             saver.interval = s.cycleTimeout < 0 ? interval : s.cycleTimeout
-            if s.saverTimeout > -1 || s.lockTimeout > -1 {
-                if s.saverTimeout > -1 {
-                    saver.timeout = (s.lockTimeout > -1 && s.lockTimeout < s.saverTimeout) ? s.lockTimeout : s.saverTimeout
-                } else {
-                    saver.timeout = s.lockTimeout
-                }
-            } else {
-                saver.timeout = timeout
-            }
+            saver.timeout = s.serverTimeout ?? timeout
             saver.preferBlank = preferBlank
             saver.allowExp = allowExp
             XSetScreenSaver(display, Int32(saver.timeout), Int32(saver.interval),

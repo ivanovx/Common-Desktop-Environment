@@ -13,9 +13,10 @@ flowchart TB
     DtLogin["<b>DtLogin</b><br/>dtlogin"] --> DtLoginX11["<b>DtLoginX11</b><br/>връзка с X сървъра"]
     DtLogin --> Core["<b>DtLoginCore</b><br/>дисплеи, XDMCP, PAM, протокол"]
     DtLoginX11 --> Core
-    DtGreet["<b>DtGreet</b><br/>dtgreet"] --> UI["<b>DtGreetUI</b><br/>екранът и рисуването му"]
+    DtGreet["<b>DtGreet</b><br/>dtgreet"] --> UI["<b>DtGreetUI</b><br/>диалозите за вход и избор"]
     DtChooser["<b>DtChooser</b><br/>dtchooser"] --> UI
     UI --> Core
+    UI --> Screen["<b>MotifScreen</b><br/>екранът и рисуването, общи с dtlock"]
     Core --> PAM["<b>PAMCore</b>"]
 ```
 

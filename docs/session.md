@@ -30,6 +30,9 @@ flowchart TB
     sup --> msg["<b>SessionMessaging</b><br/>заявки по D-Bus"]
     sup --> color["<b>ColorServer</b><br/>цветове от палитрата"]
     sup --> scripts["<b>SessionScriptRunner</b><br/>sessionetc, sessionexit"]
+    sup --> child["<b>SessionChild</b><br/>пуснатите програми"]
+    sup --> lock["<b>ScreenLocker</b><br/>пуска и пази dtlock"]
+    win --> idle["<b>IdleScreen</b><br/>скрийнсейвър и време за заключване"]
 ```
 
 ## Стартиране
@@ -123,6 +126,44 @@ sequenceDiagram
 За програмите с XSMP се чака до 15 секунди. Ако времето изтече, се записва това, което са успели да съобщят.
 
 Изход може да поиска и заявката `XSession_Exit` по D-Bus, както и сигналите `SIGTERM`, `SIGINT` и `SIGHUP`.
+
+## Заключване и скрийнсейвър
+
+```mermaid
+sequenceDiagram
+    participant X as X сървър
+    participant S as dtsession
+    participant L as dtlock
+    participant P as PAM
+
+    alt менюто, панелът или D-Bus
+        X->>S: _DT_WM_LOCK_DISPLAY, Display_Lock
+    else никой не ползва компютъра
+        X->>S: MIT-SCREEN-SAVER: сейвърът се включи
+        S->>S: пуска действието на сейвъра, чака времето за заключване
+    end
+    S->>L: пуска dtlock
+    L->>X: прозорец над всичко, взема клавиатурата и мишката
+    loop докато паролата е грешна
+        L->>P: проверява паролата в отделна нишка
+        P-->>L: отговор
+    end
+    L-->>S: код 0
+```
+
+- Екранът остава заключен, докато `dtlock` не върне код 0. Ако спре по друга причина, `dtsession` го пуска отново.
+- Ако системата не може да провери парола, екранът не се заключва и потребителят вижда съобщение.
+- Времената се избират в Style Manager, раздел Screen. Без избор няма автоматично заключване.
+- Времето без действие го мери X сървърът, затова `dtsession` не се буди, а програма за филми може да спре сейвъра.
+- Сейвърът рисува в прозорец над заключения екран. Първият клавиш го маха и се вижда диалогът за парола.
+
+| Ресурс | Значение |
+|---|---|
+| `dtsession*extension.saverTimeout` | Минути до скрийнсейвъра; `0` го изключва |
+| `dtsession*extension.lockTimeout` | Минути до заключването; `0` го изключва |
+| `dtsession*extension.cycleTimeout` | Минути до следващия сейвър |
+| `dtsession*extension.saverList` | Действията на сейвърите |
+| `dtsession*extension.random` | Случаен ред |
 
 ## Когато dtwm спре неочаквано
 

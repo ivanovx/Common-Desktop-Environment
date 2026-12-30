@@ -3,7 +3,7 @@
 import CDEText
 import DtLoginCore
 import Foundation
-import MotifDesktop
+import MotifScreen
 #if canImport(Glibc)
 import Glibc
 #elseif canImport(Musl)
@@ -47,19 +47,7 @@ enum UserDirectory {
         endpwent()
         let definitions = FileManager.default.contents(atPath: "/etc/login.defs").map { String(decoding: $0, as: UTF8.self) }
         return select(entries, range: uidRange(definitions ?? "")).map { entry in
-            LoginUser(name: entry.name, isRoot: entry.uid == 0, picture: picture(of: entry))
+            LoginUser(name: entry.name, isRoot: entry.uid == 0, picture: UserPicture.load(name: entry.name, home: entry.dir))
         }
-    }
-
-    /// ~/.face или иконата от AccountsService, ако екранът има право да ги чете.
-    private static func picture(of entry: PasswdEntry) -> OpaquePointer? {
-        for path in [entry.dir + "/.face", entry.dir + "/.face.icon", "/var/lib/AccountsService/icons/" + entry.name] {
-            var st = stat()
-            // Обикновен файл с разумен размер: тръба би спряла екрана.
-            guard stat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size > 0, st.st_size < 8 << 20,
-                  access(path, R_OK) == 0 else { continue }
-            if let picture = DesktopImage.thumbnail(path, width: 208, height: 208) { return picture }
-        }
-        return nil
     }
 }

@@ -22,7 +22,7 @@ func text(_ pointer: UnsafePointer<CChar>?) -> String {
 /// Swift owns all of it; libSM and libICE are only the wire protocol.
 final class XSMPSessionServer {
     private let loop = SerialLoop()
-    let onEvent: (Int32, UnsafeMutableRawPointer?, String?, Int32, Int32, Int32, Int32) -> Void
+    let onEvent: (XSMPEvent) -> Void
     var listeners: UnsafeMutablePointer<IceListenObj?>?
     var listenerCount: Int32 = 0
     var authEntries: UnsafeMutablePointer<IceAuthDataEntry>?
@@ -40,7 +40,7 @@ final class XSMPSessionServer {
     var saveFailed = false
     var saveCancelled = false
 
-    init(onEvent: @escaping (Int32, UnsafeMutableRawPointer?, String?, Int32, Int32, Int32, Int32) -> Void) throws {
+    init(onEvent: @escaping (XSMPEvent) -> Void) throws {
         self.onEvent = onEvent
         ICEErrorHandler.install()
 
@@ -183,12 +183,12 @@ final class XSMPSessionServer {
         fputs("dtsession-swift: ICE listener could not accept an XSMP connection\n", stderr)
     }
 
-    private func watchConnection(_ fd: Int32) {
+    func watchConnection(_ fd: Int32) {
         guard fd >= 0, !isClosed, connectionSources[fd] == nil else { return }
         connectionSources[fd] = loop.onRead(fd) { [weak self] in self?.processConnection(fd) }
     }
 
-    private func connectionClosed(_ fd: Int32) {
+    func connectionClosed(_ fd: Int32) {
         guard fd >= 0 else { return }
         connectionSources.removeValue(forKey: fd).map(loop.cancel)
     }
@@ -222,23 +222,11 @@ final class XSMPSessionServer {
             if let sms = client.sms { SmsCleanUp(sms) }
             client.sms = nil
             client.saveDone = true
-            notify(.closed, client, first: fd)
+            connectionClosed(fd)
+            onEvent(.closed)
         }
         IceCloseConnection(failed)
         progressSave()
         return false
     }
-
-    func notify(_ event: XSMPEvent, _ client: XSMPClient?, _ value: String? = nil,
-                        first: Int32 = 0, second: Int32 = 0, third: Int32 = 0, fourth: Int32 = 0) {
-        switch event {
-        case .accepted: watchConnection(first)
-        case .closed: connectionClosed(first)
-        case .interactRequest:
-            if !isClosed, let client, client.active, let sms = client.sms { SmsInteract(sms) }
-        default: break
-        }
-        onEvent(event.rawValue, client?.opaque, value, first, second, third, fourth)
-    }
-
 }

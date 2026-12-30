@@ -26,6 +26,9 @@ extension TerminalBuffer {
         // "<", "=" and ">" mark sequences of other terminals (xterm's key
         // modes, for one); without the mark they mean something else.
         if (0x3c...0x3e).contains(prefix), final != UInt8(ascii: "c") { return }
+        // Such a mark on what is no mode: "ESC [ ? u" asks, it restores nothing.
+        if privateMode, !"hlJKnc".utf8.contains(final) { return }
+        if prefix == UInt8(ascii: ">") { return responseBytes += Array("\u{1b}[>0;0;0c".utf8) }
         // Out of the buffer while they are used, and back for their memory.
         var params: [Int] = []
         swap(&params, &parameters)
@@ -38,11 +41,17 @@ extension TerminalBuffer {
         case UInt8(ascii: "B"), UInt8(ascii: "e"): cursorRow = min(originMode ? scrollBottom : rows - 1, cursorRow + p(0)); wrapPending = false
         case UInt8(ascii: "C"), UInt8(ascii: "a"): cursorColumn = min(columns - 1, cursorColumn + p(0)); wrapPending = false
         case UInt8(ascii: "D"): cursorColumn = max(0, cursorColumn - p(0)); wrapPending = false
-        case UInt8(ascii: "E"): cursorRow = min(rows - 1, cursorRow + p(0)); cursorColumn = 0
-        case UInt8(ascii: "F"): cursorRow = max(0, cursorRow - p(0)); cursorColumn = 0
-        case UInt8(ascii: "G"), UInt8(ascii: "`"): cursorColumn = min(columns - 1, p(0) - 1)
-        case UInt8(ascii: "d"): cursorRow = min(rows - 1, rowOrigin + p(0) - 1)
-        case UInt8(ascii: "H"), UInt8(ascii: "f"): cursorRow = min(originMode ? scrollBottom : rows - 1, rowOrigin + p(0) - 1); cursorColumn = min(columns - 1, p(1) - 1)
+        case UInt8(ascii: "E"): cursorRow = min(rows - 1, cursorRow + p(0)); cursorColumn = 0; wrapPending = false
+        case UInt8(ascii: "F"): cursorRow = max(0, cursorRow - p(0)); cursorColumn = 0; wrapPending = false
+        case UInt8(ascii: "G"), UInt8(ascii: "`"): cursorColumn = min(columns - 1, p(0) - 1); wrapPending = false
+        case UInt8(ascii: "d"): cursorRow = min(rows - 1, rowOrigin + p(0) - 1); wrapPending = false
+        case UInt8(ascii: "H"), UInt8(ascii: "f"): cursorRow = min(originMode ? scrollBottom : rows - 1, rowOrigin + p(0) - 1); cursorColumn = min(columns - 1, p(1) - 1); wrapPending = false
+        case UInt8(ascii: "I"):
+            let stops = tabStops.filter { $0 > cursorColumn }.sorted()
+            cursorColumn = p(0) <= stops.count ? stops[p(0) - 1] : columns - 1; wrapPending = false
+        case UInt8(ascii: "Z"):
+            let stops = tabStops.filter { $0 < cursorColumn }.sorted(by: >)
+            cursorColumn = p(0) <= stops.count ? stops[p(0) - 1] : 0; wrapPending = false
         case UInt8(ascii: "J"): eraseDisplay(params.first ?? 0)
         case UInt8(ascii: "K"): eraseLine(params.first ?? 0)
         case UInt8(ascii: "@"): insertCharacters(p(0))
@@ -56,7 +65,7 @@ extension TerminalBuffer {
         case UInt8(ascii: "r"):
             scrollTop = max(0, p(0) - 1); scrollBottom = min(rows - 1, p(1, rows) - 1)
             if scrollBottom <= scrollTop { scrollTop = 0; scrollBottom = rows - 1 }
-            cursorRow = originMode ? scrollTop : 0; cursorColumn = 0
+            cursorRow = originMode ? scrollTop : 0; cursorColumn = 0; wrapPending = false
         case UInt8(ascii: "s"): saveCursor()
         case UInt8(ascii: "u"): restoreCursor()
         case UInt8(ascii: "g"): if params.first == 3 { tabStops.removeAll() } else { tabStops.remove(cursorColumn) }
@@ -78,7 +87,7 @@ extension TerminalBuffer {
             if privateMode {
                 switch mode {
                 case 1: applicationCursorKeys = enabled
-                case 6: originMode = enabled; cursorRow = enabled ? scrollTop : 0; cursorColumn = 0
+                case 6: originMode = enabled; cursorRow = enabled ? scrollTop : 0; cursorColumn = 0; wrapPending = false
                 case 7: autoWrap = enabled
                 case 25: cursorVisible = enabled
                 case 47, 1047, 1049: switchAlternate(enabled)
@@ -112,9 +121,9 @@ extension TerminalBuffer {
             case 27: pen.attributes.remove(.inverse)
             case 29: pen.attributes.remove(.strike)
             case 30...37: pen.foreground = UInt32(value - 30)
-            case 39: pen.foreground = 7
+            case 39: pen.foreground = blank.foreground
             case 40...47: pen.background = UInt32(value - 40)
-            case 49: pen.background = 0
+            case 49: pen.background = blank.background
             case 90...97: pen.foreground = UInt32(value - 90 + 8)
             case 100...107: pen.background = UInt32(value - 100 + 8)
             case 38, 48:

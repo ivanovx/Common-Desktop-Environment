@@ -2,6 +2,7 @@ import CCairo
 import DtLoginCore
 import DtPanelCore
 import MotifGraphics
+import MotifScreen
 import MotifTheme
 import MotifX11
 

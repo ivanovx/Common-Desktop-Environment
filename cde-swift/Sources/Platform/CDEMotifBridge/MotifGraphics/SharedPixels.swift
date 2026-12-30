@@ -14,6 +14,8 @@ final class SharedSegment {
     let info: UnsafeMutablePointer<XShmSegmentInfo>
     let size: Int
     private weak var blitter: XImageBlitter?
+    /// False when the server has refused; `deinit` runs then too.
+    private let isAttached: Bool
 
     var address: UnsafeMutableRawPointer { UnsafeMutableRawPointer(info.pointee.shmaddr!) }
 
@@ -31,17 +33,13 @@ final class SharedSegment {
         info.pointee.readOnly = 1
         self.size = size
         self.blitter = blitter
-        let attached = blitter.attachChecked(info)
+        isAttached = blitter.attachChecked(info)
         shmctl(id, 0 /* IPC_RMID */, nil)
-        guard attached else {
-            shmdt(address)
-            info.deallocate()
-            return nil
-        }
+        guard isAttached else { return nil }
     }
 
     deinit {
-        if let blitter, !blitter.isClosed {
+        if isAttached, let blitter, !blitter.isClosed {
             // The server must stop reading before the memory goes away.
             blitter.finishUploads()
             XShmDetach(blitter.display, info)

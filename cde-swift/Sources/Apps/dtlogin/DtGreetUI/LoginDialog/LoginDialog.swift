@@ -7,6 +7,7 @@ import CCairo
 import DtLoginCore
 import DtPanelCore
 import MotifGraphics
+import MotifScreen
 import MotifTheme
 
 final class LoginDialog: ScreenDialog {

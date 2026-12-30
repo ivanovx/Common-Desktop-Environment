@@ -1,8 +1,5 @@
-import DtTermCore
-import DtTermPango
-import DtTermSystem
-
+/// What lies over the text.
 enum TerminalOverlay {
-    case menu(x: Int, width: Int, items: [String])
+    case menu(TerminalPopup)
     case dialog(title: String, lines: [String])
 }

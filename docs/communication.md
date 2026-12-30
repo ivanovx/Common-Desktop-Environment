@@ -42,7 +42,7 @@ flowchart LR
 | `XSession_Exit` | заявка | `dtsession` | Край на сесията |
 | `Save_Session` | заявка | `dtsession` | Запазва сесията |
 | `Resources_Reload` | заявка | `dtsession` | Чете отново X ресурсите |
-| `Display_Lock` | заявка | `dtsession` | Приема се, но заключването още не е направено |
+| `Display_Lock` | заявка | `dtsession` | Заключва екрана |
 | `DtDtsCache` | заявка | `dtdbcache` | Проверява `.dt` файловете; пуска се от D-Bus при нужда |
 | `Panel_Applets_Changed` | известие | `dtwm`, `dtcontrol`, `dtpanel` | Четат отново `~/.dt/panel-applets` |
 | `DtActivity_Beginning`, `DtActivity_Began` | известие | никой от проекта | Начало и край на запазване |
@@ -52,7 +52,7 @@ flowchart LR
 | Име | Програма |
 |---|---|
 | `org.freedesktop.Notifications` | `dtwm`, ако друга програма не го е заела |
-| `org.freedesktop.ScreenSaver`, метод `Lock` | `dtsession`, със същото ограничение за заключването |
+| `org.freedesktop.ScreenSaver`, метод `Lock` | `dtsession`: заключва екрана |
 
 ### Операции без обработчик
 

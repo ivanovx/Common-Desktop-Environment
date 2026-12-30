@@ -40,7 +40,7 @@ extension XSMPSessionServer {
             active.forEach { SmsSaveComplete($0) }
             if shutdown { active.forEach { SmsDie($0) } }
             saveInProgress = false
-            notify(.saveDone, nil, first: saveFailed ? 0 : 1, second: shutdown ? 1 : 0)
+            onEvent(.saved(success: !saveFailed, shutdown: shutdown))
             return
         }
         // Phase two starts once every client still saving has asked for it.
@@ -68,8 +68,7 @@ extension XSMPSessionServer {
         callbacks.pointee.save_yourself_request.callback = { sms, data, type, shutdown, style, fast, global in
             guard let client = XSMPClient.from(data) else { return }
             let server = client.server
-            server.notify(.saveRequest, client, first: type, second: shutdown, third: style,
-                          fourth: (fast != 0 ? 1 : 0) | (global != 0 ? 2 : 0))
+            server.onEvent(.saveRequest(shutdown: shutdown != 0, isGlobal: global != 0))
             if global == 0 {
                 SmsSaveYourself(sms, type, shutdown, style, fast)
             } else {
@@ -81,7 +80,6 @@ extension XSMPSessionServer {
         callbacks.pointee.save_yourself_phase2_request.callback = { sms, data in
             guard let client = XSMPClient.from(data) else { return }
             let server = client.server
-            server.notify(.phase2Request, client)
             if server.saveInProgress {
                 client.phase2Requested = true
                 server.progressSave()
@@ -93,16 +91,16 @@ extension XSMPSessionServer {
         callbacks.pointee.save_yourself_done.callback = { sms, data, success in
             guard let client = XSMPClient.from(data) else { return }
             let server = client.server
-            server.notify(.saveDone, client, first: success != 0 ? 1 : 0)
             guard server.saveInProgress else { SmsSaveComplete(sms); return }
             client.saveDone = true
             if success == 0 { server.saveFailed = true }
             server.progressSave()
         }
         callbacks.pointee.save_yourself_done.manager_data = data
-        callbacks.pointee.interact_request.callback = { _, data, dialogType in
-            guard let client = XSMPClient.from(data) else { return }
-            client.server.notify(.interactRequest, client, first: dialogType)
+        callbacks.pointee.interact_request.callback = { sms, data, _ in
+            guard let client = XSMPClient.from(data), client.active else { return }
+            SmsInteract(sms)
+            client.server.onEvent(.interactionGranted)
         }
         callbacks.pointee.interact_request.manager_data = data
         callbacks.pointee.interact_done.callback = { _, data, cancelShutdown in
@@ -111,7 +109,7 @@ extension XSMPSessionServer {
         }
         callbacks.pointee.interact_done.manager_data = data
         callbacks.pointee.close_connection.callback = { sms, data, count, reasons in
-            if let client = XSMPClient.from(data) { client.server.closeConnection(client, sms: sms, reasons: count) }
+            if let client = XSMPClient.from(data) { client.server.closeConnection(client, sms: sms) }
             if count > 0 { SmFreeReasons(count, reasons) }
         }
         callbacks.pointee.close_connection.manager_data = data
@@ -130,7 +128,7 @@ extension XSMPSessionServer {
             free(names)
             guard let client = XSMPClient.from(data) else { return }
             client.properties.removeAll { deleted.contains($0.name) }
-            client.server.notify(.propertiesChanged, client, first: Int32(client.properties.count))
+            client.server.onEvent(.propertiesChanged)
         }
         callbacks.pointee.delete_properties.manager_data = data
         callbacks.pointee.get_properties.callback = { sms, data in
@@ -143,7 +141,7 @@ extension XSMPSessionServer {
             SmsInteractRequestProcMask | SmsInteractDoneProcMask |
             SmsCloseConnectionProcMask | SmsSetPropertiesProcMask |
             SmsDeletePropertiesProcMask | SmsGetPropertiesProcMask)
-        notify(.accepted, client, first: client.ice.map { IceConnectionNumber($0) } ?? -1)
+        if let ice = client.ice { watchConnection(IceConnectionNumber(ice)) }
         return true
     }
 
@@ -161,7 +159,7 @@ extension XSMPSessionServer {
         client.active = true
         // libSM keeps its own copy of the reply's client ID.
         _ = selected.withCString { SmsRegisterClientReply(sms, UnsafeMutablePointer(mutating: $0)) }
-        notify(.registered, client, selected, first: previousID != nil ? 1 : 0)
+        onEvent(.registered(clientID: selected))
         if let previousID {
             free(previousID)
         } else if let sms {
@@ -171,18 +169,18 @@ extension XSMPSessionServer {
     }
 
     func interactDone(_ client: XSMPClient, cancelShutdown: Bool) {
-        notify(.interactDone, client, first: cancelShutdown ? 1 : 0)
         guard cancelShutdown, saveInProgress, saveShutdown else { return }
         for other in clients where other.active { if let sms = other.sms { SmsShutdownCancelled(sms) } }
         saveCancelled = true
         saveInProgress = false
-        notify(.shutdownCancelled, client)
+        onEvent(.shutdownCancelled)
     }
 
-    private func closeConnection(_ client: XSMPClient, sms: SmsConn?, reasons: Int32) {
+    private func closeConnection(_ client: XSMPClient, sms: SmsConn?) {
         let fd = client.ice.map { IceConnectionNumber($0) } ?? -1
         clients.removeAll { $0 === client }
-        notify(.closed, client, first: fd, second: reasons)
+        connectionClosed(fd)
+        onEvent(.closed)
         if saveInProgress { client.saveDone = true }
         if let sms { SmsCleanUp(sms) }
         client.sms = nil
@@ -213,7 +211,7 @@ extension XSMPSessionServer {
                 client.properties.append(copy)
             }
         }
-        notify(.propertiesChanged, client, first: Int32(client.properties.count))
+        onEvent(.propertiesChanged)
     }
 
     /// Answers GetProperties with C copies that are freed once libSM has sent them.

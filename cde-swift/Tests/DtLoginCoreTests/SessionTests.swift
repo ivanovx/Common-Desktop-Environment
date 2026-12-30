@@ -154,6 +154,21 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(text("var/greeter/background.conf"), "tile #102030\n")
     }
 
+    /// Restart и Shut Down от менюто: сесията свършва с уговорен код.
+    func testSessionTurnsTheMachineOff() throws {
+        for (allowed, code) in [(true, DisplayExit.shutdown), (false, DisplayExit.obeySession)] {
+            let program = try greeter("""
+            ask(); reply(5, 'niels'); ask(); reply(5, 'secret')
+            assert ask()[0] == 2; reply(2); sys.exit(9)
+            """)
+            let session = script("session", "echo \"power=$DTLOGIN_POWER\" > \(root)/ran; exit 86")
+            let (controller, d) = controller(greeter: program, session: session) { _ in }
+            d.resources.allowShutdown = allowed
+            XCTAssertEqual(controller.manageSession(d), code)
+            XCTAssertEqual(text("ran"), allowed ? "power=1\n" : "power=\n")
+        }
+    }
+
     func testClearStartsOverWithoutAMessage() throws {
         var events: [String] = []
         let program = try greeter("""

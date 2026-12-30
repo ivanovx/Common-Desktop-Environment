@@ -8,7 +8,7 @@ final class PTYProcess {
     private var pendingInput: [UInt8] = []
     var hasPendingInput: Bool { !pendingInput.isEmpty }
 
-    init(command: [String], columns: Int, rows: Int, loginShell: Bool = false) throws {
+    init(command: [String], columns: Int, rows: Int, loginShell: Bool = false, terminalName: String) throws {
         var masterFD: Int32 = -1
         var slaveFD: Int32 = -1
         var size = winsize(ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: columns), ws_xpixel: 0, ws_ypixel: 0)
@@ -21,7 +21,9 @@ final class PTYProcess {
             _ = dtterm_set_controlling_tty(slaveFD)
             _ = dup2(slaveFD, STDIN_FILENO); _ = dup2(slaveFD, STDOUT_FILENO); _ = dup2(slaveFD, STDERR_FILENO)
             if slaveFD > STDERR_FILENO { _ = close(slaveFD) }
-            _ = setenv("TERM", "dtterm", 1)
+            _ = setenv("TERM", terminalName, 1)
+            // Those of the terminal that dtterm was started from.
+            _ = unsetenv("COLUMNS"); _ = unsetenv("LINES")
             _ = setenv("COLORTERM", "truecolor", 1)
             let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/sh"
             if command.isEmpty {
@@ -29,7 +31,7 @@ final class PTYProcess {
                 let shellArg0 = strdup(argumentZero)!
                 let interactive = loginShell ? nil : strdup("-i")
                 var argv: [UnsafeMutablePointer<CChar>?] = [shellArg0, interactive, nil]
-                argv.withUnsafeMutableBufferPointer { args in _ = execv(shellArg0, args.baseAddress!) }
+                argv.withUnsafeMutableBufferPointer { args in _ = execv(shell, args.baseAddress!) }
                 free(shellArg0)
                 if let interactive { free(interactive) }
             } else {

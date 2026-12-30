@@ -30,7 +30,7 @@ struct TerminalWindow {
     func setTitle(_ title: String) { title.withCString { _ = XStoreName(display, window, $0) } }
 
     /// The class and the size in whole characters, then the window appears.
-    func show(cellWidth: Int, cellHeight: Int, menuHeight: Int) {
+    func show(width: Int, height: Int, cellWidth: Int, cellHeight: Int, menuHeight: Int, sideWidth: Int) {
         var classHint = XClassHint()
         "dtterm".withCString { name in
             "Dtterm".withCString { className in
@@ -39,14 +39,30 @@ struct TerminalWindow {
                 _ = XSetClassHint(display, window, &classHint)
             }
         }
+        setSizeSteps(cellWidth: cellWidth, cellHeight: cellHeight, menuHeight: menuHeight, sideWidth: sideWidth)
+        _ = XResizeWindow(display, window, UInt32(DisplayScale.physical(width)), UInt32(DisplayScale.physical(height)))
+        _ = XMapWindow(display, window)
+    }
+
+    /// The window changes its size by whole characters. `sideWidth` is what
+    /// the scrollbar takes.
+    func setSizeSteps(cellWidth: Int, cellHeight: Int, menuHeight: Int, sideWidth: Int) {
         func pixels(_ value: Int) -> Int32 { Int32(DisplayScale.physical(value)) }
         var size = XSizeHints()
         size.flags = PMinSize | PResizeInc | PBaseSize
-        size.base_width = pixels(18); size.base_height = pixels(menuHeight)
-        size.min_width = pixels(18 + cellWidth * 20); size.min_height = pixels(menuHeight + cellHeight * 5)
+        size.base_width = pixels(sideWidth); size.base_height = pixels(menuHeight)
+        size.min_width = pixels(sideWidth + cellWidth * 20); size.min_height = pixels(menuHeight + cellHeight * 5)
         size.width_inc = pixels(cellWidth); size.height_inc = pixels(cellHeight)
         XSetWMNormalHints(display, window, &size)
-        _ = XMapWindow(display, window)
+    }
+
+    /// Asks the window manager for the focus (EWMH), as a click with the
+    /// right button does not give it.
+    func activate(time: Time) {
+        let properties = XProperties(display: display, utf8String: 0)
+        properties.sendClientMessage(to: XRootWindow(display, screen), window: window,
+                                     type: XInternAtom(display, "_NET_ACTIVE_WINDOW", 0), data: (1, Int(time), 0, 0, 0),
+                                     mask: Int(SubstructureRedirectMask | SubstructureNotifyMask))
     }
 
     func isCloseRequest(_ event: XClientMessageEvent) -> Bool { Atom(event.data.l.0) == deleteAtom }

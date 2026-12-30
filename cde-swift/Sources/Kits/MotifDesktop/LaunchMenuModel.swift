@@ -66,6 +66,9 @@ public final class LaunchMenuModel {
             .separator(),
             item("Lock Screen", icon: "Dtkey|system-lock-screen", lockScreen),
             item("Log Out", icon: "application-exit|system-log-out|Dtexec", logOut),
+            // Both ask first.
+            item("Restart…", icon: "system-reboot", .command([bin("dtshutdown"), "-restart"])),
+            item("Shut Down…", icon: "system-shutdown", .command([bin("dtshutdown")])),
         ]
         return entries
     }

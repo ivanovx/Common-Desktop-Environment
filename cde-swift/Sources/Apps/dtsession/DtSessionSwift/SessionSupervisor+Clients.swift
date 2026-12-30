@@ -26,18 +26,9 @@ extension SessionSupervisor {
                 fputs("dtsession-swift: skipping remote client \(executableName) on \(client.host ?? "")\n", stderr)
                 continue
             }
-            do {
-                _ = try launch(
-                    name: "restored client \(executableName)",
-                    command: client.arguments,
-                    endsSessionOnExit: false,
-                    workingDirectory: client.workingDirectory,
-                    clientID: client.clientID,
-                    clientEnvironment: client.environment
-                )
-            } catch {
-                fputs("dtsession-swift: could not restore \(executableName): \(error)\n", stderr)
-            }
+            launchOptional(SessionProgram(name: "restored client \(executableName)", command: client.arguments,
+                                          workingDirectory: client.workingDirectory, clientID: client.clientID,
+                                          environment: client.environment))
         }
     }
 
@@ -54,12 +45,7 @@ extension SessionSupervisor {
         where entry.id != "at-spi-dbus-bus.desktop" {
             var command = entry.arguments()
             if entry.runsInTerminal { command = ["dtterm", "-e"] + command }
-            do {
-                _ = try launch(name: "autostart \(entry.id)", command: command, endsSessionOnExit: false,
-                               workingDirectory: entry.value("Path"))
-            } catch {
-                fputs("dtsession-swift: could not start \(entry.path): \(error)\n", stderr)
-            }
+            launchOptional(SessionProgram(name: "autostart \(entry.id)", command: command, workingDirectory: entry.value("Path")))
         }
     }
 
@@ -67,13 +53,11 @@ extension SessionSupervisor {
     /// detached, as in C, and are not supervised.
     func runDiscardCommands(_ database: String) {
         for command in SessionManager.discardCommands(in: database) {
-            guard let executable = command.arguments.first, let resolved = executablePath(executable) else { continue }
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: resolved)
-            process.arguments = Array(command.arguments.dropFirst())
-            if let directory = command.workingDirectory { process.currentDirectoryURL = URL(fileURLWithPath: directory) }
-            do { try process.run() } catch {
-                fputs("dtsession-swift: the DiscardCommand of \(executable) failed: \(error)\n", stderr)
+            guard let executable = command.arguments.first, let resolved = ShortCommand.find(executable) else { continue }
+            guard SessionChild(name: "DiscardCommand", path: resolved, arguments: Array(command.arguments.dropFirst()),
+                               environment: ProcessInfo.processInfo.environment, directory: command.workingDirectory) != nil else {
+                fputs("dtsession-swift: the DiscardCommand of \(executable) failed\n", stderr)
+                continue
             }
         }
     }
@@ -86,68 +70,71 @@ extension SessionSupervisor {
         return requested == local || requested.split(separator: ".").first == local.split(separator: ".").first
     }
 
+    /// Starts what the session can do without.
+    func launchOptional(_ program: SessionProgram) {
+        do {
+            try launch(program)
+        } catch {
+            fputs("dtsession-swift: could not start \(program.name): \(error)\n", stderr)
+        }
+    }
+
     @discardableResult
-    func launch(name: String, command: [String], endsSessionOnExit: Bool = true,
-                        workingDirectory: String? = nil, clientID: String? = nil,
-                        clientEnvironment: [String] = []) throws -> Process {
-        guard let executable = command.first, let resolved = executablePath(executable) else {
-            throw SessionError.missingExecutable(command.first ?? "")
+    func launch(_ program: SessionProgram) throws -> SessionChild {
+        let name = program.name
+        guard let executable = program.command.first, let resolved = ShortCommand.find(executable) else {
+            throw SessionError.missingExecutable(program.command.first ?? "")
         }
-        let process = Process()
-        let arguments = Array(command.dropFirst())
-        process.executableURL = URL(fileURLWithPath: resolved)
-        process.arguments = arguments
-        var workingDirectoryIsDirectory = ObjCBool(false)
-        if let workingDirectory,
-           FileManager.default.fileExists(atPath: workingDirectory, isDirectory: &workingDirectoryIsDirectory),
-           workingDirectoryIsDirectory.boolValue {
-            process.currentDirectoryURL = URL(fileURLWithPath: workingDirectory, isDirectory: true)
+        let arguments = Array(program.command.dropFirst())
+        var isDirectory = ObjCBool(false)
+        let directory = program.workingDirectory.flatMap {
+            FileManager.default.fileExists(atPath: $0, isDirectory: &isDirectory) && isDirectory.boolValue ? $0 : nil
         }
+        let environment = environment(of: program)
+        // A program that ends at once waits here until it is in `children`.
+        exitLock.lock()
+        defer { exitLock.unlock() }
+        guard !isStopping else { throw SessionError.usage("session is already shutting down") }
+        if program.endsSession { childExitGroup.enter() }
+        let child = SessionChild(name: name, path: resolved, arguments: arguments, environment: environment,
+                                 directory: directory) { [weak self] in self?.ended(program, $0, $1) }
+        guard let child else {
+            if program.endsSession { childExitGroup.leave() }
+            throw SessionError.missingExecutable(resolved)
+        }
+        children.append(child)
+        print("dtsession-swift: started \(name): \(([resolved] + arguments).joined(separator: " "))")
+        return child
+    }
+
+    private func environment(of program: SessionProgram) -> [String: String] {
         var environment = ProcessInfo.processInfo.environment
-        for entry in clientEnvironment {
+        for entry in program.environment {
             guard let separator = entry.firstIndex(of: "=") else { continue }
             let key = String(entry[..<separator])
             guard !key.isEmpty, key != "DISPLAY", key != "SESSION_MANAGER", key != "SM_CLIENT_ID" else { continue }
             environment[key] = String(entry[entry.index(after: separator)...])
         }
-        if let sessionManager = xsmpServer?.networkIDs {
-            environment["SESSION_MANAGER"] = sessionManager
+        if let sessionManager = xsmpServer?.networkIDs { environment["SESSION_MANAGER"] = sessionManager }
+        if let clientID = program.clientID { environment["SM_CLIENT_ID"] = clientID }
+        return environment
+    }
+
+    private func ended(_ program: SessionProgram, _ child: SessionChild, _ status: Int32) {
+        exitLock.withLock {
+            children.removeAll { $0 === child }
+            if program.endsSession { windowManagerStatus = status }
         }
-        if let clientID { environment["SM_CLIENT_ID"] = clientID }
-        process.environment = environment
-        exitLock.lock()
-        if isStopping {
-            exitLock.unlock()
-            throw SessionError.usage("session is already shutting down")
-        }
-        children.append((name, process, endsSessionOnExit))
-        childExitGroup.enter()
-        process.terminationHandler = { [weak self] child in
-            guard let self else { return }
-            self.exitLock.lock()
-            if name == "window manager" { self.windowManagerStatus = child.terminationStatus }
-            self.exitLock.unlock()
-            print("dtsession-swift: \(name) exited (\(child.terminationStatus))")
-            // A window manager exiting on its own must not be interpreted as
-            // the user's logout request. Explicit session shutdown sets
-            // isFinishing before stopping the WM, so every other WM exit can
-            // take the supervised restart path regardless of exit status.
-            let restarted = name == "window manager"
-                && self.restartWindowManager(after: child.terminationStatus)
-            if endsSessionOnExit && !restarted { self.finishSession() }
-            self.childExitGroup.leave()
-        }
-        do {
-            try process.run()
-            exitLock.unlock()
-            print("dtsession-swift: started \(name): \(([resolved] + arguments).joined(separator: " "))")
-            return process
-        } catch {
-            process.terminationHandler = nil
-            children.removeAll(where: { $0.process === process })
-            childExitGroup.leave()
-            exitLock.unlock()
-            throw SessionError.missingExecutable("\(resolved): \(error)")
-        }
+        // `waitForWindowManagerReady` looks whether it still runs.
+        readyCondition.withLock { readyCondition.broadcast() }
+        print("dtsession-swift: \(program.name) exited (\(status))")
+        program.ended(status)
+        guard program.endsSession else { return }
+        // A window manager exiting on its own must not be interpreted as
+        // the user's logout request. Explicit session shutdown sets
+        // isFinishing before stopping the WM, so every other WM exit can
+        // take the supervised restart path regardless of exit status.
+        if !restartWindowManager(after: status) { finishSession() }
+        childExitGroup.leave()
     }
 }

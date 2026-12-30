@@ -2,7 +2,7 @@
 
 [← Към съдържанието](../README.md)
 
-51 модула в `cde-swift/Sources/Apps`: 31 програми и 20 библиотеки. Повечето програми са разделени на две:
+57 модула в `cde-swift/Sources/Apps`: 36 програми и 21 библиотеки. Повечето програми са разделени на две:
 
 ```mermaid
 flowchart LR
@@ -19,6 +19,8 @@ flowchart LR
 |---|---|---|
 | [`dtlogin`](#вход) | Вход в системата | `DtLoginCore`, `DtLoginX11`, `DtGreetUI`, `DtLogin`, `DtGreet`, `DtChooser` |
 | [`dtsession`](#dtsession) | Мениджър на сесията | `DtSessionSwift` |
+| [`dtlock`](#dtlock) | Заключване на екрана | `dtlock`, `dtcheckpass` |
+| [`dtshutdown`](#dtshutdown) | Изключване и рестартиране | `dtshutdown` |
 | [`dtwm`](#dtwm) | Прозоречен мениджър и панел | `Dtwm` (с `DtwmCore` от Core) |
 | [`dtpanel`](#dtpanel) | Самостоятелен панел | `DtPanel` |
 | [`dtfile`](#dtfile) | Файлов мениджър и работен плот | `DtFileCore`, `DtFile`, `DtCopy` |
@@ -48,6 +50,7 @@ flowchart BT
     L[DtLogin<br/>демон, root] --> X[DtLoginX11]
     X --> C[DtLoginCore<br/>настройки, PAM, XDMCP]
     G[DtGreet<br/>екран за вход] --> UI[DtGreetUI]
+    UI --> S[MotifScreen]
     H[DtChooser<br/>избор на машина] --> UI
     UI --> C
     C --> P[PAMCore]
@@ -58,6 +61,14 @@ flowchart BT
 ### dtsession
 
 Код: `Apps/dtsession`. Пуска прозоречния мениджър и плота, запазва и възстановява програмите чрез XSMP. Инсталира се като `dtsession` и `dtsession-swift`. Опцията `--dry-run` показва какво би пуснал, без да го пуска. Описание: [Сесия](../session.md).
+
+### dtlock
+
+Код: `Apps/dtlock`. Заключва екрана, докато потребителят напише паролата си. Пуска го `dtsession`: по заявка или след време без действие. Паролата се проверява през PAM услугата `dtsession`. На FreeBSD я проверява малката setuid програма `dtcheckpass`, защото там само root чете паролите; на Linux това прави `unix_chkpwd` от PAM. `dtlock -render file.png` рисува екрана във файл. Описание: [Сесия](../session.md#заключване-и-скрийнсейвър).
+
+### dtshutdown
+
+Код: `Apps/dtshutdown`. Пита и после изключва или с `-restart` рестартира компютъра. Преди това `dtsession` запазва и приключва сесията.
 
 ### dtwm
 
@@ -157,7 +168,7 @@ flowchart LR
 
 ### dtscreen
 
-Код: `Apps/dtscreen`. Скрийнсейвъри: `blank`, `flame`, `hop`, `life`, `logos`, `image`, `pyro`, `qix`, `rotor`, `swarm`, `worms`. Не заключва екрана.
+Код: `Apps/dtscreen`. Скрийнсейвъри: `blank`, `flame`, `hop`, `life`, `logos`, `image`, `pyro`, `qix`, `rotor`, `swarm`, `worms`. Сам не заключва екрана; това прави [`dtlock`](#dtlock).
 
 ### dthello
 

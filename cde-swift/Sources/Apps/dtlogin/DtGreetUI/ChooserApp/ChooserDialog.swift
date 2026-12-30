@@ -3,6 +3,7 @@ import DtLoginCore
 import DtPanelCore
 import Foundation
 import MotifGraphics
+import MotifScreen
 import MotifX11
 #if canImport(Glibc)
 import Glibc
@@ -23,6 +24,8 @@ final class ChooserDialog: ScreenDialog {
     private var hovered: Int?
     private var lastPress: (line: Int, time: Date)?
     var needsDisplay = true
+    /// Няма поле за писане.
+    var cursorVisible = true
     var message = "" { didSet { needsDisplay = true } }
     var perform: (Action) -> Void = { _ in }
 

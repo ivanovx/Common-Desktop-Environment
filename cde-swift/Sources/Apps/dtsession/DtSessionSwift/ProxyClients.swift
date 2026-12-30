@@ -6,6 +6,7 @@
 
 import CX11
 import Foundation
+import MotifX11
 
 enum ProxyClients {
     struct Scan {
@@ -22,10 +23,7 @@ enum ProxyClients {
         var scan = Scan()
         guard let display = XOpenDisplay(displayName) else { return scan }
         defer { XCloseDisplay(display) }
-        let clientIDAtom = XInternAtom(display, "SM_CLIENT_ID", 0)
-        let leaderAtom = XInternAtom(display, "WM_CLIENT_LEADER", 0)
-        let protocolsAtom = XInternAtom(display, "WM_PROTOCOLS", 0)
-        let saveYourselfAtom = XInternAtom(display, "WM_SAVE_YOURSELF", 0)
+        let atoms = AtomTable(display: display, names: ["SM_CLIENT_ID", "WM_CLIENT_LEADER", "WM_PROTOCOLS", "WM_SAVE_YOURSELF"])
 
         for screen in 0..<Int(XScreenCount(display)) {
             for window in topLevelWindows(display, screen: screen) {
@@ -33,11 +31,11 @@ enum ProxyClients {
                     .split(separator: "\0").first == "dtsession" { continue }
                 // An XSMP client is saved through XSMP; its screen is kept.
                 // C looks only at the window; the client leader is asked too.
-                if let id = clientID(display, window, clientIDAtom, leaderAtom) {
+                if let id = clientID(display, window, atoms["SM_CLIENT_ID"], atoms["WM_CLIENT_LEADER"]) {
                     scan.xsmpScreens[id] = screen
                     continue
                 }
-                saveYourself(display, window, protocolsAtom, saveYourselfAtom, timeout: timeout)
+                saveYourself(display, window, atoms["WM_PROTOCOLS"], atoms["WM_SAVE_YOURSELF"], timeout: timeout)
                 scan.windows.append((screen, window))
             }
         }

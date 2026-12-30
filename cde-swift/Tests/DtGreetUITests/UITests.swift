@@ -3,6 +3,7 @@ import DtLoginCore
 import MotifX11
 import XCTest
 @testable import DtGreetUI
+@testable import MotifScreen
 #if canImport(Glibc)
 import Glibc
 #endif

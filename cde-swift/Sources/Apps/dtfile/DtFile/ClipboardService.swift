@@ -79,7 +79,7 @@ final class ClipboardService {
 
     func handle(_ event: inout XEvent) -> Bool {
         switch event.type {
-        case XEventKind.selectionRequest:
+        case XEventKind.selectionRequest where event.xselectionrequest.owner == window:
             serve(event.xselectionrequest)
         case XEventKind.selectionNotify where event.xselection.requestor == window:
             receive(event.xselection)

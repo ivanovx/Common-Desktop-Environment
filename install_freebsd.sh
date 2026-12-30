@@ -22,7 +22,7 @@ pkg install -y \
 
 echo "=== What the session runs ==="
 pkg install -y \
-    ksh xrdb xset xsetroot sessreg setxkbmap xauth xterm \
+    ksh xrdb xset xsetroot sessreg setxkbmap xauth xterm libXScrnSaver \
     xorg-fonts-100dpi xorg-fonts-75dpi
 
 echo ""

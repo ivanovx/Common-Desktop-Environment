@@ -32,7 +32,7 @@ func resourceValue(_ name: String, in files: [URL], resourceDatabase: String? = 
 }
 
 func currentXResourceDatabase() -> String? {
-    guard let xrdb = executablePath("xrdb") else { return nil }
+    guard let xrdb = ShortCommand.find("xrdb") else { return nil }
     // Not Foundation's Process: see ShortCommand.
     guard let result = ShortCommand.run(xrdb, ["-query"], capture: true, quietErrors: true),
           result.status ?? 0 == 0 else { return nil }
@@ -47,7 +47,7 @@ func configFiles() -> [URL] {
     }
     let environment = ProcessInfo.processInfo.environment
     let prefix = environment["CDE_INSTALLATION_TOP"]
-        ?? executablePath(CommandLine.arguments.first ?? "dtsession-swift")
+        ?? ShortCommand.find(CommandLine.arguments.first ?? "dtsession-swift")
             .map { URL(fileURLWithPath: $0).deletingLastPathComponent().deletingLastPathComponent().path }
         ?? "/usr/dt"
     let configRoots = (environment["DT_CONFIG_PATH"] ?? "")

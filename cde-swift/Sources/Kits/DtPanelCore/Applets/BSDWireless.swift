@@ -14,8 +14,17 @@ public struct BSDWireless: Equatable, Sendable {
 
     /// Reads everything; the output goes to `init(output:)`.
     public static func readCommand(_ interface: String) -> [String] {
-        let script = ["/sbin/ifconfig \"$1\"", "/sbin/ifconfig \"$1\" list sta", "/sbin/ifconfig -v \"$1\" list scan",
-                      "/usr/sbin/wpa_cli -i \"$1\" list_networks"].joined(separator: "; echo; echo \(separator); ")
+        command(interface, state + ["/sbin/ifconfig -v \"$1\" list scan", "/usr/sbin/wpa_cli -i \"$1\" list_networks"])
+    }
+
+    /// Reads only the name and the signal of the network in use, for the
+    /// panel, which asks every few seconds.
+    public static func stateCommand(_ interface: String) -> [String] { command(interface, state) }
+
+    private static let state = ["/sbin/ifconfig \"$1\"", "/sbin/ifconfig \"$1\" list sta"]
+
+    private static func command(_ interface: String, _ parts: [String]) -> [String] {
+        let script = parts.joined(separator: "; echo; echo \(separator); ")
         return ["/bin/sh", "-c", script, "sh", interface]
     }
 
@@ -112,10 +121,22 @@ public struct BSDWireless: Equatable, Sendable {
 
     // MARK: changes
 
-    /// The command that connects to a network which wpa_supplicant knows.
-    public static func selectCommand(_ interface: String, number: Int) -> [String] {
-        ["/usr/sbin/wpa_cli", "-i", interface, "select_network", String(number)]
+    /// The command that connects to a network which wpa_supplicant knows and
+    /// gets the address and the gateway there. All of it is the work of root,
+    /// even where this user may talk to wpa_supplicant.
+    public static func switchCommand(_ interface: String, number: Int) -> [String] {
+        RootCommand.argv(["/bin/sh", "-c", switchScript, "sh", interface, String(number)])
     }
+
+    /// $1 interface, $2 the number of the network.
+    static let switchScript = (BSDNetworkRenewal.forget + [
+        #"/usr/sbin/wpa_cli -i "$1" select_network "$2" >/dev/null"#,
+    ] + BSDNetworkRenewal.obtain(isNew: #"echo "$s" | grep -qx "id=$2""#) + [
+        // Choosing one turned the others off, also for later.
+        #"/usr/sbin/wpa_cli -i "$1" enable_network all >/dev/null"#,
+        #"echo "Press Return to close.""#,
+        "read -r answer",
+    ]).joined(separator: "; ")
 
     /// Turns the interface on or off.
     public static func enableCommand(_ interface: String, _ enabled: Bool) -> [String] {
@@ -157,7 +178,8 @@ public struct BSDWireless: Equatable, Sendable {
         #"printf "network={\n\tssid=%s\n\tpriority=%s\n" "$2" $((${top:-0} + 1)) >> "$new""#,
         #"if [ "$3" = 1 ]; then printf "\tpsk=\"%s\"\n}\n" "$key" >> "$new"; else printf "\tkey_mgmt=NONE\n}\n" >> "$new"; fi"#,
         #"mv "$new" "$4" || exit 1"#,
-        #"[ -x /usr/sbin/service ] && /usr/sbin/service netif restart "$1""#,
+        #"if [ -x /usr/sbin/service ]; then "# + (BSDNetworkRenewal.forget + [#"/usr/sbin/service netif restart "$1""#]
+            + BSDNetworkRenewal.obtain()).joined(separator: "; ") + "; fi",
         #"echo "Press Return to close.""#,
         "read -r answer",
     ].joined(separator: "; ")
