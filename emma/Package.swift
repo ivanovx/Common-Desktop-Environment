@@ -28,7 +28,6 @@ let package = Package(
         .executable(name: "dtcm_lookup", targets: ["dtcm_lookup"]),
         .executable(name: "dtcreate", targets: ["dtcreate"]),
         .executable(name: "dtfile", targets: ["DtFile"]),
-        .executable(name: "dtfile_copy", targets: ["DtCopy"]),
         .executable(name: "dthello", targets: ["dthello"]),
         .executable(name: "dticon", targets: ["DTIcon"]),
         .executable(name: "dtlogin", targets: ["DtLogin"]),
@@ -114,7 +113,6 @@ let package = Package(
         // programs/dtfile
         .target(name: "DtFileCore", dependencies: ["EDSText"], path: "Sources/Apps/dtfile/DtFileCore"),
         .executableTarget(name: "DtFile", dependencies: ["EDSText", "EDSWork", "EDSFreedesktop", "DtFileCore", "DtPanelCore", "CX11", "CCairo", "MotifTheme", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "DesktopModel", "EDSGeometry"], path: "Sources/Apps/dtfile/DtFile"),
-        .executableTarget(name: "DtCopy", dependencies: ["DtFileCore"], path: "Sources/Apps/dtfile/DtCopy"),
         .testTarget(name: "DtFileCoreTests", dependencies: ["DtFileCore", "DesktopModel"], path: "Tests/DtFileCoreTests"),
         // programs/dthello
         .target(name: "DtHelloCore", path: "Sources/Apps/dthello/DtHelloCore"),

@@ -1,6 +1,6 @@
 # dtfile
 
-Файловият мениджър на EDS (`dtfile`) и неговият помощник `dtfile_copy` (dtcopy), пренаписани на Swift.
+Файловият мениджър на EDS (`dtfile`), пренаписан на Swift.
 
 ## Обхват
 
@@ -19,7 +19,7 @@
 | `ModAttr.c`, `MkDir.c`, преименуване  | `Permissions`, `FileOps`                               |
 | ls -l изглед „attributes“             | `AttributeFormatter`                                   |
 
-Изпълними файлове: `dtfile` (X11 изглед), `dtfile_copy` (CLI, с опциите на оригинала).
+Изпълним файл: `dtfile` (X11 изглед). Копира и мести сам, през `SyncEngine`.
 В EDS инсталацията Swift `dtfile` заема стандартния път `bin/dtfile`, който се
 използва от действията `OpenFolder`, `DtfileHome` и Trash. Прозорците му са
 обикновени X11 прозорци с `WM_CLASS=Dtfile` и се управляват от избрания `mwm`
@@ -33,7 +33,6 @@ swift build -c release
 swift test                                   # 16 теста на ядрото
 .build/release/dtfile -dir ~ -view small_icon
 .build/release/dtfile -list /etc -view attributes -order size -direction descending   # без X
-.build/release/dtfile_copy -ct -nd -v ~/proj /tmp/backup      # merge; без -nd = „replace“ (трие излишното!)
 ```
 
 ### Клавиши и бутони във `dtfile`
@@ -46,8 +45,6 @@ Backspace – нагоре; Ctrl+B/F – назад/напред; Delete – в 
 
 - `DEFAULT_FILTER` (DOT_FILE, DOT_FOLDER, CURRENT_FOLDER) скрива скритите файлове и `..` по подразбиране; `..` се добавя към всяка папка освен `/` и корена при `-restricted`.
 - Шаблонът в `FileFilter.pattern` се прилага към файловете, не към папките (предположение).
-- `dtfile_copy`: по подразбиране **изтрива** излишното в целта (като `dosync.c`); `-nd` = merge. Символични връзки се копират като връзки, освен при `-fc`.
-- Поддържани опции: `-from -to -n -kn -ko -nd -na -nr -fc -ct -move/-mv -v -q -cr`; GUI опциите на dtfile (`-popDown`, `-confirmErrors`, ...) се приемат и игнорират. Липсват връзки (`-ll -lf -ld -lc`), `-cd -cf`, проверка на права.
 - Без диалог за презаписване във `dtfile` поставянето (Ctrl+V) запазва старото като `име_N` (политика `rename`).
 - Не са реализирани: отдалечени хостове, `-session`, drag&drop, filetype/action база (DtDts), Desktop икони, ACL, смяна на собственик, CDE икони (рисуват се прости глифове), `-grid off`.
 - X UI използва core X шрифтове – кирилица (напр. в имена на файлове) може да не се изобразява.

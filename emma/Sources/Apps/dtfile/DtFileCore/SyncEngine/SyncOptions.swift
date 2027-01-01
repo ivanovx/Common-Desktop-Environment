@@ -1,4 +1,4 @@
-/// Опциите на `dtfile_copy` (main_dtcopy.c / dosync.c), които са реализирани тук.
+/// Опциите на копирането в dtcopy (main_dtcopy.c / dosync.c), които са реализирани тук.
 public struct SyncOptions: Sendable {
     public var dryRun = false            // -n
     public var keepNew = false           // -kn: не заменяй по-нови целеви файлове

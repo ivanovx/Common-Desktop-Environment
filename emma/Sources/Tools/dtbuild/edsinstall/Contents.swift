@@ -22,7 +22,7 @@ let desktopPrograms = ["dtstyle", "dtscreen", "dthello", "dtcalc", "dtcreate", "
 
 /// (program, names it is installed as)
 let binaries: [(String, [String])] = [
-    ("dtfile", ["dtfile"]), ("dtfile_copy", ["dtfile_copy"]),
+    ("dtfile", ["dtfile"]),
     ("dtpad", ["dtpad"]), ("dtpanel", ["dtpanel"]),
     ("dticon", ["dticon"]),
     ("dtwm", ["dtwm"]), ("mwm", ["mwm"]),
