@@ -1,6 +1,6 @@
-# Common Desktop Environment
+# Emma Desktop System
 
-Version 0.0.209  
+Version 2026.12  
 Author: Ivan Ivanov <me@ivanov.pro>  
 Copyright (c) 2026 Ivan Ivanov
 
