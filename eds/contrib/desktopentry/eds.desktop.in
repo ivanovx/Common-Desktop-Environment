@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=EDS
+DesktopNames=EDS
+Comment=Use this session to boot into the Emma Desktop System
+Keywords=Emma Desktop System
+Exec=@bindir@/Xsession
+Icon=user-desktop
+Type=Application

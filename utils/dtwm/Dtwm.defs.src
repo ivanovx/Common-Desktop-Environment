@@ -28,24 +28,19 @@ Dtwm*useFrontPanel:			      True
 !#  Specify the icon images (graphics) for several clients
 !#
 !###
-Dtwm*Dtmail*iconImage:       DtMail
 Dtwm*Dtterm*iconImage:       Fpterm
 
 !# XTerm icon setting commented out - icon does not exist.
 !# Dtwm*XTerm*iconImage:        Dtxterm.l
 
 Dtwm*Dtstyle*iconImage:      Fpstyle
-Dtwm*Dthelpview*iconImage:   Fphelp
 Dtwm*Dticon*iconImage:       Dtpaint
-Dtwm*Dtksh*iconImage:        Dtdtksh.m
 Dtwm*Dtcalc*iconImage:       Dtcalc
 Dtwm*Dtaction*iconImage:     Dtactn
 Dtwm*Dtpad*iconImage:        Fppenpd
-Dtwm*Dtbuilder*iconImage:    DtBldr
 Dtwm*Dtqinfo*iconImage:      Fpprnt
 Dtwm*Printer*iconImage:      Fpprnt
 Dtwm*FrontPanel*iconImage:   Fpfpmin
-Dtwm*Dtinfo*iconImage:	     Dtinfo
 
 !###
 !#
@@ -99,8 +94,6 @@ Dtwm*FrontPanel*windowMenu: 	DtPanelMenu
 !#
 !###
 Dtwm*Dtcm*secondariesOnTop:		False
-Dtwm*Dtmail*secondariesOnTop:		False
-Dtwm*Dtbuilder*secondariesOnTop: 	False
 
 !###
 !#
@@ -191,16 +184,6 @@ Dtwm*Mail*fileName:	     			/var/mail/$LOGNAME
 !# Default is "fixed" for all resolutions.
 !#
 !####
-#ifdef _AIX
-Dtwm*FrontPanel*highResFontList: \
-    %|nls-7-#highResFontList#|
-
-Dtwm*FrontPanel*mediumResFontList: \
-    %|nls-8-#mediumResFontList#|
-
-Dtwm*FrontPanel*lowResFontList: \
-    %|nls-9-#lowResFontList#|
-#else
 Dtwm*FrontPanel*highResFontList: \
     %|nls-17-#highResFontList#|
 
@@ -209,7 +192,6 @@ Dtwm*FrontPanel*mediumResFontList: \
 
 Dtwm*FrontPanel*lowResFontList: \
     %|nls-19-#lowResFontList#|
-#endif
 
 !###
 !#

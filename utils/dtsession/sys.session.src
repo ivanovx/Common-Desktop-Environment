@@ -1,8 +1,8 @@
 XCOMM ###############################################################
 XCOMM
-XCOMM   Common Desktop Environment (CDE)
+XCOMM   Emma Desktop System (EDS)
 XCOMM
-XCOMM   sys.session:  Default session initiation file for CDE DT
+XCOMM   sys.session:  Default session initiation file for EDS DT
 XCOMM
 XCOMM   (c) Copyright 1996 Digital Equipment Corporation.
 XCOMM   (c) Copyright 1993,1994,1996 Hewlett-Packard Company.
@@ -12,29 +12,18 @@ XCOMM   (c) Copyright 1993,1994,1996 Novell, Inc.
 XCOMM   (c) Copyright 1996 FUJITSU LIMITED.
 XCOMM   (c) Copyright 1996 Hitachi.
 XCOMM
-XCOMM   This file is processed once for new CDE DT users
+XCOMM   This file is processed once for new EDS DT users
 XCOMM
-XCOMM   placed in: CDE_CONFIGURATION_TOP/sys.session
+XCOMM   placed in: EDS_CONFIGURATION_TOP/sys.session
 XCOMM
-#ifdef IVE
-XCOMM   Modified for HP MPower.
-XCOMM
-#endif /* IVE */
 XCOMM
 XCOMM $XConsortium: sys.session.src /main/5 1996/04/23 18:49:46 drk $
 XCOMM
 XCOMM ###############################################################
-#ifdef IVE
-XCOMM
-XCOMM Start up File Manager...
-XCOMM
-dtsmcmd -cmd DTSM_CMD1
-#else /* IVE */
 XCOMM
 XCOMM Start up the File Manager...
 XCOMM
 dtsmcmd -cmd DTSM_CMD2
-#endif /* IVE */
 
 
 

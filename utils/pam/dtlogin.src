@@ -1,4 +1,4 @@
-XCOMM PAM service of the CDE login manager.
+XCOMM PAM service of the EDS login manager.
 #if defined(PAM_STACK_DEBIAN)
 auth       include      common-auth
 account    requisite    pam_nologin.so

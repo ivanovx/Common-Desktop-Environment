@@ -1,11 +1,11 @@
 ! $TOG: sys.resources.src /main/7 1999/01/28 13:27:29 mgreess $
 !##################################################################
 !#
-!#   Common Desktop Environment (CDE)
+!#   Emma Desktop System (EDS)
 !#
 !#   sys.resources:	The Default Session Resource File
 !#
-!#   Placed In:		CDE_INSTALLATION_TOP/config/<LANG>/sys.resources
+!#   Placed In:		EDS_INSTALLATION_TOP/config/<LANG>/sys.resources
 !#
 !#   (c) Copyright 1993, 1994 Hewlett-Packard Company
 !#   (c) Copyright 1993, 1994 International Business Machines Corp.
@@ -21,7 +21,7 @@
 !# Font resource values must be a valid font alias name.
 !#
 !# Font resource values must match exactly the default font resources 
-!# specified in CDE_DATA_TOP/app-defaults/%L/Dtstyle
+!# specified in EDS_DATA_TOP/app-defaults/%L/Dtstyle
 !###
 
 XCOMM if WIDTH > 1175
@@ -126,10 +126,10 @@ XCOMM endif
 !# 
 !#   These resources are provided as an example of how get 
 !#   Motif 1.1 clients and Motif 1.2 clients linked with an 
-!#   archived Motif 1.2 library to display with the CDE enhanced 
+!#   archived Motif 1.2 library to display with the EDS enhanced 
 !#   visuals.  Just put the client name in and uncomment the 
-!#   resources and the non-CDE client will get the enhanced
-!#   CDE visual effect.
+!#   resources and the non-EDS client will get the enhanced
+!#   EDS visual effect.
 !#
 !#################################################################
 !# 
@@ -161,7 +161,7 @@ XCOMM endif
 
 !#################################################################
 !#
-!#  CDE translations for the text widget and text field widget
+!#  EDS translations for the text widget and text field widget
 !#
 !#    - provides basic EMACS editor functionality
 !#
@@ -189,9 +189,9 @@ XCOMM endif
 !#
 !#  "international"
 !#
-!#   This resource is not for CDE. Some applications (eg.
+!#   This resource is not for EDS. Some applications (eg.
 !#   xfontsel) need it to enable the international feature. For
-!#   a better UX, CDE sets it for users. However, CDE cannot
+!#   a better UX, EDS sets it for users. However, EDS cannot
 !#   foreknow what applications will be installed by a user or
 !#   what resources will be defined by an application. In
 !#   extreme cases, an application may define "international"

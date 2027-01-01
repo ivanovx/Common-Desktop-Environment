@@ -2,7 +2,7 @@ XCOMM!KORNSHELL
 XCOMM ####################################################################
 XCOMM ##  File:              0030.dttmpdir
 XCOMM ##
-XCOMM ##  Default Location:  CDE_INSTALLATION_TOP/config/Xsession.d/
+XCOMM ##  Default Location:  EDS_INSTALLATION_TOP/config/Xsession.d/
 XCOMM ##
 XCOMM ##  Purpose:           Create the temporary directory on a per-user,
 XCOMM ##                     per-session basis, keying on the $DTUSERSESSION
@@ -14,12 +14,12 @@ XCOMM ##                     This script is invoked by means of the Xsession fil
 XCOMM ##                     at user login.  It creates a temporary directory
 XCOMM ##                     for files on behalf of the user.
 XCOMM ##
-XCOMM ##  Invoked by:        CDE_INSTALLATION_TOP/bin/Xsession
+XCOMM ##  Invoked by:        EDS_INSTALLATION_TOP/bin/Xsession
 XCOMM ##
-XCOMM ##  Product:           @(#)Common Desktop Environment 1.0          
+XCOMM ##  Product:           @(#)Emma Desktop System 2026.12          
 XCOMM ##
-XCOMM ##  Note:              Creates the CDE_LOGFILES_TOP directory if one doesn't exist.
-XCOMM ##                     However, root privilege may be required.  If CDE_LOGFILES_TOP
+XCOMM ##  Note:              Creates the EDS_LOGFILES_TOP directory if one doesn't exist.
+XCOMM ##                     However, root privilege may be required.  If EDS_LOGFILES_TOP
 XCOMM ##                     disappears, then logging in as root should restore it.
 XCOMM ##
 XCOMM ##  $TOG: 0030.dttmpdir.src /main/7 1997/04/21 12:08:15 samborn $
@@ -61,28 +61,28 @@ then
 fi
 
 XCOMM 
-XCOMM 	Create the CDE_LOGFILES_TOP subdirectory, if one doesn't exist
+XCOMM 	Create the EDS_LOGFILES_TOP subdirectory, if one doesn't exist
 XCOMM 
-if [[ ! -d CDE_LOGFILES_TOP ]]
+if [[ ! -d EDS_LOGFILES_TOP ]]
 then
         HASH
 	HASH  This step requires root privilege
 	HASH
-	mkdir -p CDE_LOGFILES_TOP >/dev/null 2>/dev/null
-	chmod 755 CDE_LOGFILES_TOP >/dev/null 2>/dev/null
-	chgrp bin CDE_LOGFILES_TOP >/dev/null 2>/dev/null
-	chown bin CDE_LOGFILES_TOP >/dev/null 2>/dev/null
+	mkdir -p EDS_LOGFILES_TOP >/dev/null 2>/dev/null
+	chmod 755 EDS_LOGFILES_TOP >/dev/null 2>/dev/null
+	chgrp bin EDS_LOGFILES_TOP >/dev/null 2>/dev/null
+	chown bin EDS_LOGFILES_TOP >/dev/null 2>/dev/null
 fi
 
-if [ ! -d CDE_LOGFILES_TOP/tmp ]
+if [ ! -d EDS_LOGFILES_TOP/tmp ]
 then
 	HASH
 	HASH  This step requires root privilege
 	HASH
-	mkdir -p CDE_LOGFILES_TOP/tmp >/dev/null 2>/dev/null
-	chmod 755 CDE_LOGFILES_TOP/tmp >/dev/null 2>/dev/null
-	chgrp bin CDE_LOGFILES_TOP/tmp >/dev/null 2>/dev/null
-	chown bin CDE_LOGFILES_TOP/tmp >/dev/null 2>/dev/null
+	mkdir -p EDS_LOGFILES_TOP/tmp >/dev/null 2>/dev/null
+	chmod 755 EDS_LOGFILES_TOP/tmp >/dev/null 2>/dev/null
+	chgrp bin EDS_LOGFILES_TOP/tmp >/dev/null 2>/dev/null
+	chown bin EDS_LOGFILES_TOP/tmp >/dev/null 2>/dev/null
 fi
 
 XCOMM #########################         eof       ########################

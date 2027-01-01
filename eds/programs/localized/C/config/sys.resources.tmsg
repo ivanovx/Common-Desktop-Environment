@@ -1,0 +1,12 @@
+$ $XConsortium: sys.resources.tmsg /main/3 1995/11/08 11:36:02 rswiston $
+$set 1
+$ 
+$ Message 2 is not used...
+$ 
+$ 2 
+$ 
+$ Message 3:
+$ promptDialog.bboard.frame.form.text.columns = 45 for single-byte
+$                                               23 for multi-byte
+$ 
+3 45

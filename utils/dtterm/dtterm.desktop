@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=CDE Terminal
+Name=EDS Terminal
 Comment=Open a command-line terminal
 TryExec=dtterm
 Exec=dtterm

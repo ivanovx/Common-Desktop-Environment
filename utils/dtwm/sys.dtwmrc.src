@@ -1,8 +1,8 @@
 XCOMM #################################################################
 XCOMM
-XCOMM    Original copy: CDE_INSTALLATION_TOP/config/C/sys.dtwmrc
+XCOMM    Original copy: EDS_INSTALLATION_TOP/config/C/sys.dtwmrc
 XCOMM
-XCOMM    The Resource Description File for the CDE Window Manager dtwm
+XCOMM    The Resource Description File for the EDS Window Manager dtwm
 XCOMM
 XCOMM    (c) Copyright 1993, 1994 Hewlett-Packard Company.
 XCOMM    (c) Copyright 1993, 1994 International Business Machines Corp. 
@@ -80,11 +80,7 @@ XCOMM ###
 
 Keys DtKeyBindings
 {
-#ifdef sun
-%|nls-15-#DtKeyBindings#|
-#else
 %|nls-11-#DtKeyBindings#|
-#endif
 }
 
 XCOMM ###

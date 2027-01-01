@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=CDE File Manager
+Name=EDS File Manager
 Comment=Browse files and folders
 TryExec=dtfile
 Exec=dtfile -dir %f

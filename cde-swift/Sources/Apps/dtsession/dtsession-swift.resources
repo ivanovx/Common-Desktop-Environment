@@ -1,7 +1,0 @@
-! Factory defaults for the Swift CDE session manager.
-! User resources from XENVIRONMENT, xrdb, ~/.Xresources and ~/.Xdefaults
-! take precedence over these values.
-Dtsession*wmStartupCommand: dtwm-swift
-! Background, desktop icons and their menus. "none" switches them off.
-Dtsession*desktopStartupCommand: dtfile -desktop
-Dtsession*waitWmTimeout: 15

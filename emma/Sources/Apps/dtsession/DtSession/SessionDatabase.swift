@@ -1,0 +1,254 @@
+import Foundation
+#if canImport(Glibc)
+import Glibc
+#endif
+
+/// The client database `dtsession.db` (C SmDB.c): an Xrm file with the
+/// proxy (ICCCM, non-XSMP) clients and the XSMP clients of a session.
+///
+///     ! dtsession.db
+///     !
+///     .version: DtSession
+///     .dtsessionID: 1.0
+///     !
+///     ProxyClient.PC0: PC0
+///     PC0.ClientHost: host          (only for a remote client)
+///     PC0.Command.0: xterm
+///     PC0.ScreenNum: 0
+///     !
+///     Client.C0: C0
+///     C0.SessionID: 1012...
+///     C0.Program: dtpad
+///     C0.RestartCommand.0: dtpad
+///     C0.RestartHint: 1
+///
+/// The C writer prints values as they are; this one escapes backslashes and
+/// line breaks the way Xrm reads them back, so a value with a newline no
+/// longer breaks the file. Both readers accept both.
+enum SessionDatabase {
+    /// `SM_VENDOR_NAME`, `SM_RELEASE_NAME`.
+    static let vendorName = "DtSession"
+    static let releaseName = "1.0"
+
+    /// XSMP restart style hints.
+    enum RestartHint: Int {
+        case ifRunning = 0, anyway = 1, immediately = 2, never = 3
+    }
+
+    struct XSMPRecord: Equatable {
+        var clientID: String
+        var clientHost: String?
+        var program: String?
+        var workingDirectory: String?
+        var screenNumber = 0
+        var restartCommand: [String]?
+        var cloneCommand: [String]?
+        var discardCommand: [String]?
+        var environment: [String]?
+        var restartHint = RestartHint.ifRunning.rawValue
+    }
+
+    struct ProxyRecord: Equatable {
+        var clientHost: String?
+        var command: [String]?
+        var screenNumber = 0
+    }
+
+    struct Contents {
+        var version: String
+        var sessionID: String
+        var xsmpClients: [XSMPRecord]
+        var proxyClients: [ProxyRecord]
+    }
+
+    // MARK: - reading (`OpenInputClientDB`, `GetXSMPClientDBRec`, `GetProxyClientDBRec`)
+
+    /// Nil when the file cannot be read or lacks `.version` or
+    /// `.dtsessionID`, as in C.
+    static func read(_ path: String) -> Contents? {
+        guard let data = FileManager.default.contents(atPath: path) else { return nil }
+        let resources = XrmFile.parse(String(decoding: data, as: UTF8.self))
+        var values: [String: String] = [:]
+        for (key, value) in resources { values[key] = value }
+        guard let version = values[".version"] ?? values["version"],
+              let sessionID = values[".dtsessionID"] ?? values["dtsessionID"] else { return nil }
+
+        func ids(_ className: String) -> [String] {
+            resources.compactMap { key, value in
+                let parts = key.split(separator: ".", omittingEmptySubsequences: true)
+                return parts.count == 2 && parts[0] == className ? value : nil
+            }
+        }
+        func string(_ id: String, _ name: String) -> String? { values[id + "." + name] }
+        func integer(_ id: String, _ name: String) -> Int {
+            string(id, name).map { atoi($0) }.map(Int.init) ?? 0
+        }
+        func array(_ id: String, _ name: String) -> [String]? {
+            let prefix = id + "." + name + "."
+            var indexed: [Int: String] = [:]
+            for (key, value) in values where key.hasPrefix(prefix) {
+                if let index = Int(key.dropFirst(prefix.count)), index >= 0 { indexed[index] = value }
+            }
+            guard !indexed.isEmpty else { return nil }
+            // C sizes the array by the count and ends it at the first hole.
+            var result: [String] = []
+            while let value = indexed[result.count], result.count < indexed.count { result.append(value) }
+            return result
+        }
+
+        let xsmp = ids("Client").map { id in
+            XSMPRecord(clientID: string(id, "SessionID") ?? "",
+                       clientHost: string(id, "ClientHost"),
+                       program: string(id, "Program"),
+                       workingDirectory: string(id, "Cwd"),
+                       screenNumber: integer(id, "ScreenNum"),
+                       restartCommand: array(id, "RestartCommand"),
+                       cloneCommand: array(id, "CloneCommand"),
+                       discardCommand: array(id, "DiscardCommand"),
+                       environment: array(id, "Environment"),
+                       restartHint: integer(id, "RestartHint"))
+        }
+        let proxy = ids("ProxyClient").map { id in
+            ProxyRecord(clientHost: string(id, "ClientHost"),
+                        command: array(id, "Command"),
+                        screenNumber: integer(id, "ScreenNum"))
+        }
+        return Contents(version: version, sessionID: sessionID, xsmpClients: xsmp, proxyClients: proxy)
+    }
+
+    /// `CheckRequiredProperties` of SmRestore.c: a client that cannot be
+    /// restarted is reported and skipped.
+    static func isRestartable(_ record: XSMPRecord, database: String) -> Bool {
+        var ok = true
+        if record.program == nil {
+            fputs("dtsession: client '\(record.clientID)' in \(database) lacks the property SmProgram\n", stderr)
+            ok = false
+        }
+        if record.restartCommand?.first?.isEmpty != false {
+            fputs("dtsession: client '\(record.clientID)' in \(database) lacks the property SmRestartCommand\n", stderr)
+            ok = false
+        }
+        return ok
+    }
+
+    /// `CheckRequiredFields`.
+    static func isRestartable(_ record: ProxyRecord, index: Int, database: String) -> Bool {
+        guard record.command?.first?.isEmpty == false else {
+            fputs("dtsession: the resource 'Command' is missing for client '\(index)' in \(database)\n", stderr)
+            return false
+        }
+        return true
+    }
+
+    // MARK: - writing (`OpenOutputClientDB`, `Put*ClientDBRec`, `CloseClientDB`)
+
+    /// The previous file is kept under a temporary name until the new one
+    /// is complete, and put back if writing fails. Proxy clients come first.
+    @discardableResult
+    static func write(_ path: String, version: String = vendorName, sessionID: String = releaseName,
+                      xsmpClients: [XSMPRecord], proxyClients: [ProxyRecord]) -> Bool {
+        var text = "! dtsession.db\n!\n.version: \(version)\n.dtsessionID: \(sessionID)\n"
+        for (index, record) in proxyClients.enumerated() {
+            let id = "PC\(index)"
+            text += "!\nProxyClient.\(id): \(id)\n"
+            put(&text, id, "ClientHost", record.clientHost)
+            put(&text, id, "Command", record.command)
+            text += "\(id).ScreenNum: \(record.screenNumber)\n"
+        }
+        for (index, record) in xsmpClients.enumerated() {
+            let id = "C\(index)"
+            text += "!\nClient.\(id): \(id)\n"
+            put(&text, id, "SessionID", record.clientID)
+            put(&text, id, "ClientHost", record.clientHost)
+            put(&text, id, "Program", record.program)
+            put(&text, id, "Cwd", record.workingDirectory)
+            text += "\(id).ScreenNum: \(record.screenNumber)\n"
+            put(&text, id, "RestartCommand", record.restartCommand)
+            put(&text, id, "CloneCommand", record.cloneCommand)
+            put(&text, id, "DiscardCommand", record.discardCommand)
+            put(&text, id, "Environment", record.environment)
+            text += "\(id).RestartHint: \(record.restartHint)\n"
+        }
+
+        var temporary = path
+        for number in 0... {
+            temporary = path + String(number)
+            if access(temporary, F_OK) != 0 { break }
+        }
+        if rename(path, temporary) != 0 && errno != ENOENT {
+            fputs("dtsession: \(path) cannot be opened for writing; the session will not be saved\n", stderr)
+            return false
+        }
+        let written = FileManager.default.createFile(atPath: path, contents: Data(text.utf8),
+                                                     attributes: [.posixPermissions: 0o600])
+        if written {
+            unlink(temporary)
+        } else {
+            unlink(path)
+            _ = rename(temporary, path)
+            fputs("dtsession: \(path) cannot be opened for writing; the session will not be saved\n", stderr)
+        }
+        return written
+    }
+
+    private static func put(_ text: inout String, _ id: String, _ name: String, _ value: String?) {
+        guard let value else { return }
+        text += "\(id).\(name): \(XrmFile.escape(value))\n"
+    }
+
+    private static func put(_ text: inout String, _ id: String, _ name: String, _ values: [String]?) {
+        guard let values else { return }
+        for (index, value) in values.enumerated() {
+            text += "\(id).\(name).\(index): \(XrmFile.escape(value))\n"
+        }
+    }
+
+    // MARK: - from connected clients (`OutputXSMPClients`)
+
+    /// The records C writes for the connected clients: those with
+    /// `RestartNever` or without SmProgram/SmRestartCommand are left out.
+    static func records(for clients: [XSMPClientSnapshot], screens: [String: Int] = [:]) -> [XSMPRecord] {
+        clients.compactMap { client in
+            var hint = RestartHint.ifRunning.rawValue
+            if let property = client.property("SmRestartStyleHint"), property.type == "CARD8",
+               let byte = property.values.first?.first {
+                hint = Int(byte)
+            }
+            guard hint != RestartHint.never.rawValue else { return nil }
+            guard let program = stringValues(client.property("SmProgram"))?.first else {
+                fputs("dtsession: client \(client.clientID) did not set SmProgram and will not be saved\n", stderr)
+                return nil
+            }
+            guard let restart = stringValues(client.property("SmRestartCommand")) else {
+                fputs("dtsession: \(program) did not set SmRestartCommand and will not be saved\n", stderr)
+                return nil
+            }
+            let clone = stringValues(client.property("SmCloneCommand"))
+            if clone == nil {
+                fputs("dtsession: \(program) did not set SmCloneCommand\n", stderr)
+            }
+            let host = client.clientHost.firstIndex(of: "/").map {
+                String(client.clientHost[client.clientHost.index(after: $0)...])
+            } ?? client.clientHost
+            return XSMPRecord(clientID: client.clientID,
+                              clientHost: host.isEmpty ? nil : host,
+                              program: program,
+                              workingDirectory: stringValues(client.property("SmCurrentDirectory"))?.first,
+                              screenNumber: screens[client.clientID] ?? 0,
+                              restartCommand: restart,
+                              cloneCommand: clone,
+                              discardCommand: stringValues(client.property("SmDiscardCommand")),
+                              environment: stringValues(client.property("SmEnvironment")),
+                              restartHint: hint)
+        }
+    }
+
+    private static func stringValues(_ property: XSMPPropertySnapshot?) -> [String]? {
+        guard let property, property.type == "ARRAY8" || property.type == "LISTofARRAY8" else {
+            return nil
+        }
+        return property.values.map { value in
+            String(decoding: value.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+    }
+}

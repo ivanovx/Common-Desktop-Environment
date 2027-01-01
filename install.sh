@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs CDE's dependencies with the right script for this system:
+# Installs EDS's dependencies with the right script for this system:
 #   install_apt.sh      Debian, Ubuntu
 #   install_rpm.sh      openSUSE/SUSE, Fedora, AlmaLinux, Rocky, RHEL
 #   install_freebsd.sh  FreeBSD
@@ -22,7 +22,7 @@ Linux)
     exit 1
     ;;
 *)
-    echo "$(uname -s) is not supported: CDE builds on Linux and FreeBSD." >&2
+    echo "$(uname -s) is not supported: EDS builds on Linux and FreeBSD." >&2
     exit 1
     ;;
 esac

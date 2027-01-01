@@ -1,8 +1,8 @@
 #!/bin/sh
-# Dependencies for building and running CDE on FreeBSD (pkg).
+# Dependencies for building and running EDS on FreeBSD (pkg).
 # PAM (OpenPAM) and tic are part of the base system.
 # Usage: sudo ./install_freebsd.sh
-# Then:  cd cde-swift && ./make.sh && sudo ./make.sh install
+# Then:  cd emma && ./make.sh && sudo ./make.sh install
 
 set -e
 
@@ -28,8 +28,8 @@ pkg install -y \
 echo ""
 echo "=== Dependencies installed ==="
 echo "Build from the repo:"
-echo "  cd cde-swift"
+echo "  cd emma"
 echo "  ./make.sh"
 echo "  sudo ./make.sh install"
 echo ""
-echo "Note: Add hostname to /etc/hosts if CDE fails to start."
+echo "Note: Add hostname to /etc/hosts if EDS fails to start."

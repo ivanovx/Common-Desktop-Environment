@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=CDE Text Editor
+Name=EDS Text Editor
 Comment=Edit text files
 TryExec=dtpad
 Exec=dtpad %f

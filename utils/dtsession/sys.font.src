@@ -3,7 +3,7 @@
 !#
 !#   sys.font:  The default session font resource file
 !#
-!#   placed in:	CDE_INSTALLATION_TOP/config/C/sys.fonts
+!#   placed in:	EDS_INSTALLATION_TOP/config/C/sys.fonts
 !#
 !#   (c) Copyright 1993, 1994 Hewlett-Packard Company
 !#   (c) Copyright 1993, 1994 International Business Machines Corp.
@@ -18,7 +18,7 @@
 !# Font resource values must be a valid font alias name.
 !#
 !# Font resource values must match exactly the default font resources 
-!# specified in CDE_DATA_TOP/app-defaults/%L/Dtstyle
+!# specified in EDS_DATA_TOP/app-defaults/%L/Dtstyle
 !###
 
 XCOMM if WIDTH > 1175
