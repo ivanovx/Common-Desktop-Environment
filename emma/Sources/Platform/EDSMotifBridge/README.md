@@ -18,14 +18,14 @@ sudo apt install libx11-dev libsm-dev libice-dev libxpm-dev libxext-dev libcairo
 Fedora/RHEL packages:
 
 ```sh
-sudo dnf install libX11-devel libXt-devel motif-devel libSM-devel libICE-devel libXpm-devel libXext-devel cairo-devel pkgconf-pkg-config
+sudo dnf install libX11-devel libSM-devel libICE-devel libXpm-devel libXext-devel cairo-devel pkgconf-pkg-config
 ```
 
-The Swift package is Linux-only.
+The package builds on Linux and FreeBSD; for FreeBSD see `install_freebsd.sh`.
 
 ```sh
-swift test
-swift build -c release
+swift test --package-path emma
+swift build --package-path emma -c release
 ```
 
 The Swift package exposes `mwm` and `dtwm` executable product
@@ -48,7 +48,7 @@ Run it only inside a test X server/session, for example Xephyr:
 
 ```sh
 Xephyr :2 -screen 1280x800 &
-DISPLAY=:2 swift run dtwm
+DISPLAY=:2 swift run --package-path emma dtwm
 ```
 
 ## Current prototype
@@ -141,5 +141,4 @@ and `mwm` for the Motif identity. EDS installs both.
   state through the Motif/CDE workspace properties and accepts
   `f.goto_workspace` requests. EWMH and CDE workspace switching use the same
   state rather than separate implementations.
-- The original C `mwm` (https://github.com/cdesktopenv/mwm) is the reference for Motif window management;
-  `../ude/dtwm` contains the reference for CDE-specific behavior.
+- The original C `mwm` (https://github.com/cdesktopenv/mwm) is the reference for Motif window management.

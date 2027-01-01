@@ -59,7 +59,7 @@ final class DtToolsTests: XCTestCase {
     }
 
     func testDefaultSearchPaths() {
-        let paths = paths(["-ksh"], ["DTUSERSESSION": "u-host-0"])
+        let paths = paths(["-ksh"])
         XCTAssertEqual(paths["DTAPPSEARCHPATH"], "/home/u/.dt/appmanager:/etc/dt/appconfig/appmanager/%L:"
             + "/etc/dt/appconfig/appmanager/C:/usr/dt/appconfig/appmanager/%L:/usr/dt/appconfig/appmanager/C")
         XCTAssertEqual(paths["DTDATABASESEARCHPATH"], "/home/u/.dt/types,/etc/dt/appconfig/types/%L,/etc/dt/appconfig/types/C,"
@@ -67,8 +67,6 @@ final class DtToolsTests: XCTestCase {
         XCTAssertTrue(paths["XMICONSEARCHPATH"]!.hasPrefix(
             "/home/u/.dt/icons/%B%M.pm:/home/u/.dt/icons/%B%M.bm:/home/u/.dt/icons/%B:/etc/dt/appconfig/icons/%L/%B%M.pm:"))
         XCTAssertTrue(paths["XMICONBMSEARCHPATH"]!.hasPrefix("/home/u/.dt/icons/%B%M.bm:/home/u/.dt/icons/%B%M.pm:"))
-        XCTAssertTrue(paths["DTHELPSEARCHPATH"]!.hasPrefix(
-            "/home/u/.dt/help/u-host-0/%H:/home/u/.dt/help/u-host-0/%H.sdl:/home/u/.dt/help/u-host-0/%H.hv:/home/u/.dt/help/%H:"))
         XCTAssertEqual(paths["MANPATH"], "/usr/dt/man:/usr/share/man:/usr/contrib/man:/usr/local/man")
     }
 
@@ -95,7 +93,7 @@ final class DtToolsTests: XCTestCase {
         XCTAssertEqual(once["DTDATABASESEARCHPATH"], "/home/u/.dt/types,/usr/dt/appconfig/types/%L,/usr/dt/appconfig/types/C")
         XCTAssertEqual(once["XMICONSEARCHPATH"], "/usr/dt/appconfig/icons/%L/%B%M.pm:/usr/dt/appconfig/icons/%L/%B%M.bm:"
             + "/usr/dt/appconfig/icons/%L/%B:/my/icons/%B%M.pm:/my/icons/%B%M.bm:/my/icons/%B")
-        XCTAssertTrue(paths(["-o"], existing: [])["DTHELPSEARCHPATH"]!.contains("/etc/dt/appconfig/help/C/%H"))
+        XCTAssertTrue(paths(["-o"], existing: [])["XMICONSEARCHPATH"]!.contains("/etc/dt/appconfig/icons/C/%B%M.pm"))
     }
 
     func testSearchPathCommands() {

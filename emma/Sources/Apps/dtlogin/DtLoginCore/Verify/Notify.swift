@@ -25,11 +25,9 @@ public enum Notify {
     public static let noWindows = 4
     public static let langChange = 5
     public static let failsafe = 6
-    public static let passwdExpired = 7
     public static let dtlite = 8
     public static let dt = 9
     public static let xdm = 10
-    public static let badSecLevel = 11
     public static let lastDt = 12
     // Нови: бутонът Shutdown... на екрана за вход
     public static let shutdown = 13

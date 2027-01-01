@@ -11,7 +11,6 @@ public enum XEventMask {
     public static let pointerMotion = 1 << 6
     public static let buttonMotion = 1 << 13
     public static let exposure = 1 << 15
-    public static let visibilityChange = 1 << 16
     public static let structureNotify = 1 << 17
     public static let substructureNotify = 1 << 19
     public static let substructureRedirect = 1 << 20

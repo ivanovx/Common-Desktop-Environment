@@ -100,27 +100,6 @@ $ *--------------------------------------------------------------------------*
      no-label						f.separator\n\
     "Close"			_C	Alt<Key>F4	f.kill
 $ *
-$ * #NoAcceleratorWindowMenu#
-$ *
-$ *--------------------------------------------------------------------------*
-$ * Translate all labels (first column) and mnemonics (second column) except *
-$ * no-label. Do not remove ".                                               *
-$ * Functionns (third column) should not be changed unless it is required in *
-$ * your language.                                                           *
-$ *--------------------------------------------------------------------------*
-9 "Restore"			_R	f.normalize\n\
-    "Move"			_M	f.move\n\
-    "Size"			_S	f.resize\n\
-    "Minimize"			_n	f.minimize\n\
-    "Maximize"			_x	f.maximize\n\
-    "Lower"			_L	f.lower\n\
-     no-label				f.separator\n\
-    "Occupy Workspace..."	_O	f.workspace_presence\n\
-    "Occupy All Workspaces"	_A	f.occupy_all\n\
-    "Unoccupy Workspace"	_U	f.remove\n\
-     no-label				f.separator\n\
-    "Close"			_C	f.kill
-$ *
 $ * #DefaultWindowMenu#
 $ *
 $ *--------------------------------------------------------------------------*

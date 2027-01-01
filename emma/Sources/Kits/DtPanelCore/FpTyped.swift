@@ -14,11 +14,6 @@ enum FpTyped {
         return nil
     }
 
-    private static func help(_ rec: FpRecord) -> HelpInfo {
-        HelpInfo(string: rec.value("HELP_STRING"), volume: rec.value("HELP_VOLUME"),
-                 topic: rec.value("HELP_TOPIC"))
-    }
-
     static func panel(_ r: FpRecord, _ d: inout Diag) -> PanelSpec {
         var p = PanelSpec(name: r.name)
         p.geometry = get(r, "PANEL_GEOMETRY", &d, parse: XGeometry.parse)
@@ -30,7 +25,6 @@ enum FpTyped {
         p.displayControlLabels = get(r, "DISPLAY_CONTROL_LABELS", &d, parse: FpFieldParser.bool) ?? false
         p.subpanelUnpost = get(r, "SUBPANEL_UNPOST", &d, parse: FpFieldParser.bool) ?? true
         p.locked = get(r, "LOCKED", &d, parse: FpFieldParser.bool) ?? false
-        p.help = help(r)
         return p
     }
 
@@ -40,7 +34,6 @@ enum FpTyped {
         b.positionHints = get(r, "POSITION_HINTS", &d, parse: FpFieldParser.positionHints) ?? 0
         b.locked = get(r, "LOCKED", &d, parse: FpFieldParser.bool) ?? false
         b.delete = get(r, "DELETE", &d, parse: FpFieldParser.bool) ?? false
-        b.help = help(r)
         return b
     }
 
@@ -51,7 +44,6 @@ enum FpTyped {
         s.title = r.value("TITLE")
         s.locked = get(r, "LOCKED", &d, parse: FpFieldParser.bool) ?? false
         s.delete = get(r, "DELETE", &d, parse: FpFieldParser.bool) ?? false
-        s.help = help(r)
         return s
     }
 
@@ -62,7 +54,6 @@ enum FpTyped {
         s.numberOfRows = get(r, "NUMBER_OF_ROWS", &d, parse: FpFieldParser.int) ?? 2
         s.locked = get(r, "LOCKED", &d, parse: FpFieldParser.bool) ?? false
         s.delete = get(r, "DELETE", &d, parse: FpFieldParser.bool) ?? false
-        s.help = help(r)
         return s
     }
 
@@ -94,7 +85,6 @@ enum FpTyped {
         c.dateFormat = r.value("DATE_FORMAT")
         c.locked = get(r, "LOCKED", &d, parse: FpFieldParser.bool) ?? false
         c.delete = get(r, "DELETE", &d, parse: FpFieldParser.bool) ?? false
-        c.help = help(r)
         return c
     }
 

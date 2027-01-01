@@ -4,7 +4,6 @@ import Foundation
 public struct DtFileOptions: Equatable, Sendable {
     public struct Location: Equatable, Sendable { public var host: String?; public var path: String }
 
-    public var noView = false
     /// `-desktop`: управлява десктопа (икони, тапет, меню) вместо да отваря прозорец.
     public var desktop = false
     public var session: String?
@@ -15,7 +14,6 @@ public struct DtFileOptions: Equatable, Sendable {
     public var grid = true
     public var restricted = false
     public var title: String?
-    public var helpVolume: String?
     public var showHidden = false
 
     // Ресурси с подразбиращи се стойности от man страницата
@@ -56,7 +54,6 @@ public struct DtFileOptions: Equatable, Sendable {
         }
         while let a = it.next() {
             switch a {
-            case "-noview": o.noView = true
             case "-desktop": o.desktop = true
             case "-session": o.session = try value(a)
             case "-dir", "-directory": o.directories += parseLocations(try value(a))
@@ -78,7 +75,7 @@ public struct DtFileOptions: Equatable, Sendable {
                 o.grid = v == "on"
             case "-restricted": o.restricted = true
             case "-title": o.title = try value(a)
-            case "-help_volume": o.helpVolume = try value(a)
+            case "-help_volume": _ = try value(a) // of old actions; there are no help volumes
             case "-hidden": o.showHidden = true
             default: throw ParseError.unknown(a)
             }

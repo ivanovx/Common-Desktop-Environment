@@ -74,7 +74,7 @@ let sessionTemplates: [(String, String)] = [
 
 /// The types and front panel that get the texts of localized/C.
 let localizedTypes = """
-    autoStart.dt user-prefs.dt uxstd.dt dt.dt develop.dt datatypes.dt dtappman.dt dtfile.dt
+    user-prefs.dt uxstd.dt dt.dt develop.dt datatypes.dt dtappman.dt dtfile.dt
     dtpad.dt xclients.dt print.dt
     dtwm.fp dtscreen.dt dtcm.dt miscActions.dt miscImages.dt IconBrowse.dt
     DisplayImage.dt DisplayPDF.dt DisplayVideo.dt DisplayPS.dt videoTypes.dt Education.dt
@@ -118,7 +118,7 @@ let appManager: [(String, [String])] = [
     ("Desktop_Tools", ["Rm", "DttermRlogin", "Env", "Uncompress", "Xclipboard", "Xwd", "XtermRlogin", "Xload",
                        "DttermConsole", "Compress", "Tar", "DuSort", "TarList", "DttermErrorlog", "Xprop",
                        "XclockDig", "Spell", "Xterm", "Diff", "Xdpyinfo", "Xrefresh", "Grep", "ReloadApps",
-                       "Xlsfonts", "RestorePanel", "Df", "Xwud", "SaveSession", "Make", "ExecuteCmd", 
+                       "Xlsfonts", "Df", "Xwud", "SaveSession", "Make", "ExecuteCmd", 
                        "ReloadResources", "TarUnpack", "Dttypes", "Vi", "Wc", "Xfd", "File", "ReloadActions",
                        "Xwininfo", "Nm", "Bitmap", "DtwmrcEdit"]),
     ("Media_Tools", ["k3b", "rhythmbox", "xine", "vlc", "rosegarden", "pavucontrol", "sound-juicer", "amarok",

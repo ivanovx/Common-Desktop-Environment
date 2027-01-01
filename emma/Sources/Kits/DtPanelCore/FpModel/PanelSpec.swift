@@ -9,6 +9,5 @@ public struct PanelSpec: Equatable, Sendable {
     public var displayControlLabels = false
     public var subpanelUnpost = true
     public var locked = false
-    public var help = HelpInfo()
     public init(name: String) { self.name = name }
 }

@@ -30,15 +30,11 @@ Dtwm*useFrontPanel:			      True
 !###
 Dtwm*Dtterm*iconImage:       Fpterm
 
-!# XTerm icon setting commented out - icon does not exist.
-!# Dtwm*XTerm*iconImage:        Dtxterm.l
-
 Dtwm*Dtstyle*iconImage:      Fpstyle
 Dtwm*Dticon*iconImage:       Dtpaint
 Dtwm*Dtcalc*iconImage:       Dtcalc
 Dtwm*Dtaction*iconImage:     Dtactn
 Dtwm*Dtpad*iconImage:        Fppenpd
-Dtwm*Dtqinfo*iconImage:      Fpprnt
 Dtwm*Printer*iconImage:      Fpprnt
 Dtwm*FrontPanel*iconImage:   Fpfpmin
 
@@ -84,8 +80,6 @@ Dtwm*FrontPanel*iconImage:   Fpfpmin
 !# Specify client-specific window menus
 !#
 !###
-Dtwm*Sna3179g*windowMenu:	NoAcceleratorWindowMenu
-Dtwm*sOftPC*windowMenu:		NoAcceleratorWindowMenu
 Dtwm*FrontPanel*windowMenu: 	DtPanelMenu
 
 !###

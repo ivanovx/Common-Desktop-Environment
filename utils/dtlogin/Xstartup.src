@@ -40,14 +40,6 @@ XCOMM
 XCOMM This script is run as root after the user is verified...
 XCOMM
 
-XCOMM dtdbcache file's directory should match
-XCOMM _DTDTSMMTEMPDIR in DtSvc/DtUtil1/DtsMM.h
-DTDBFILE=/tmp/dtdbcache_$DISPLAY
-if [ -f $DTDBFILE ]
-then
-  /bin/rm -f $DTDBFILE
-fi
-
 
 if [ "$DTXSERVERLOCATION" = "local" ]
 then

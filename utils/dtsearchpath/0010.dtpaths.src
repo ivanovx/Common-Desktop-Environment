@@ -66,15 +66,7 @@ XCOMM ##                   EDS_CONFIGURATION_TOP/appconfig/types/%L,
 XCOMM ##                   EDS_CONFIGURATION_TOP/appconfig/types/C,
 XCOMM ##                   EDS_DATA_TOP/appconfig/types/%L,
 XCOMM ##                   EDS_DATA_TOP/appconfig/types/C
-XCOMM ##  DTHELPSEARCHPATH
-XCOMM ##     Description:  The directories in which we will look for online help.
-XCOMM ##	 Inputs:       DTSPSYSHELP, DTSPUSERHELP
-XCOMM ##     Default:      Derived from DTSPSYSAPPHOSTS
-XCOMM ##                   $HOME/.dt/help/%T/[ %H | %H.sdl | %H.hv ],
-XCOMM ##                   EDS_CONFIGURATION_TOP/appconfig/help/%L/%T/[ %H | %H.sdl | %H.hv ],
-XCOMM ##                   EDS_CONFIGURATION_TOP/appconfig/help/C/%T/[ %H | %H.sdl | %H.hv ],
-XCOMM ##                   EDS_DATA_TOP/appconfig/help/%L/%T/[ %H | %H.sdl | %H.hv ]
-XCOMM ##                   EDS_DATA_TOP/appconfig/help/C/%T/[ %H | %H.sdl | %H.hv ]
+XCOMM ##
 XCOMM ##  DTICONSEARCHPATH
 XCOMM ##     Description:  The directories in which we will look for icons.
 XCOMM ##	 Inputs:       DTSPSYSICON, DTSPUSERICON
@@ -91,7 +83,7 @@ XCOMM #################################################################
 XCOMM ## Search path syntax:
 XCOMM ## -------------------------------------------------
 XCOMM ##  For the APP and DATABASE search path input elements, you may specify a 
-XCOMM ##  host name, a path name or both. For the HELP and ICON, you 
+XCOMM ##  host name, a path name or both. For the ICON, you 
 XCOMM ##  may specify a pathname only.
 XCOMM ##
 XCOMM ##  Search path element:  
@@ -119,9 +111,9 @@ XCOMM ##  -------------------------------------------------
 XCOMM ##    If you specify a value for one of the system search paths (DTSPSYS
 XCOMM ##    prefix), then that value will be appended to the EDS_CONFIGURATION_TOP/appconfig
 XCOMM ##    default search path.  For example, if you specify a value for the 
-XCOMM ##    DTSPSYSHELP, then your value will be appended to the normal 
-XCOMM ##    configuration value -- after "EDS_CONFIGURATION_TOP/appconfig/help" -- but before
-XCOMM ##    the factory default location--"EDS_DATA_TOP/appconfig/help".
+XCOMM ##    DTSPSYSICON, then your value will be appended to the normal 
+XCOMM ##    configuration value -- after "EDS_CONFIGURATION_TOP/appconfig/icons" -- but before
+XCOMM ##    the factory default location--"EDS_DATA_TOP/appconfig/icons".
 XCOMM ##
 XCOMM ##    Users may also set the USER equivalents of these search paths. They
 XCOMM ##    can be done in their $HOME/.dtprofile file, which will be sourced in
@@ -134,9 +126,6 @@ XCOMM ##  DTSPUSERAPPHOSTS
 XCOMM ##     Default:  <null>
 XCOMM ##
 XCOMM ##  DTSPUSERDATABASEHOSTS
-XCOMM ##     Default:  <null>
-XCOMM ##
-XCOMM ##  DTSPUSERHELP
 XCOMM ##     Default:  <null>
 XCOMM ##
 XCOMM ##  DTSPUSERICON
@@ -157,8 +146,6 @@ XCOMM ##
 XCOMM ## DTSPSYSAPPHOSTS="remote_machine1:,/localdir"
 XCOMM ##
 XCOMM ## DTSPSYSICON=/opt/allicons
-XCOMM ##
-XCOMM ## DTSPUSERHELP=/mydisk/hvs
 XCOMM ##
 XCOMM ####################################################################
 

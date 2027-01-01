@@ -2,7 +2,7 @@
 //
 // The administrator and the user name application servers and directories in
 // the DTSPSYS… and DTSPUSER… variables. Out of them come the paths on which
-// the desktop looks for applications, actions, icons, help and manuals.
+// the desktop looks for applications, actions, icons and manuals.
 
 import DtSvcCore
 import Foundation
@@ -15,26 +15,21 @@ public struct SearchPaths {
         public var value: String { elements.joined(separator: separator) }
     }
 
-    /// Maps a path on another host to one that works here.
-    public typealias RemotePath = (_ host: String, _ path: String) -> String?
-
     public private(set) var variables: [Variable] = []
     public let mountPoint: String
 
     private let options: SearchPathOptions
     private let environment: Environment
     private let home: String
-    private let remotePath: RemotePath
     private let isDirectory: (String) -> Bool
     private let configuration: String, installation: String, data: String
 
     /// `home` is the home directory of the user whose paths these are.
     public init(options: SearchPathOptions, environment: Environment, home: String,
-                remotePath: @escaping RemotePath = { _, _ in nil }, isDirectory: @escaping (String) -> Bool) {
+                isDirectory: @escaping (String) -> Bool) {
         self.options = options
         self.environment = environment
         self.home = home + "/.dt"
-        self.remotePath = remotePath
         self.isDirectory = isDirectory
         let mount = environment.nonEmpty("DTMOUNTPOINT") ?? "/nfs/"
         mountPoint = mount.hasSuffix("/") ? mount : mount + "/"
@@ -65,7 +60,7 @@ public struct SearchPaths {
         let found = options.user != nil ? all : combine(
             nil, applications, [home], system, [factory])
         let directories = unique(found.filter { exists(local($0)) }.map(local))
-        // Help volumes and icons come with the applications.
+        // Icons come with the applications.
         let gathered = directories.joined(separator: ",")
 
         let databases = options.user != nil
@@ -80,7 +75,6 @@ public struct SearchPaths {
             return list([kind.user, applications.user, gathered].compactMap { $0 }, system)
         }
         var icons = withApplications(request("DTSPSYSICON", "DTSPUSERICON"), [system, factory])
-        let help = withApplications(request("DTSPSYSHELP", "DTSPUSERHELP"), [factory])
 
         let named = Set([applications.system, applications.user].compactMap { $0 }
             .flatMap { PlaceList($0, configuration: system).places.map(\.path) } + directories)
@@ -98,14 +92,10 @@ public struct SearchPaths {
                 icons += list([old], system)
             }
             variables.append(Variable(name: name + "SEARCHPATH",
-                                      elements: elements(unique(icons), "icons", named, [system, factory], suffixes), separator: ":"))
+                                      elements: iconElements(unique(icons), named, [system, factory], suffixes), separator: ":"))
             icons = places
         }
-        variables += [
-            Variable(name: "DTHELPSEARCHPATH",
-                     elements: elements(help, "help", named, [system, factory], ["%H", "%H.sdl", "%H.hv"]), separator: ":"),
-            Variable(name: "MANPATH", elements: manuals(), separator: ":"),
-        ]
+        variables.append(Variable(name: "MANPATH", elements: manuals(), separator: ":"))
     }
 
     private func list(_ texts: [String], _ configuration: String) -> [Place] {
@@ -151,21 +141,19 @@ public struct SearchPaths {
         })
     }
 
-    private func elements(_ places: [Place], _ kind: String, _ named: Set<String>, _ own: [String], _ names: [String]) -> [String] {
+    private func iconElements(_ places: [Place], _ named: Set<String>, _ own: [String], _ names: [String]) -> [String] {
         func with(_ directory: String) -> [String] { names.map { directory + "/" + $0 } }
         return unique(places.flatMap { place -> [String] in
-            let directory = local(place), files = directory + "/" + kind
+            let directory = local(place), files = directory + "/icons"
             if isInHome(place.path) {
-                guard exists(files) else { return [] }
-                guard kind != "icons", let session = environment.nonEmpty("DTUSERSESSION") else { return with(files) }
-                return with(files + "/" + session) + with(files)
+                return exists(files) ? with(files) : []
             }
             guard isOfApplications(place, named, own) else { return exists(directory) ? with(directory) : [] }
             return (exists(files) ? with(files + "/%L") : []) + (exists(files + "/C") ? with(files + "/C") : [])
         })
     }
 
-    /// Is it a directory with types, icons, help…, not one of them?
+    /// Is it a directory with types, icons…, not one of them?
     private func isOfApplications(_ place: Place, _ named: Set<String>, _ own: [String]) -> Bool {
         let directory = local(place)
         return named.contains(place.path) || named.contains(directory) || own.contains { $0 == place.path || directory.hasSuffix($0) }
@@ -176,13 +164,7 @@ public struct SearchPaths {
     private func exists(_ path: String) -> Bool { options.keepsMissing || isDirectory(path) }
 
     private func local(_ place: Place) -> String {
-        guard !place.isLocal else { return place.path }
-        guard !options.avoidsToolTalk, var path = remotePath(place.host, place.path) else {
-            return mountPoint + place.host + place.path
-        }
-        let automounter = environment.nonEmpty("DTAUTOMOUNTPOINT") ?? "/tmp_mnt"
-        if options.cutsAutomounter, path.hasPrefix(automounter + "/") { path.removeFirst(automounter.count) }
-        return path
+        place.isLocal ? place.path : mountPoint + place.host + place.path
     }
 
     private func unique<T: Hashable>(_ values: [T]) -> [T] {
@@ -207,9 +189,9 @@ public struct SearchPaths {
         }.joined()
     }
 
-    /// What every user has for their own actions, icons and help.
+    /// What every user has for their own actions and icons.
     public static func createHomeDirectories(_ home: String) throws {
-        for (name, mode) in [("", 0o755), ("/types", 0o775), ("/icons", 0o775), ("/appmanager", 0o775), ("/help", 0o775)] {
+        for (name, mode) in [("", 0o755), ("/types", 0o775), ("/icons", 0o775), ("/appmanager", 0o775)] {
             let path = home + "/.dt" + name
             guard !FileManager.default.fileExists(atPath: path) else { continue }
             try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false,

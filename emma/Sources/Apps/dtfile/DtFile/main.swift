@@ -6,7 +6,7 @@ dtfile - the file manager of EDS, in Swift
 
 Usage: dtfile [-dir FOLDERS] [-view no_icon|large_icon|small_icon|attributes]
                  [-order alphabetical|file_type|date|size] [-direction ascending|descending]
-                 [-grid on|off] [-restricted] [-title NAME] [-hidden] [-help_volume VOLUME]
+                 [-grid on|off] [-restricted] [-title NAME] [-hidden]
        dtfile -list FOLDER [same options]    (text output, without X)
        dtfile -desktop                       (the desktop: wallpaper, icons and menu; started by the session)
 FOLDERS: path,path,... or host:path (only the local host is supported)\n
@@ -47,13 +47,6 @@ if options.desktop {
     exit(0)
 }
 
-if options.noView {
-    // CDE started this mode as a headless file-manager service. Visible file
-    // views are launched directly by the OpenFolder actions; until dtfile
-    // handles the DtFile_* operations on the session bus, keep autostart
-    // quiet and successful.
-    exit(0)
-}
 if options.session != nil { FileHandle.standardError.write(Data("dtfile: -session is not supported, ignored\n".utf8)) }
 
 let cwd = FileManager.default.currentDirectoryPath

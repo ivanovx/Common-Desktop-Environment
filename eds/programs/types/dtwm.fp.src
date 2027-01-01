@@ -20,8 +20,6 @@ PANEL FrontPanel
   DISPLAY_MINIMIZE	 True
   CONTROL_BEHAVIOR	 single_click
   DISPLAY_CONTROL_LABELS False
-  HELP_TOPIC		 FPOnItemFrontPanel
-  HELP_VOLUME		 FPanel
 }
 
 
@@ -29,8 +27,6 @@ BOX Top
 {
   CONTAINER_NAME	FrontPanel
   POSITION_HINTS	first
-  HELP_TOPIC		FPOnItemBox
-  HELP_VOLUME		FPanel
 }
 
 
@@ -42,8 +38,6 @@ CONTROL Clock
   POSITION_HINTS	1
   ICON                  Fpclock
   LABEL                 %|nls-18001-#Clock#|
-  HELP_TOPIC		FPOnItemClock
-  HELP_VOLUME		FPanel
 }
 
 CONTROL Date
@@ -59,8 +53,6 @@ CONTROL Date
   PUSH_RECALL		True
   DROP_ACTION		DtcmInsert
   CLIENT_NAME		dtcm
-  HELP_TOPIC		FPOnItemDate
-  HELP_VOLUME		FPanel
 }
 
 CONTROL Home
@@ -73,8 +65,6 @@ CONTROL Home
   LABEL			%|nls-18003-#Home Directory#|
   PUSH_ACTION		DtfileHome
   DROP_ACTION		Dtfile
-  HELP_TOPIC		FPOnItemHome
-  HELP_VOLUME		FPanel
 }
 
 
@@ -88,8 +78,6 @@ CONTROL TextEditor
   LABEL			%|nls-18004-#Text Editor#|
   PUSH_ACTION		TextEditor
   DROP_ACTION		TextEditor
-  HELP_TOPIC		FPOnItemTextEditor
-  HELP_VOLUME		FPanel
 }
 
 
@@ -99,8 +87,6 @@ CONTROL Blank1
   CONTAINER_NAME	Top
   CONTAINER_TYPE	BOX
   POSITION_HINTS	6
-  HELP_TOPIC		FPOnItemFrontPanel
-  HELP_VOLUME		FPanel
 }
 
 CONTROL Blank2
@@ -109,8 +95,6 @@ CONTROL Blank2
   CONTAINER_NAME	Top
   CONTAINER_TYPE	BOX
   POSITION_HINTS	8
-  HELP_TOPIC		FPOnItemFrontPanel
-  HELP_VOLUME		FPanel
 }
 
 
@@ -126,8 +110,6 @@ CONTROL Printer
   PUSH_ACTION		DtPrint
   DROP_ACTION		DtPrint
   DROP_ANIMATION	PrinterDrop
-  HELP_TOPIC		FPOnItemPrinter
-  HELP_VOLUME		FPanel
 }
 
 
@@ -142,8 +124,6 @@ CONTROL Style
   PUSH_ACTION		Dtstyle
   PUSH_RECALL		true
   CLIENT_NAME		dtstyle
-  HELP_TOPIC		FPOnItemStyle
-  HELP_VOLUME		FPanel
 }
 
 
@@ -156,8 +136,6 @@ CONTROL Applications
   ICON			Fpapps
   LABEL			%|nls-18008-#Applications#|
   PUSH_ACTION		Dtappmgr
-  HELP_TOPIC		FPOnItemAppMgr
-  HELP_VOLUME		FPanel
 }
 
 CONTROL Trash
@@ -174,8 +152,6 @@ CONTROL Trash
   PUSH_ACTION		Trash
   DROP_ACTION		Trash
   DROP_ANIMATION	TrashDrop
-  HELP_TOPIC		FPOnItemTrash
-  HELP_VOLUME		FPanel
 }
 
 
@@ -184,8 +160,6 @@ SWITCH           Switch
   CONTAINER_NAME	Top
   POSITION_HINTS	7
   NUMBER_OF_ROWS	2
-  HELP_TOPIC		FPOnItemSwitch
-  HELP_VOLUME		FPanel
 }
 
 
@@ -199,8 +173,6 @@ CONTROL Lock
   ICON			Fplock
   LABEL			%|nls-18011-#Lock#|
   PUSH_ACTION		LockDisplay
-  HELP_TOPIC		FPOnItemLock
-  HELP_VOLUME		FPanel
 }
 
 
@@ -213,8 +185,6 @@ CONTROL Busy
   ICON			Fplite
   ALTERNATE_ICON	FpliteY
   LABEL			%|nls-18012-#Busy#|
-  HELP_TOPIC		FPOnItemBusy
-  HELP_VOLUME		FPanel
 }
 
 
@@ -224,8 +194,6 @@ CONTROL Blank
   CONTAINER_NAME	Switch
   CONTAINER_TYPE	SWITCH
   POSITION_HINTS	3
-  HELP_TOPIC		FPOnItemSwitch
-  HELP_VOLUME		FPanel
 }
 
 
@@ -238,8 +206,6 @@ CONTROL Exit
   ICON			Fpexit
   LABEL			%|nls-18013-#Exit#|
   PUSH_ACTION		ExitSession
-  HELP_TOPIC		FPOnItemExit
-  HELP_VOLUME		FPanel
 }
 
 SUBPANEL PersAppsSubpanel
@@ -257,8 +223,6 @@ CONTROL Term
   ICON			Fpterm
   LABEL			%|nls-18014-#Terminal#|
   PUSH_ACTION		Terminal
-  HELP_TOPIC		FPOnItemTerm
-  HELP_VOLUME		FPanel
 }
 
 CONTROL IconEditor
@@ -271,8 +235,6 @@ CONTROL IconEditor
   LABEL			%|nls-18015-#Icon Editor#|
   PUSH_ACTION		Dticon
   DROP_ACTION		Dticon
-  HELP_TOPIC		FPOnItemIconEditor
-  HELP_VOLUME		FPanel
 }
 
 SUBPANEL PersPrintersSubpanel
@@ -292,8 +254,6 @@ CONTROL PrintManager
   PUSH_ACTION		DtPrintManager
   DROP_ACTION		DtPrint
   DROP_ANIMATION	PrinterDrop
-  HELP_TOPIC		_hometopic
-  HELP_VOLUME		Printmgr
 }
 
 ANIMATION TrashDrop

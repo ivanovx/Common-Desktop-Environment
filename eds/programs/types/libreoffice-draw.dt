@@ -91,7 +91,7 @@ ACTION Open
      LABEL         Open
 }
 
-ACTION libreoffice-writer_FILE_4_PRINT
+ACTION libreoffice-draw_FILE_4_PRINT
 {
      TYPE          COMMAND
      EXEC_STRING   libreoffice -p "%Arg_1%"

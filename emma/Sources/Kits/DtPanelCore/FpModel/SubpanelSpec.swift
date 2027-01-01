@@ -5,6 +5,5 @@ public struct SubpanelSpec: Equatable, Sendable {
     public var title: String?
     public var locked = false
     public var delete = false
-    public var help = HelpInfo()
     public init(name: String) { self.name = name }
 }

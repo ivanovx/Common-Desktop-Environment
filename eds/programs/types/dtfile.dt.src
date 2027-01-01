@@ -37,7 +37,6 @@ DATA_ATTRIBUTES TRASH_FOLDER
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON            DtdirR
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION  FILESYSTEM_MOVE
 	DESCRIPTION	%|nls-4003-#This folder....#|
         TYPE_LABEL      %|nls-31034-#TRASH_FOLDER#|
 }
@@ -69,18 +68,12 @@ DATA_ATTRIBUTES OPEN_PARENT_FOLDER
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON		Dtdirup
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION	FILESYSTEM_MOVE
-        COPY_TO_ACTION	FILESYSTEM_COPY
-        LINK_TO_ACTION	FILESYSTEM_LINK
 }
 DATA_ATTRIBUTES PARENT_FOLDER
 {
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON		Dtdirup
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION	FILESYSTEM_MOVE
-        COPY_TO_ACTION	FILESYSTEM_COPY
-        LINK_TO_ACTION	FILESYSTEM_LINK
 	DESCRIPTION	%|nls-4004-#The '..'#|
         TYPE_LABEL      %|nls-31035-#PARENT_FOLDER#|
 }
@@ -112,18 +105,12 @@ DATA_ATTRIBUTES OPEN_CURRENT_FOLDER
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON		DtdirB
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION	FILESYSTEM_MOVE
-        COPY_TO_ACTION	FILESYSTEM_COPY
-        LINK_TO_ACTION	FILESYSTEM_LINK
 }
 DATA_ATTRIBUTES CURRENT_FOLDER
 {
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON		DtdirB
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION	FILESYSTEM_MOVE
-        COPY_TO_ACTION	FILESYSTEM_COPY
-        LINK_TO_ACTION	FILESYSTEM_LINK
 	DESCRIPTION	%|nls-4005-#The '.'#|
         TYPE_LABEL      %|nls-31036-#CURRENT_FOLDER#|
 }
@@ -155,9 +142,6 @@ DATA_ATTRIBUTES DOT_FOLDER
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON		DtdirB
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION	FILESYSTEM_MOVE
-        COPY_TO_ACTION	FILESYSTEM_COPY
-        LINK_TO_ACTION	FILESYSTEM_LINK
 	DESCRIPTION	%|nls-4006-#This folder's#|
         TYPE_LABEL      %|nls-31037-#DOT_FOLDER#|
 }
@@ -189,9 +173,6 @@ DATA_ATTRIBUTES FOLDER_LOCK
 	ACTIONS         OpenInPlace,OpenNewView,Print
         ICON		Dtdirlk
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION	FILESYSTEM_MOVE
-        COPY_TO_ACTION	FILESYSTEM_COPY
-        LINK_TO_ACTION	FILESYSTEM_LINK
 	DESCRIPTION	%|nls-4007-#This is#|
         TYPE_LABEL      %|nls-31038-#FOLDER_LOCK#|
 }
@@ -210,18 +191,12 @@ DATA_ATTRIBUTES OPEN_NON_WRITABLE_FOLDER
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON            DtdirBO
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION  FILESYSTEM_MOVE
-        COPY_TO_ACTION  FILESYSTEM_COPY
-        LINK_TO_ACTION  FILESYSTEM_LINK
 }
 DATA_ATTRIBUTES NON_WRITABLE_FOLDER
 {
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON            Dtdirnw
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION  FILESYSTEM_MOVE
-        COPY_TO_ACTION  FILESYSTEM_COPY
-        LINK_TO_ACTION  FILESYSTEM_LINK
         DESCRIPTION     %|nls-4007-#This is#|
         TYPE_LABEL      %|nls-31039-#NON_WRITABLE_FOLDER#|
 }
@@ -252,18 +227,12 @@ DATA_ATTRIBUTES OPEN_FOLDER
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON		DtdirBO
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION	FILESYSTEM_MOVE
-        COPY_TO_ACTION	FILESYSTEM_COPY
-        LINK_TO_ACTION	FILESYSTEM_LINK
 }
 DATA_ATTRIBUTES FOLDER
 {
         ACTIONS         OpenInPlace,OpenNewView,Print
         ICON		DtdirB
         MEDIA           FILE_NAME
-        MOVE_TO_ACTION	FILESYSTEM_MOVE
-        COPY_TO_ACTION	FILESYSTEM_COPY
-        LINK_TO_ACTION	FILESYSTEM_LINK
 	DESCRIPTION	%|nls-4008-#This is#|
         TYPE_LABEL      %|nls-31040-#FOLDER#|
 }
@@ -466,144 +435,11 @@ ACTION Dttrash
         TT_ARG1_VALUE		%Arg_1%
 	DESCRIPTION		%|nls-4028-#The Trash....#|
 }
-ACTION DtUnlink
-{
-        LABEL           	%|nls-4027-#Trash Can#|
-        ARG_COUNT		2
-        ICON			Dttrsh
-        TYPE            	TT_MSG
-        TT_CLASS		TT_REQUEST
-        TT_SCOPE		TT_SESSION
-        TT_OPERATION		DtTrash_Remove
-        TT_FILE			%Arg_1%
-        TT_ARG0_MODE		TT_IN
-        TT_ARG0_VTYPE   	string
-        TT_ARG1_MODE		TT_IN
-        TT_ARG1_VTYPE   	string
-        TT_ARG1_REP_TYPE	TT_REP_STRING
-	TT_ARG1_VALUE		%Arg_2%
-	DESCRIPTION	%|nls-4028-#The Trash....#|
-}
-ACTION DtUnlink
-{
-        LABEL           	%|nls-4027-#Trash Can#|
-        ARG_COUNT		>2
-        ICON			Dttrsh
-        TYPE            	TT_MSG
-        TT_CLASS		TT_REQUEST
-        TT_SCOPE		TT_SESSION
-        TT_OPERATION		DtTrash_Remove
-        TT_FILE			%Arg_1%
-        TT_ARG0_MODE		TT_IN
-        TT_ARG0_VTYPE   	string
-        TT_ARG0_REP_TYPE	TT_REP_STRING
-	TT_ARG0_VALUE		%Args%
-	DESCRIPTION		%|nls-4028-#The Trash....#|
-}
-
-ACTION PutOnWorkspace
-{
-        LABEL           	%|nls-30000-#Put On Workspace#|
-        ICON			Dtpodt
-        TYPE			TT_MSG
-        TT_CLASS			TT_REQUEST
-        TT_SCOPE			TT_SESSION
-        TT_OPERATION		DtFile_PutOnWorkspace
-        TT_FILE			%Arg_3%
-        TT_ARG0_MODE		TT_IN
-        TT_ARG0_VTYPE   	-workspace
-        TT_ARG0_REP_TYPE      	TT_REP_STRING
-	TT_ARG0_VALUE		%Arg_2%
-        TT_ARG2_MODE		TT_IN
-        TT_ARG2_VTYPE   	string
-        TT_ARG2_REP_TYPE	TT_REP_STRING
-	TT_ARG2_VALUE		%Arg_3%
-	DESCRIPTION		%|nls-30001-#Put On Workspace....#|
-}
+XCOMM #####
 
 XCOMM #####
 
-ACTION FILESYSTEM_MOVE
-{
-        LABEL                   Move To Directory
-        TYPE                    TT_MSG
-        TT_CLASS                TT_REQUEST
-        TT_SCOPE                TT_SESSION
-        TT_OPERATION            DtFile_Move
-        TT_FILE                 %Arg_1%
-        TT_ARG0_MODE            TT_IN
-        TT_ARG0_VTYPE           string
-        TT_ARG0_REP_TYPE        TT_REP_STRING
-        TT_ARG0_VALUE           %Arg_1%
-        TT_ARG1_MODE            TT_IN
-        TT_ARG1_VTYPE           string
-        TT_ARG1_REP_TYPE        TT_REP_STRING
-        TT_ARG1_VALUE           %Args%
-        DESCRIPTION             The FILESYSTEM_MOVE action allows an Common\
-                                Desktop Environment compliant application \
-                                to run an action to which causes the File \
-                                Manager to preform a move on the file(s) \
-                                passed in.  The format for this action is: \
-                                'FILESYSTEM_MOVE <folder_name_to> <files>' \
-                                where files is a full path name list of files \
-                                separated by spaces.
-}
-
 XCOMM #####
-
-ACTION FILESYSTEM_COPY
-{
-        LABEL                   Copy To Directory
-        TYPE                    TT_MSG
-        TT_CLASS                TT_REQUEST
-        TT_SCOPE                TT_SESSION
-        TT_OPERATION            DtFile_Copy
-        TT_FILE                 %Arg_1%
-        TT_ARG0_MODE            TT_IN
-        TT_ARG0_VTYPE           string
-        TT_ARG0_REP_TYPE        TT_REP_STRING
-        TT_ARG0_VALUE           %Arg_1%
-        TT_ARG1_MODE            TT_IN
-        TT_ARG1_VTYPE           string
-        TT_ARG1_REP_TYPE        TT_REP_STRING
-        TT_ARG1_VALUE           %Args%
-        DESCRIPTION             The FILESYSTEM_COPY action allows an Common\
-                                Desktop Environment compliant application \
-                                to run an action to which causes the File \
-                                Manager to preform a copy on the file(s) \
-                                passed in.  The format for this action is: \
-                                'FILESYSTEM_COPY <folder_name_to> <files>' \
-                                where files is a full path name list of files \
-                                separated by spaces.
-}
-
-XCOMM #####
-
-ACTION FILESYSTEM_LINK
-{
-        LABEL                   Link To Directory
-        TYPE                    TT_MSG
-        TT_CLASS                TT_REQUEST
-        TT_SCOPE                TT_SESSION
-        TT_OPERATION            DtFile_Link
-        TT_FILE                 %Arg_1%
-        TT_ARG0_MODE            TT_IN
-        TT_ARG0_VTYPE           string
-        TT_ARG0_REP_TYPE        TT_REP_STRING
-        TT_ARG0_VALUE           %Arg_1%
-        TT_ARG1_MODE            TT_IN
-        TT_ARG1_VTYPE           string
-        TT_ARG1_REP_TYPE        TT_REP_STRING
-        TT_ARG1_VALUE           %Args%
-        DESCRIPTION             The FILESYSTEM_LINK action allows an Common\
-                                Desktop Environment compliant application \
-                                to run an action to which causes the File \
-                                Manager to preform a link on the file(s) \
-                                passed in.  The format for this action is: \
-                                'FILESYSTEM_LINK <folder_name_to> <files>' \
-                                where files is a full path name list of files \
-                                separated by spaces.
-}
 
 XCOMM #####
 

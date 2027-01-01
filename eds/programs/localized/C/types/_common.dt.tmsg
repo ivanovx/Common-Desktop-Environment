@@ -91,27 +91,6 @@ $    not present.
 $ 
 13 Information
 $ 
-$ 
-$ **************************************************************************
-$ **************************************************************************
-$ *  autoStart.dt
-$ **************************************************************************
-$ * DESCRIPTION:
-$ * The following are all the help strings defined for the actions used to
-$ * auto-start the EDS clients, when a request is sent to one of them, but
-$ * the client is not currently running.
-$ *
-$ ----------------------------------------------------------------------------
-$ Message 1001 - 1003
-$ Do not translate XXX in the messages "The XXX action ...".  It is a 
-$ defined Action name.  Use \\\ at the end of the line if the message 
-$ continues to the next line.
-$ ----------------------------------------------------------------------------
-1001 The InvokeFILEMGR action starts the File \\\n\
-                        Manager (dtfile client).
-1002 The InvokeDTPAD action starts the desktop \\\n\
-                        Text Editor (dtpad client).
-$ 
 $ **************************************************************************
 $ **************************************************************************
 $ *  dt.dt
@@ -211,8 +190,7 @@ $
 $ 
 $ ----------------------------------------------------------------------------
 $ Messages 2020 - 2021 refer to the ReloadApps action.  Reload apps executes
-$   the action 'ReloadActions' then runs the clients dtappgather and 
-$   dthelpgen.
+$   the action 'ReloadActions' then runs the client dtappgather.
 $ 
 2020 Reload Applications
 $ 
@@ -369,12 +347,7 @@ $         that it is a comment.
 2048 #  This is the Default 'Open' action.
 $ 
 $ ----------------------------------------------------------------------------
-$ Messages 2049 - 2050 refer to the 'RestorePanel' action.
 $ 
-2049 Restore Front Panel
-$ 
-2050 The Restore Front Panel action restores the \\\n\
-                        front panel to its default state.
 
 $ 
 $ Messages 2051 - 2052 refer to the Save Session action. 2051 is the
@@ -774,7 +747,6 @@ $ Messages 4021 - 4023 refer to the Application Manager (Dtappmgr) action.
 $ 
 4021 Application Manager
 $ 
-$ 
 $ Message 4022 - The title of the Application Manager.  
 $ 
 4022 Application Manager
@@ -809,7 +781,6 @@ $
 $ 4030 - translate into 1 word with no blanks.
 $ 
 4030 PrintFolderList
-$ 
 $ 
 $ 4031 - use the same word as Message 4030 to translate 'PrintFolderList'.
 $ 
@@ -1411,7 +1382,6 @@ $
                         that has been uuencoded using the uuencode command \\\n\
                         and uudecode's it.
 $ 
-$ 
 $ ----------------------------------------------------------------------------
 $ Messages 10022 - 1002x refer to the MESSAGE_CAT (*.cat) datatype.
 $ 
@@ -1608,7 +1578,6 @@ $ Message 10059 - Prompt the user for the file to shred if not was provided.
 $   Do not remove the ':'.
 $ 
 10059 File To Shred:
-$ 
 $ 
 $ 10060 - Don't translate 'rm -i' or (Rm).  
 $         Capitalize the last sentence to emphasis it.
@@ -2180,9 +2149,6 @@ $
 13012 System_Admin
 13013 Desktop_Tools
 
-$ 17003 OBS- This is a MIME message/external-body file. \\\n\
-$                        Its data type is named DTEXTERNALBODY. \\\n\
-$                        DTEXTERNALBODY files have names ending with '.ext'.
 
 $ 
 $ **************************************************************************
@@ -2232,7 +2198,6 @@ $ * DESCRIPTION
 $ * The dtscreen.dt types file defines all the Actions, Datatypes, and 
 $ * descriptions of those Actions and Datatypes used by the EDS
 $ * Screen Savers.
-$ 
 $ 
 $ ----------------------------------------------------------------------------
 $ Messages 19001 - 19003 refer to the 'StartDtscreenHop' action.
@@ -2389,7 +2354,6 @@ $
 20005 The Calendar Insert (DtcmInsert) action \\\n\
                         inserts an appointment into the user's default calendar.
 $ 
-$ 
 $ ----------------------------------------------------------------------------
 $ Messages 20006 - 20007, 20011 refer to the Calendar Edit (DtcmEdit) action
 $ 
@@ -2466,7 +2430,6 @@ $
 # your personal .dt/types/ subfolder, then reload the action and data type\n\
 # database.
 $ 
-$ 
 $ **************************************************************************
 $ **************************************************************************
 $ *  user-prefs.dt
@@ -2482,7 +2445,6 @@ $         These messages are comments in the user-prefs.dt file.
 $         NOTE: make sure each new line begins with a "#".  This indicates
 $         that it is a comment.  Also, keep the \n\ at the end of each
 $         line.
-$ 
 $ 
 23001 # Emma Desktop System (EDS) Action Database Definitions\n\
 #\n\
@@ -3262,10 +3224,6 @@ $        defined datatype name and it doesn't get translated.
 $ 
 26074 Cannot open - No photocd-file file viewer available.
 $ 
-$ 
-30000 Put On Workspace
-30001 This action (DtPutOnWorkspace) will place an object on the workspace
-$ 
 $ The followings are added by IBM for 41J
 $ They are used to display datatypes by dtfile. Don't use so long name.
 $ See COSE cmvc 7649
@@ -3443,8 +3401,6 @@ $ See 3030 for detail
 31100 DtcmAppointmentAttrs
 $ See 17001
 
-$ 31105 OBS- DTEXTERNALBODY
-$ See 17003
 
 $ 
 $ ----------------------------------------------------------------------------

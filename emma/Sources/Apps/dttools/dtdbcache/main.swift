@@ -5,7 +5,7 @@
 // the .dt files themselves and libDtSvc does it when there is no such file,
 // so now there is none. What stays is to say what is wrong in the .dt files,
 // and to answer the request that begins "Reload Actions": after the answer
-// every program reads its database again, and an old file must not be there.
+// every program reads its database again.
 
 import DtSvcCore
 import Foundation
@@ -14,15 +14,7 @@ import EDSWork
 
 let log = MessageLog(program: "dtdbcache")
 
-func removeOldCache() {
-    guard var display = ProcessInfo.processInfo.environment.nonEmpty("DISPLAY") else { return }
-    if let colon = display.lastIndex(of: ":"), let dot = display[colon...].firstIndex(of: ".") { display = String(display[..<dot]) }
-    guard !display.contains("/") else { return }
-    unlink("/tmp/dtdbcache_\(display)")
-}
-
 func check() {
-    removeOldCache()
     let problems = DesktopDatabase.load().diagnostics
     if !problems.isEmpty { log.log(.warning, problems.map(\.description).joined(separator: "\n")) }
 }

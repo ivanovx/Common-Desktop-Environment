@@ -43,17 +43,6 @@ DATA_CRITERIA DT1
         MODE            f
         NAME_PATTERN    *.dt
 }
-ACTION ReloadActionsNotice
-{
-        LABEL           Reload Notification
-        TYPE            TT_MSG
-        TT_CLASS	TT_NOTICE
-        TT_SCOPE	TT_SESSION
-        TT_OPERATION	DtTypes_Reloaded
-        DESCRIPTION     The ReloadActionsNotice action notifies \
-			applications of a rebuilt cache file database.
-}
-
 ACTION BuildDataBaseRequest
 {
         LABEL           Rebuild Request
@@ -70,8 +59,7 @@ ACTION ReloadActions
         LABEL           %|nls-2002-#Reload Actions#|
         TYPE            COMMAND
 	WINDOW_TYPE	NO_STDIO
-	EXEC_STRING	sh -c 'dtaction BuildDataBaseRequest ;\
-			dtaction ReloadActionsNotice'
+	EXEC_STRING	EDS_INSTALLATION_TOP/bin/dtaction BuildDataBaseRequest
         DESCRIPTION     %|nls-2003-#The#|
 }
 
@@ -309,16 +297,6 @@ ACTION DtwmrcEdit
 
 XCOMM ######
 
-ACTION RestorePanel
-{
-	LABEL		%|nls-2049-#Restore Front Panel#|
-        TYPE            TT_MSG
-        TT_CLASS	TT_REQUEST
-        TT_SCOPE	TT_SESSION
-        TT_OPERATION	DtPanel_Restore
-        DESCRIPTION     %|nls-2050-#The#|
-}
-
 XCOMM ######
 
 ACTION Dtcalc
@@ -343,38 +321,6 @@ ACTION Dtterm
         WINDOW_TYPE     NO_STDIO
         EXEC_STRING     EDS_INSTALLATION_TOP/bin/dtterm
         DESCRIPTION     %|nls-2031-#The#|
-}
-
-XCOMM 
-XCOMM  The following action is used to start a terminal emulator
-XCOMM  via the desktop's messaging system.  If a terminal emumaltor
-XCOMM  server is not running when this action is invoked, a server
-XCOMM  will be started.  Once the server is started, subsequent
-XCOMM  invocations of this action will not start a new process but
-XCOMM  instead, a message will be sent to the server and a new
-XCOMM  terminal emulator window will be mapped.
-XCOMM 
-XCOMM  Note that all shells started via the server will run on the
-XCOMM  server's host, regardless of the host where the action is
-XCOMM  invoked.
-ACTION DttermServer
-{
-	LABEL			%|nls-2030-#Terminal#|
-	ARG_COUNT		0
-	ICON			Dtterm
-	TYPE			TT_MSG
-	TT_CLASS		TT_REQUEST
-	TT_SCOPE		TT_SESSION
-	TT_OPERATION		DtTerminal_New
-	TT_ARG0_MODE		TT_IN
-	TT_ARG0_VTYPE		-display
-	TT_ARG0_REP_TYPE	TT_REP_STRING
-	TT_ARG0_VALUE		$DISPLAY
-	TT_ARG1_MODE		TT_IN
-	TT_ARG1_VTYPE		-display
-	TT_ARG1_REP_TYPE	TT_REP_STRING
-	TT_ARG1_VALUE		$DISPLAY
-	DESCRIPTION		%|nls-2031-#The#|
 }
 
 XCOMM ######
@@ -481,78 +427,6 @@ ACTION Open
         LABEL           %|nls-1-Open|
         TYPE            MAP
         MAP_ACTION      TextEditor
-}
-
-XCOMM #########################################################################
-XCOMM 
-XCOMM 
-XCOMM #########################################################################
-ACTION DtTTMediaOpen
-{
-	ARG_COUNT	0
-
-	ICON		Fppenpd
-	TYPE		TT_MSG
-	TT_CLASS	TT_REQUEST
-	TT_SCOPE	TT_SESSION
-	TT_OPERATION	Instantiate
-
-	TT_ARG0_MODE	TT_IN
-	TT_ARG0_VTYPE	C_STRING
-	TT_ARG0_REP_TYPE TT_REP_STRING
-}
-
-ACTION DtTTMediaOpen
-{
-	ARG_CLASS	BUFFER
-	ARG_MODE	w
-	ARG_COUNT	>0
-
-	ICON		Fppenpd
-	TYPE		TT_MSG
-	TT_CLASS	TT_REQUEST
-	TT_SCOPE	TT_SESSION
-	TT_OPERATION	Edit
-
-	TT_ARG0_MODE	TT_INOUT
-	TT_ARG0_VTYPE	%Arg_1%
-	TT_ARG0_VALUE	%Arg_1%
-	TT_ARG0_REP_TYPE TT_REP_BUFFER
-}
-
-ACTION DtTTMediaOpen
-{
-	ARG_CLASS	BUFFER
-	ARG_MODE	!w
-	ARG_COUNT	>0
-
-	ICON		Fppenpd
-	TYPE		TT_MSG
-	TT_CLASS	TT_REQUEST
-	TT_SCOPE	TT_SESSION
-	TT_OPERATION	Display
-
-	TT_ARG0_MODE	TT_IN
-	TT_ARG0_VTYPE	%Arg_1%
-	TT_ARG0_VALUE	%Arg_1%
-	TT_ARG0_REP_TYPE TT_REP_BUFFER
-}
-
-ACTION DtTTMediaOpen
-{
-	ARG_CLASS	FILE
-	ARG_COUNT	>0
-
-	ICON		Fppenpd
-	TYPE		TT_MSG
-	TT_CLASS	TT_REQUEST
-	TT_SCOPE	TT_SESSION
-	TT_OPERATION	Edit
-	TT_FILE		%Arg_1%
-
-	TT_ARG0_MODE	TT_INOUT
-	TT_ARG0_VTYPE	%Arg_1%
-	TT_ARG0_REP_TYPE TT_REP_STRING
 }
 
 XCOMM ######################## EOF ############################################

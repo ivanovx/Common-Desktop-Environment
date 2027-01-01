@@ -12,8 +12,6 @@ public enum XEventKind {
     public static let focusIn: Int32 = 9
     public static let focusOut: Int32 = 10
     public static let expose: Int32 = 12
-    public static let graphicsExpose: Int32 = 13
-    public static let noExpose: Int32 = 14
     public static let destroyNotify: Int32 = 17
     public static let unmapNotify: Int32 = 18
     public static let mapNotify: Int32 = 19

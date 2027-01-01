@@ -11,8 +11,7 @@ workspace, session и Front Panel изисквания.
 
 ## Вече налично
 
-- [x] Swift продуктите `mwm` и `dtwm`; C `mwm`/`dtwm` остават
-  достъпни за паралелно изграждане и сравнение.
+- [x] Swift продуктите `mwm` и `dtwm`.
 - [x] Основни X11 операции: управление на root, осиновяване, frame/reparent,
   MapRequest/ConfigureRequest, основен focus, move/resize и lifecycle state.
 - [x] Начална ICCCM/EWMH поддръжка, работни пространства, рамки, икони, менюта,
@@ -76,8 +75,6 @@ workspace, session и Front Panel изисквания.
   callback поведението с C `dtwm`.
 - [ ] Потвърди, че `dtsession` стартира Swift `dtwm`, изчаква ready handshake,
   стартира само един panel и правилно реагира на отказ/timeout на WM.
-- [ ] Запази C `dtwm` като отделен изпълним файл при инсталация и направи
-  избора на C/Swift реализация видим в диагностичния лог.
 
 ## P1 — XSMP и възстановяване на сесия
 

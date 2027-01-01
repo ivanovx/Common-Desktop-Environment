@@ -63,17 +63,6 @@ Menu SampleWindowMenu
 
 XCOMM ###
 XCOMM
-XCOMM Alternate Window Menu Description without accelerators
-XCOMM
-XCOMM ###
-
-Menu NoAcceleratorWindowMenu
-{
-    %|nls-9-#NoAcceleratorWindowMenu#|
-}
-
-XCOMM ###
-XCOMM
 XCOMM Key Bindings Description
 XCOMM
 XCOMM ###

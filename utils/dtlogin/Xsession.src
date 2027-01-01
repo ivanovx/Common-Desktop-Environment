@@ -29,23 +29,8 @@ XCOMM ##########################################################################
 
 #define HASH #
 
-
-
-#if 0
-/*
- * Platform specific definitions
- *
- * cpp_XINITUSER - user's xinit startup file
- * cpp_MAIL - system mail file
- * cpp_HELLO - dthello command line
- * cpp_XDMSYS - xdm system session file
- */
-#endif
-
-
 #ifdef linux
 #  define cpp_MAIL "/var/mail/$USER"
-#  define cpp_XDIR "/usr/bin"
 #  define cpp_XINITUSER "$HOME/.xinitrc"
 #  define cpp_XDMSYS "/etc/X11/Xsession"
 #  undef cpp_HELLO
@@ -76,12 +61,6 @@ XCOMM ##########################################################################
 #  define cpp_HELLO "$DT_BINPATH/dthello &"
 #endif
 
-
-#if 0
-/*
- * Fallback definitions
- */
-#endif
 
 #if !defined (cpp_XINITUSER)
 #  define cpp_XINITUSER "$HOME/.x11start"
@@ -245,17 +224,6 @@ XCOMM
 XCOMM ##########################################################################
 
   HASH 
-  HASH Input method server startup
-  HASH 
-  if [ -z "$DTSTARTIMS" ]; then
-     DTSTARTIMS=True
-  fi
-
-  if [ "$DTSTARTIMS" = "False" ]; then
-     unset DTSTARTIMS
-  fi
-
-  HASH 
   HASH Default desktop screen saver action list 
   HASH  
   export DTSCREENSAVERLIST="StartDtscreenSwarm StartDtscreenQix \
@@ -283,11 +251,6 @@ XCOMM ##########################################################################
   dtstart_session[3]="$XDIR/xterm -geometry 80x24+10+10"
   dtstart_hello[1]="$XDIR/xsetroot -default -cursor_name left_ptr &"
   dtstart_searchpath="$DT_BINPATH/dtsearchpath -ksh"
-  HASH
-  HASH dtdbcache file's directory should match
-  HASH _DTDTSMMTEMPDIR in DtSvc/DtUtil1/DtsMM.h
-  HASH
-  dtdbcacherm="rm -f /tmp/dtdbcache_$DISPLAY"
 
   xdmstart_session[0]="$HOME/.xsession"
   xdmstart_session[1]=cpp_XDMSYS
@@ -528,8 +491,6 @@ StartFirst()
          $startup >| $dtstart_sessionlogfile 2>&1 ;;
   esac
   dtsession_status=$?
-
-$dtdbcacherm		# remove the actions/datatypes cachefile
 
 XCOMM dtlogin restarts or shuts down the computer when dtsession asks for it.
 exit $dtsession_status

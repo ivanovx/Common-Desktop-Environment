@@ -78,18 +78,18 @@ final class WsmProtocolTests: XCTestCase {
         )
     }
 
-    func testNegotiationResetAndLegacyErrorCodesMatchWsmPackRules() throws {
+    func testNegotiationResetAndErrorsMatchWsmPackRules() throws {
         XCTAssertThrowsError(try WSMProtocol.encode(.getState(window: 0, diffsAllowed: false))) { error in
-            XCTAssertEqual((error as? WSMProtocol.CodecError)?.legacyErrorCode, .noConfigFormat)
+            XCTAssertEqual(error as? WSMProtocol.CodecError, .missingConfigFormat)
         }
 
         XCTAssertThrowsError(try WSMProtocol.encode(.connect(versions: [1]), formats: formats)) { error in
-            XCTAssertEqual((error as? WSMProtocol.CodecError)?.legacyErrorCode, .configFormatAlreadySet)
+            XCTAssertEqual(error as? WSMProtocol.CodecError, .configFormatAlreadySet)
         }
 
         XCTAssertNoThrow(try WSMProtocol.encode(.extensions([]), formats: formats))
         XCTAssertThrowsError(try WSMProtocol.encode(.registerWindow(0x1234))) { error in
-            XCTAssertEqual((error as? WSMProtocol.CodecError)?.legacyErrorCode, .noConfigFormat)
+            XCTAssertEqual(error as? WSMProtocol.CodecError, .missingConfigFormat)
         }
     }
 }
