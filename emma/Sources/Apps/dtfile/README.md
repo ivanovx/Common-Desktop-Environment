@@ -15,7 +15,7 @@
 | `Prefs.h`, параметри от `dtfile.man`  | `DtFileOptions` (`-dir host:path,...`, `-view`, `-order`, `-direction`, `-grid`, `-restricted`, `-title`) |
 | `IconicPath.c`                        | `IconicPath`                                           |
 | `Trash.c` (`~/.dt/Trash`, `.trashinfo`)| `TrashCan` (същият формат на файла и именуване `име_N.ext`) |
-| `dtcopy/dosync.c`, `main_dtcopy.c`, `generate_NewPath` | `SyncEngine`, `SyncOptions`, `OverwritePolicy` |
+| `dtcopy/dosync.c`, `main_dtcopy.c`, `generate_NewPath` | `SyncEngine` (само копиране и местене, без синхронизиране) |
 | `ModAttr.c`, `MkDir.c`, преименуване  | `Permissions`, `FileOps`                               |
 | ls -l изглед „attributes“             | `AttributeFormatter`                                   |
 

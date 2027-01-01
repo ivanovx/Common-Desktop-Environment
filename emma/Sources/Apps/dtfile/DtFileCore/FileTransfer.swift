@@ -43,11 +43,8 @@ public enum FileTransfer {
                 }
                 continue
             }
-            var options = SyncOptions()
-            options.dontDelete = true
-            options.move = mode == .move
-            let report = SyncEngine(options: options).run(from: source, to: destination)
-            if report.ok { result.created.append(destination) } else { result.errors += report.errors }
+            let errors = SyncEngine.run(from: source, to: destination, move: mode == .move)
+            if errors.isEmpty { result.created.append(destination) } else { result.errors += errors }
         }
         return result
     }

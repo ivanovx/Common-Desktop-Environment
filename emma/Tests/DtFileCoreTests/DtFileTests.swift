@@ -154,72 +154,32 @@ final class SyncTests: TempTestCase {
         XCTAssertEqual(SyncEngine.generateNewPath(root + "/new.tar.gz"), root + "/new.tar_1.gz")
     }
 
-    func testCopyTopAndReplaceDeletesExtras() {
-        write("src/f1", "1"); write("src/sub/f2", "2")
-        write("dst/src/old", "old")
-        var o = SyncOptions(); o.copyTop = true
-        let r = SyncEngine(options: o).run(from: root + "/src", to: root + "/dst")
-        XCTAssertTrue(r.ok, "\(r.errors)")
-        XCTAssertEqual(read("dst/src/sub/f2"), "2")
-        XCTAssertFalse(exists("dst/src/old"))
-        XCTAssertEqual(r.files, 2)
-        XCTAssertEqual(r.deleted, 1)
+    func testCopiesAFolderWithItsLinks() throws {
+        write("s/f1", "1"); write("s/sub/f2", "2", mtime: 5000)
+        try FileManager.default.createSymbolicLink(atPath: root + "/s/ln", withDestinationPath: "f1")
+        XCTAssertEqual(SyncEngine.run(from: root + "/s", to: root + "/d"), [])
+        XCTAssertEqual(read("d/f1"), "1"); XCTAssertEqual(read("d/sub/f2"), "2")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: root + "/d/ln"), "f1")
+        XCTAssertTrue(exists("s/f1"))
     }
 
-    func testMergeKeepsExtras() {
-        write("src/f1", "new"); write("dst/src/f1", "old"); write("dst/src/extra", "e")
-        var o = SyncOptions(); o.copyTop = true; o.dontDelete = true
-        XCTAssertTrue(SyncEngine(options: o).run(from: root + "/src", to: root + "/dst").ok)
-        XCTAssertEqual(read("dst/src/f1"), "new")
-        XCTAssertTrue(exists("dst/src/extra"))
-    }
-
-    func testPoliciesSkipRenameKeepNewDryRun() {
-        write("s/a.txt", "S", mtime: 5000); write("d/a.txt", "D", mtime: 9000)
-        var o = SyncOptions(); o.dontDelete = true; o.keepNew = true
-        var r = SyncEngine(options: o).run(from: root + "/s", to: root + "/d")
-        XCTAssertEqual(read("d/a.txt"), "D"); XCTAssertEqual(r.skipped, 1)
-
-        o.keepNew = false; o.defaultOverwrite = .skip
-        r = SyncEngine(options: o).run(from: root + "/s", to: root + "/d")
-        XCTAssertEqual(read("d/a.txt"), "D")
-
-        o.defaultOverwrite = .rename
-        r = SyncEngine(options: o).run(from: root + "/s", to: root + "/d")
-        XCTAssertEqual(read("d/a.txt"), "S")
-        XCTAssertEqual(read("d/a_1.txt"), "D")      // старата цел е преместена
-
-        o.defaultOverwrite = .overwrite; o.dryRun = true; o.dontDelete = false
-        write("s/new.txt", "N")
-        r = SyncEngine(options: o).run(from: root + "/s", to: root + "/d")
-        XCTAssertFalse(exists("d/new.txt")); XCTAssertTrue(exists("d/a_1.txt")); XCTAssertEqual(r.files, 2 /* a.txt, new.txt */)
+    func testNeverReplaces() {
+        write("s/a", "S"); write("d/a", "D")
+        XCTAssertFalse(SyncEngine.run(from: root + "/s/a", to: root + "/d/a").isEmpty)
+        XCTAssertFalse(SyncEngine.run(from: root + "/s", to: root + "/d", move: true).isEmpty)
+        XCTAssertEqual(read("d/a"), "D"); XCTAssertEqual(read("s/a"), "S")
     }
 
     func testMoveAndSafety() {
         write("m/x.txt", "x")
-        var o = SyncOptions(); o.move = true; o.copyTop = true
-        try? FileManager.default.createDirectory(atPath: root + "/target", withIntermediateDirectories: true)
-        XCTAssertTrue(SyncEngine(options: o).run(from: root + "/m", to: root + "/target").ok)
-        XCTAssertFalse(exists("m")); XCTAssertEqual(read("target/m/x.txt"), "x")
+        XCTAssertEqual(SyncEngine.run(from: root + "/m", to: root + "/target", move: true), [])
+        XCTAssertFalse(exists("m")); XCTAssertEqual(read("target/x.txt"), "x")
 
         // цел вътре в източника и еднакви пътища се отхвърлят
         write("p/q/z")
-        XCTAssertFalse(SyncEngine().run(from: root + "/p", to: root + "/p/q").ok)
-        XCTAssertFalse(SyncEngine().run(from: root + "/p", to: root + "/p").ok)
-        XCTAssertFalse(SyncEngine().run(from: root + "/missing", to: root + "/t").ok)
-    }
-
-    func testConfirmCallbackAndSymlinks() throws {
-        write("s/a", "S"); write("d/a", "D")
-        try FileManager.default.createSymbolicLink(atPath: root + "/s/ln", withDestinationPath: "a")
-        var o = SyncOptions(); o.dontDelete = true
-        let e = SyncEngine(options: o)
-        var asked: [String] = []
-        e.confirmReplace = { s, t, _ in asked.append((t as NSString).lastPathComponent); return .skip }
-        let r = e.run(from: root + "/s", to: root + "/d")
-        XCTAssertEqual(asked, ["a"]); XCTAssertEqual(read("d/a"), "D")
-        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: root + "/d/ln"), "a")
-        XCTAssertEqual(r.skipped, 1)
+        XCTAssertFalse(SyncEngine.run(from: root + "/p", to: root + "/p/q/new").isEmpty)
+        XCTAssertFalse(SyncEngine.run(from: root + "/p", to: root + "/p").isEmpty)
+        XCTAssertFalse(SyncEngine.run(from: root + "/missing", to: root + "/t").isEmpty)
     }
 
     func testFileOps() throws {
