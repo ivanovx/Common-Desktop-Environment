@@ -39,8 +39,8 @@ extension PanelApp {
 
     // MARK: - Parts
 
-    private func image(named name: String, size: Int? = nil) -> IconSurface? {
-        let targetSize = size ?? metrics.iconSize
+    private func image(named name: String) -> IconSurface? {
+        let targetSize = metrics.iconSize
         let key = "\(name)|\(targetSize)"
         if let cached = iconCache[key] { return cached }
         let resolution: PanelResolution
@@ -55,9 +55,8 @@ extension PanelApp {
         return img
     }
 
-    private func drawIcon(named name: String?, in r: PixelRect, on c: PixmapCanvas, fallbackLabel: String,
-                          imageSize: Int? = nil) {
-        if let name = name, let img = image(named: name, size: imageSize) {
+    private func drawIcon(named name: String?, in r: PixelRect, on c: PixmapCanvas, fallbackLabel: String) {
+        if let name = name, let img = image(named: name) {
             c.draw(img, at: r.x + (r.width - img.width) / 2, r.y + (r.height - img.height) / 2)
         } else {
             // липсваща икона: вдлъбната кутия с първата буква
@@ -101,15 +100,6 @@ extension PanelApp {
         case .launch(_, let pressed):
             // Shared with dtwm's front panel: orange button, S-curved right edge.
             canvas.withCairo { PanelControls.launchButton($0, r, launchContent, pressed: pressed) }
-
-        case .launcher(let icon, let label, let pressed):
-            if pressed { drawButton(r, active: true, on: canvas) }
-            let iconSize = min(42, min(r.width - 2, r.height - 2))
-            let iconRect = PixelRect(x: r.x + (r.width - iconSize) / 2,
-                                y: r.y + (r.height - iconSize) / 2,
-                                width: iconSize, height: iconSize)
-            drawIcon(named: icon, in: iconRect, on: canvas,
-                     fallbackLabel: label, imageSize: iconSize)
 
         case .button(let label, let active, let centered):
             drawButton(r, label: label, active: active, centered: centered, on: canvas)

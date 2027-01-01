@@ -35,7 +35,7 @@ extension WindowManager {
         let (_, entries) = buildLaunchMenu()
         let menu = CascadeMenu(
             blitter: blitter, root: root, router: router, entries: entries,
-            banner: LaunchMenuModel.banner(directories: frontPanel.iconLocator.directories),
+            banner: LaunchMenuModel.banner(directories: frontPanel.iconDirectories),
             screenWidth: DisplayScale.screenWidth(display, screen), screenHeight: DisplayScale.screenHeight(display, screen)
         )
         let icons = desktopIcons

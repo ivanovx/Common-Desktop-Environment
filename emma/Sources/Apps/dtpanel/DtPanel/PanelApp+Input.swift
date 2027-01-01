@@ -125,7 +125,7 @@ extension PanelApp {
         guard e.button == 1, let it = item else { return }
         switch it.kind {
         case .control, .switchControl, .subpanelArrow, .activeWindow, .taskPage,
-             .fileManager, .textEditor, .startButton:
+             .startButton:
             pressed = it.kind
             needsRedraw = true
         default:
@@ -161,10 +161,6 @@ extension PanelApp {
                 ))
                 relayoutIfNeeded(force: true)
             }
-        case .fileManager:
-            if was == item.kind { launchFileManager(at: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()) }
-        case .textEditor:
-            if was == item.kind { launchTextEditor() }
         case .workspace(let i):
             if edsWmWindow != nil, i < edsWorkspaces.count,
                let name = desktop.name(of: Atom(edsWorkspaces[i])) {

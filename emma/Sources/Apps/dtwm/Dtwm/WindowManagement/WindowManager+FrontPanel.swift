@@ -22,7 +22,7 @@ extension WindowManager {
     func setupFrontPanel() {
         guard applicationIdentity == "dtwm", resources.useFrontPanel else { return }
         let panel = FrontPanel(display: display, root: root, visual: visual, screen: screen, blitter: blitter,
-                               props: props, controller: desktopActionController)
+                               iconDirectories: desktopActionController.loader.iconDirectories())
         frontPanel = panel
         props.writeAtoms([known.netWmWindowTypeDock], to: panel.window, property: known.netWmWindowType)
         let screenWidth = Int(XDisplayWidth(display, screen))
@@ -54,9 +54,9 @@ extension WindowManager {
 
     /// `event` in logical pixels.
     func handleFrontPanelButtonPress(_ event: XButtonEvent) -> Bool {
-        guard let frontPanel, frontPanel.containsWindow(event.window) else { return false }
-        guard let control = frontPanel.control(at: Int(event.x), y: Int(event.y), in: event.window) else {
-            if event.button == 3, event.window == frontPanel.window { openPanelMenu(event) }
+        guard let frontPanel, event.window == frontPanel.window else { return false }
+        guard let control = frontPanel.control(at: Int(event.x), y: Int(event.y)) else {
+            if event.button == 3 { openPanelMenu(event) }
             return true
         }
         if case .applet(let id) = control {
@@ -64,15 +64,13 @@ extension WindowManager {
             return true
         }
         // The right button anywhere else on the panel opens its menu.
-        if event.button == 3, event.window == frontPanel.window {
+        if event.button == 3 {
             openPanelMenu(event)
             return true
         }
         switch control {
         case .rootMenu:
             toggleLaunchMenu(time: event.time)
-        case .version:
-            execute(.version, for: nil, timestamp: event.time)
         case .workspace(let index):
             selectWorkspace(index)
         case .window(let client):
@@ -84,12 +82,6 @@ extension WindowManager {
                 activate(managed, timestamp: event.time)
             }
         case .applet:
-            break
-        case .launch(let command):
-            launch(command)
-        case .subpanel(let controls):
-            frontPanel.showSubpanel(controls, anchorX: Int(event.x_root))
-        case .none:
             break
         }
         return true

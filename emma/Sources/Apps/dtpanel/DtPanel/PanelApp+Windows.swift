@@ -47,7 +47,7 @@ extension PanelApp {
 
     func relayoutIfNeeded(force: Bool = false) {
         func makeLayout() -> PanelLayout {
-            PanelLayout.dock(config, metrics: metrics, workspaceCount: workspaceCount,
+            PanelLayout.dock(workspaceCount: workspaceCount,
                              displayWidth: canvas.screenWidth,
                              activeWindowCount: clients.count,
                              activeWindowOffset: taskWindowOffset,
@@ -109,9 +109,9 @@ extension PanelApp {
         if activeChanged, let activeWindow,
            let activeIndex = clients.firstIndex(where: { Int($0.window) == activeWindow }) {
             let capacityLayout = PanelLayout.dock(
-                config, metrics: metrics, workspaceCount: workspaceCount,
+                workspaceCount: workspaceCount,
                 displayWidth: canvas.screenWidth, activeWindowCount: clients.count,
-                activeWindowOffset: 0
+                activeWindowOffset: 0, startWidth: launchWidth
             )
             let pageSize = max(1, capacityLayout.items.reduce(into: 0) { count, item in
                 if case .activeWindow = item.kind { count += 1 }

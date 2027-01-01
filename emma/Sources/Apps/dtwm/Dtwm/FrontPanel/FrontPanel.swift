@@ -13,13 +13,9 @@ import MotifTheme
 final class FrontPanel {
     enum Control {
         case rootMenu
-        case version
         case applet(String)
         case workspace(Int)
         case window(Window)
-        case launch(String)
-        case subpanel([ControlSpec])
-        case none
     }
 
     struct Button {
@@ -30,19 +26,13 @@ final class FrontPanel {
         let title: String
         let control: Control
         let active: Bool
-        let iconPath: String?
-        let subpanel: [ControlSpec]?
-        let controlSpec: ControlSpec?
         let identity: String
 
         init(x: Int, width: Int, title: String, control: Control, active: Bool,
-             iconPath: String? = nil, subpanel: [ControlSpec]? = nil,
-             controlSpec: ControlSpec? = nil, identity: String,
-             y: Int = 7, height: Int = 32) {
+             identity: String, y: Int, height: Int) {
             self.x = x; self.y = y; self.width = width; self.height = height
             self.title = title; self.control = control; self.active = active
-            self.iconPath = iconPath; self.subpanel = subpanel
-            self.controlSpec = controlSpec; self.identity = identity
+            self.identity = identity
         }
     }
 
@@ -51,16 +41,12 @@ final class FrontPanel {
         let rect: PixelRect
         let title: String
         let active: Bool
-        let iconPath: String?
-        let hasArrow: Bool
         let identity: String
 
         init(_ button: Button) {
             rect = PixelRect(x: button.x, y: button.y, width: button.width, height: button.height)
             title = button.title
             active = button.active
-            iconPath = button.iconPath
-            hasArrow = button.subpanel != nil
             identity = button.identity
         }
     }
@@ -77,8 +63,6 @@ final class FrontPanel {
     static let height = 45
     var height: Int { Self.height }
     let display: OpaquePointer
-    let root: Window
-    let visual: UnsafeMutablePointer<Visual>
     let screen: Int32
     /// The applets at the right end: keyboard, network, sound, clock, ...
     var tray: AppletTray?
@@ -91,61 +75,31 @@ final class FrontPanel {
     /// The buttons as last painted.
     var faces: [Face] = []
     /// What the Launch button shows, and the width that takes.
-    private(set) lazy var launchContent = DesktopLogo.launchButton(launchFace, directories: iconLocator.directories)
+    private(set) lazy var launchContent = DesktopLogo.launchButton(launchFace, directories: iconDirectories)
     private(set) lazy var launchWidth = measureLaunchButton()
     var launchFace = LaunchButtonFace.both {
         didSet {
             guard launchFace != oldValue else { return }
-            launchContent = DesktopLogo.launchButton(launchFace, directories: iconLocator.directories)
+            launchContent = DesktopLogo.launchButton(launchFace, directories: iconDirectories)
             launchWidth = measureLaunchButton()
         }
     }
     /// Drawn pressed while the Launch menu is open.
     var launchPressed = false
-    let controller: FrontPanelController
-    let iconLocator: IconLocator
-    /// Decoded icons (SVG, PNG, XPM) by "path@size", painted into the rasters.
-    var iconSurfaces: [String: OpaquePointer] = [:]
+    let iconDirectories: [String]
     let blitter: XImageBlitter
-    let props: XProperties
     /// Back buffers: the panel is composed off-screen and uploaded in one
     /// request, so it no longer flickers through gradient -> text -> icons.
     private let panelRaster = RasterSurface()
-    let subpanelRaster = RasterSurface()
-    /// IconLocator walks several directories and extensions per lookup;
-    /// the panel used to repeat that for every launcher on every repaint.
-    var iconPaths: [String: String?] = [:]
-    let xdndEnter: Atom
-    let xdndPosition: Atom
-    let xdndStatus: Atom
-    let xdndLeave: Atom
-    let xdndDrop: Atom
-    let xdndFinished: Atom
-    let xdndSelection: Atom
-    let xdndTypeList: Atom
-    let uriList: Atom
-    let actionCopy: Atom
-    var popupWindow: Window = 0
-    var popupButtons: [Button] = []
-    var popupWidth = 0
-    var popupHeight = 0
     private var isVisible = false
-    var dropSource: Window = 0
-    var dropTarget: ControlSpec?
-    var dropAccepted = false
 
     init(display: OpaquePointer, root: Window, visual: UnsafeMutablePointer<Visual>, screen: Int32,
-         blitter: XImageBlitter, props: XProperties, controller: FrontPanelController) {
+         blitter: XImageBlitter, iconDirectories: [String]) {
         self.display = display
-        self.props = props
         self.blitter = blitter
         blitter.share(panelRaster)
-        blitter.share(subpanelRaster)
-        self.root = root
-        self.visual = visual
         self.screen = screen
-        self.controller = controller
-        iconLocator = IconLocator(directories: controller.loader.iconDirectories())
+        self.iconDirectories = iconDirectories
         let width = DisplayScale.screenWidth(display, screen)
         let y = max(0, DisplayScale.screenHeight(display, screen) - Self.height)
         var attributes = XSetWindowAttributes()
@@ -155,18 +109,7 @@ final class FrontPanel {
             UInt32(DisplayScale.physical(Self.height)), 0, 0, X11WindowClass.inputOutput,
             visual, 1 << 9, &attributes
         )
-        xdndEnter = XInternAtom(display, "XdndEnter", 0)
-        xdndPosition = XInternAtom(display, "XdndPosition", 0)
-        xdndStatus = XInternAtom(display, "XdndStatus", 0)
-        xdndLeave = XInternAtom(display, "XdndLeave", 0)
-        xdndDrop = XInternAtom(display, "XdndDrop", 0)
-        xdndFinished = XInternAtom(display, "XdndFinished", 0)
-        xdndSelection = XInternAtom(display, "XdndSelection", 0)
-        xdndTypeList = XInternAtom(display, "XdndTypeList", 0)
-        uriList = XInternAtom(display, "text/uri-list", 0)
-        actionCopy = XInternAtom(display, "XdndActionCopy", 0)
         if window != 0 {
-            props.writeAtoms([5], to: window, property: XInternAtom(display, "XdndAware", 0)) // The version.
             XSelectInput(display, window, (1 << 2) | (1 << 15) | (1 << 17))
         }
     }
@@ -221,72 +164,20 @@ final class FrontPanel {
     }
 
     func control(at x: Int, y: Int) -> Control? {
-        guard y >= 0, y < height else { return nil }
-        guard let button = buttons.first(where: {
-            x >= $0.x && x < $0.x + $0.width && y >= $0.y && y < $0.y + $0.height
-        }) else {
-            return nil
-        }
-        if let subpanel = button.subpanel, x >= button.x + button.width - 16 {
-            return .subpanel(subpanel)
-        }
-        if let controlSpec = button.controlSpec {
-            guard let command = controller.pushCommand(
-                for: controlSpec, identity: button.identity
-            ) else { return FrontPanel.Control.none }
-            return .launch(command)
-        }
-        return button.control
+        buttons.first { PixelRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).contains(x: x, y: y) }?.control
     }
 
-    func containsWindow(_ candidate: Window) -> Bool {
-        candidate == window || candidate == popupWindow
-    }
-
-    func control(at x: Int, y: Int, in candidate: Window) -> Control? {
-        if candidate == window {
-            let result = control(at: x, y: y)
-            if let result, case .subpanel(_) = result { return result }
-            closeSubpanel()
-            return result
-        }
-        guard candidate == popupWindow, y >= 0, y < popupHeight,
-              let button = popupButtons.first(where: { y >= $0.x && y < $0.x + $0.width }) else {
-            return nil
-        }
-        if let controlSpec = button.controlSpec {
-            guard let command = controller.pushCommand(
-                for: controlSpec, identity: button.identity
-            ) else { return FrontPanel.Control.none }
-            closeSubpanel()
-            return .launch(command)
-        }
-        closeSubpanel()
-        return button.control
-    }
-
-    /// Expose: re-upload the retained raster and re-copy the icons. Windows
-    /// dragged across the panel used to trigger a full Cairo redraw (text,
-    /// gradients, task buttons) for every motion step.
+    /// Expose: re-upload the retained raster. Windows dragged across the panel
+    /// used to trigger a full Cairo redraw (text, gradients, task buttons)
+    /// for every motion step.
     func render(_ candidate: Window) -> Bool {
-        if candidate == window {
-            let width = DisplayScale.screenWidth(display, screen)
-            if panelRaster.width == width, panelRaster.height == height {
-                blitter.put(panelRaster, to: window)
-            } else {
-                render()
-            }
-            return true
+        guard candidate == window else { return false }
+        if panelRaster.width == DisplayScale.screenWidth(display, screen), panelRaster.height == height {
+            blitter.put(panelRaster, to: window)
+        } else {
+            render()
         }
-        if candidate == popupWindow {
-            if subpanelRaster.width == popupWidth, subpanelRaster.height == popupHeight {
-                blitter.put(subpanelRaster, to: popupWindow)
-            } else {
-                renderSubpanel()
-            }
-            return true
-        }
-        return false
+        return true
     }
 
     /// The screen was resized (RandR): span the new width at the bottom.
@@ -294,7 +185,6 @@ final class FrontPanel {
         guard window != 0 else { return }
         let width = DisplayScale.screenWidth(display, screen)
         let y = max(0, DisplayScale.screenHeight(display, screen) - height)
-        closeSubpanel()
         XMoveResizeWindow(display, window, 0, Int32(DisplayScale.physical(y)), UInt32(DisplayScale.physical(width)),
                           UInt32(DisplayScale.physical(height)))
         render()
@@ -302,9 +192,6 @@ final class FrontPanel {
 
     func close() {
         guard window != 0 else { return }
-        closeSubpanel()
-        for surface in iconSurfaces.values { cairo_surface_destroy(surface) }
-        iconSurfaces.removeAll()
         XDestroyWindow(display, window)
         window = 0
     }

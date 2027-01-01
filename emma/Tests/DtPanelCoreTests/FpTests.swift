@@ -254,11 +254,8 @@ final class FpResolverTests: XCTestCase {
         XCTAssertGreaterThan(layout.width, 0)
     }
 
-    func testDockLayoutUsesFixedFramesAndTwoWindowRows() throws {
-        let cfg = try FpResolver().resolve(records: base())
-        let m = PanelMetrics.make(resolution: .high, displayWidth: 1000, showLabels: false)
-        let layout = PanelLayout.dock(cfg, metrics: m, workspaceCount: 4,
-                                      displayWidth: 1000, activeWindowCount: 5)
+    func testDockLayoutHasOnlyWindowsNextToLaunch() {
+        let layout = PanelLayout.dock(workspaceCount: 4, displayWidth: 1000, activeWindowCount: 8)
 
         XCTAssertEqual(layout.width, 1000)
         let workspaces = layout.items.compactMap { item -> PixelRect? in
@@ -272,20 +269,31 @@ final class FpResolverTests: XCTestCase {
             if case .activeWindow(let index) = item.kind { return (index, item.rect) }
             return nil
         }
-        XCTAssertEqual(windows.map(\.0), [0, 1, 2, 3, 4])
-        XCTAssertEqual(windows[0].1.y, windows[1].1.y)
-        XCTAssertEqual(windows[1].1.y, windows[2].1.y)
-        XCTAssertGreaterThan(windows[3].1.y, windows[0].1.y)
+        XCTAssertEqual(windows.map(\.0), Array(0..<8))
+        XCTAssertEqual(windows[0].1.x, windows[1].1.x)
+        XCTAssertGreaterThan(windows[1].1.y, windows[0].1.y)
+        XCTAssertGreaterThan(windows[2].1.x, windows[0].1.x)
+        XCTAssertLessThanOrEqual(windows[7].1.maxX, workspaces.map(\.x).min() ?? 0)
 
         XCTAssertTrue(layout.items.contains { if case .startButton = $0.kind { return true }; return false })
         XCTAssertTrue(layout.items.contains { if case .clock = $0.kind { return true }; return false })
-        let controls = layout.items.compactMap { item -> String? in
-            guard case .control(let box, let index) = item.kind else { return nil }
-            return cfg.boxes[box].controls[index].control.name
-        }
-        XCTAssertTrue(controls.contains("Term"))
-        XCTAssertFalse(controls.contains("Clock"))
+        XCTAssertFalse(layout.items.contains { if case .control = $0.kind { return true }; return false })
         XCTAssertFalse(layout.items.contains { if case .handle = $0.kind { return true }; return false })
+    }
+}
+
+final class WindowButtonGridTests: XCTestCase {
+    func testOneRowWhileTheButtonsFit() {
+        let few = WindowButtonGrid(count: 3, width: 700)
+        XCTAssertEqual(few.rows, 1)
+        XCTAssertEqual(few.cellWidth, 200)
+        XCTAssertEqual(few.cell(2, x: 100).x, 500)
+
+        let many = WindowButtonGrid(count: 7, width: 700)
+        XCTAssertEqual(many.rows, 2)
+        XCTAssertEqual(many.columns, 4)
+        XCTAssertEqual(many.cell(6, x: 0).maxX, 700)
+        XCTAssertEqual(WindowButtonGrid(count: 0, width: 0).columns, 1)
     }
 }
 

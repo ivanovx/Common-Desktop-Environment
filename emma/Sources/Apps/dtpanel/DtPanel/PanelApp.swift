@@ -122,7 +122,7 @@ final class PanelApp {
         // The JDS panel is a compact taskbar. EDS controls remain data-driven,
         // but their launcher glyphs use the 16px icon tier at this height.
         metrics = PanelMetrics(iconSize: 16, labelHeight: 0, workspaceButtonWidth: 20)
-        layout = PanelLayout.dock(config, metrics: metrics, workspaceCount: wsCount,
+        layout = PanelLayout.dock(workspaceCount: wsCount,
                                   displayWidth: c.screenWidth, activeWindowCount: 0)
     }
 
@@ -136,7 +136,6 @@ final class PanelApp {
         readPanelSettings()
         observePanelSettings()
         startClock()
-        startMonitors()
         watchApplications()
 
         if let limit = options.screenshotAfter {

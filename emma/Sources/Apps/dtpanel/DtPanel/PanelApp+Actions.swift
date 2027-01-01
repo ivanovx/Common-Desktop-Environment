@@ -68,10 +68,6 @@ extension PanelApp {
         start([LaunchMenuModel.desktopBinary("dtfile"), "-dir", path])
     }
 
-    func launchTextEditor() {
-        start([LaunchMenuModel.desktopBinary("dtpad")])
-    }
-
     func start(_ command: [String]) {
         if let error = DesktopLauncher.run(command) {
             report("cannot start \(command.joined(separator: " ")): \(error)")

@@ -25,8 +25,6 @@ extension PanelApp {
         case .startButton:
             // The outline reaches past the button.
             return PanelPart(rect, .launch(launchFace, pressed: isPressed || (launchMenu != nil && !isPanelMenu)), visible: rect.insetBy(-2, 0))
-        case .fileManager: return PanelPart(rect, .launcher(icon: "Fphome", label: "File Manager", pressed: isPressed))
-        case .textEditor: return PanelPart(rect, .launcher(icon: "Dtpenpd", label: "Text Editor", pressed: isPressed))
         case .activeWindow(let index):
             guard clients.indices.contains(index) else { return nil }
             let client = clients[index]

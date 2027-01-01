@@ -6,8 +6,6 @@ public struct LayoutItem: Equatable, Sendable {
         case handle(left: Bool)
         case sideFrame(left: Bool)
         case startButton
-        case fileManager
-        case textEditor
         case activeWindow(index: Int)
         case taskPage(backward: Bool)
         case clock

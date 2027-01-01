@@ -11,13 +11,6 @@ import Foundation
 import MotifTheme
 
 extension FrontPanel {
-    func iconPath(for name: String) -> String? {
-        if let cached = iconPaths[name] { return cached }
-        let resolved = iconLocator.path(for: name, resolution: .matchDisplay)
-        iconPaths[name] = resolved
-        return resolved
-    }
-
     func drawPanel(_ context: OpaquePointer, width: Int, in area: PixelRect? = nil) {
         PanelControls.bar(context, PixelRect(x: 0, y: 0, width: width, height: height))
         for (button, face) in zip(buttons, faces) where area.map({ face.rect.insetBy(-1, -1).touches($0) }) ?? true {
@@ -28,7 +21,7 @@ extension FrontPanel {
     func makeButtons(availableWidth: Int) -> [Button] {
         var result = [
             Button(x: 0, width: launchWidth, title: "Launch", control: .rootMenu, active: launchPressed,
-                   iconPath: nil, subpanel: nil, controlSpec: nil, identity: "launch", y: 0, height: height),
+                   identity: "launch", y: 0, height: height),
         ]
         // The applets, right-aligned; measured once per layout.
         let applets = tray?.shown ?? []
@@ -36,28 +29,6 @@ extension FrontPanel {
         let appletGap = 3
         let trayWidth = appletWidths.reduce(0, +) + appletGap * max(0, applets.count - 1)
         let trayX = availableWidth - trayWidth - 8
-        var x = launchWidth + 8
-        let launcherEnd = min(560, availableWidth * 2 / 5)
-        for box in controller.configuration?.boxes ?? [] where !box.spec.delete {
-            for node in box.controls where !node.control.delete {
-                guard node.control.pushAction != nil || node.control.dropAction != nil
-                    || node.subpanel != nil else { continue }
-                let width = node.subpanel == nil ? 106 : 110
-                guard x + width <= launcherEnd else { break }
-                let title = node.control.label
-                    ?? node.control.pushAction.flatMap { controller.label(for: $0) }
-                    ?? node.control.name
-                result.append(Button(
-                    x: x, width: width, title: title,
-                    control: .none, active: false,
-                    iconPath: node.control.icon.flatMap { iconPath(for: $0) },
-                    subpanel: node.subpanel?.controls,
-                    controlSpec: node.control,
-                    identity: "main:\(box.spec.name):\(node.control.name)"
-                ))
-                x += width + 3
-            }
-        }
         // Workspace switcher: two rows, so four workspaces make a 2x2 grid.
         let workspaceColumns = (workspaceNames.count + 1) / 2
         let workspaceGap = 2
@@ -67,23 +38,17 @@ extension FrontPanel {
         let iconsX = trayX - (iconsWidth == 0 ? 0 : iconsWidth + 6)
         if iconsWidth > 0 { systemTray?.place(x: iconsX) }
         let workspaceStart = iconsX - workspaceTotal - (applets.isEmpty && iconsWidth == 0 ? 0 : 6)
-        let taskStart = min(x + 4, workspaceStart)
+        let taskStart = min(launchWidth + 8, workspaceStart)
         let taskAreaWidth = max(0, workspaceStart - taskStart - 4)
         // Keep every managed top-level window reachable from the panel. The
         // old cap silently dropped tasks once the task area filled up, which
         // made open windows impossible to restore from the panel.
-        let taskColumns = (windowTasks.count + 1) / 2
-        let taskGap = taskColumns > 1 ? min(2, taskAreaWidth / (taskColumns - 1)) : 0
-        let taskButtonWidth = taskColumns > 0
-            ? max(1, (taskAreaWidth - taskGap * (taskColumns - 1)) / taskColumns)
-            : 0
+        let grid = WindowButtonGrid(count: windowTasks.count, width: taskAreaWidth)
         for (index, task) in windowTasks.enumerated() {
-            let column = index / 2
-            let row = index % 2
+            let rect = grid.cell(index, x: taskStart).insetBy(1, 1)
             result.append(Button(
-                x: taskStart + column * (taskButtonWidth + taskGap), width: taskButtonWidth,
-                title: task.title, control: .window(task.window), active: task.active,
-                identity: "window:\(task.window)", y: 2 + row * 21, height: 20
+                x: rect.x, width: rect.width, title: task.title, control: .window(task.window), active: task.active,
+                identity: "window:\(task.window)", y: rect.y, height: rect.height
             ))
         }
         for index in workspaceNames.indices {
@@ -112,33 +77,11 @@ extension FrontPanel {
             PanelControls.launchButton(context, rect, launchContent, pressed: button.active)
         case .applet(let id):
             tray?.applet(id)?.draw(context, rect)
-        default:
-            let hasArrow = button.subpanel != nil
-            var isTask = false
-            if case .window = button.control { isTask = true }
-            PanelControls.button(context, rect, label: button.title, active: button.active,
-                                 leading: button.iconPath == nil ? 0 : 24, trailing: hasArrow ? 12 : 0,
-                                 centered: !isTask && button.iconPath == nil)
-            if hasArrow {
-                PanelControls.arrow(context, x: Double(rect.maxX) - 9, y: Double(rect.y) + 16, .up)
-            }
-            paintIcon(button.iconPath, in: context, x: button.x + 5, y: 13, size: 20)
+        case .window:
+            PanelControls.button(context, rect, label: button.title, active: button.active, centered: false)
+        case .workspace:
+            PanelControls.button(context, rect, label: button.title, active: button.active)
         }
-    }
-
-    /// Paints the icon at `path` (any format DesktopIconCache decodes) into
-    /// the raster, so an Expose only re-copies the raster.
-    func paintIcon(_ path: String?, in context: OpaquePointer, x: Int, y: Int, size: Int) {
-        guard let path else { return }
-        let key = "\(path)@\(size)"
-        if iconSurfaces[key] == nil, let decoded = DesktopIconCache.decode(path, size: size) {
-            iconSurfaces[key] = decoded
-        }
-        guard let surface = iconSurfaces[key] else { return }
-        cairo_save(context)
-        cairo_set_source_surface(context, surface, Double(x), Double(y))
-        cairo_paint(context)
-        cairo_restore(context)
     }
 
     /// Text metrics outside a paint pass (layout needs widths first).

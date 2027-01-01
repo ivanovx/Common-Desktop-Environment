@@ -9,7 +9,6 @@ enum PanelLook: Hashable {
     case handle
     case sideFrame
     case launch(LaunchButtonFace, pressed: Bool)
-    case launcher(icon: String, label: String, pressed: Bool)
     case button(label: String, active: Bool, centered: Bool)
     case taskPage(backward: Bool, active: Bool)
     case upArrow

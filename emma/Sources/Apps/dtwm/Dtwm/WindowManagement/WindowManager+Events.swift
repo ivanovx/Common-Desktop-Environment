@@ -91,18 +91,12 @@ extension WindowManager {
         case XEventKind.reparentNotify:
             handleReparent(event.xreparent)
         case XEventKind.clientMessage:
-            if frontPanel?.handleClientMessage(event.xclient) != true {
-                handleClientMessage(event.xclient)
-            }
+            handleClientMessage(event.xclient)
         case XEventKind.selectionClear:
             selectionOwners.remove(event.xselectionclear.selection)
             wsmTransport.selectionLost(event.xselectionclear.selection)
         case XEventKind.selectionRequest:
             handleSelectionRequest(event.xselectionrequest)
-        case XEventKind.selectionNotify:
-            if let command = frontPanel?.handleSelectionNotify(event.xselection) {
-                launch(command)
-            }
         case XEventKind.colormapNotify:
             handleColormapNotify(event.xcolormap)
         default:

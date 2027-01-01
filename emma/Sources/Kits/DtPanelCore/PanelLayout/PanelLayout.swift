@@ -81,10 +81,9 @@ public struct PanelLayout: Equatable, Sendable {
     /// Fits the italic label of the Launch button, its arrow and S-curve.
     public static let launchTextWidth = 98
 
-    /// JDS-style bottom panel: Launch, EDS controls, active-window buttons,
+    /// JDS-style bottom panel: Launch, the buttons of the open windows,
     /// workspace switcher and an LCD clock at the far right.
-    public static func dock(_ config: FpConfiguration, metrics m: PanelMetrics,
-                            workspaceCount: Int, displayWidth: Int,
+    public static func dock(workspaceCount: Int, displayWidth: Int,
                             activeWindowCount: Int, activeWindowOffset: Int = 0,
                             startWidth: Int = launchTextWidth) -> PanelLayout {
         let width = max(displayWidth, 1)
@@ -99,61 +98,23 @@ public struct PanelLayout: Equatable, Sendable {
         let clockX = max(startWidth, width - clockWidth)
         let workspaceX = max(startWidth, clockX - workspaceWidth)
 
-        var candidates: [(box: Int, index: Int)] = []
-        for (boxIndex, box) in config.boxes.enumerated() {
-            for (controlIndex, node) in box.controls.enumerated() {
-                let control = node.control
-                guard !control.delete, control.type != .client,
-                      control.pushAction != nil || control.fileName != nil
-                        || control.icon != nil || node.subpanel != nil else { continue }
-                candidates.append((box: boxIndex, index: controlIndex))
-            }
-        }
-        let controlSlotWidth = 24
-        let launcherButtonWidth = 44
-        let launcherIconsWidth = 2 * launcherButtonWidth
-        let launcherEnd = startWidth + launcherIconsWidth
-        let availableControlWidth = max(workspaceX - launcherEnd - 184, 0)
-        let visibleControlCount = min(candidates.count, availableControlWidth / controlSlotWidth)
-        let controlsStart = launcherEnd
         var items: [LayoutItem] = [
             .init(kind: .startButton,
                   rect: PixelRect(x: 0, y: 0, width: startWidth, height: panelHeight)),
-            .init(kind: .fileManager,
-                  rect: PixelRect(x: startWidth, y: 0, width: launcherButtonWidth, height: panelHeight)),
-            .init(kind: .textEditor,
-                  rect: PixelRect(x: startWidth + launcherButtonWidth, y: 0,
-                             width: launcherButtonWidth, height: panelHeight)),
         ]
 
-        for slot in 0..<visibleControlCount {
-            let candidate = candidates[slot]
-            let x = controlsStart + slot * controlSlotWidth
-            items.append(.init(
-                kind: .control(box: candidate.box, index: candidate.index),
-                rect: PixelRect(x: x, y: 0, width: controlSlotWidth, height: panelHeight)
-            ))
-            if config.boxes[candidate.box].controls[candidate.index].subpanel != nil {
-                items.append(.init(
-                    kind: .subpanelArrow(box: candidate.box, index: candidate.index),
-                    rect: PixelRect(x: x + controlSlotWidth - 10, y: 2, width: 10, height: 10)
-                ))
-            }
-        }
-
-        let taskStart = controlsStart + visibleControlCount * controlSlotWidth
+        let taskStart = startWidth + 4
         let taskWidth = max(workspaceX - taskStart, 0)
         if activeWindowCount > 0, taskWidth > 0 {
             let minimumTaskWidth = 92
-            let rawColumns = min(3, max(1, taskWidth / minimumTaskWidth))
-            let needsPaging = activeWindowCount > rawColumns * 2
+            let needsPaging = activeWindowCount > max(1, taskWidth / minimumTaskWidth) * 2
             let pageButtonWidth = needsPaging ? min(18, max(taskWidth / 6, 1)) : 0
             let tasksWidth = max(taskWidth - 2 * pageButtonWidth, 1)
-            let columns = min(3, max(1, tasksWidth / minimumTaskWidth))
-            let visibleTaskCount = min(activeWindowCount, columns * 2)
+            let visibleTaskCount = needsPaging
+                ? min(activeWindowCount, max(1, tasksWidth / minimumTaskWidth) * 2) : activeWindowCount
+            let grid = WindowButtonGrid(count: visibleTaskCount, width: tasksWidth)
             let lastOffset = max(0, activeWindowCount - visibleTaskCount)
             let offset = min(max(activeWindowOffset, 0), lastOffset)
-            let buttonWidth = max(1, tasksWidth / columns)
             if needsPaging, offset > 0 {
                 items.append(.init(
                     kind: .taskPage(backward: true),
@@ -161,14 +122,8 @@ public struct PanelLayout: Equatable, Sendable {
                 ))
             }
             for index in 0..<visibleTaskCount {
-                let slot = index
-                let row = slot / columns
-                let column = slot % columns
-                items.append(.init(
-                    kind: .activeWindow(index: offset + index),
-                    rect: PixelRect(x: taskStart + pageButtonWidth + column * buttonWidth,
-                               y: row == 0 ? 0 : 23, width: buttonWidth, height: 22)
-                ))
+                items.append(.init(kind: .activeWindow(index: offset + index),
+                                   rect: grid.cell(index, x: taskStart + pageButtonWidth)))
             }
             if needsPaging, offset + visibleTaskCount < activeWindowCount {
                 items.append(.init(

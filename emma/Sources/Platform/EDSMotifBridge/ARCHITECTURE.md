@@ -62,7 +62,7 @@ Sources/
     ├── Decorations/         # frame rasterization (strip cache), move/resize feedback
     ├── Icons/               # icon windows, icon box, XPM/XBM cache
     ├── Dialogs/             # window menu, rename, workspace presence, about
-    ├── FrontPanel/          # panel controller and view
+    ├── FrontPanel/          # the panel: layout and drawing
     └── EDSIntegration/      # workspace bridge and WSM selection transport
 ```
 

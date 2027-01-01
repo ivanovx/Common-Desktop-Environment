@@ -123,7 +123,7 @@ final class WindowManager {
     var desktopBus: DesktopBus?
     var desktopBusTried = false
     /// Shared by the front panel and `f.action`, so the files are read once.
-    let desktopActionController = FrontPanelController()
+    let desktopActionController = DesktopActionController()
     /// The submenus of client commands in the open menu.
     var clientCommandMenus: [String: MwmMenu] = [:]
     var focusConfiguration = FocusConfiguration()
