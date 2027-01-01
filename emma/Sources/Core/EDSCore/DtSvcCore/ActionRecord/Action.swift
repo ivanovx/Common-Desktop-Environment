@@ -10,7 +10,6 @@ public struct Action: Equatable, Sendable {
 
     public struct Message: Equatable, Sendable {
         public var messageClass: MessageClass
-        public var scope: MessageScope
         public var operation: ActionTemplate
         public var file: ActionTemplate?
         public var arguments: [MessageArgument]
@@ -92,12 +91,12 @@ extension Action {
     ]
     private static let commandFields: Set<String> = ["EXEC_STRING", "EXEC_HOST", "CWD", "WINDOW_TYPE", "TERM_OPTS"]
     private static let mapFields: Set<String> = ["MAP_ACTION"]
-    private static let messageFields: Set<String> = ["TT_CLASS", "TT_SCOPE", "TT_OPERATION", "TT_FILE"]
+    private static let messageFields: Set<String> = ["MSG_CLASS", "MSG_OPERATION", "MSG_FILE"]
 
-    /// `TT_ARG12_VALUE` is argument 12.
+    /// `MSG_ARG12_VALUE` is argument 12.
     private static func messageArgument(_ name: String) -> Int? {
-        guard name.hasPrefix("TT_ARG") else { return nil }
-        let rest = name.dropFirst(6), digits = rest.prefix { $0.isASCII && $0.isNumber }
+        guard name.hasPrefix("MSG_ARG") else { return nil }
+        let rest = name.dropFirst("MSG_ARG".count), digits = rest.prefix { $0.isASCII && $0.isNumber }
         guard ["_MODE", "_VTYPE", "_REP_TYPE", "_VALUE"].contains(rest.dropFirst(digits.count)) else { return nil }
         return Int(digits)
     }
@@ -152,11 +151,10 @@ extension Action {
             body = .map(try require("MAP_ACTION"))
         case .message:
             try forbid(.message, Self.commandFields.union(Self.mapFields), messages: false)
-            guard let messageClass = choice("TT_CLASS", MessageClass.self) else { throw ActionRecordError(message: "TT_CLASS is missing") }
-            guard let scope = choice("TT_SCOPE", MessageScope.self) else { throw ActionRecordError(message: "TT_SCOPE is missing") }
+            guard let messageClass = choice("MSG_CLASS", MessageClass.self) else { throw ActionRecordError(message: "MSG_CLASS is missing") }
             var arguments: [MessageArgument] = []
             for n in 0..<((fields.keys.compactMap(Self.messageArgument).max() ?? -1) + 1) {
-                let prefix = "TT_ARG\(n)_"
+                let prefix = "MSG_ARG\(n)_"
                 guard let mode = choice(prefix + "MODE", MessageArgumentMode.self) else {
                     if n == 0 { throw ActionRecordError(message: "\(prefix)MODE is missing") }
                     warn("\(prefix)MODE is missing; the arguments from it on are ignored")
@@ -168,9 +166,9 @@ extension Action {
                     mode: mode, type: type ?? ActionTemplate(""),
                     representation: choice(prefix + "REP_TYPE", MessageValueType.self), value: template(prefix + "VALUE")))
             }
-            body = .message(Message(messageClass: messageClass, scope: scope,
-                                    operation: ActionTemplate(try require("TT_OPERATION")),
-                                    file: template("TT_FILE"), arguments: arguments))
+            body = .message(Message(messageClass: messageClass,
+                                    operation: ActionTemplate(try require("MSG_OPERATION")),
+                                    file: template("MSG_FILE"), arguments: arguments))
         }
 
         self.init(name: record.name, label: fields["LABEL"], summary: fields["DESCRIPTION"], icon: fields["ICON"],

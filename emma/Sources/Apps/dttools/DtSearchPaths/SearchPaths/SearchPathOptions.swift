@@ -17,7 +17,6 @@ public struct SearchPathOptions: Equatable {
         while let argument = rest.popFirst() {
             switch argument {
             case "-v": isVerbose = true
-            case "-T", "-a": break // of old scripts: about ToolTalk and its paths
             case "-o": keepsMissing = true
             case "-csh", "-c": isCShell = true
             case "-ksh": isKornShell = true

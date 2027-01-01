@@ -1,4 +1,4 @@
-/// `TT_ARGn_MODE`, `_VTYPE`, `_REP_TYPE` and `_VALUE`.
+/// `MSG_ARGn_MODE`, `_VTYPE`, `_REP_TYPE` and `_VALUE`.
 public struct MessageArgument: Equatable, Sendable {
     public var mode: MessageArgumentMode
     public var type: ActionTemplate

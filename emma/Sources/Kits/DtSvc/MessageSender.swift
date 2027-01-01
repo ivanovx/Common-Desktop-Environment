@@ -1,5 +1,5 @@
-// Actions of type TT_MSG (DtSvc ActionTt.c). The action database keeps the
-// ToolTalk words; the messages go over the D-Bus session bus (EDSBus).
+// Actions of type MESSAGE (DtSvc ActionTt.c). The
+// messages go over the D-Bus session bus (EDSBus).
 
 import EDSBus
 import DtSvcCore

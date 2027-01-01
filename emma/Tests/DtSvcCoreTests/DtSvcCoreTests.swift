@@ -102,11 +102,10 @@ final class DtSvcCoreTests: XCTestCase {
         }
         ACTION NoType
         {
-            TYPE TT_MSG
-            TT_CLASS TT_REQUEST
-            TT_SCOPE TT_SESSION
-            TT_OPERATION Op
-            TT_ARG0_MODE TT_IN
+            TYPE MESSAGE
+            MSG_CLASS REQUEST
+            MSG_OPERATION Op
+            MSG_ARG0_MODE IN
         }
         """)
         XCTAssertEqual(db.actionNames, ["Good"])
@@ -245,20 +244,19 @@ final class DtSvcCoreTests: XCTestCase {
         }
         ACTION Edit
         {
-            TYPE TT_MSG
-            TT_CLASS TT_REQUEST
-            TT_SCOPE TT_SESSION
-            TT_OPERATION Edit
-            TT_FILE %Arg_1%
-            TT_ARG0_MODE TT_INOUT
-            TT_ARG0_VTYPE %Arg_1%
-            TT_ARG1_MODE TT_IN
-            TT_ARG1_VTYPE number
-            TT_ARG1_REP_TYPE TT_REP_INTEGER
-            TT_ARG1_VALUE 0x10
-            TT_ARG2_MODE TT_IN
-            TT_ARG2_VTYPE string
-            TT_ARG2_VALUE %Arg_2%
+            TYPE MESSAGE
+            MSG_CLASS REQUEST
+            MSG_OPERATION Edit
+            MSG_FILE %Arg_1%
+            MSG_ARG0_MODE INOUT
+            MSG_ARG0_VTYPE %Arg_1%
+            MSG_ARG1_MODE IN
+            MSG_ARG1_VTYPE number
+            MSG_ARG1_REP_TYPE INTEGER
+            MSG_ARG1_VALUE 0x10
+            MSG_ARG2_MODE IN
+            MSG_ARG2_VTYPE string
+            MSG_ARG2_VALUE %Arg_2%
         }
         """)
         let objects = [db.type(.file("note.txt"), directory: directory), db.type(.file("word"), directory: directory)]

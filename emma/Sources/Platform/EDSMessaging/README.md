@@ -1,9 +1,9 @@
 # EDSMessaging
 
-The desktop's message bus is the D-Bus session bus. ToolTalk is gone.
+The desktop's message bus is the D-Bus session bus.
 
 `EDSBus` (over libdbus-1, the `CDBus` shim) carries the operations of the
-action database (`TYPE TT_MSG` actions keep their syntax):
+action database (actions with `TYPE MESSAGE`):
 
 | EDS                     | D-Bus                                                        |
 |-------------------------|--------------------------------------------------------------|

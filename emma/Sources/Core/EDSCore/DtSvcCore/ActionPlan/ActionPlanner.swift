@@ -31,7 +31,7 @@ public struct ActionPlanner: Sendable {
             let types = message.arguments.map { binding.text($0.type, .types) }
             let values = message.arguments.map { binding.value($0) }
             return .message(MessagePlan(
-                messageClass: message.messageClass, scope: message.scope, operation: operation,
+                messageClass: message.messageClass, operation: operation,
                 file: file.flatMap { $0.isEmpty ? nil : $0 },
                 arguments: zip(message.arguments, zip(types, values)).map {
                     MessagePlan.Argument(mode: $0.mode, type: $1.0, value: $1.1.0, source: $1.1.1)

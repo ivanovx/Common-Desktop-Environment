@@ -115,13 +115,12 @@ XCOMM#####
 ACTION DtcmEdit
 {
         LABEL		%|nls-20006-#Calendar Edit#|
-        TYPE            TT_MSG
-	TT_SCOPE	TT_SESSION
-	TT_CLASS	TT_REQUEST
-	TT_OPERATION	Edit
-	TT_ARG0_MODE	TT_INOUT
-	TT_ARG0_VTYPE	%Arg_1%
-	TT_FILE		%Arg_1"%|nls-20011-#Appointment File:#|"%
+        TYPE            MESSAGE
+	MSG_CLASS	REQUEST
+	MSG_OPERATION	Edit
+	MSG_ARG0_MODE	INOUT
+	MSG_ARG0_VTYPE	%Arg_1%
+	MSG_FILE		%Arg_1"%|nls-20011-#Appointment File:#|"%
 	DESCRIPTION	%|nls-20007-#The Calendar Edit...#|
 }
 

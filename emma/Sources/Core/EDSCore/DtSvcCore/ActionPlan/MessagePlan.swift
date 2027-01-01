@@ -10,7 +10,6 @@ public struct MessagePlan: Equatable, Sendable {
         public var source: Int?
     }
     public var messageClass: MessageClass
-    public var scope: MessageScope
     public var operation: String
     public var file: String?
     public var arguments: [Argument]

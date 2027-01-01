@@ -146,14 +146,13 @@ final class ActionInvokerTests: XCTestCase {
             """
             ACTION \(name)
             {
-                TYPE TT_MSG
-                TT_CLASS TT_REQUEST
-                TT_SCOPE TT_SESSION
-                TT_OPERATION \(op)
-                TT_FILE %Arg_2%
-                TT_ARG0_MODE TT_INOUT
-                TT_ARG0_VTYPE %Arg_1%
-                TT_ARG0_VALUE %Arg_1%
+                TYPE MESSAGE
+                MSG_CLASS REQUEST
+                MSG_OPERATION \(op)
+                MSG_FILE %Arg_2%
+                MSG_ARG0_MODE INOUT
+                MSG_ARG0_VTYPE %Arg_1%
+                MSG_ARG0_VALUE %Arg_1%
             }
 
             """

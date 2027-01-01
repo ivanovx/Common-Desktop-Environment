@@ -1,3 +1,3 @@
 public enum MessageValueType: String, Sendable {
-    case undefined = "TT_REP_UNDEFINED", integer = "TT_REP_INTEGER", buffer = "TT_REP_BUFFER", string = "TT_REP_STRING"
+    case undefined = "UNDEFINED", integer = "INTEGER", buffer = "BUFFER", string = "STRING"
 }

@@ -290,13 +290,13 @@ final class FpResolverTests: XCTestCase {
 }
 
 final class ActionAndIconTests: XCTestCase {
-    func testToolTalkActionRunsThroughDtaction() {
+    func testMessageActionRunsThroughDtaction() {
         var diagnostics: [FpDiagnostic] = []
         let records = FpReader().parse("""
         ACTION Dtmail
         {
-            TYPE TT_MSG
-            TT_OPERATION Display
+            TYPE MESSAGE
+            MSG_OPERATION Display
         }
         """, source: "test.dt", diagnostics: &diagnostics)
         let registry = ActionRegistry(records: records)

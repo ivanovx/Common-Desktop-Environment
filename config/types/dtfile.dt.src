@@ -402,10 +402,9 @@ ACTION DtEmptyTrash
         LABEL           %|nls-31106-#Empty Trash Can#|
         ARG_COUNT	      0
         ICON            Dtshred
-        TYPE           	TT_MSG
-        TT_CLASS        TT_REQUEST
-        TT_SCOPE        TT_SESSION
-        TT_OPERATION    DtTrash_Empty
+        TYPE           	MESSAGE
+        MSG_CLASS        REQUEST
+        MSG_OPERATION    DtTrash_Empty
 	DESCRIPTION     %|nls-31107-#The Empty Trash....#|
 }
 ACTION Dttrash
@@ -423,16 +422,15 @@ ACTION Dttrash
         LABEL           	%|nls-4027-#Trash Can#|
         ARG_COUNT		>0
         ICON			Dttrsh
-        TYPE            	TT_MSG
-        TT_CLASS                TT_REQUEST
-        TT_SCOPE		TT_SESSION
-        TT_OPERATION		DtTrash_Remove
-        TT_ARG0_MODE		TT_IN
-        TT_ARG0_VTYPE		string
-        TT_ARG1_MODE		TT_IN
-        TT_ARG1_VTYPE		string
-        TT_ARG1_REP_TYPE	TT_REP_STRING
-        TT_ARG1_VALUE		%Arg_1%
+        TYPE            	MESSAGE
+        MSG_CLASS                REQUEST
+        MSG_OPERATION		DtTrash_Remove
+        MSG_ARG0_MODE		IN
+        MSG_ARG0_VTYPE		string
+        MSG_ARG1_MODE		IN
+        MSG_ARG1_VTYPE		string
+        MSG_ARG1_REP_TYPE	STRING
+        MSG_ARG1_VALUE		%Arg_1%
 	DESCRIPTION		%|nls-4028-#The Trash....#|
 }
 XCOMM #####
