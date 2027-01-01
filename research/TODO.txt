@@ -1,8 +1,0 @@
-* Ditto clipboard manager
-* Conttol panel
-* Task manager
-* Proccess manager
-* Resousrse manager
-* Desktop managager
-
-* PAM module
