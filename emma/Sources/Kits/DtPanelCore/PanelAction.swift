@@ -1,4 +1,4 @@
-/// `PUSH_ACTION` / `DROP_ACTION`: име на действие + аргументи-файлове.
+/// An action by its name, and the files it gets.
 public struct PanelAction: Equatable, Sendable {
     public var name: String
     public var arguments: [String]

@@ -24,7 +24,6 @@ extension PanelApp {
             // The back buffer still has the pixels.
             let exposed = PixelRect(x: Int(ev.xexpose.x), y: Int(ev.xexpose.y), width: Int(ev.xexpose.width), height: Int(ev.xexpose.height))
             if ev.xexpose.window == canvas.window { canvas.present([exposed]) }
-            else if let p = popup, ev.xexpose.window == p.canvas.window { p.canvas.present([exposed]) }
 
         case XEventKind.configureNotify:
             if ev.xconfigure.window == canvas.root {
@@ -91,41 +90,18 @@ extension PanelApp {
         case XEventKind.buttonRelease:
             onButtonRelease(ev.xbutton)
 
-        case XEventKind.motionNotify:
-            if let p = popup, ev.xmotion.window == p.canvas.window {
-                let idx = p.cells.firstIndex(where: { $0.contains(x: Int(ev.xmotion.x), y: Int(ev.xmotion.y)) })
-                if idx != p.hover { popup?.hover = idx; drawPopup() }
-            }
-
         default:
             break
         }
     }
 
     private func onButtonPress(_ e: XButtonEvent) {
-        // Подпанелът държи грабване на показалеца: затваря се при клик извън него.
-        if let p = popup {
-            if e.window == p.canvas.window,
-               let idx = p.cells.firstIndex(where: { $0.contains(x: Int(e.x), y: Int(e.y)) }) {
-                runSubpanelItem(p.node.controls[idx])
-                if config.panel.subpanelUnpost { closePopup() }
-                return
-            }
-            let owner = p.owner
-            closePopup()
-            if e.window == canvas.window, let item = layout.item(at: Int(e.x), Int(e.y)), item.kind == owner {
-                return // клик върху същата стрелка само затваря подпанела
-            }
-            if e.window != canvas.window { return }
-        }
-
         guard e.window == canvas.window else { return }
         if e.button == 3 { return openPanelMenu(x: Int(e.x_root), time: e.time) }
         let item = layout.item(at: Int(e.x), Int(e.y))
         guard e.button == 1, let it = item else { return }
         switch it.kind {
-        case .control, .switchControl, .subpanelArrow, .activeWindow, .taskPage,
-             .startButton:
+        case .activeWindow, .taskPage, .startButton:
             pressed = it.kind
             needsRedraw = true
         default:
@@ -168,40 +144,10 @@ extension PanelApp {
             } else {
                 desktop.goToDesktop(i)
             }
-        case .subpanelArrow(let b, let i):
-            if was == item.kind { openPopup(box: b, index: i, from: item) }
-        case .control(let b, let i):
-            if was == item.kind { activate(config.boxes[b].controls[i].control, kind: item.kind) }
-        case .switchControl(let i):
-            if was == item.kind, let sw = config.workspaceSwitch { activate(sw.controls[i], kind: item.kind) }
         case .startButton:
             if was == item.kind { toggleStartMenu(from: item) }
-        case .handle:
+        case .clock:
             break
-        case .sideFrame, .clock:
-            break
-        }
-    }
-
-    /// `single_click` – действие при първия клик; `double_click` – втори клик до 500 ms.
-    func activate(_ control: ControlSpec, kind: LayoutItem.Kind) {
-        if config.panel.controlBehavior == .doubleClick {
-            let now = Date()
-            if let last = lastClick, last.kind == kind, now.timeIntervalSince(last.time) < 0.5 {
-                lastClick = nil
-            } else {
-                lastClick = (kind, now)
-                return
-            }
-        }
-        runPush(control, key: animationKey(kind))
-    }
-
-    func animationKey(_ kind: LayoutItem.Kind) -> String {
-        switch kind {
-        case .control(let b, let i): return "c\(b).\(i)"
-        case .switchControl(let i): return "s\(i)"
-        default: return "x"
         }
     }
 }

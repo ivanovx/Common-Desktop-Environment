@@ -72,11 +72,11 @@ let sessionTemplates: [(String, String)] = [
     ("dtsearchpath/0030.dttmpdir.src", "0030.dttmpdir"),
 ]
 
-/// The types and front panel that get the texts of localized/C.
+/// The types that get the texts of localized/C.
 let localizedTypes = """
     user-prefs.dt uxstd.dt dt.dt develop.dt datatypes.dt dtappman.dt dtfile.dt
     dtpad.dt xclients.dt print.dt
-    dtwm.fp dtscreen.dt dtcm.dt miscActions.dt miscImages.dt IconBrowse.dt
+    dtscreen.dt dtcm.dt miscActions.dt miscImages.dt IconBrowse.dt
     DisplayImage.dt DisplayPDF.dt DisplayVideo.dt DisplayPS.dt videoTypes.dt Education.dt
     gcompris.dt geogebra.dt stellarium.dt tuxpaint.dt dreamchess.dt eboard.dt Games.dt
     ktuberling.dt lbreakout2.dt powermanga.dt pychess.dt supertux.dt xboard.dt fontforge.dt

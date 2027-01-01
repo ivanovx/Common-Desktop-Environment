@@ -62,19 +62,6 @@ public struct FpLoader: Sendable {
         return r.parse(text, source: path, diagnostics: &diagnostics)
     }
 
-    /// Зарежда и обработва цялата конфигурация на панела.
-    /// Ако са зададени `explicitFiles`, се четат само те (вместо търсене в директориите).
-    public func loadConfiguration(explicitFiles: [String] = []) throws -> FpConfiguration {
-        var diag: [FpDiagnostic] = []
-        var records: [FpRecord] = []
-        if explicitFiles.isEmpty {
-            records = loadRecords(fileExtension: "fp", diagnostics: &diag)
-        } else {
-            for f in explicitFiles { records += readFile(f, diagnostics: &diag) }
-        }
-        return try FpResolver().resolve(records: records, diagnostics: diag)
-    }
-
     /// Директории с икони (най-висок приоритет първо), отговарят на `types` пътищата.
     public func iconDirectories() -> [String] {
         let home = environment["HOME"] ?? NSHomeDirectory()

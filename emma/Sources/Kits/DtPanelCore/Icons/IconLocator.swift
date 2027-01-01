@@ -12,7 +12,7 @@ public struct IconLocator: Sendable {
 
     public static func sizeSuffixes(for resolution: PanelResolution) -> [String] {
         switch resolution {
-        case .high, .matchDisplay: return ["l", "m", "s", "t"]
+        case .high: return ["l", "m", "s", "t"]
         case .medium: return ["m", "s", "l", "t"]
         case .low: return ["s", "t", "m", "l"]
         }

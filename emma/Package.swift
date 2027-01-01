@@ -141,7 +141,7 @@ let package = Package(
         .target(name: "DtPanelCore", dependencies: ["EDSWork", "EDSText", "EDSFreedesktop", "SVGRendering", "EDSGeometry", "EDSImages"], path: "Sources/Kits/DtPanelCore", linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
         .testTarget(name: "DtPanelCoreTests", dependencies: ["DtPanelCore", "SVGRendering", "EDSGeometry", "EDSImages"], path: "Tests/DtPanelCoreTests"),
         // programs/dtpanel
-        .executableTarget(name: "DtPanel", dependencies: ["EDSText", "EDSWork", "DtPanelCore", "CX11", "CCairo", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "EDSGeometry", "MotifDtSvc", "MotifTheme", "EDSImages", "EDSBus"], path: "Sources/Apps/dtpanel/DtPanel"),
+        .executableTarget(name: "DtPanel", dependencies: ["EDSText", "DtPanelCore", "CX11", "CCairo", "MotifX11", "MotifGraphics", "MotifControls", "MotifDesktop", "EDSGeometry", "MotifDtSvc", "MotifTheme", "EDSBus"], path: "Sources/Apps/dtpanel/DtPanel"),
         // programs/dtpdm
         .target(name: "DtPdmCore", path: "Sources/Apps/dtpdm/DtPdmCore"),
         .executableTarget(name: "dtpdm", dependencies: ["DtPdmCore", "MotifGraphics", "MotifControls", "MotifDtSvc", "DtSvcCore", "EDSGeometry"], path: "Sources/Apps/dtpdm/dtpdm"),

@@ -13,7 +13,7 @@ uses it. Dependencies point downwards only:
         │        │      │                     icon theme cache
         ▼        ▼      ▼
      DtwmCore  MotifControls   DtPanelCore (../dtpanel-core)
-     (models)    │    │        .fp model, layout, .desktop catalog, icons
+     (models)    │    │        .dt reader, panel layout, .desktop catalog, icons
                  ▼    ▼
           MotifX11  MotifGraphics
               │          │

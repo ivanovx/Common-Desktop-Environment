@@ -10,8 +10,4 @@ public struct FpRecord: Equatable, Sendable {
     public func value(_ keyword: String) -> String? {
         fields.last(where: { $0.keyword == keyword })?.value
     }
-
-    public func values(_ keyword: String) -> [String] {
-        fields.filter { $0.keyword == keyword }.map(\.value)
-    }
 }

@@ -252,16 +252,6 @@ public final class PixmapCanvas {
         }
     }
 
-    public func ellipse(_ r: PixelRect, fill filled: Bool, _ c: PixelColor) {
-        guard let gc = gc, backing != 0 else { return }
-        setFG(c)
-        if filled {
-            XFillArc(display, backing, gc, px(r.x), px(r.y), size(r.width), size(r.height), 0, 360 * 64)
-        } else {
-            XDrawArc(display, backing, gc, px(r.x), px(r.y), size(r.width), size(r.height), 0, 360 * 64)
-        }
-    }
-
     public func triangle(_ p: [(Int, Int)], _ c: PixelColor) {
         guard let gc = gc, backing != 0, p.count == 3 else { return }
         setFG(c)

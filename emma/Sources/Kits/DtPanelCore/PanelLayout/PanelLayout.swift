@@ -7,75 +7,7 @@ public struct PanelLayout: Equatable, Sendable {
     public var items: [LayoutItem]
 
     public func item(at x: Int, _ y: Int) -> LayoutItem? {
-        // стрелките лежат над клетките, затова търсим отзад напред
-        items.last(where: { $0.rect.contains(x: x, y: y) })
-    }
-
-    public static func compute(_ config: FpConfiguration, metrics m: PanelMetrics,
-                               workspaceCount: Int) -> PanelLayout {
-        var items: [LayoutItem] = []
-        let barHeight = m.arrowHeight + m.cellHeight
-        var x = 0
-
-        if config.panel.displayHandles {
-            items.append(.init(kind: .handle(left: true),
-                               rect: PixelRect(x: 0, y: 0, width: m.handleWidth, height: barHeight)))
-            x += m.handleWidth
-        }
-
-        enum Entry { case control(Int), workspaceSwitch }
-
-        for (bi, box) in config.boxes.enumerated() {
-            // Превключвателят се вмъква сред контролите според POSITION_HINTS.
-            var entries: [(hint: Int, entry: Entry)] = box.controls.enumerated().map {
-                ($0.element.control.positionHints, .control($0.offset))
-            }
-            if let sw = config.workspaceSwitch, sw.spec.containerName == box.spec.name {
-                let pos = entries.firstIndex(where: { $0.hint > sw.spec.positionHints }) ?? entries.count
-                entries.insert((sw.spec.positionHints, .workspaceSwitch), at: pos)
-            }
-
-            for (_, entry) in entries {
-                switch entry {
-                case .control(let ci):
-                    let node = box.controls[ci]
-                    if node.subpanel != nil {
-                        items.append(.init(kind: .subpanelArrow(box: bi, index: ci),
-                                           rect: PixelRect(x: x, y: 0, width: m.cellWidth, height: m.arrowHeight)))
-                    }
-                    items.append(.init(kind: .control(box: bi, index: ci),
-                                       rect: PixelRect(x: x, y: m.arrowHeight, width: m.cellWidth, height: m.cellHeight)))
-                    x += m.cellWidth
-
-                case .workspaceSwitch:
-                    guard let sw = config.workspaceSwitch else { continue }
-                    let rows = max(1, sw.spec.numberOfRows)
-                    let cols = max(1, (max(workspaceCount, 1) + rows - 1) / rows)
-                    let bh = (barHeight - (rows + 1) * m.gap) / rows
-                    for w in 0..<max(workspaceCount, 0) {
-                        let col = w / rows, row = w % rows
-                        items.append(.init(
-                            kind: .workspace(index: w),
-                            rect: PixelRect(x: x + m.gap + col * (m.workspaceButtonWidth + m.gap),
-                                       y: m.gap + row * (bh + m.gap),
-                                       width: m.workspaceButtonWidth, height: bh)))
-                    }
-                    x += m.gap + cols * (m.workspaceButtonWidth + m.gap)
-                    for (si, _) in sw.controls.enumerated() {
-                        items.append(.init(kind: .switchControl(index: si),
-                                           rect: PixelRect(x: x, y: m.arrowHeight, width: m.cellWidth, height: m.cellHeight)))
-                        x += m.cellWidth
-                    }
-                }
-            }
-        }
-
-        if config.panel.displayHandles {
-            items.append(.init(kind: .handle(left: false),
-                               rect: PixelRect(x: x, y: 0, width: m.handleWidth, height: barHeight)))
-            x += m.handleWidth
-        }
-        return PanelLayout(width: x, height: barHeight, items: items)
+        items.first(where: { $0.rect.contains(x: x, y: y) })
     }
 
     /// Fits the italic label of the Launch button, its arrow and S-curve.
@@ -154,30 +86,5 @@ public struct PanelLayout: Equatable, Sendable {
         ))
 
         return PanelLayout(width: width, height: panelHeight, items: items)
-    }
-
-    /// Вертикален подпанел (изскача над контрола).
-    public static func subpanel(_ node: SubpanelNode, metrics m: PanelMetrics)
-        -> (width: Int, height: Int, titleHeight: Int, cells: [PixelRect])
-    {
-        let titleH = (node.spec.title?.isEmpty == false) ? 18 : 0
-        let cellH = m.iconSize + 2 * m.padding + 14   // в подпанела етикетите са винаги видими
-        var cells: [PixelRect] = []
-        var y = titleH
-        for _ in node.controls {
-            cells.append(PixelRect(x: 0, y: y, width: m.cellWidth + 40, height: cellH))
-            y += cellH
-        }
-        return (m.cellWidth + 40, max(y, 1), titleH, cells)
-    }
-
-    /// Позиция на прозореца: по подразбиране долен център; PANEL_GEOMETRY отмества (+x+y / -x-y).
-    public static func placement(geometry: XGeometry?, screenWidth: Int, screenHeight: Int,
-                                 width: Int, height: Int) -> (x: Int, y: Int) {
-        guard var g = geometry else { return ((screenWidth - width) / 2, screenHeight - height) }
-        g.flags.subtract([.width, .height])
-        let r = g.resolved(screenWidth: screenWidth, screenHeight: screenHeight,
-                           defaultWidth: width, defaultHeight: height)
-        return (r.x, r.y)
     }
 }

@@ -9,6 +9,7 @@ import MotifControls
 import MotifDesktop
 import MotifDtSvc
 import MotifGraphics
+import MotifTheme
 import MotifX11
 #if canImport(Glibc)
 import Glibc
@@ -16,17 +17,14 @@ import Glibc
 
 final class PanelApp {
     let options: Options
-    let config: FpConfiguration
-    /// Many files, read for the first click and not to show the panel.
-    private(set) lazy var actions = options.demo ? ActionRegistry() : ActionRegistry(loader: loader)
-    private let loader: FpLoader
-    let locator: IconLocator
+    /// Where the logo of the Launch button and the icons of its menu are.
+    let iconDirectories: [String]
     let canvas: PixmapCanvas
     let desktop: DesktopProperties
     let workspaces: WorkspaceClient
-    var state = PanelState()
+    /// The time that the clock shows.
+    var now = Date()
 
-    var metrics: PanelMetrics
     var layout: PanelLayout
     var windowWidth = 1
     var windowHeight = 1
@@ -53,8 +51,6 @@ final class PanelApp {
     var lastActiveWindow: Int?
 
     var pressed: LayoutItem.Kind?
-    var lastClick: (kind: LayoutItem.Kind, time: Date)?
-    var popup: Popup?
     /// Launch menu: the same CascadeMenu, entries and icons as dtwm's panel.
     var launchMenu: CascadeMenu?
     var launchModel: LaunchMenuModel?
@@ -66,27 +62,20 @@ final class PanelApp {
     private(set) lazy var applications = InstalledApplications(scheduler: scheduler, mailbox: mailbox)
     lazy var blitter = XImageBlitter(display: canvas.display, root: canvas.root,
                                              visual: canvas.visual, depth: canvas.depth)
-    lazy var menuIcons = DesktopIconCache(edsIconDirectories: locator.directories)
+    lazy var menuIcons = DesktopIconCache(edsIconDirectories: iconDirectories)
     /// What the Launch button shows, and the width that takes.
     var launchFace = LaunchButtonFace.both
     var launchContent = LaunchButtonContent(label: "Launch", logo: nil)
     var launchWidth = PanelLayout.launchTextWidth
     var settingsBus: DesktopBus?
-    var animations: [String: (start: Date, animation: Animation)] = [:]
-    /// When the busy light goes off; nil while it is off.
-    var busyEnd: Date?
-    var iconCache: [String: IconSurface?] = [:]
-    /// What the panel and the open subpanel show.
+    /// What the panel shows.
     var scene = PaintedScene<PanelLook>()
-    var popupScene = PaintedScene<PanelLook>()
     private var running = true
     var needsRedraw = true
 
-    init?(options: Options, config: FpConfiguration, loader: FpLoader) {
+    init?(options: Options) {
         self.options = options
-        self.config = config
-        self.loader = loader
-        self.locator = IconLocator(directories: options.iconDirs + loader.iconDirectories())
+        iconDirectories = options.iconDirs + FpLoader().iconDirectories()
 
         guard let display = XOpenDisplay(options.displayName) else {
             FileHandle.standardError.write(Data("dtpanel: cannot open the X display\n".utf8))
@@ -119,9 +108,6 @@ final class PanelApp {
         ].map { desktop.atom($0) })
         let wsCount = options.workspaces ?? 4   // Dtwm.defs: workspaceCount 4 на екран 0
         workspaceCount = wsCount
-        // The JDS panel is a compact taskbar. EDS controls remain data-driven,
-        // but their launcher glyphs use the 16px icon tier at this height.
-        metrics = PanelMetrics(iconSize: 16, labelHeight: 0, workspaceButtonWidth: 20)
         layout = PanelLayout.dock(workspaceCount: wsCount,
                                   displayWidth: c.screenWidth, activeWindowCount: 0)
     }
@@ -147,9 +133,7 @@ final class PanelApp {
         .run(while: { running }, onBatchEnd: {
             flushPendingWindowRefresh()
             if needsRedraw { redraw() }
-            scheduleRedraws()
         })
-        closePopup()
         closeStartMenu()
         settingsBus?.close()
         if canvas.window != 0 {
@@ -160,22 +144,16 @@ final class PanelApp {
         XCloseDisplay(canvas.display)
     }
 
-    /// The redraws nobody else asks for: running animations and the end of
-    /// the busy light.
-    private func scheduleRedraws() {
-        if let frame = nextAnimationFrame() {
-            scheduler.schedule("animation", after: max(0.001, frame.timeIntervalSinceNow)) { [unowned self] in needsRedraw = true }
-        }
-        if let busyEnd {
-            scheduler.schedule("busy", after: busyEnd.timeIntervalSinceNow) { [unowned self] in
-                self.busyEnd = nil
-                needsRedraw = true
-            }
-        }
+    /// The clock has no seconds, so it is drawn when the minute changes.
+    private func startClock() {
+        now = Date()
+        needsRedraw = true
+        let elapsed = now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        scheduler.schedule("clock", after: max(1, 60 - elapsed)) { [unowned self] in startClock() }
     }
 
     private func setupWindow() {
-        let mask = XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.pointerMotion
+        let mask = XEventMask.buttonPress | XEventMask.buttonRelease
             | XEventMask.exposure | XEventMask.structureNotify
         windowWidth = layout.width
         windowHeight = layout.height
@@ -183,10 +161,10 @@ final class PanelApp {
         let y = canvas.screenHeight - windowHeight
         let win = canvas.makeWindow(x: x, y: y, width: windowWidth, height: windowHeight,
                                     overrideRedirect: false,
-                                background: Palette.background, eventMask: mask)
+                                background: PixelColor(JDSTheme.panelMiddle), eventMask: mask)
         canvas.attach(window: win, width: windowWidth, height: windowHeight)
 
-        XStoreName(canvas.display, win, config.panel.name)
+        XStoreName(canvas.display, win, "FrontPanel")
         var hint = XClassHint(res_name: strdup("dtpanel"), res_class: strdup("FrontPanel"))
         XSetClassHint(canvas.display, win, &hint)
         free(hint.res_name)

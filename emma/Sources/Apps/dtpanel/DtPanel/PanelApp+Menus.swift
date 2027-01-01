@@ -11,47 +11,6 @@ import Glibc
 #endif
 
 extension PanelApp {
-    // MARK: - Подпанел
-
-    func openPopup(box: Int, index: Int, from item: LayoutItem) {
-        guard let node = config.boxes[box].controls[index].subpanel, !node.controls.isEmpty,
-              let pc = PixmapCanvas(display: canvas.display) else { return }
-        let geo = PanelLayout.subpanel(node, metrics: metrics)
-
-        let origin = DisplayScale.translate(canvas.display, from: canvas.window, to: canvas.root, x: 0, y: 0)
-        let ry = origin?.y ?? 0
-        var x = (origin?.x ?? 0) + item.rect.x
-        var y = ry - geo.height
-        x = max(0, min(x, canvas.screenWidth - geo.width))
-        if y < 0 { y = ry + windowHeight }
-
-        let mask = XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.pointerMotion
-            | XEventMask.exposure | XEventMask.leaveWindow
-        let win = pc.makeWindow(x: x, y: y, width: geo.width, height: geo.height,
-                                overrideRedirect: true,
-                                background: Palette.background, eventMask: mask)
-        pc.attach(window: win, width: geo.width, height: geo.height)
-        XMapRaised(canvas.display, win)
-        XGrabPointer(canvas.display, win, 1,
-                     UInt32(XEventMask.buttonPress | XEventMask.buttonRelease | XEventMask.pointerMotion),
-                     GrabModeAsync, GrabModeAsync, 0, 0, 0)
-        popup = Popup(canvas: pc, node: node, cells: geo.cells, titleHeight: geo.titleHeight,
-                      owner: item.kind, hover: nil)
-        popupScene.invalidate()
-        drawPopup()
-        needsRedraw = true
-    }
-
-    func closePopup() {
-        guard let p = popup else { return }
-        XUngrabPointer(canvas.display, 0)
-        XDestroyWindow(canvas.display, p.canvas.window)
-        XFlush(canvas.display)
-        p.canvas.close()
-        popup = nil
-        needsRedraw = true
-    }
-
     /// The programs for the Launch menu, now and whenever one is installed.
     func watchApplications() {
         applications.report = { [unowned self] in report("applications: \($0)") }
@@ -64,7 +23,6 @@ extension PanelApp {
             closeStartMenu()
             return
         }
-        closePopup()
         let model = LaunchMenuModel()
         let entries = model.standardEntries(
             applications: applications.groups, workspace: nil, about: nil,
@@ -72,7 +30,7 @@ extension PanelApp {
             logOut: .custom(1)
         )
         let menu = CascadeMenu(blitter: blitter, root: canvas.root, router: router, entries: entries,
-                               banner: LaunchMenuModel.banner(directories: locator.directories),
+                               banner: LaunchMenuModel.banner(directories: iconDirectories),
                                screenWidth: canvas.screenWidth, screenHeight: canvas.screenHeight)
         let icons = menuIcons
         menu.iconProvider = { key, size in icons.surface(for: key, size: size) }
@@ -91,7 +49,6 @@ extension PanelApp {
 
     /// The right button on the panel.
     func openPanelMenu(x: Int, time: Time) {
-        closePopup()
         let model = LaunchMenuModel()
         let entries = [
             model.item("Task manager…", icon: nil, .command([LaunchMenuModel.desktopBinary("dttaskman")])),
@@ -123,7 +80,7 @@ extension PanelApp {
     }
 
     func isMenuWindow(_ window: Window) -> Bool {
-        window == canvas.window || window == popup?.canvas.window || launchMenu?.owns(window) == true
+        window == canvas.window || launchMenu?.owns(window) == true
     }
 
     /// Input while the Launch menu holds the grab; false lets the event through.

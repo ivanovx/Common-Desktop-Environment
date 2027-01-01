@@ -8,7 +8,7 @@ import MotifDesktop
 extension PanelApp {
     func readPanelSettings() {
         launchFace = LaunchButtonFace(AppletSettings())
-        let content = DesktopLogo.launchButton(launchFace, directories: locator.directories)
+        let content = DesktopLogo.launchButton(launchFace, directories: iconDirectories)
         launchContent = content
         launchWidth = PanelLayout.launchTextWidth
         if content.logo != nil { canvas.withCairo { launchWidth = PanelControls.launchButtonWidth($0, content) } }
