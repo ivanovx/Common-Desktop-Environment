@@ -10,21 +10,22 @@ import MotifControls
 import MotifDtSvc
 
 // MARK: arguments: dtcm [-c calendar] [-v day|week|month|year] [-d date]
-// [-display name] [-session file]
+// [-a appointment file] [-display name] [-session file]
 
 let program = (CommandLine.arguments.first as NSString?)?.lastPathComponent ?? "dtcm"
-var calendarName: String?, display: String?, viewName: String?, dateText: String?, session: String?
+var calendarName: String?, display: String?, viewName: String?, dateText: String?, session: String?, appointment: String?
 var words = Array(CommandLine.arguments.dropFirst())[...]
 while let word = words.popFirst() {
     switch word {
     case "-c", "-calendar": calendarName = words.popFirst()
     case "-v", "-view": viewName = words.popFirst()
     case "-d", "-date": dateText = words.popFirst()
+    case "-a": appointment = words.popFirst()
     case "-display": display = words.popFirst()
     case "-session": session = words.popFirst()
     case "-p": _ = words.popFirst()   // the printer of the C dtcm
     case "-h", "-help", "-?":
-        print("Usage: \(program) [-c calendar] [-v day|week|month|year] [-d mm/dd/yy]\n\n"
+        print("Usage: \(program) [-c calendar] [-v day|week|month|year] [-d mm/dd/yy] [-a appointment file]\n\n"
               + "The calendar is a user name or an .ics file; yours is ~/.dt/calendars/$USER.ics.")
         exit(0)
     default:
@@ -45,5 +46,5 @@ if let session, let path = app.sessionFile(session), let text = try? String(cont
 }
 let view = CalendarView(rawValue: (viewName ?? saved["view"] ?? app.resource("defaultView") ?? "month").lowercased()) ?? .month
 let day = (dateText ?? saved["date"]).flatMap { app.text.day($0) } ?? Date()
-app.start(calendarName: calendarName, view: view, day: day,
+app.start(calendarName: calendarName, view: view, day: day, appointment: appointment,
           x: saved["x"].flatMap { Int($0) }, y: saved["y"].flatMap { Int($0) })

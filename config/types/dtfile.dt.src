@@ -400,38 +400,21 @@ XCOMM #####
 ACTION DtEmptyTrash
 {
         LABEL           %|nls-31106-#Empty Trash Can#|
-        ARG_COUNT	      0
+        ARG_COUNT	0
         ICON            Dtshred
-        TYPE           	MESSAGE
-        MSG_CLASS        REQUEST
-        MSG_OPERATION    DtTrash_Empty
+        TYPE            COMMAND
+        WINDOW_TYPE     NO_STDIO
+        EXEC_STRING     EDS_INSTALLATION_TOP/bin/dtfile -empty-trash
 	DESCRIPTION     %|nls-31107-#The Empty Trash....#|
 }
 ACTION Dttrash
 {
         LABEL           %|nls-4027-#Trash Can#|
-        ARG_COUNT	0
         ICON		Dttrsh
         TYPE            COMMAND
         WINDOW_TYPE     NO_STDIO
-        EXEC_STRING     sh -c 'mkdir -p "$HOME/.dt/Trash" && exec "$1" -dir "$HOME/.dt/Trash"' sh EDS_INSTALLATION_TOP/bin/dtfile
+        EXEC_STRING     EDS_INSTALLATION_TOP/bin/dtfile -trash %(File)Args%
 	DESCRIPTION	%|nls-4028-#The Trash....#|
-}
-ACTION Dttrash
-{
-        LABEL           	%|nls-4027-#Trash Can#|
-        ARG_COUNT		>0
-        ICON			Dttrsh
-        TYPE            	MESSAGE
-        MSG_CLASS                REQUEST
-        MSG_OPERATION		DtTrash_Remove
-        MSG_ARG0_MODE		IN
-        MSG_ARG0_VTYPE		string
-        MSG_ARG1_MODE		IN
-        MSG_ARG1_VTYPE		string
-        MSG_ARG1_REP_TYPE	STRING
-        MSG_ARG1_VALUE		%Arg_1%
-	DESCRIPTION		%|nls-4028-#The Trash....#|
 }
 XCOMM #####
 

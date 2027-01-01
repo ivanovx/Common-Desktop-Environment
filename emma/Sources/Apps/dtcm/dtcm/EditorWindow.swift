@@ -108,6 +108,17 @@ final class EditorWindow: FormWindow {
         focus(on: what)
     }
 
+    /// Shows an entry that is not in the calendar yet; Insert adds it.
+    func load(draft: CalendarEntry) {
+        day = app.calendar.startOfDay(for: draft.start)
+        reloadList()
+        fill(CalendarStore.Item(entry: draft, start: draft.start))
+        current = nil
+        updateTime()
+        show()
+        focus(on: what)
+    }
+
     func reloadList() {
         shown = app.store.items(onDay: day, kind: kind).filter { $0.start >= day }
         labels = shown.map { item in

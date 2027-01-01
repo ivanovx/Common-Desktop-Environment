@@ -37,6 +37,10 @@ final class OptionsTests: XCTestCase {
         XCTAssertEqual(o.dirWidth, 555)
         XCTAssertThrowsError(try DtFileOptions.parse(["-view", "huge"]))
         XCTAssertThrowsError(try DtFileOptions.parse(["-nope"]))
+        XCTAssertNil(o.trash)
+        XCTAssertEqual(try DtFileOptions.parse(["-trash"]).trash, [])
+        XCTAssertEqual(try DtFileOptions.parse(["-trash", "/a", "-b"]).trash, ["/a", "-b"])
+        XCTAssertTrue(try DtFileOptions.parse(["-empty-trash"]).emptiesTrash)
         XCTAssertThrowsError(try DtFileOptions.parse(["-dir"]))
     }
 }

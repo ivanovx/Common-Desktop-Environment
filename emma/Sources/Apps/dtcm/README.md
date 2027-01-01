@@ -24,7 +24,7 @@ so other programs can read and write it as well.
 ## Use
 
 ```
-dtcm [-c calendar] [-v day|week|month|year] [-d mm/dd/yy]
+dtcm [-c calendar] [-v day|week|month|year] [-d mm/dd/yy] [-a file]
 dtcm_insert [-c calendar] [-d mm/dd/yy] [-s 9:00am] [-e 10:00am] [-w what] [-r repeat] [-f for] [-a file]
 dtcm_lookup [-c calendar] [-d mm/dd/yy] [-v day|week|month]
 dtcm_delete [-c calendar] [-d mm/dd/yy] [-v day|week|month]
@@ -53,7 +53,7 @@ reads other `.ics` files or callog files.
 | Options dialog (Properties) | Not ported. Hour display comes from the `hourDisplay` resource (12 or 24), the first view from `defaultView` |
 | "Repeat on these days" in V4 callogs (any set of weekdays) | Imported as Weekly, unless the set is Mon–Fri, Mon/Wed/Fri or Tue/Thu |
 | Help volumes | About message |
-| Drag and drop of appointments; desktop bus messages | Not available. `dtcm_insert -a file` reads the appointment text format |
+| Drag and drop of appointments; desktop bus messages | Not available. `dtcm_insert -a file` inserts an appointment file, `dtcm -a file` opens it in the editor |
 
 ## Tests
 

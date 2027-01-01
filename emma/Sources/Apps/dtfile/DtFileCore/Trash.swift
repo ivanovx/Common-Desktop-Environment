@@ -27,7 +27,7 @@ public final class TrashCan {
 
     public init(home: String = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()) { self.home = home }
 
-    func ensureDirectory() throws {
+    public func ensureDirectory() throws {
         if !fm.fileExists(atPath: directory) {
             do { try fm.createDirectory(atPath: directory, withIntermediateDirectories: true,
                                         attributes: [.posixPermissions: 0o700]) }
@@ -123,7 +123,10 @@ public final class TrashCan {
             let full = (p as NSString).standardizingPath
             if full == directory || full.hasPrefix(directory + "/") { continue }
             let name = uniqueName(for: (full as NSString).lastPathComponent)
-            try fm.moveItem(atPath: full, toPath: directory + "/" + name)
+            do { try fm.moveItem(atPath: full, toPath: directory + "/" + name) } catch {
+                try? write(all) // the files moved so far can still be restored
+                throw error
+            }
             let item = Item(external: full, internalName: name)
             all.append(item)
             added.append(item)

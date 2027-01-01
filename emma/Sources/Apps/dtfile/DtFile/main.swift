@@ -8,6 +8,8 @@ Usage: dtfile [-dir FOLDERS] [-view no_icon|large_icon|small_icon|attributes]
                  [-order alphabetical|file_type|date|size] [-direction ascending|descending]
                  [-grid on|off] [-restricted] [-title NAME] [-hidden]
        dtfile -list FOLDER [same options]    (text output, without X)
+       dtfile -trash [FILE...]               (move the files to the trash; without files open it)
+       dtfile -empty-trash                   (ask, and empty the trash)
        dtfile -desktop                       (the desktop: wallpaper, icons and menu; started by the session)
 FOLDERS: path,path,... or host:path (only the local host is supported)\n
 """
@@ -47,10 +49,16 @@ if options.desktop {
     exit(0)
 }
 
+if options.emptiesTrash { exit(TrashCommand.empty()) }
+if let files = options.trash {
+    if !files.isEmpty { exit(TrashCommand.move(files)) }
+    try? TrashCan().ensureDirectory()
+}
+
 if options.session != nil { FileHandle.standardError.write(Data("dtfile: -session is not supported, ignored\n".utf8)) }
 
 let cwd = FileManager.default.currentDirectoryPath
-var dirs = options.directories.isEmpty ? [cwd] : []
+var dirs = options.directories.isEmpty ? [options.trash == nil ? cwd : TrashCan().directory] : []
 for l in options.directories {
     if let h = l.host, h != "localhost", h != ProcessInfo.processInfo.hostName {
         FileHandle.standardError.write(Data("dtfile: remote host \(h) is not supported, ignored\n".utf8))

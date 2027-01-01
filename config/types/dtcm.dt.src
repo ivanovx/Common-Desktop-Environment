@@ -115,12 +115,9 @@ XCOMM#####
 ACTION DtcmEdit
 {
         LABEL		%|nls-20006-#Calendar Edit#|
-        TYPE            MESSAGE
-	MSG_CLASS	REQUEST
-	MSG_OPERATION	Edit
-	MSG_ARG0_MODE	INOUT
-	MSG_ARG0_VTYPE	%Arg_1%
-	MSG_FILE		%Arg_1"%|nls-20011-#Appointment File:#|"%
+	TYPE		COMMAND
+	WINDOW_TYPE	NO_STDIO
+	EXEC_STRING	EDS_INSTALLATION_TOP/bin/dtcm -a "%(File)Arg_1"%|nls-20011-#Appointment File:#|"%"
 	DESCRIPTION	%|nls-20007-#The Calendar Edit...#|
 }
 

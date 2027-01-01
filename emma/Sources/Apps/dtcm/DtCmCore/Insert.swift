@@ -52,6 +52,15 @@ public enum Insert {
         return e
     }
 
+    /// The entry of an appointment file, a to-do when its first line says so.
+    public static func entry(ofAppointment content: String, text: DateText, now: Date = Date()) throws -> CalendarEntry {
+        let f = fields(ofAppointment: content)
+        var e = try entry(date: f["date"], start: f["start"], end: f["end"], repeats: f["repeat"], count: f["for"],
+                          what: f["what"], text: text, now: now)
+        if content.contains("** Calendar To Do Item **") { e.kind = .todo }
+        return e
+    }
+
     /// Appointment files (-a, the "appointment format" that dtcm mailed and
     /// dragged): "   Date: 12/24/26\n   Start: 9:00am\n   End: ...\n
     /// Repeat: ...\n   For: ...\n   What: text\n   continued" (dnd/cm_tty.c).

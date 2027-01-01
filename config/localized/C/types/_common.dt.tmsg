@@ -2363,9 +2363,9 @@ $
 $ 
 $ 20007 - Don't translate (DtcmEdit).
 $ 
-20007 The Calendar Edit (DtcmEdit) action runs \\\n\
-                        the standalone appointment editor on a calendar \\\n\
-                        appointment.
+20007 The Calendar Edit (DtcmEdit) action opens \\\n\
+                        an appointment file in the appointment editor \\\n\
+                        of the Calendar.
 $ 
 $ 20008 - this is and action label
 $ 

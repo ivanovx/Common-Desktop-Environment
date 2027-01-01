@@ -6,6 +6,10 @@ public struct DtFileOptions: Equatable, Sendable {
 
     /// `-desktop`: управлява десктопа (икони, тапет, меню) вместо да отваря прозорец.
     public var desktop = false
+    /// `-trash [FILE...]`: moves the files to the trash; without files opens it.
+    public var trash: [String]?
+    /// `-empty-trash`: asks, and empties the trash.
+    public var emptiesTrash = false
     public var session: String?
     public var directories: [Location] = []
     public var view: ViewMode = .largeIcon
@@ -55,6 +59,11 @@ public struct DtFileOptions: Equatable, Sendable {
         while let a = it.next() {
             switch a {
             case "-desktop": o.desktop = true
+            case "-trash":
+                var files: [String] = []
+                while let file = it.next() { files.append(file) }
+                o.trash = files
+            case "-empty-trash": o.emptiesTrash = true
             case "-session": o.session = try value(a)
             case "-dir", "-directory": o.directories += parseLocations(try value(a))
             case "-view":

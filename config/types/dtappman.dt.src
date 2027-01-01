@@ -37,54 +37,15 @@ XCOMM ##################################################################
 ACTION OpenAppGroup
 {
         LABEL           	%|nls-1-Open|
-        TYPE                    MESSAGE
-        MSG_CLASS                REQUEST
-        MSG_OPERATION            DtTools_Show
-        MSG_FILE		   	%Arg_1%
-        MSG_ARG0_MODE            IN
-        MSG_ARG0_VTYPE           -title
-        MSG_ARG0_REP_TYPE        STRING
-        MSG_ARG0_VALUE   	%|nls-4022-#Application Manager#|
-        MSG_ARG1_MODE            IN
-        MSG_ARG1_VTYPE           -help_volume
-        MSG_ARG1_REP_TYPE        STRING
-        MSG_ARG1_VALUE   	Appmanager
-        MSG_ARG2_MODE            IN
-        MSG_ARG2_VTYPE           -root
-        MSG_ARG2_REP_TYPE        STRING
-        MSG_ARG2_VALUE   	EDS_LOGFILES_TOP/appconfig/appmanager/$DTUSERSESSION
-        MSG_ARG3_MODE            IN
-        MSG_ARG3_VTYPE           -common_link_point
-        MSG_ARG3_REP_TYPE        STRING
-        MSG_ARG3_VALUE   	$LANG
+        TYPE                    COMMAND
+        WINDOW_TYPE             NO_STDIO
+        EXEC_STRING             EDS_INSTALLATION_TOP/bin/dtfile -title "%|nls-4022-#Application Manager#|" -dir "%(File)Arg_1"%|nls-4019-#Folder to open:#|"%"
 }
 ACTION OpenParentAppGroup
 {
         LABEL           	OpenParent
-        TYPE                    MESSAGE
-        MSG_CLASS                REQUEST
-        MSG_OPERATION            DtTools_Show
-        MSG_FILE		   	%Arg_1%
-        MSG_ARG0_MODE            IN
-        MSG_ARG0_VTYPE           -title
-        MSG_ARG0_REP_TYPE        STRING
-        MSG_ARG0_VALUE   	%|nls-4022-#Application Manager#|
-        MSG_ARG1_MODE            IN
-        MSG_ARG1_VTYPE           -help_volume
-        MSG_ARG1_REP_TYPE        STRING
-        MSG_ARG1_VALUE   	Appmanager
-        MSG_ARG2_MODE            IN
-        MSG_ARG2_VTYPE           -root
-        MSG_ARG2_REP_TYPE        STRING
-        MSG_ARG2_VALUE   	EDS_LOGFILES_TOP/appconfig/appmanager/$DTUSERSESSION
-        MSG_ARG3_MODE            IN
-        MSG_ARG3_VTYPE           -common_link_point
-        MSG_ARG3_REP_TYPE        STRING
-        MSG_ARG3_VALUE   	$LANG
-        MSG_ARG4_MODE            IN
-        MSG_ARG4_VTYPE           -user_install_point
-        MSG_ARG4_REP_TYPE        STRING
-        MSG_ARG4_VALUE   	.dt/appmanager
+        TYPE                    MAP
+        MAP_ACTION              OpenAppGroup
 }
 ACTION PrintAppGroup
 {

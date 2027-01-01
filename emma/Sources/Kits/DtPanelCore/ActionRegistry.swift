@@ -36,7 +36,7 @@ public struct ActionRegistry: Sendable {
         if let def = definitions[name], let exec = def.execString {
             return Self.substitute(exec, args: args)
         }
-        // MESSAGE actions (LockDisplay, Trash, ...) have no command of
+        // MESSAGE actions (LockDisplay, ...) have no command of
         // their own: dtaction sends the D-Bus request they describe.
         if let def = definitions[name], def.type == "MESSAGE" {
             return (["/usr/dt/bin/dtaction", Self.shellQuote(name)] + args.map(Self.shellQuote))

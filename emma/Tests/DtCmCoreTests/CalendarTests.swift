@@ -222,6 +222,18 @@ final class CalendarTests: XCTestCase {
         try? FileManager.default.removeItem(atPath: dir)
     }
 
+    func testEntryOfAppointmentFile() throws {
+        let t = DateText(calendar: cal)
+        let fields = "\n   Date: 12/24/26\n   Start: 9:00am\n   End: 10:30am\n   Repeat: One Time\n   What: Write\n         report\n"
+        let e = try Insert.entry(ofAppointment: "\n\n\t** Calendar Appointment **\n" + fields, text: t)
+        XCTAssertEqual(e.kind, .appointment)
+        XCTAssertEqual(e.start, date(2026, 12, 24, 9))
+        XCTAssertEqual(e.end, date(2026, 12, 24, 10, 30))
+        XCTAssertEqual(e.summary, "Write\nreport")
+        XCTAssertEqual(try Insert.entry(ofAppointment: "\n\n\t** Calendar To Do Item **\n" + fields, text: t).kind, .todo)
+        XCTAssertThrowsError(try Insert.entry(ofAppointment: "nothing", text: t))
+    }
+
     func testImportOnFirstLoad() throws {
         let dir = NSTemporaryDirectory() + "dtcm-import-\(getpid())"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

@@ -248,11 +248,16 @@ final class FileActions {
 
     func emptyTrash() {
         guard !trash.isEmpty else { return report("The trash is empty") }
-        ask("Empty the trash?", "Everything in it is deleted permanently.", confirm: "Empty Trash") { [weak self] in
+        show(Self.emptyTrashQuestion(context) { [weak self] in
             guard let self else { return }
             let home = trash.home
             remove("The trash is empty") { try TrashCan(home: home).empty() }
-        }
+        })
+    }
+
+    static func emptyTrashQuestion(_ context: AppContext, action: @escaping () -> Void) -> MessageWindow {
+        MessageWindow(context: context, title: "Empty the trash?", text: "Everything in it is deleted permanently.",
+                      confirm: "Empty Trash", action: action)
     }
 
     /// Big folders take a while to delete, so this too runs off the X thread.

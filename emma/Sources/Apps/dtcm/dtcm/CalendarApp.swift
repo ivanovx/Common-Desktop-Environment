@@ -23,7 +23,7 @@ final class CalendarApp: DesktopProgram {
     private var remindedUntil = Date()
     private var fileStamp: Date?
 
-    func start(calendarName: String?, view: CalendarView, day: Date, x: Int?, y: Int?) {
+    func start(calendarName: String?, view: CalendarView, day: Date, appointment: String?, x: Int?, y: Int?) {
         text.hours24 = resource("hourDisplay").map { $0 == "24" } ?? false
         var options = ToolOptions([])
         options.calendar = calendarName
@@ -45,7 +45,9 @@ final class CalendarApp: DesktopProgram {
         let window = CalendarWindow(self, view: view, day: day)
         self.window = window
         if let x, let y { window.place(x: x, y: y) }
-        let arguments = Array(CommandLine.arguments.dropFirst()).removingSession()
+        var arguments = Array(CommandLine.arguments.dropFirst()).removingSession()
+        // The next session opens the calendar, not the appointment again.
+        if let i = arguments.firstIndex(of: "-a") { arguments.removeSubrange(i..<min(i + 2, arguments.count)) }
         setCommand([CommandLine.arguments.first ?? "dtcm"] + arguments, of: window)
         savesSession(of: window, arguments: arguments) { [unowned window] in
             let p = window.position
@@ -56,8 +58,19 @@ final class CalendarApp: DesktopProgram {
             MessageForm(forms, owner: window, title: "Calendar : Import",
                         text: "\(imported) entries were imported from the old calendar\n\(CalendarStore.callogPath(user: store.name))\ninto \(store.path).")
         }
+        if let appointment { openAppointment(appointment, in: window) }
         scheduler.schedule("tick", after: 15, repeating: true) { [unowned self] in tick() }
         run()
+    }
+
+    /// `-a`: an appointment file in the editor, ready to be inserted.
+    private func openAppointment(_ path: String, in window: CalendarWindow) {
+        guard let content = CalendarStore.read(path), let entry = try? Insert.entry(ofAppointment: content, text: text) else {
+            MessageForm(forms, owner: window, title: "Calendar : Error", text: "\(path)\nholds no appointment.")
+            return
+        }
+        window.go(to: entry.start)
+        editor(entry.kind, owner: window).load(draft: entry)
     }
 
     // MARK: the file

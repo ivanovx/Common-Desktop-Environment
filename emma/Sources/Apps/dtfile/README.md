@@ -12,7 +12,7 @@
 | `Main.h` LT_* типове, `Directory.c`   | `LogicalType`, `FileClassifier`, `DirectoryListing`    |
 | `Filter.c/.h` (DEFAULT_FILTER, match_flag) | `FileFilter`                                      |
 | подреждане (`order`, `direction`)     | `SortSpec`, `SortOrder`, `SortDirection`               |
-| `Prefs.h`, параметри от `dtfile.man`  | `DtFileOptions` (`-dir host:path,...`, `-view`, `-order`, `-direction`, `-grid`, `-restricted`, `-title`) |
+| `Prefs.h`, параметри от `dtfile.man`  | `DtFileOptions` (`-dir host:path,...`, `-view`, `-order`, `-direction`, `-grid`, `-restricted`, `-title`, `-trash [FILE...]`, `-empty-trash`) |
 | `IconicPath.c`                        | `IconicPath`                                           |
 | `Trash.c` (`~/.dt/Trash`, `.trashinfo`)| `TrashCan` (същият формат на файла и именуване `име_N.ext`) |
 | `dtcopy/dosync.c`, `main_dtcopy.c`, `generate_NewPath` | `SyncEngine` (само копиране и местене, без синхронизиране) |
@@ -21,7 +21,7 @@
 
 Изпълним файл: `dtfile` (X11 изглед). Копира и мести сам, през `SyncEngine`.
 В EDS инсталацията Swift `dtfile` заема стандартния път `bin/dtfile`, който се
-използва от действията `OpenFolder`, `DtfileHome` и Trash. Прозорците му са
+използва от действията `OpenFolder`, `DtfileHome`, `OpenAppGroup`, `Dttrash` и `DtEmptyTrash`. Прозорците му са
 обикновени X11 прозорци с `WM_CLASS=Dtfile` и се управляват от избрания `mwm`
 или `dtwm`, включително Swift вариантите.
 
