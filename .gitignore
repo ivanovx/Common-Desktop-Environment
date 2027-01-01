@@ -1,1 +1,4 @@
+# What emma/make.sh and SwiftPM build.
 /build/
+/emma/build/
+/emma/.build/
