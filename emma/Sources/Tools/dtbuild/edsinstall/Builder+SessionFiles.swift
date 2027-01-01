@@ -17,13 +17,13 @@ extension Builder {
         let dir = gen + "/session-files"
         try makeDirectory(dir)
         for (template, name) in sessionTemplates {
-            try generate(src("utils/" + template), defines.session).write(to: URL(fileURLWithPath: dir + "/" + name))
+            try generate(src("config/" + template), defines.session).write(to: URL(fileURLWithPath: dir + "/" + name))
         }
         func put(_ name: String, _ installed: String, _ mode: Int) throws {
             try stage.copy(dir + "/" + name, to: installed, mode: mode)
         }
         for name in ["Xaccess", "Xconfig", "Xservers"] { try put(name, l.config + "/" + name, 0o644) }
-        try stage.copy(src("utils/dtterm/dtterm.ti"), to: l.config + "/dtterm.ti")
+        try stage.copy(src("config/dtterm/dtterm.ti"), to: l.config + "/dtterm.ti")
         try put("dtprofile", l.config + "/sys.dtprofile", 0o755)
         for name in ["Xfailsafe", "Xreset", "Xsetup", "Xstartup"] { try put(name, l.config + "/" + name, 0o755) }
         for name in ["0010.dtpaths", "0030.dttmpdir", "0060.dtsysenv"] {
@@ -31,7 +31,7 @@ extension Builder {
         }
         try put("Xsession", l.bin + "/Xsession", 0o755)
         for desktop in ["dtfile/dtfile.desktop", "dtpad/dtpad.desktop", "dtterm/dtterm.desktop"] {
-            try stage.copy(src("utils/" + desktop),
+            try stage.copy(src("config/" + desktop),
                            to: l.share + "/applications/" + (desktop as NSString).lastPathComponent)
         }
         // The specification has /etc/xdg; the packages of FreeBSD keep theirs apart.
@@ -49,15 +49,15 @@ extension Builder {
         if pamEnabled {
             let stack = fm.fileExists(atPath: l.pam + "/common-auth") ? "PAM_STACK_DEBIAN"
                 : fm.fileExists(atPath: l.pam + "/system-auth") ? "PAM_STACK_REDHAT" : nil
-            try stage.write(generate(src("utils/pam/dtlogin.src"), defines.pam(stack: stack)), to: l.pam + "/dtlogin")
-            try stage.write(generate(src("utils/pam/dtsession.src"), defines.pam(stack: stack)), to: l.pam + "/dtsession")
+            try stage.write(generate(src("config/pam/dtlogin.src"), defines.pam(stack: stack)), to: l.pam + "/dtlogin")
+            try stage.write(generate(src("config/pam/dtsession.src"), defines.pam(stack: stack)), to: l.pam + "/dtsession")
         }
     }
 
     func stageTypes() throws {
         let dir = gen + "/types"
         try makeDirectory(dir)
-        let types = src("eds/programs/types")
+        let types = src("config/types")
         for name in files(in: types) where name.hasSuffix(".src") {
             let out = String(name.dropLast(4))
             try generate(types + "/" + name, defines.types, comments: true)

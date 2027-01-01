@@ -57,14 +57,14 @@ public struct TemplateDefines {
         return d
     }
 
-    /// programs/types, run with -C.
+    /// config/types, run with -C.
     public var types: [Define] {
         let l = layout
         return [("XCOMM", "#"), ("EDS_INSTALLATION_TOP", l.prefix), ("EDS_DATA_TOP", l.data),
                 ("EDS_CONFIGURATION_TOP", l.configTop), ("EDS_LOGFILES_TOP", l.logTop), ("KORNSHELL", tools.ksh)]
     }
 
-    /// programs/dtopen
+    /// eds/programs/dtopen
     public var dtopen: [Define] {
         let l = layout
         return [("XCOMM", "#"), ("EDS_INSTALLATION_TOP", l.prefix), ("EDS_DATA_TOP", l.data),

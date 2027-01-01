@@ -433,7 +433,7 @@ final class DtSvcCoreTests: XCTestCase {
     /// The databases of this repository, as they are before installation.
     func testRepositoryDatabases() throws {
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../eds/programs/types").standardizedFileURL.path
+            .appendingPathComponent("../../../config/types").standardizedFileURL.path
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: sources) else { throw XCTSkip("no sources") }
         var reader = DatabaseReader(kinds: DesktopDatabase.kinds, environment: ["HOME": "/h"])
         for name in names.sorted() where name.hasSuffix(".dt") || name.hasSuffix(".dt.src") {

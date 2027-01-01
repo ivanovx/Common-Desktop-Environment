@@ -53,7 +53,7 @@ let wallpaperSelection = [
 
 // MARK: Data
 
-/// session-files: (template in utils/, name)
+/// session-files: (template in config/, name)
 let sessionTemplates: [(String, String)] = [
     ("dtlogin/0060.dtsysenv.src", "0060.dtsysenv"), ("dtlogin/Xaccess.src", "Xaccess"), ("dtlogin/Xconfig.src", "Xconfig"),
     ("dtlogin/Xfailsafe.src", "Xfailsafe"), ("dtlogin/Xreset.src", "Xreset"),

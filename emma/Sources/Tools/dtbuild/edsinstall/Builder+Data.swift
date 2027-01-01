@@ -40,7 +40,7 @@ extension Builder {
         for name in ["emma-emblem-white.svg", "emma-logo-line-white.svg", "swift-logo.svg", "swift-icon.svg"] {
             try stage.copy(src("assets/logos/" + name), to: l.data + "/appconfig/icons/C/" + name)
         }
-        let palettes = src("eds/programs/palettes")
+        let palettes = src("config/palettes")
         for name in files(in: palettes) where name.hasSuffix(".dp") {
             try stage.copy(palettes + "/" + name, to: l.data + "/palettes/" + name)
         }
@@ -48,7 +48,7 @@ extension Builder {
         for name in o.allWallpapers ? files(in: walls) : wallpaperSelection where fm.fileExists(atPath: walls + "/" + name) {
             try stage.copy(walls + "/" + name, to: l.prefix + "/wallpapers/" + name)
         }
-        let fonts = src("eds/programs/fontaliases")
+        let fonts = src("config/fontaliases")
         for name in ["fixed.alias", "mixed.alias"] {
             try stage.copy(fonts + "/" + name, to: l.fontAliasesData + "/" + name)
         }

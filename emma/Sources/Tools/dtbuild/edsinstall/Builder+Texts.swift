@@ -28,7 +28,7 @@ extension Builder {
 
     /// The files with texts, in English: the interface has no other language.
     func stageTexts() throws {
-        let lang = "C", here = src("eds/programs/localized/C")
+        let lang = "C", here = src("config/localized/C")
         let session = gen + "/session-files"
 
         // The resources of dtwm; the other programs have theirs in the code.

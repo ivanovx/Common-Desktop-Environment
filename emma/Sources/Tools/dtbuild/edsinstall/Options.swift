@@ -63,7 +63,7 @@ func findSource(_ given: String?) -> String {
         var dir = absolute(start)
         while dir != "/" && !dir.isEmpty {
             if FileManager.default.fileExists(atPath: dir + "/emma/Package.swift")
-                && FileManager.default.fileExists(atPath: dir + "/eds/programs") {
+                && FileManager.default.fileExists(atPath: dir + "/config/types") {
                 return dir
             }
             dir = (dir as NSString).deletingLastPathComponent

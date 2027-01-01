@@ -107,7 +107,7 @@ final class Builder {
             try stage.write("[D-BUS Service]\nName=org.eds.Handler.\(operation)\nExec=\(l.bin)/\(program)\n",
                             to: l.share + "/dbus-1/services/org.eds.Handler.\(operation).service")
         }
-        try stage.copy(src(swiftPackage + "/Sources/Apps/dtsession/dtsession.resources"),
+        try stage.copy(src("config/dtsession/dtsession.resources"),
                        to: l.config + "/dtsession.resources")
     }
 

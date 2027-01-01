@@ -38,7 +38,7 @@ swift build -c release --product dtsession
 
 `--dry-run` shows what would start. Options: `--wm`, `--panel`, `--desktop`,
 `--display`, `--wm-timeout`, `-session`, `-norestore`. It is installed as
-`dtsession`; `dtsession.resources` holds the
+`dtsession`; `config/dtsession/dtsession.resources` holds the
 defaults, which the user's X resources override.
 
 What is left: [`TODO.md`](TODO.md).

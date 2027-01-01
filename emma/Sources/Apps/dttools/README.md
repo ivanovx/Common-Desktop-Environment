@@ -14,7 +14,7 @@ options of the C programs that they replace.
 | `dtappgather` | Fills the Application Manager of the session | Gives up root before it uses anything that the user chose. Uses `/var/dt` only |
 
 `dtappgather` is installed setuid root. `0010.dtpaths` and `0030.dttmpdir` are
-still in `utils/dtsearchpath`.
+still in `config/dtsearchpath`.
 
     swift build
     swift test
