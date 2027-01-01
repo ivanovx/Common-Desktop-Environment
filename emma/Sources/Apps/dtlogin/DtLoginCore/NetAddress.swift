@@ -76,7 +76,7 @@ extension NetAddress {
         case AF_INET:
             guard address.count == 4, port.count == 2 else { return nil }
             var sin = sockaddr_in()
-            #if os(FreeBSD) || os(OpenBSD) || os(NetBSD)
+            #if os(FreeBSD)
             sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
             #endif
             sin.sin_family = sa_family_t(AF_INET)
@@ -90,7 +90,7 @@ extension NetAddress {
         case AF_INET6:
             guard address.count == 16, port.count == 2 else { return nil }
             var sin6 = sockaddr_in6()
-            #if os(FreeBSD) || os(OpenBSD) || os(NetBSD)
+            #if os(FreeBSD)
             sin6.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
             #endif
             sin6.sin6_family = sa_family_t(AF_INET6)

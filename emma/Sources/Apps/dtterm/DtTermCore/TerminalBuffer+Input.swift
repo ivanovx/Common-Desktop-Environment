@@ -89,6 +89,13 @@ extension TerminalBuffer {
         }
     }
 
+    /// The next tab stop of the row, or its last column.
+    private func nextTabStop() -> Int {
+        var column = cursorColumn + 1
+        while column < columns - 1, !tabStops.contains(column) { column += 1 }
+        return min(columns - 1, column)
+    }
+
     private mutating func consume(_ value: UInt32) {
         switch parseState {
         case .ground:
@@ -98,7 +105,7 @@ extension TerminalBuffer {
             else if value == 0x0d { lastGraphemePosition = nil; cursorColumn = 0; wrapPending = false }
             else if value == 0x0a || value == 0x0b || value == 0x0c { lastGraphemePosition = nil; lineFeed() }
             else if value == 0x08 { lastGraphemePosition = nil; cursorColumn = max(0, cursorColumn - 1); wrapPending = false }
-            else if value == 0x09 { lastGraphemePosition = nil; cursorColumn = min(columns - 1, (tabStops.filter { $0 > cursorColumn }.min() ?? (columns - 1))); wrapPending = false }
+            else if value == 0x09 { lastGraphemePosition = nil; cursorColumn = nextTabStop(); wrapPending = false }
             else if value == 0x07 { bellCount &+= 1 }
             else if value == 0x0e { lastGraphemePosition = nil; useG1 = true }
             else if value == 0x0f { lastGraphemePosition = nil; useG1 = false }

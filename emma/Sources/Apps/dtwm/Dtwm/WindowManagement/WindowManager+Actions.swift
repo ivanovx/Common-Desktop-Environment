@@ -27,46 +27,11 @@ extension WindowManager {
                 report("unknown workspace in f.goto_workspace: \(name)")
             }
         case .createWorkspace(let name):
-            let workspaceName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "Workspace \(workspaces.count + 1)" : name
-            guard workspaces.count < WorkspaceState.maximumCount else {
-                report("cannot create workspace: maximum of \(WorkspaceState.maximumCount) reached")
-                return
-            }
-            guard workspaces.create(named: workspaceName) != nil else {
-                report("cannot create workspace with duplicate or empty name: \(workspaceName)")
-                return
-            }
-            publishWorkspaceProperties()
-            updateWorkarea()
-            rebuildWorkspaceBridge()
+            createWorkspace(named: name)
         case .deleteWorkspace(let name):
-            let index = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? workspaces.current : (workspaces.index(named: name) ?? edsBridge?.workspaceIndex(named: name))
-            guard let index, workspaces.count > 1 else {
-                report("cannot delete workspace: \(name)")
-                return
-            }
-            deleteWorkspace(at: index)
+            deleteWorkspace(named: name)
         case .changeWorkspaceTitle(let specification):
-            let parts = specification.split(separator: "=", maxSplits: 1).map {
-                String($0).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            let index: Int
-            let title: String
-            if parts.count == 2, let namedIndex = workspaces.index(named: parts[0]) {
-                index = namedIndex
-                title = parts[1]
-            } else {
-                index = workspaces.current
-                title = specification
-            }
-            guard workspaces.rename(at: index, to: title) else {
-                report("cannot change workspace title: \(specification)")
-                return
-            }
-            publishWorkspaceProperties()
-            rebuildWorkspaceBridge()
+            changeWorkspaceTitle(specification)
         case .workspacePresence:
             guard let managed else {
                 report("f.workspace_presence requires a client window")
@@ -80,32 +45,13 @@ extension WindowManager {
             }
             showInstantTitleDialog(for: transientLeader(of: managed))
         case .version:
-            if versionDialog == nil {
-                versionDialog = VersionDialog(blitter: blitter, root: root, router: router)
-            }
-            versionDialog?.show(
-                screenWidth: DisplayScale.screenWidth(display, screen),
-                screenHeight: DisplayScale.screenHeight(display, screen)
-            )
+            showVersionDialog()
         case .occupyAllWorkspaces:
             if let managed {
                 applyWorkspacePresence(nil, to: managed)
             }
         case .removeFromWorkspace:
-            if let managed {
-                for member in transientTree(of: transientLeader(of: managed)) {
-                    var occupied = member.occupiedWorkspaces ?? Set(0..<workspaces.count)
-                    guard occupied.count > 1 else { continue }
-                    occupied.remove(workspaces.current)
-                    member.occupiedWorkspaces = occupied
-                    member.workspace = occupied.contains(workspaces.current)
-                        ? workspaces.current : occupied.min()
-                    member.hasExplicitWorkspace = true
-                    publishWindowWorkspace(member)
-                    updateVisibility(member)
-                }
-                reconcileActiveWindow()
-            }
+            if let managed { removeFromCurrentWorkspace(managed) }
         case .lower(let argument):
             if let target = functionWindowTarget(argument, fallback: managed) {
                 lowerTransientFamily(target)
@@ -115,24 +61,7 @@ extension WindowManager {
                 raiseTransientFamily(target)
             }
         case .raiseLower:
-            if let managed {
-                var rootReturn: Window = 0
-                var parentReturn: Window = 0
-                var children: UnsafeMutablePointer<Window>?
-                var count: UInt32 = 0
-                if XQueryTree(display, root, &rootReturn, &parentReturn, &children, &count) != 0,
-                   let children {
-                    defer { XFree(children) }
-                    let top = (0..<Int(count)).reversed().first {
-                        clientForFrame[children[$0]] != nil
-                    }
-                    if top.map({ children[$0] }) == managed.frame {
-                        lowerTransientFamily(managed)
-                    } else {
-                        raiseTransientFamily(managed)
-                    }
-                }
-            }
+            if let managed { toggleStacking(managed) }
         case .kill:
             if let managed { requestClose(managed) }
         case .restore:
@@ -145,26 +74,10 @@ extension WindowManager {
             if let managed { restore(managed) }
         case .normalizeAndRaise(let argument):
             if let target = functionWindowTarget(argument, fallback: managed) {
-                if target.minimized {
-                    _ = deiconify(target)
-                    if resources.deiconifyKeyFocus { activate(target, timestamp: timestamp) }
-                } else {
-                    restoreGeometry(target)
-                    raiseTransientFamily(target)
-                    if resources.raiseKeyFocus { activate(target, timestamp: timestamp) }
-                }
+                restoreAndRaise(target, timestamp: timestamp)
             }
         case .restoreAndRaise:
-            if let managed {
-                if managed.minimized {
-                    _ = deiconify(managed)
-                    if resources.deiconifyKeyFocus { activate(managed, timestamp: timestamp) }
-                } else {
-                    restoreGeometry(managed)
-                    raiseTransientFamily(managed)
-                    if resources.raiseKeyFocus { activate(managed, timestamp: timestamp) }
-                }
-            }
+            if let managed { restoreAndRaise(managed, timestamp: timestamp) }
         case .circleDown(let group):
             circleWindows(down: true, group: group)
         case .circleUp(let group):
@@ -172,12 +85,8 @@ extension WindowManager {
         case .beep:
             XBell(display, 0)
         case .refresh:
-            if resources.refreshByClearing {
-                refreshWindowTree(root)
-                refreshWorkspaceWindows()
-            } else {
-                refreshWorkspaceWindows()
-            }
+            if resources.refreshByClearing { refreshWindowTree(root) }
+            refreshWorkspaceWindows()
         case .refreshWindow:
             if let managed {
                 XClearArea(display, managed.client, 0, 0, 0, 0, 1)
@@ -199,13 +108,11 @@ extension WindowManager {
             openMenu(named: name, for: managed, at: nil)
         case .quit:
             closePopupMenu()
-            if let onQuitRequested { onQuitRequested() }
-            else { shouldQuit = true }
+            requestQuit()
         case .exitSession:
             closePopupMenu()
             if !sendSessionManagerRequest(known.dtWmExitSession) {
-                if let onQuitRequested { onQuitRequested() }
-                else { shouldQuit = true }
+                requestQuit()
             }
         case .lockDisplay:
             closePopupMenu()
@@ -259,30 +166,88 @@ extension WindowManager {
                 focusConfiguration.keyboard == .explicit ? .pointer : .explicit
             report("keyboard focus policy switched to \(focusConfiguration.keyboard.rawValue)")
         case .invokeCommand(let name):
-            guard let command = clientCommandRegistry.commands.values.first(where: {
-                $0.name == name || $0.label == name
-            }) else {
-                report("f.invoke_command: unknown command \(name)")
-                return
-            }
-            invokeClientCommand(
-                command.id,
-                target: UInt64(truncatingIfNeeded: managed?.client ?? 0),
-                timestamp: timestamp
-            )
+            invokeCommand(named: name, for: managed, timestamp: timestamp)
         case .toggleFrontPanel:
             frontPanel?.toggleVisibility()
         case .desktopAction(let specification):
-            guard let command = desktopActionController.command(
-                forDesktopAction: specification
-            ) else {
-                report("f.action requires an EDS action name")
-                return
-            }
-            launch(command)
+            runDesktopAction(specification)
         case .cci:
             break
         }
+    }
+
+    /// f.version
+    func showVersionDialog() {
+        if versionDialog == nil {
+            versionDialog = VersionDialog(blitter: blitter, root: root, router: router)
+        }
+        versionDialog?.show(
+            screenWidth: DisplayScale.screenWidth(display, screen),
+            screenHeight: DisplayScale.screenHeight(display, screen)
+        )
+    }
+
+    /// f.raise_lower: lowers the topmost window, raises any other.
+    func toggleStacking(_ managed: ManagedWindow) {
+        var rootReturn: Window = 0
+        var parentReturn: Window = 0
+        var children: UnsafeMutablePointer<Window>?
+        var count: UInt32 = 0
+        if XQueryTree(display, root, &rootReturn, &parentReturn, &children, &count) != 0,
+           let children {
+            defer { XFree(children) }
+            let top = (0..<Int(count)).reversed().first {
+                clientForFrame[children[$0]] != nil
+            }
+            if top.map({ children[$0] }) == managed.frame {
+                lowerTransientFamily(managed)
+            } else {
+                raiseTransientFamily(managed)
+            }
+        }
+    }
+
+    /// f.restore_and_raise and f.normalize_and_raise
+    func restoreAndRaise(_ managed: ManagedWindow, timestamp: Time) {
+        if managed.minimized {
+            _ = deiconify(managed)
+            if resources.deiconifyKeyFocus { activate(managed, timestamp: timestamp) }
+        } else {
+            restoreGeometry(managed)
+            raiseTransientFamily(managed)
+            if resources.raiseKeyFocus { activate(managed, timestamp: timestamp) }
+        }
+    }
+
+    func requestQuit() {
+        if let onQuitRequested { onQuitRequested() }
+        else { shouldQuit = true }
+    }
+
+    /// f.invoke_command
+    func invokeCommand(named name: String, for managed: ManagedWindow?, timestamp: Time) {
+        guard let command = clientCommandRegistry.commands.values.first(where: {
+            $0.name == name || $0.label == name
+        }) else {
+            report("f.invoke_command: unknown command \(name)")
+            return
+        }
+        invokeClientCommand(
+            command.id,
+            target: UInt64(truncatingIfNeeded: managed?.client ?? 0),
+            timestamp: timestamp
+        )
+    }
+
+    /// f.action
+    func runDesktopAction(_ specification: String) {
+        guard let command = desktopActionController.command(
+            forDesktopAction: specification
+        ) else {
+            report("f.action requires an EDS action name")
+            return
+        }
+        launch(command)
     }
 
     func sendMotifMessage(_ number: UInt32, to client: Window) {

@@ -26,7 +26,7 @@ extension Builder {
         try stage.copy(src("config/dtterm/dtterm.ti"), to: l.config + "/dtterm.ti")
         try put("dtprofile", l.config + "/sys.dtprofile", 0o755)
         for name in ["Xfailsafe", "Xreset", "Xsetup", "Xstartup"] { try put(name, l.config + "/" + name, 0o755) }
-        for name in ["0010.dtpaths", "0030.dttmpdir", "0060.dtsysenv"] {
+        for name in ["0010.dtpaths", "0030.dttmpdir"] {
             try put(name, l.config + "/Xsession.d/" + name, 0o755)
         }
         try put("Xsession", l.bin + "/Xsession", 0o755)
@@ -45,7 +45,7 @@ extension Builder {
             Icon=help-about
             OnlyShowIn=EDS;
 
-            """, to: (platform.isBSD ? "/usr/local/etc/xdg" : "/etc/xdg") + "/autostart/dtwelcome.desktop")
+            """, to: (platform == .freebsd ? "/usr/local/etc/xdg" : "/etc/xdg") + "/autostart/dtwelcome.desktop")
         if pamEnabled {
             let stack = fm.fileExists(atPath: l.pam + "/common-auth") ? "PAM_STACK_DEBIAN"
                 : fm.fileExists(atPath: l.pam + "/system-auth") ? "PAM_STACK_REDHAT" : nil

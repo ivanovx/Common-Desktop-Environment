@@ -13,8 +13,7 @@ public struct KeyboardLayoutCatalog: Sendable {
     public private(set) var entries: [Entry] = []
     private var names: [String: String] = [:]
 
-    public static let ruleFiles = ["/usr/share/X11/xkb/rules/evdev.lst", "/usr/local/share/X11/xkb/rules/evdev.lst",
-                                   "/usr/X11R6/share/X11/xkb/rules/evdev.lst"]
+    public static let ruleFiles = ["/usr/share/X11/xkb/rules/evdev.lst", "/usr/local/share/X11/xkb/rules/evdev.lst"]
 
     public init(text: String) {
         var section = ""

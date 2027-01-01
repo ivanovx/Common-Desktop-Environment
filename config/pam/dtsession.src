@@ -4,9 +4,6 @@ auth       include      common-auth
 #elif defined(PAM_STACK_REDHAT)
 auth       include      system-auth
 #else
-#ifdef PAM_AUTHENTICATION_MODULE
-auth sufficient PAM_AUTHENTICATION_MODULE
-#endif
 auth required pam_unix.so
 #endif
 

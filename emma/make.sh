@@ -13,9 +13,9 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/.." && pwd)
 tools="$here/build/tools"
-# edsinstall draws the cursors with cairo: on the BSDs a package.
+# edsinstall draws the cursors with cairo: on FreeBSD a package.
 case "$(uname -s)" in
-*BSD) flags="-Xcc -I/usr/local/include -Xlinker -L/usr/local/lib -Xlinker -rpath -Xlinker /usr/local/lib" ;;
+FreeBSD) flags="-Xcc -I/usr/local/include -Xlinker -L/usr/local/lib -Xlinker -rpath -Xlinker /usr/local/lib" ;;
 *) flags= ;;
 esac
 if command -v swift >/dev/null 2>&1; then

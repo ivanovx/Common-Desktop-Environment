@@ -37,7 +37,7 @@ swift test                       # тестове на ядрото
 .build/release/dtpanel --demo --dump          # без X: показва разрешеното дърво
 .build/release/dtpanel --demo --no-wm         # примерен панел
 .build/release/dtpanel                        # чете ~/.dt/types, /usr/local/dt/appconfig/types/C, ... (*.fp, *.dt)
-.build/release/dtpanel --fp Examples/dtwm.fp --icons /usr/dt/appconfig/icons/C
+.build/release/dtpanel --fp /usr/dt/appconfig/types/C/dtwm.fp --icons /usr/dt/appconfig/icons/C
 ```
 
 Опции: `--fp`, `--demo`, `--icons`, `--workspaces N`, `--no-wm`, `--display`, `--dump`.

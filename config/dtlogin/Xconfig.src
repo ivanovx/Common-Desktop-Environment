@@ -53,11 +53,7 @@ XCOMM	EDS_CONFIGURATION_TOP/config then in EDS_INSTALLATION_TOP/config.
 XCOMM
 XCOMM #########################################################################
 Dtlogin.accessFile:            Xaccess
-#if defined (_NO_CONSOLE)
-Dtlogin.servers:               Xservers.nc
-#else
 Dtlogin.servers:               Xservers
-#endif
 
 Dtlogin*resources:             %L/Xresources
 Dtlogin*startup:               Xstartup
@@ -69,12 +65,10 @@ Dtlogin*failsafeClient:        Xfailsafe
 XCOMM #########################################################################
 XCOMM To specify the system env vars to be exported to the users session
 XCOMM
-XCOMM Dtlogin.exportList:		ODMDIR NLSPATH TZ ...
+XCOMM Dtlogin.exportList:		NLSPATH TZ ...
 
 
-#if defined(CSRG_BASED) || defined(__linux__)
 Dtlogin.exportList:		NLSPATH LANG
-#endif
 
 XCOMM #########################################################################
 XCOMM  To specify the languages listed in the [Options] [Languages] menu.
@@ -119,9 +113,7 @@ XCOMM  To specify a default user PATH environment variable.
 XCOMM
 XCOMM  Dtlogin*userPath:          <path>
 
-#if defined(__linux__) || defined(CSRG_BASED)
 Dtlogin*userPath:          /bin:/usr/bin:/sbin:/usr/sbin:/usr/local/bin:EDS_INSTALLATION_TOP/bin
-#endif
 
 
 XCOMM #########################################################################
@@ -154,11 +146,9 @@ XCOMM  To specify how long the Login Manager waits to connect to an X-server.
 XCOMM
 XCOMM  Dtlogin*openTimeout:       <seconds>
 
-#if defined(CSRG_BASED) || defined(__linux__)
 Dtlogin*openTimeout:    15
 Dtlogin*serverAttempts: 3
 Dtlogin*wakeupInterval: 20
-#endif
 
 XCOMM #########################################################################
 XCOMM  To specify how often the Login Manager "pings" a remote display to 

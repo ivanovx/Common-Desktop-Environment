@@ -1,8 +1,8 @@
 import CX11
 #if canImport(Glibc)
 import Glibc
-#elseif canImport(Darwin)
-import Darwin
+#elseif canImport(Musl)
+import Musl
 #endif
 
 /// Integer scale of everything a program draws: 1, or 2 on dense screens.

@@ -38,7 +38,7 @@ final class Builder {
         let extra = ProcessInfo.processInfo.environment["EDS_SWIFT_FLAGS"] ?? ""
         let packages = ["-Xcc", "-I/usr/local/include", "-Xlinker", "-L/usr/local/lib",
                         "-Xlinker", "-rpath", "-Xlinker", "/usr/local/lib"]
-        return (platform.isBSD ? packages : []) + extra.split(separator: " ").map(String.init)
+        return (platform == .freebsd ? packages : []) + extra.split(separator: " ").map(String.init)
     }
 
     /// How the programs find the Swift runtime (Linux), and libraryFlags.

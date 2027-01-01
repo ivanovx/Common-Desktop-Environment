@@ -33,12 +33,8 @@ public struct TemplateDefines {
         ]
         switch platform {
         case .linux: d += [("XPROJECTROOT", "/usr"), ("linux", "1"), ("__linux__", "1")]
-        case .freebsd: d += [("FREEBSD", "1"), ("XPROJECTROOT", "/usr/local"), ("__FreeBSD__", "1")]
-        case .openbsd: d += [("XPROJECTROOT", "/usr/X11R6"), ("__OpenBSD__", "1")]
-        case .netbsd: d += [("XPROJECTROOT", "/usr/X11R7"), ("__NetBSD__", "1")]
-        case .other: break
+        case .freebsd: d += [("XPROJECTROOT", "/usr/local"), ("__FreeBSD__", "1")]
         }
-        if platform.isBSD { d.append(("CSRG_BASED", "1")) }
         // The Makefile wrote -DUTMP_FLAG="-u\ FILE": the backslash stays.
         if let utmpFile { d.append(("UTMP_FLAG", "-u\\ \(utmpFile)")) }
         if let wtmpFile { d.append(("WTMP_FLAG", "-w\\ \(wtmpFile)")) }
@@ -50,10 +46,6 @@ public struct TemplateDefines {
     public func pam(stack: String?) -> [Define] {
         var d = session
         if let stack { d.append((stack, "1")) }
-        switch platform {
-        case .netbsd: d.append(("PAM_AUTHENTICATION_MODULE", "/usr/pkg/lib/security/pam_pwauth_suid.so"))
-        default: break
-        }
         return d
     }
 

@@ -122,6 +122,30 @@ final class TerminalBufferTests: XCTestCase {
         XCTAssertEqual(screen(t), ["1", "", "3", "4"])
     }
 
+    func testInsertedAndDeletedLines() {
+        var t = terminal(5, 4)
+        t.feed(bytes: Array("1\r\n2\r\n3\r\n4\u{1b}[2;1H\u{1b}[L".utf8))
+        XCTAssertEqual(screen(t), ["1", "", "2", "3"])
+        t.feed(bytes: Array("\u{1b}[2M".utf8))
+        XCTAssertEqual(screen(t), ["1", "3", "", ""])
+    }
+
+    func testErasingPartsOfTheScreen() {
+        var t = terminal(5, 3)
+        t.feed(bytes: Array("abc\r\ndef\r\nghi\u{1b}[2;2H\u{1b}[J".utf8))
+        XCTAssertEqual(screen(t), ["abc", "d", ""])
+        t.feed(bytes: Array("\u{1b}[1J".utf8))
+        XCTAssertEqual(screen(t), ["", "", ""])
+    }
+
+    func testTabStops() {
+        var t = terminal(20, 2)
+        t.feed(bytes: Array("a\tb\t\tc".utf8))
+        XCTAssertEqual(row(t, 0), "a       b          c")
+        t.feed(bytes: Array("\u{1b}[3g\r\td".utf8))
+        XCTAssertEqual(t.visibleLine(0)[19].glyph, 0x64)
+    }
+
     func testLineDrawing() {
         var t = terminal()
         t.feed(bytes: Array("\u{1b}(0lqkx|}\u{1b}(Bq".utf8))

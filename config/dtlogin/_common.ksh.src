@@ -32,14 +32,10 @@
   HASH
   HASH Determine Xsession parent
   HASH
-#if defined(__OpenBSD__) || defined(__NetBSD__)
-  pexec=$(LC_TIME=C ps -p $PPID | awk 'NR==2 {print $5}')
-#elif defined(__linux__)
-  pexec=$(LC_TIME=C /bin/ps -p $PPID 2>/dev/null | awk 'NR==2 {print $4}')
-#elif defined(__FreeBSD__)
+#if defined(__FreeBSD__)
   pexec=$(LC_TIME=C /bin/ps -o comm= -p $PPID 2>/dev/null)
 #else
-  pexec=$(LC_TIME=C /usr/bin/ps -p $PPID | awk 'NR==2 {print $4}')
+  pexec=$(LC_TIME=C /bin/ps -p $PPID 2>/dev/null | awk 'NR==2 {print $4}')
 #endif
   Log "Xsession started by $pexec"
 #endif
@@ -110,39 +106,13 @@ XCOMM ##########################################################################
 #endif
 
 
-#if defined(__linux__)
-#ifdef cpp_Xsetup
-    if [ "$DTXSERVERLOCATION" != "remote" ]; then
-      fontpath=
-      FONTLIB=/usr/share/fonts/X11
-      for i in misc 75dpi 100dpi Speedo Type1 PJE
-      do
-	 if [ -f $FONTLIB/$i/fonts.dir ];  then
-	     if [ ! -z "$fontpath" ]; then
-		fontpath=$fontpath,$FONTLIB/$i/
-	     else
-		fontpath=$FONTLIB/$i/
-	     fi
-	 fi
-      done
-
-      if [ ! -z "$fontpath" ]; then
-        $XDIR/xset fp+ $fontpath
-      fi
-    fi
-#endif
-#endif
-
-#if defined(CSRG_BASED)
 #ifdef cpp_Xsetup
     if [ "$DTXSERVERLOCATION" != "remote" ]; then
       fontpath=
 #if defined(__FreeBSD__)
       FONTLIB=/usr/local/lib/X11/fonts
-#elif defined(__OpenBSD__)
-      FONTLIB=/usr/X11R6/lib/X11/fonts
-#elif defined(__NetBSD__)
-      FONTLIB=/usr/X11R7/lib/X11/fonts
+#else
+      FONTLIB=/usr/share/fonts/X11
 #endif
       for i in misc 75dpi 100dpi Speedo Type1 PJE
       do
@@ -159,6 +129,5 @@ XCOMM ##########################################################################
         $XDIR/xset fp+ $fontpath
       fi
     fi
-#endif
 #endif
 

@@ -211,7 +211,7 @@ extension MwmResources {
         case "activetopshadowpixmap": activeTopShadowPixmap = value
         case "activebottomshadowpixmap": activeBottomShadowPixmap = value
         default:
-            if Self.resourceNames.contains(where: { $0.lowercased() == name }) {
+            if Self.knownNames.contains(name) {
                 additionalResources[name] = value
             }
         }

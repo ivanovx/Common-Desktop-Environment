@@ -1,7 +1,7 @@
 # dtlogin
 
 Входът в EDS, пренаписан от C на Swift: демонът `dtlogin`, екранът за вход
-`dtgreet` и списъкът с машини за XDMCP `dtchooser`. Само Linux и BSD; пробван е
+`dtgreet` и списъкът с машини за XDMCP `dtchooser`. Само Linux и FreeBSD; пробван е
 само на Linux.
 
 | Програма | Какво прави | Права |

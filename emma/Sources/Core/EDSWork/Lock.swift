@@ -4,7 +4,7 @@ import Glibc
 
 // FreeBSD's pthread_mutex_t is a pointer, and the functions take a
 // pointer to an optional one.
-#if os(FreeBSD) || os(OpenBSD)
+#if os(FreeBSD)
 private typealias MutexStorage = pthread_mutex_t?
 #else
 private typealias MutexStorage = pthread_mutex_t

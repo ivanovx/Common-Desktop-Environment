@@ -404,19 +404,24 @@ final class PangoRenderer {
             Double((rgb >> 8) & 255) / 255, Double(rgb & 255) / 255)
     }
 
+    private static let ansiColors = [
+        0x000000, 0xcc0000, 0x00aa00, 0xaa8800, 0x3366cc, 0xaa44aa, 0x00aaaa, 0xcccccc,
+        0x666666, 0xff5555, 0x55dd55, 0xffff55, 0x6699ff, 0xff66ff, 0x55ffff, 0xffffff,
+    ]
+    /// The steps of red, green and blue in the 6×6×6 cube of colours.
+    private static let cubeLevels = [0, 95, 135, 175, 215, 255]
+
     private func rgb(_ index: Int, faint: Bool) -> (Double, Double, Double) {
         let value: Int
         if index >= 0x1000000 { value = index & 0xFFFFFF }
         else {
             let n = max(0, index)
-            let base = [0x000000,0xcc0000,0x00aa00,0xaa8800,0x3366cc,0xaa44aa,0x00aaaa,0xcccccc,
-                        0x666666,0xff5555,0x55dd55,0xffff55,0x6699ff,0xff66ff,0x55ffff,0xffffff]
             // 16...271 are the 256 colours, the first 16 of them again the ANSI ones.
             let color = n - 16 - 16
-            if n < 16 { value = base[n] }
-            else if n < 32 { value = base[n - 16] }
+            if n < 16 { value = Self.ansiColors[n] }
+            else if n < 32 { value = Self.ansiColors[n - 16] }
             else if n < 248 {
-                let levels = [0,95,135,175,215,255]
+                let levels = Self.cubeLevels
                 value = (levels[color / 36] << 16) | (levels[(color / 6) % 6] << 8) | levels[color % 6]
             } else {
                 let gray = 8 + min(23, n - 248) * 10; value = (gray << 16) | (gray << 8) | gray

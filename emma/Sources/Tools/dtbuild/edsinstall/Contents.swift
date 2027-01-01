@@ -9,7 +9,7 @@ let swiftPackage = "emma"
 let swiftScratch = "eds"
 
 /// Linux-PAM has a program that checks the password of the user who runs it,
-/// the BSDs have none.
+/// FreeBSD has none.
 #if os(Linux)
 let passwordPrograms: [String] = []
 #else
@@ -55,7 +55,7 @@ let wallpaperSelection = [
 
 /// session-files: (template in config/, name)
 let sessionTemplates: [(String, String)] = [
-    ("dtlogin/0060.dtsysenv.src", "0060.dtsysenv"), ("dtlogin/Xaccess.src", "Xaccess"), ("dtlogin/Xconfig.src", "Xconfig"),
+    ("dtlogin/Xaccess.src", "Xaccess"), ("dtlogin/Xconfig.src", "Xconfig"),
     ("dtlogin/Xfailsafe.src", "Xfailsafe"), ("dtlogin/Xreset.src", "Xreset"),
     ("dtlogin/Xresources.src", "Xresources"), ("dtlogin/Xservers.src", "Xservers"),
     ("dtlogin/Xsession.src", "Xsession"), ("dtlogin/Xsetup.src", "Xsetup"),
@@ -135,5 +135,4 @@ let busActivated = [("DtDtsCache", "dtdbcache")]
 /// and for starting dtlogin; made into build/contrib, to be copied by hand.
 let contribTemplates = [
     "session/eds.desktop", "services/systemd/dtlogin.service", "services/freebsd/dtlogin",
-    "services/netbsd/dtlogin", "services/openbsd/dtlogin",
 ]

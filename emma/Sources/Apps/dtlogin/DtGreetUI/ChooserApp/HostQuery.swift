@@ -37,7 +37,7 @@ final class HostQuery {
 
     private static func address(_ bytes: [UInt8], port: UInt16) -> sockaddr_in {
         var sin = sockaddr_in()
-        #if os(FreeBSD) || os(OpenBSD) || os(NetBSD)
+        #if os(FreeBSD)
         sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         #endif
         sin.sin_family = sa_family_t(AF_INET)

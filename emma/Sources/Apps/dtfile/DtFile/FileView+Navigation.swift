@@ -13,7 +13,7 @@ extension FileView {
         do {
             let new = try DirectoryListing.read(currentPath, filter: filter, sort: sort, restrictedRoot: restrictedRoot)
             if new != entries { entries = new; needsRedraw = true }
-            selected = selected.filter { n in entries.contains { $0.name == n } }
+            if !selected.isEmpty { selected.formIntersection(entries.map(\.name)) }
             if !keepScroll { scroll = 0 }
             if !silent { status = "" }
         } catch {

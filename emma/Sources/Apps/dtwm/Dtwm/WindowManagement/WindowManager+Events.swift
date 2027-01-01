@@ -117,18 +117,7 @@ extension WindowManager {
 
     func handleProperty(_ event: XPropertyEvent) {
         if let bridge = edsBridge, event.window == bridge.window {
-            for command in bridge.requests(for: event) {
-                switch command {
-                case .goTo(let name):
-                    if let index = bridge.workspaceIndex(named: name) {
-                        selectWorkspace(index)
-                    } else {
-                        report("unknown EDS workspace: \(name)")
-                    }
-                case .action(let action):
-                    execute(action, for: activeClient.flatMap { windows[$0] }, timestamp: lastUserTime)
-                }
-            }
+            runWorkspaceRequests(of: bridge, for: event)
             return
         }
         if desktopWindows.contains(event.window) {
@@ -152,39 +141,7 @@ extension WindowManager {
             loadTitleIcon(managed)
             draw(managed)
         } else if event.atom == known.wmNormalHints {
-            loadSizeHints(for: managed)
-            let metrics = managed.policy.metrics
-            if managed.fullscreenGeometry != nil || managed.restoreGeometry != nil {
-                if managed.fullscreenGeometry != nil && managed.restoreGeometry == nil,
-                   let saved = managed.fullscreenGeometry {
-                    managed.fullscreenGeometry = constrainedRestoreGeometry(saved, metrics: metrics,
-                                                                            constraints: managed.sizeConstraints,
-                                                                            gravity: managed.windowGravity)
-                } else if let saved = managed.restoreGeometry {
-                    managed.restoreGeometry = constrainedRestoreGeometry(saved, metrics: metrics,
-                                                                          constraints: managed.sizeConstraints,
-                                                                          gravity: managed.windowGravity)
-                }
-                if managed.fullscreenGeometry == nil { resizeMaximized(managed) }
-                draw(managed)
-            } else {
-                let old = currentFrameRect(managed)
-                let constrained = managed.sizeConstraints.constrain(
-                    width: managed.clientWidth,
-                    height: managed.clientHeight
-                )
-                if constrained.width != managed.clientWidth || constrained.height != managed.clientHeight {
-                    managed.clientWidth = constrained.width
-                    managed.clientHeight = constrained.height
-                    let width = managed.layout.frameWidth
-                    let height = managed.layout.frameHeight
-                    let adjusted = gravityAnchoredFrame(old, width: width, height: height,
-                                                        gravity: managed.windowGravity)
-                    applyGeometry(managed, frame: adjusted)
-                    draw(managed)
-                }
-            }
-            publishAllowedActions(managed)
+            applyChangedSizeHints(to: managed)
         } else if event.atom == known.wmHints {
             managed.cachedAcceptsInput = nil
             loadWMHints(for: managed)
@@ -218,19 +175,77 @@ extension WindowManager {
         } else if event.atom == known.wmColormapWindows {
             loadColormapWindows(for: managed)
         } else if event.atom == known.netWmDesktop {
-            let requestedWorkspace = readWorkspace(managed.client)
-            // PropertyNotify for the value this WM just wrote: nothing changed.
-            if requestedWorkspace.found,
-               let published = managed.publishedWorkspace,
-               published.desktop == requestedWorkspace.index {
-                return
-            }
-            managed.workspace = requestedWorkspace.found ? requestedWorkspace.index : workspaces.current
-            managed.occupiedWorkspaces = managed.workspace.map { Set([$0]) }
-            publishWindowWorkspace(managed)
-            updateVisibility(managed)
-            reconcileActiveWindow()
+            adoptRequestedWorkspace(managed)
         }
+    }
+
+    /// What programs ask of the workspaces through the EDS property.
+    private func runWorkspaceRequests(of bridge: EdsWorkspaceBridge, for event: XPropertyEvent) {
+        for command in bridge.requests(for: event) {
+            switch command {
+            case .goTo(let name):
+                if let index = bridge.workspaceIndex(named: name) {
+                    selectWorkspace(index)
+                } else {
+                    report("unknown EDS workspace: \(name)")
+                }
+            case .action(let action):
+                execute(action, for: activeClient.flatMap { windows[$0] }, timestamp: lastUserTime)
+            }
+        }
+    }
+
+    /// Fits the window, or the size it returns to, to its new WM_NORMAL_HINTS.
+    private func applyChangedSizeHints(to managed: ManagedWindow) {
+        loadSizeHints(for: managed)
+        let metrics = managed.policy.metrics
+        if managed.fullscreenGeometry != nil || managed.restoreGeometry != nil {
+            if managed.fullscreenGeometry != nil && managed.restoreGeometry == nil,
+               let saved = managed.fullscreenGeometry {
+                managed.fullscreenGeometry = constrainedRestoreGeometry(saved, metrics: metrics,
+                                                                        constraints: managed.sizeConstraints,
+                                                                        gravity: managed.windowGravity)
+            } else if let saved = managed.restoreGeometry {
+                managed.restoreGeometry = constrainedRestoreGeometry(saved, metrics: metrics,
+                                                                      constraints: managed.sizeConstraints,
+                                                                      gravity: managed.windowGravity)
+            }
+            if managed.fullscreenGeometry == nil { resizeMaximized(managed) }
+            draw(managed)
+        } else {
+            let old = currentFrameRect(managed)
+            let constrained = managed.sizeConstraints.constrain(
+                width: managed.clientWidth,
+                height: managed.clientHeight
+            )
+            if constrained.width != managed.clientWidth || constrained.height != managed.clientHeight {
+                managed.clientWidth = constrained.width
+                managed.clientHeight = constrained.height
+                let width = managed.layout.frameWidth
+                let height = managed.layout.frameHeight
+                let adjusted = gravityAnchoredFrame(old, width: width, height: height,
+                                                    gravity: managed.windowGravity)
+                applyGeometry(managed, frame: adjusted)
+                draw(managed)
+            }
+        }
+        publishAllowedActions(managed)
+    }
+
+    /// Moves the window to the workspace in its _NET_WM_DESKTOP.
+    private func adoptRequestedWorkspace(_ managed: ManagedWindow) {
+        let requestedWorkspace = readWorkspace(managed.client)
+        // PropertyNotify for the value this WM just wrote: nothing changed.
+        if requestedWorkspace.found,
+           let published = managed.publishedWorkspace,
+           published.desktop == requestedWorkspace.index {
+            return
+        }
+        managed.workspace = requestedWorkspace.found ? requestedWorkspace.index : workspaces.current
+        managed.occupiedWorkspaces = managed.workspace.map { Set([$0]) }
+        publishWindowWorkspace(managed)
+        updateVisibility(managed)
+        reconcileActiveWindow()
     }
 
     /// Paints a new title: at once, and then at most ten times a second.

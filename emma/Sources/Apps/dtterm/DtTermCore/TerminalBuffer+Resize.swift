@@ -18,7 +18,7 @@ extension TerminalBuffer {
         let dropped = max(0, cursorRow - newRows + 1)
         cells = cells.dropFirst(dropped).prefix(newRows).map { row in
             var row = Array(row.prefix(newColumns)) + repeatElement(blank, count: max(0, newColumns - row.count))
-            normalizeWideCells(in: &row)
+            Self.normalizeWideCells(in: &row, blank: blank)
             return row
         }
         while cells.count < newRows { cells.append(Array(repeating: blank, count: newColumns)) }
@@ -78,7 +78,7 @@ extension TerminalBuffer {
                 if length == 0 { length = min(2, record.count - offset) }
                 var row = Array(record[offset..<(offset + length)])
                 if row.count < newColumns { row.append(contentsOf: repeatElement(blank, count: newColumns - row.count)) }
-                normalizeWideCells(in: &row)
+                Self.normalizeWideCells(in: &row, blank: blank)
                 rebuilt.append(row)
                 if let topOffset, topOffset >= offset { newTop = rebuilt.count - 1 }
                 let more = offset + length < record.count
@@ -114,7 +114,9 @@ extension TerminalBuffer {
         if wasPending, !wrapPending { cursorColumn += 1 }
     }
 
-    func normalizeWideCells(in row: inout [TerminalCell]) {
+    /// Static, so that the row can be changed in place: a method would hold a
+    /// second reference to the screen, and the change would copy it.
+    static func normalizeWideCells(in row: inout [TerminalCell], blank: TerminalCell) {
         for column in row.indices {
             if row[column].width == 0 && (column == 0 || row[column - 1].width != 2) { row[column] = blank }
             if row[column].width == 2 {

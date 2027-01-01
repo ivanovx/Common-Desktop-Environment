@@ -188,50 +188,35 @@ public struct MwmResources: Sendable {
                     apply(name: name.lowercased(), value: value)
                 }
             }
-            if case nil = client {
-                for component in ["client", "icon", "feedback"] {
-                    let componentClass = component.prefix(1).uppercased() + component.dropFirst()
-                    for (resource, className) in Self.appearanceResources {
-                        var componentNames = [applicationName ?? application]
-                        var componentClasses = [applicationClass]
-                        if let screen {
-                            componentNames.append(screenName ?? String(screen))
-                            componentClasses.append(screenName ?? String(screen))
-                        }
-                        componentNames.append(component)
-                        componentClasses.append(componentClass)
-                        guard let value = database.value(
-                            names: componentNames + [resource],
-                            classes: componentClasses + [className]
-                        ) else { continue }
-                        let convertedValue: String
-                        if resource.lowercased() == "saveunder" {
-                            guard let saveUnder = Self.parseBoolean(value.trimmingCharacters(in: .whitespaces).lowercased()) else {
-                                diagnostics.append("resource '\(component).saveUnder' has invalid value '\(value)'; expected a boolean")
-                                continue
-                            }
-                            convertedValue = saveUnder ? "true" : "false"
-                        } else {
-                            convertedValue = value
-                        }
-                        additionalResources["\(component).\(resource.lowercased())"] = convertedValue
-                        if component == "icon" {
-                            guard let iconName = [
-                                "background": "iconimagebackground",
-                                "foreground": "iconimageforeground",
-                                "topshadowcolor": "iconimagetopshadowcolor",
-                                "bottomshadowcolor": "iconimagebottomshadowcolor",
-                                "backgroundpixmap": "iconimagebackgroundpixmap",
-                                "topshadowpixmap": "iconimagetopshadowpixmap",
-                                "bottomshadowpixmap": "iconimagebottomshadowpixmap",
-                            ][resource.lowercased()] else { continue }
-                            apply(name: iconName, value: value)
-                        } else if component == "client" {
-                            apply(name: resource.lowercased(), value: value)
-                        } else {
-                            continue
-                        }
+            if case nil = client { mergeAppearance(database, names: names, classes: classes) }
+        }
+    }
+
+    /// The colours, pixmaps and fonts of `Mwm*client`, `Mwm*icon` and `Mwm*feedback`.
+    private mutating func mergeAppearance(_ database: ResourceDatabase, names: [String], classes: [String]) {
+        for component in ["client", "icon", "feedback"] {
+            let componentNames = names + [component]
+            let componentClass = component.prefix(1).uppercased() + component.dropFirst()
+            let componentClasses = classes + [componentClass]
+            for (resource, className) in Self.appearanceResources {
+                guard let value = database.value(
+                    names: componentNames + [resource],
+                    classes: componentClasses + [className]
+                ) else { continue }
+                let key = resource.lowercased()
+                var convertedValue = value
+                if key == "saveunder" {
+                    guard let saveUnder = Self.parseBoolean(value.trimmingCharacters(in: .whitespaces).lowercased()) else {
+                        diagnostics.append("resource '\(component).saveUnder' has invalid value '\(value)'; expected a boolean")
+                        continue
                     }
+                    convertedValue = saveUnder ? "true" : "false"
+                }
+                additionalResources["\(component).\(key)"] = convertedValue
+                if component == "client" {
+                    apply(name: key, value: value)
+                } else if component == "icon", let iconName = Self.iconImageResources[key] {
+                    apply(name: iconName, value: value)
                 }
             }
         }
@@ -322,6 +307,20 @@ public struct MwmResources: Sendable {
         // the corresponding top-level Xt shell is absent in this Xlib port.
         "iconic", "reverseVideo", "synchronous", "selectionTimeout",
         "xnllanguage", "borderColor", "borderWidth",
+    ]
+
+    /// `resourceNames` as `apply` gets them.
+    static let knownNames = Set(resourceNames.map { $0.lowercased() })
+
+    /// What a resource of `Mwm*icon` sets for the image of the icon.
+    private static let iconImageResources = [
+        "background": "iconimagebackground",
+        "foreground": "iconimageforeground",
+        "topshadowcolor": "iconimagetopshadowcolor",
+        "bottomshadowcolor": "iconimagebottomshadowcolor",
+        "backgroundpixmap": "iconimagebackgroundpixmap",
+        "topshadowpixmap": "iconimagetopshadowpixmap",
+        "bottomshadowpixmap": "iconimagebottomshadowpixmap",
     ]
 
     private static let appearanceResources = [

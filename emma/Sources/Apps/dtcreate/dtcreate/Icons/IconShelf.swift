@@ -9,7 +9,6 @@ final class IconShelf {
     /// The icon folders and their subfolders.
     let folders: [String]
     private let deliver: (@escaping () -> Void) -> Void
-    private var waiting: [() -> Void] = []
 
     init(directories: [String], deliver: @escaping (@escaping () -> Void) -> Void) {
         folders = IconFiles.folders(in: directories)

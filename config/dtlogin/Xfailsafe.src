@@ -39,21 +39,15 @@ XCOMM  emulator.
 XCOMM
 XCOMM  Global variables
 XCOMM
-   XDIR=/usr/bin/X11
    DELAY=2
    
 XCOMM
 XCOMM  Set background to default weave.
 XCOMM
-#if defined(__linux__)
-   XDIR=/usr/bin
-#endif
 #if defined(__FreeBSD__)
    XDIR=/usr/local/bin
-#elif defined(__OpenBSD__)
-   XDIR=/usr/X11R6/bin
-#elif defined(__NetBSD__)
-   XDIR=/usr/X11R7/bin
+#else
+   XDIR=/usr/bin
 #endif
 
 $XDIR/xsetroot -default -cursor_name left_ptr &

@@ -13,7 +13,7 @@
 | `dtfile/`, `dtpad/` | `.desktop` записите за менютата |
 | `pam/` | PAM услугите `dtlogin` и `dtsession` |
 | `session/` | Сесията EDS за други екрани за вход (`eds.desktop`) |
-| `services/` | Пускане на `dtlogin` при старт: systemd, FreeBSD, NetBSD, OpenBSD |
+| `services/` | Пускане на `dtlogin` при старт: systemd и FreeBSD |
 | `dtopen/` | Скриптът, с който се отварят снимки, видео, PDF и PostScript |
 | `types/` | Действията и типовете файлове (`.dt`), панелът (`dtwm.fp`) |
 | `palettes/` | Цветовите палитри (`.dp`) |

@@ -69,14 +69,10 @@ public final class Preprocessor {
 
     static var hostMacros: [String] {
         var names: [String] = []
-        #if os(Linux)
-        names.append("__linux__")
-        #elseif os(FreeBSD)
+        #if os(FreeBSD)
         names += ["__FreeBSD__", "__unix__"]
-        #elseif os(OpenBSD)
-        names += ["__OpenBSD__", "__unix__"]
         #else
-        names.append("__unix__")
+        names.append("__linux__")
         #endif
         #if arch(x86_64)
         names += ["__x86_64__", "__amd64__"]

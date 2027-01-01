@@ -354,7 +354,8 @@ final class DtSvcCoreTests: XCTestCase {
         XCTAssertEqual(try type("Dtcalc", mode: 0o755), "Dtcalc")
         XCTAssertEqual(try type("Dtcalc"), "DATA")
         XCTAssertEqual(db.dataTypes.type(ofFile: directory), "FOLDER")
-        try DataTypes.setType("SPECIAL", ofDirectory: directory)
+        try "DIR_INFO\n{\n\tDATA_ATTRIBUTES_NAME\tSPECIAL\n}\n"
+            .write(toFile: directory + "/.DtDirDataType", atomically: true, encoding: .utf8)
         XCTAssertEqual(db.dataTypes.type(ofFile: directory), "SPECIAL")
         XCTAssertEqual(db.dataTypes.type(ofFile: directory + "/absent"), "UNKNOWN")
         symlink("nowhere", directory + "/broken")

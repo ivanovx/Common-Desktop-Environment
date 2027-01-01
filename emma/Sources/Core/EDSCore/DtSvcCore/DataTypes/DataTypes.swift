@@ -109,16 +109,6 @@ public struct DataTypes: Sendable {
         return reader.records.first?["DATA_ATTRIBUTES_NAME"]
     }
 
-    /// Gives a directory a type; one that has another is only changed with
-    /// `override`. The type the directory has afterwards.
-    @discardableResult
-    public static func setType(_ type: String, ofDirectory path: String, override: Bool = false) throws -> String {
-        if !override, let current = directoryType(path) { return current }
-        try "DIR_INFO\n{\n\tDATA_ATTRIBUTES_NAME\t\(type)\n}\n"
-            .write(toFile: path + "/" + directoryTypeFile, atomically: true, encoding: .utf8)
-        return type
-    }
-
     // MARK: attributes
 
     public var typeNames: [String] { attributes.keys.sorted() }

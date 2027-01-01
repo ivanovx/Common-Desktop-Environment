@@ -23,7 +23,7 @@ final class SessionClient {
         self.root = root
         atoms = AtomTable(display: display, names: [
             "_DT_SM_WINDOW_INFO", "_DT_SM_STATE_INFO", "_DT_SM_SAVER_INFO", "_DT_SM_STM_PROTOCOL", "_DT_SM_SAVE_TO_HOME",
-            "_DT_SM_RESTORE_DEFAULT", "UTF8_STRING", Setting.pointer.rawValue, Setting.font.rawValue, Setting.bell.rawValue,
+            "UTF8_STRING", Setting.pointer.rawValue, Setting.font.rawValue, Setting.bell.rawValue,
             Setting.keyboard.rawValue, Setting.screen.rawValue,
         ])
         properties = XProperties(display: display, utf8String: atoms["UTF8_STRING"])
@@ -75,14 +75,6 @@ final class SessionClient {
 
     func set(_ setting: Setting, _ text: String) {
         if let window = settingsWindow { write(text, to: window, atoms[setting.rawValue]) }
-    }
-
-    /// The session shall not set this any more.
-    func restoreDefault(_ setting: Setting) {
-        guard let window = settingsWindow else { return }
-        let property = atoms[setting.rawValue]
-        XDeleteProperty(display, window, property)
-        send(to: window, atoms["_DT_SM_STM_PROTOCOL"], Int(atoms["_DT_SM_RESTORE_DEFAULT"]), Int(property))
     }
 
     /// `SmSaveHomeSession`.

@@ -27,10 +27,6 @@ private final class FakeCredentials: ProcessCredentials {
     func changeDirectory(_ path: String) -> Bool { log.append("chdir \(path)"); return !failing.contains("chdir") }
     func setGroup(_ gid: gid_t) -> Bool { log.append("setgid \(gid)"); return !failing.contains("setgid") }
     func setEffectiveUser(_ uid: uid_t) -> Bool { log.append("seteuid \(uid)"); return !failing.contains("seteuid \(uid)") }
-    func setUser(_ uid: uid_t) -> Bool { log.append("setuid \(uid)"); return !failing.contains("setuid") }
-    func initGroups(user: String, gid: gid_t) -> Bool {
-        log.append("initgroups \(user) \(gid)"); return !failing.contains("initgroups")
-    }
 }
 
 final class SystemAuthTests: XCTestCase {

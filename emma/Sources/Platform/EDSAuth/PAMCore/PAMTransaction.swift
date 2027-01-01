@@ -7,7 +7,7 @@ import Musl
 
 // FreeBSD's pthread_mutex_t is a pointer, and the functions take a
 // pointer to an optional one.
-#if os(FreeBSD) || os(OpenBSD)
+#if os(FreeBSD)
 typealias MutexStorage = pthread_mutex_t?
 #else
 typealias MutexStorage = pthread_mutex_t

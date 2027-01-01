@@ -29,53 +29,13 @@ XCOMM ##########################################################################
 
 #define HASH #
 
-#ifdef linux
-#  define cpp_MAIL "/var/mail/$USER"
-#  define cpp_XINITUSER "$HOME/.xinitrc"
-#  define cpp_XDMSYS "/etc/X11/Xsession"
-#  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello &"
-#endif
-
-#ifdef __FreeBSD__
-#  define cpp_MAIL "/var/mail/$USER"
-#  define cpp_XINITUSER "$HOME/.xinitrc"
+#define cpp_MAIL "/var/mail/$USER"
+#define cpp_XINITUSER "$HOME/.xinitrc"
+#define cpp_HELLO "$DT_BINPATH/dthello &"
+#if defined(__FreeBSD__)
 #  define cpp_XDMSYS "/usr/local/lib/X11/xdm/Xsession"
-#  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello &"
-#endif
-
-#ifdef __OpenBSD__
-#  define cpp_MAIL "/var/mail/$USER"
-#  define cpp_XINITUSER "$HOME/.xinitrc"
-#  define cpp_XDMSYS "/etc/X11/xdm/Xsession"
-#  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello &"
-#endif
-
-#ifdef __NetBSD__
-#  define cpp_MAIL "/var/mail/$USER"
-#  define cpp_XINITUSER "$HOME/.xinitrc"
-#  define cpp_XDMSYS "/etc/X11/xdm/Xsession"
-#  undef cpp_HELLO
-#  define cpp_HELLO "$DT_BINPATH/dthello &"
-#endif
-
-
-#if !defined (cpp_XINITUSER)
-#  define cpp_XINITUSER "$HOME/.x11start"
-#endif
-
-#if !defined (cpp_MAIL)
-#  define cpp_MAIL "/var/mail/$USER"
-#endif
-
-#if !defined (cpp_HELLO)
-#  define cpp_HELLO "$DT_BINPATH/dthello &"
-#endif
-
-#if !defined (cpp_XDMSYS)
-#  define cpp_XDMSYS "/usr/lib/X11/xdm/Xsession"
+#else
+#  define cpp_XDMSYS "/etc/X11/Xsession"
 #endif
 
 XCOMM ##########################################################################
