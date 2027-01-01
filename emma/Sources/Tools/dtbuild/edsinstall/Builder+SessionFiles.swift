@@ -71,7 +71,7 @@ extension Builder {
     }
 
     func stageScripts() throws {
-        try stage.write(generate(src("eds/programs/dtopen/dtopen.src"), defines.dtopen), to: l.bin + "/dtopen", mode: 0o755)
+        try stage.write(generate(src("config/dtopen/dtopen.src"), defines.dtopen), to: l.bin + "/dtopen", mode: 0o755)
         for kind in ["video", "image", "ps", "pdf"] { try stage.link(l.bin + "/dtopen_" + kind, to: "dtopen") }
     }
 }

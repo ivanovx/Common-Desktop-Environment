@@ -54,11 +54,10 @@ extension Builder {
         }
         try stage.copy(fonts + "/" + (o.miscFixed ? "fixed.alias" : "mixed.alias"),
                        to: l.fontAliasesConf + "/fonts.alias")
-        // The documents of the release, those that are there: eds/ first,
-        // else the ones at the top of the repository.
+        // The documents of the release, those that are there.
         for name in ["CONTRIBUTORS", "COPYING", "HISTORY", "README.md", "LICENSE"] {
-            guard let file = [src("eds/" + name), src(name)].first(where: { fm.fileExists(atPath: $0) }) else { continue }
-            try stage.copy(file, to: l.prefix + "/" + name)
+            guard fm.fileExists(atPath: src(name)) else { continue }
+            try stage.copy(src(name), to: l.prefix + "/" + name)
         }
         try stage.write("""
             \(EDSVersion.title)
@@ -72,9 +71,9 @@ extension Builder {
 
             """, to: l.prefix + "/copyright")
         for template in contribTemplates {
-            let out = build + "/" + template
+            let out = build + "/contrib/" + template
             try makeDirectory((out as NSString).deletingLastPathComponent)
-            try defines.substitute(text(src("eds/" + template + ".in"))).write(toFile: out, atomically: true, encoding: .utf8)
+            try defines.substitute(text(src("config/" + template + ".in"))).write(toFile: out, atomically: true, encoding: .utf8)
             if !template.hasSuffix(".desktop") && !template.hasSuffix(".service") { try setMode(out, 0o755) }
         }
     }

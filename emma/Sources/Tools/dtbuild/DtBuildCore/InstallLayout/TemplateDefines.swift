@@ -64,7 +64,7 @@ public struct TemplateDefines {
                 ("EDS_CONFIGURATION_TOP", l.configTop), ("EDS_LOGFILES_TOP", l.logTop), ("KORNSHELL", tools.ksh)]
     }
 
-    /// eds/programs/dtopen
+    /// config/dtopen
     public var dtopen: [Define] {
         let l = layout
         return [("XCOMM", "#"), ("EDS_INSTALLATION_TOP", l.prefix), ("EDS_DATA_TOP", l.data),

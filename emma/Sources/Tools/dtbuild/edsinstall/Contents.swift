@@ -131,9 +131,9 @@ let appManager: [(String, [String])] = [
 /// (operation, program).
 let busActivated = [("DtDtsCache", "dtdbcache")]
 
-/// The .in templates that configure filled in; made into build/contrib for packagers.
+/// The .in templates of config/ for the session list of other login screens
+/// and for starting dtlogin; made into build/contrib, to be copied by hand.
 let contribTemplates = [
-    "contrib/desktopentry/eds.desktop", "contrib/rc/systemd/dtlogin.service",
-    "contrib/rc/linux/dtlogin", "contrib/rc/freebsd/dtlogin", "contrib/rc/netbsd/dtlogin",
-    "contrib/rc/openbsd/dtlogin", "contrib/desktop2dt/desktop2dt",
+    "session/eds.desktop", "services/systemd/dtlogin.service", "services/freebsd/dtlogin",
+    "services/netbsd/dtlogin", "services/openbsd/dtlogin",
 ]

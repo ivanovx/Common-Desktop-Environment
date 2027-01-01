@@ -8,17 +8,17 @@
 # --prefix, --config-dir, --state-dir, etc.
 #
 # Usage:
-#   ../emma/make.sh install --destdir=$PWD/staging
-#   ./util/check-fhs.sh staging
+#   emma/make.sh install --destdir=$PWD/staging
+#   emma/Sources/Tools/dtbuild/check-fhs.sh staging
 #
 # Or, more usefully, build with non-default paths and run the check:
 #
-#   ../emma/make.sh install --prefix=/usr \
+#   emma/make.sh install --prefix=/usr \
 #     --data-dir=/usr/share/eds \
 #     --config-dir=/etc/eds \
 #     --state-dir=/var/lib/eds \
 #     --destdir=$PWD/fhs-staging
-#   ./util/check-fhs.sh fhs-staging
+#   emma/Sources/Tools/dtbuild/check-fhs.sh fhs-staging
 #
 # Exits 0 if the tree is clean; non-zero (with a list of offending
 # files and line numbers) if any "/usr/dt", "/etc/dt", or "/var/dt"

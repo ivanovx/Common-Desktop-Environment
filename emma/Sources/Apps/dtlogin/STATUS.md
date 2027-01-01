@@ -16,7 +16,7 @@
 ## Не е проверено
 
 - Истински X сървър на физически екран и пускане от systemd
-  (`eds/contrib/rc/systemd/dtlogin.service`).
+  (`config/services/systemd/dtlogin.service`).
 - XDMCP и `dtchooser` с отдалечена машина: има само тестове и снимка на екрана.
 - BSD и musl.
 
